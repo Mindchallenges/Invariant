@@ -1,0 +1,10 @@
+# What a command here writes and nobody keeps. The generated types, style sheet
+# and names are kept, so a fresh checkout can be read without Node; so is the
+# built app, in the package's data folder.
+node_modules/
+.next/
+out/
+coverage/
+next-env.d.ts
+tsconfig.tsbuildinfo
+src/ui/generated/*.woff2

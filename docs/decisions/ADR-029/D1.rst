@@ -199,6 +199,9 @@ ADR-029: D1 to D14
    :amends: DEC_ADR_008_D13
    :affects: COMP_ORACLE_WEB, COMP_ORACLE_WEBACTIONS, COMP_ORACLE_DEVICES
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045_I15`: for the app these routes are under
+   ``/api/v1/conversation``, and the seam gains ``key`` and ``earlier``.
+
    Ruling :ref:`7 <adr-029-ruling-7>`.
 
    - ``GET /api/session?row=<key>[&after=<cursor>]``: the conversation

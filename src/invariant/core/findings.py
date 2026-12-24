@@ -705,7 +705,7 @@ def _exists(rule: Guideline, texts: _Texts, listing: _Listing) -> list[Finding]:
     return [_anchored(rule, root, None, fingerprint(rule.id, "absent", root), note)]
 
 
-#: How a listed rule derived from the plugins map names its file and whose
+#: How a listed rule derived from the plugins map names its files and whose
 #: ids it holds; a written one names the file and "the rule".
 _LISTED_NAMES = {
     PRESENCE_RULE: ("the presence registry", "the map"),
@@ -714,34 +714,48 @@ _LISTED_NAMES = {
 
 
 def _listed_file(rule: Guideline, texts: _Texts, listing: _Listing) -> list[Finding]:
-    """Each id the file must name and does not, at the file; each id it names
-    and must not, at its line; a missing file, once."""
-    del listing  # the file is all it reads
-    rel = rule.check.file or ""
+    """Each id the files must name together and do not, at the first file; each
+    id one names and must not, at its line; an id a second file names again, at
+    that line; a file that is missing, once, and then no id is called missing,
+    since that file may name it (DEC_ADR_045_I1)."""
+    del listing  # the files are all it reads
+    first = rule.check.files[0].path
     what, whose = _LISTED_NAMES.get(
-        rule.plugin_rule.name if rule.plugin_rule is not None else "", (rel, "the rule")
+        rule.plugin_rule.name if rule.plugin_rule is not None else "", (first, "the rule")
     )
-    text = texts.get(rel, name=False)
-    if text is _Texts._UNREAD:
-        return [_anchored(rule, rel, None, fingerprint(rule.id, "no-file", rel),
-                          f"{what} does not exist or could not be read")]
-    if text is None:
-        return [_finding(rule, rel, "unanswerable", note=f"{rel} is not UTF-8 text")]
-    assert isinstance(text, str)
-    named: dict[str, int] = {}
-    for match in re.finditer(rule.check.entry or "", text, re.MULTILINE):
-        named.setdefault(match.group("id"), text.count("\n", 0, match.start()) + 1)
-    found = [
-        _anchored(rule, rel, None, fingerprint(rule.id, "missing", wanted),
+    unread: list[Finding] = []
+    named: dict[str, str] = {}
+    astray: list[Finding] = []
+    for registry in rule.check.files:
+        rel = registry.path
+        text = texts.get(rel, name=False)
+        if text is _Texts._UNREAD:
+            unread.append(_anchored(rule, rel, None, fingerprint(rule.id, "no-file", rel),
+                                    f"{what} does not exist or could not be read"))
+            continue
+        if text is None:
+            unread.append(_finding(rule, rel, "unanswerable", note=f"{rel} is not UTF-8 text"))
+            continue
+        assert isinstance(text, str)
+        lines: dict[str, int] = {}
+        for match in re.finditer(registry.entry, text, re.MULTILINE):
+            lines.setdefault(match.group("id"), text.count("\n", 0, match.start()) + 1)
+        for held, line in lines.items():
+            if held in named:
+                astray.append(_anchored(
+                    rule, rel, line, fingerprint(rule.id, "twice", held),
+                    f"{held} is in {what} twice: {named[held]} names it too"))
+            elif held not in rule.check.ids:
+                astray.append(_anchored(
+                    rule, rel, line, fingerprint(rule.id, "extra", held),
+                    f"{what} names {held}, which {whose} does not"))
+            named.setdefault(held, rel)
+    missing = [] if unread else [
+        _anchored(rule, first, None, fingerprint(rule.id, "missing", wanted),
                   f"{wanted} is not in {what}")
         for wanted in rule.check.ids if wanted not in named
     ]
-    found += [
-        _anchored(rule, rel, line, fingerprint(rule.id, "extra", extra),
-                  f"{what} names {extra}, which {whose} does not")
-        for extra, line in named.items() if extra not in rule.check.ids
-    ]
-    return found
+    return [*unread, *missing, *astray]
 
 
 def _declared(rule: Guideline, texts: _Texts, listing: _Listing) -> list[Finding]:

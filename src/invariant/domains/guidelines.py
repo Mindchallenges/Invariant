@@ -85,7 +85,8 @@ project are each ``SelectionRefused``.
 And it writes the user's rulings and the adopted defaults (ADR-032 D7, D8,
 increment 2; DEC_ADR_032_I2): ``plan_except`` and ``plan_loosen`` plan a ruled
 exception or lowering through ``core/guidelines``' line edits, as
-``plan_essential`` and ``plan_approve`` plan the user's two rulings on a plugins
+``plan_amend`` plans new words and wider places for several rules at once
+(DEC_ADR_045_I1) and ``plan_essential`` and ``plan_approve`` the user's two rulings on a plugins
 map entry (ADR-033 D21, D23; DEC_ADR_033_I5), and ``write_edit`` writes one once the CLI has the user's confirmation at a
 terminal; ``plan_adopt`` and ``write_adoption`` are ``guidelines adopt``'s, and
 ``fresh_defaults`` is the default set's files as a project with no ruleset
@@ -288,6 +289,11 @@ class RulingEdit:
     entry: str
     #: Why ``after`` is ``None``.
     why: str = ""
+    #: What ``entry`` is, over it where a person reads it.
+    shows: str = "the entry written"
+    #: Whether it is the user's to rule on; adding places a rule looks at is
+    #: not (DEC_ADR_032_D7), so such an edit is written at once.
+    asks: bool = True
 
 
 #: The baseline file ``adopt`` names where the project configures none.
@@ -881,6 +887,48 @@ class GuidelinesDomain:
             what += f" and the {noun} {', '.join(sections)}"
         return RulingEdit(
             what=what, relpath=rel, path=path, before=text, after=edit.text, entry=edit.entry
+        )
+
+    def plan_amend(
+        self, amendments: str, *, by: str, reason: str, today: date, signed: str | None = None
+    ) -> RulingEdit:
+        """The new words and wider places ``guidelines amend`` writes
+        (DEC_ADR_045_D4, DEC_ADR_045_I1): ``amendments``, the text of the file
+        the CLI read, through :func:`core.guidelines.amend_rules`, one plan for
+        every rule it names. Only new words are ruled on, so only they need
+        ``by`` and ``reason``, and :attr:`RulingEdit.asks` says whether there
+        are any. Every refusal is :class:`EditRefused`."""
+        ruleset, text, rel, path = self._ruled_source()
+        derived = [r.id for r in (*ruleset.rules, *ruleset.paused)
+                   if r.layer is not None or r.plugin_rule is not None]
+        ruled = self._ruled(by, reason, today, signed)
+        after, why = None, ""
+        try:
+            edit = guidelines.amend_rules(text, amendments, ruled, derived=derived)
+            after, entry = edit.text, edit.entry
+        except guidelines.EditUnwritable as exc:
+            entry, why = exc.entry, "; ".join(exc.problems)
+        except guidelines.RulesetError as exc:
+            raise EditRefused(
+                "; ".join(exc.problems), "fix the file of changes, then run it again"
+            ) from exc
+        changed = yaml.safe_load(entry)["rules"]
+        reworded = [r["id"] for r in changed if "statement" in r]
+        widened = [r["id"] for r in changed if "applies_to" in r or "links" in r]
+        if reworded:
+            _need_words(by, reason)
+        if after is not None:
+            self._validate(after, rel)
+
+        def rules(ids: list[str]) -> str:
+            return f"{len(ids)} rule{'' if len(ids) == 1 else 's'}"
+
+        parts = [f"new words for {rules(reworded)} ({', '.join(reworded)})"] if reworded else []
+        parts += [f"more places for {rules(widened)}"] if widened else []
+        return RulingEdit(
+            what=f"amend: {', '.join(parts)}", relpath=rel, path=path, before=text,
+            after=after, entry=entry, why=why, asks=bool(reworded),
+            shows="what changes; places are added, and none is taken out",
         )
 
     # -- the user's rulings on the plugins map (ADR-033 D21, D23, increment 5) ----------

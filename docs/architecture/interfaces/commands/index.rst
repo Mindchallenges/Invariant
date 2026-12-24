@@ -36,3 +36,5 @@ The command line is the whole interface; hooks and agents call it.
    oracle-chain
    oracle-windows
    oracle-service
+   ask
+   oracle-speech

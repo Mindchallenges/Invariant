@@ -9,6 +9,7 @@ runs exactly as it did before.
 """
 
 import subprocess
+from pathlib import Path
 
 import pytest
 from test_domains import git_project
@@ -254,12 +255,14 @@ class TestRunCoverage:
         )
         session, pipelines = started(m)
         result = pipelines.run_coverage(session.id, selectors=["web/a.test.ts"])
-        assert ran == ["npm test -- --coverage web/a.test.ts"]
-        run = pipelines.current(session.id).evidence["coverage_run"]
+        command, report = ran
+        assert command.startswith("npm test -- ") and command.endswith(" web/a.test.ts")
+        assert "--coverage" in command and report.startswith("cat ")
+        run = pipelines.current(session.id).evidence["coverage_runs"]["node"]["run"]
         assert run["ecosystem"] == "node"
         assert result["coverage"] == {"web/src/render.ts": 95.0}
 
-    def test_node_coverage_is_still_unreadable_until_bug_018(self, tmp_path, monkeypatch):
+    def test_a_node_run_that_wrote_no_summary_is_refused(self, tmp_path, monkeypatch):
         m = git_project(tmp_path / "proj", TWO)
         fake_runner(monkeypatch, "Tests:       2 passed, 2 total\n")
         session, pipelines = started(m)
@@ -273,7 +276,9 @@ class TestRunCoverage:
         monkeypatch.setattr(NodeAdapter, "parse_coverage", lambda self, raw: {"web/a.ts": 91.0})
         session, pipelines = started(m)
         pipelines.run_coverage(session.id, selectors=["web/a.test.ts"])
-        assert ran == ["npm test -- --coverage web/a.test.ts", "report-node"]
+        command, report = ran
+        assert command.startswith("npm test -- ") and command.endswith(" web/a.test.ts")
+        assert "--coverage" in command and report == "report-node"
 
     def test_a_missing_further_coverage_one_names_its_key(self, tmp_path, monkeypatch):
         body = {**TWO, "commands": {"node": {"coverage_one": None}}}
@@ -323,3 +328,19 @@ class TestFullRunPerEcosystem:
 
     def test_a_single_ecosystem_still_reads_only_its_own(self, ctx_factory):  # noqa: F811
         assert detect(ctx_factory, "npm test", ecosystems=("python",)).verdict.skipped
+
+
+class TestThisRepository:
+    """ADR-045 D15 and I2: the engine is python, the oracle's app is node."""
+
+    def test_both_suites_and_their_figures_resolve(self):
+        m = Manifest.locate(Path(__file__).resolve().parents[1])
+        assert m.declared_ecosystems == ["python", "node"]
+        for name in ("build", "test", "lint", "coverage"):
+            assert m.command_for(name, "node", result_bundle="/r").startswith(
+                f"node oracle-app/scripts/run.mjs {name}")
+        assert m.command_for("coverage_one", "node", result_bundle="/r", selector="a.test.ts") == (
+            "node oracle-app/scripts/run.mjs coverage --coverage.reportsDirectory=/r a.test.ts")
+        assert m.command_for("coverage_report", "node", result_bundle="/r") == (
+            "cat /r/coverage-summary.json")
+        assert "src/invariant/data/oracle_app/**" in m.get("methodology.gates.non_source")

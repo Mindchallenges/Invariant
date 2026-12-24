@@ -1,0 +1,55 @@
+{
+  "$defs": {
+    "Meta": {
+      "additionalProperties": false,
+      "description": "What the app needs to know about the server before it draws anything.\n\n``signing`` and ``push`` say whether each is offered to this page now. ``warning`` is the sentence to show while the page is served without HTTPS, else null. ``plugins`` are the features built into the app, by id, and ``engine`` is invariant's own version.",
+      "properties": {
+        "engine": {
+          "type": "string"
+        },
+        "plugins": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "push": {
+          "type": "boolean"
+        },
+        "signing": {
+          "type": "boolean"
+        },
+        "warning": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "signing",
+        "push",
+        "warning",
+        "plugins",
+        "engine"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "x-owner": null,
+  "x-routes": [
+    {
+      "answer": {
+        "$ref": "#/$defs/Meta"
+      },
+      "method": "GET",
+      "path": "/api/v1/meta",
+      "request": null
+    }
+  ]
+}

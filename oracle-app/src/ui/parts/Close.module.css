@@ -1,0 +1,21 @@
+.close {
+  align-items: center;
+  background: var(--sheet-inset);
+  border: 0;
+  border-radius: var(--radius-button);
+  color: var(--color-ink);
+  cursor: pointer;
+  display: flex;
+  flex: none;
+  height: var(--target-min);
+  justify-content: center;
+  padding: 0;
+  width: var(--target-min);
+}
+
+.cross {
+  height: calc(var(--target-min) * 0.41);
+  stroke: currentcolor;
+  stroke-width: 2.4;
+  width: calc(var(--target-min) * 0.41);
+}

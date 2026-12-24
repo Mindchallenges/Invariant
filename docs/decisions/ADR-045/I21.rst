@@ -1,0 +1,363 @@
+ADR-045: I21 to I24
+===================
+
+.. dec:: ADR-045 increment 21: the documents' routes and types, a long page in parts, Mermaid in a frame of its own file, PlantUML drawn twice
+   :id: DEC_ADR_045_I21
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_045_D2, DEC_ADR_045_D11, DEC_ADR_045_I20
+   :affects: COMP_ORACLE_WEB, COMP_DOMAINS_DOCS
+
+   Designed before the code, within :need:`DEC_ADR_045_D10` and :need:`DEC_ADR_045_D11`, over
+   what :need:`DEC_ADR_045_I20` keeps, as boards 9 and 11 draw it. Each point is a *design
+   reading*.
+
+   - **As built** (2026-12-23), where the contract says more than the points below: ``Books``
+     also ``searchable`` and ``more``; ``PageRead``'s ``before`` and ``after`` are a ``Leaf``, and
+     each line of ``contents`` has its ``part``; ``PartRead`` also ``ending``, what a draft took
+     away after the last block; ``NeedRead.links`` names each target with its title and page;
+     ``Hits`` is ``says``, ``rows``, ``why``; ``View.more`` is a sentence or nothing. A page has a
+     ``view`` where one need on it is part of no other. The frame's file is named by its content.
+   - **Compressed** is only what an endpoint says may be (``packs``): the library's pages and
+     searches. The length of a compressed answer can give away a secret that stands beside text
+     somebody else chose, so no answer with a nonce, no question and not ``meta`` ever is.
+   - **The routes** of the plug-in ``oracle-documents`` (``oracle/documents/routes``). They hold
+     for increments 21 to 24, so the contract is written once. ``draft=<session>`` on any read
+     means that session's documents.
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 62 38
+
+        * - Route
+          - Answers
+        * - ``GET /documents``
+          - ``Books``
+        * - ``GET /documents/book?project=&draft=``
+          - ``BookPages``
+        * - ``GET /documents/page?project=&page=&need=&place=&draft=``
+          - ``PageRead``, with the part that holds the place
+        * - ``GET /documents/part?project=&page=&part=&edition=&draft=``
+          - ``PartRead``; 409 where the edition is another now
+        * - ``GET /documents/picture?project=&name=&draft=``
+          - the bytes
+        * - ``POST /documents/looked``: ``Looked``
+          - (nothing) (increment 22)
+        * - ``GET /documents/search?words=&project=``
+          - ``Hits`` (increment 22)
+        * - ``GET /documents/view?project=&need=&group=``
+          - ``View`` (increment 23)
+        * - ``GET /documents/tasks?project=&page=``
+          - ``TasksBehind`` (increment 24)
+        * - ``GET /notes?project=&page=``; ``POST /notes``: ``NoteSent``; ``POST /notes/change``:
+            ``NoteChanged``
+          - ``Notes`` (increment 24)
+
+   - **The types:**
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 16 84
+
+        * - Type
+          - Fields
+        * - ``Books``
+          - ``asked``, ``searching`` ("Search all five projects"), ``fresh`` (``project``,
+            ``name``, ``tint``, ``page``, ``title``, ``what``, ``when``), ``books`` (``project``,
+            ``name``, ``tint``, ``title``, ``pages``, ``says``, ``lately``, ``why`` it cannot be
+            read, or null)
+        * - ``BookPages``
+          - ``project``, ``name``, ``tint``, ``title``, ``leaves`` (``page``, ``title``, ``depth``,
+            ``part``, ``loose``)
+        * - ``PageRead``
+          - ``project``, ``name``, ``tint``, ``page``, ``over`` ("Billing, decisions"), ``title``,
+            ``line`` ("Accepted. Last changed 2 days ago."), ``asked``, ``edition``,
+            ``contents`` (``title``, ``depth``, ``place``), ``before``, ``after``, ``parts`` (how
+            many), ``shown`` (``PartRead``), ``older`` (why it is not the newest, or null),
+            ``missing`` ("1 part cannot be shown here." or null), ``view`` (a need, or null),
+            ``draft`` (``Draft`` or null)
+        * - ``PartRead``
+          - ``number``, ``blocks`` (``mark``, ``place``, ``section``, ``node``, ``changes``),
+            ``needs`` (by id: what is said above each one's text)
+        * - ``NodeRead``
+          - ``kind``, ``text``, ``has``, ``nodes``: the tree's own four, and it holds itself
+        * - ``BlockChange``
+          - ``at`` (the way to the node: numbers), ``kind`` (``new``, ``changed``, ``gone``),
+            ``node`` (what went, or null)
+        * - ``Draft``
+          - ``session``, ``task``, ``says``, ``why`` it cannot be shown (or null), ``showing``
+
+     The date of an acceptance stands in no build, so the page says "Accepted." and when the
+     page last changed, which git knows.
+   - **A long page.** This repository's backlog holds some three hundred items and over a
+     thousand nodes. ``pages`` already cuts a page at blocks into parts of some 64 kB. The first
+     answer has the title, the contents and **one** part: the one asked for by a place, else
+     the first. The app asks for the next when its end comes within two screens, and for the
+     one before by "Earlier in this page", keeping what is read where it is. A chapter far away
+     begins a new run of parts there. Parts out of sight stay in the document but are not laid
+     out (``content-visibility``); past twelve the farthest go. ``places`` is never sent. The
+     browser's own search sees what is loaded, so the page says "Search this page" and asks the
+     engine, with ``project`` and the page's name.
+   - **Drawing the tree.** ``ui/tree`` has one component a kind in a table; a kind it does not
+     know shows its text. A long table and code scroll by themselves. A need is a block with its
+     word, its title, how it stands and its links as words; its id is under Technical details.
+     No markup is ever set from a string.
+   - **Mermaid: version 13.0.0,** its one browser file (2.7 MB), an exact pin among the app's
+     packages. The build's own script puts together ``drawing/mermaid.html``: the library, sixty
+     lines of ours, the typeface in two weights as data, one inline style. The first test
+     reads every Mermaid drawing of this repository; if the new major refuses one that
+     11.12.1, the version the documents' own pages use, takes, 11.12.1 is shipped instead.
+
+     - *Its policy,* in ``build.json`` as a page's is: ``default-src 'none'``; the script by its
+       hash; ``style-src 'unsafe-inline'``; fonts and pictures from ``data:`` alone;
+       ``connect-src 'none'``; ``frame-ancestors 'self'``; ``sandbox allow-scripts``. It is sent
+       without ``X-Frame-Options``, the only file that is, and the element has ``sandbox`` too.
+       So it has an origin of its own: no cookie, no store, nothing of the page, no network.
+     - *What crosses.* The page hands the frame one end of a channel and speaks through it
+       alone. In: ``source`` and ``look`` (the colours as text, the size of type). Out:
+       ``height`` and ``width``, or ``failed``. The page takes numbers only and holds them between
+       40 and 4000 px. When the device's palette changes it sends the new look, and the frame
+       draws again.
+     - *The library's settings* are fixed: strict, no HTML in labels, base theme with our
+       colours, at most 20 000 letters and 400 lines; a drawing cannot change them.
+     - *When.* Only near the screen, three frames alive at most, the place kept at its height.
+       No answer in five seconds, or ``failed``: the source is shown as code, with "This drawing
+       cannot be shown." and why it may be. **Limit:** a frame may share the page's thread in
+       Safari, so a drawing made to be slow can hold it up for a while. It reaches nothing.
+     - *To make it larger* a tap opens it over the whole screen.
+
+   - **PlantUML twice.** The driver takes the place of the extension's own writer: for each
+     drawing it runs the project's PlantUML two times, as ``conf.py`` names the command, with
+     ``-config`` and one of the two files ``data/docs_reader/plantuml-{light,dark}.puml``, made from
+     the tokens, at double size as PNG. The body then has the source and both pictures; the
+     tree's ``diagram`` gains ``dark`` beside ``image``. At most two hundred a build, 30 s each,
+     kept by what they were made from, so an unchanged one is not drawn again. A drawing's own
+     colours stay, and the ink is the light page's or the dark one's by what it is written on.
+     One that borrows from a file is drawn in every build. Without Java or PlantUML the source is shown with "Drawing it needs Java,
+     which is not on this Mac."
+   - **The app:** ``entities/{node,parts}``, ``use-cases/{books,reading}``,
+     ``ui/{BooksScreen,PageScreen,Chapters,tree/**,Drawing,MermaidFrame}``; screens
+     ``documents`` and ``page`` (``/app/page/?project=&page=&place=``). The place is kept on
+     return by this browser alone. ``ui/parts/DrawingFrame`` is the host's, since any plug-in may draw.
+   - **By name.** The frame is a Proxy (``patterns.rst#gof.proxy``) for the library: the page
+     talks to it and never to Mermaid. The table of components names none: a
+     mapping from a kind to its component.
+
+.. dec:: ADR-045 increment 22: one index over all projects, a comparison that goes into a need, and what the user last saw
+   :id: DEC_ADR_045_I22
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_ORACLE_WEB, COMP_ORACLE_HOME
+
+   *As built* (2026-12-23): what has neither its place nor its mark in the other build is paired
+   by its words, not by order. Each mark keeps a small sketch of them, and two of one kind that
+   share about a third are one, changed. A paragraph put in another's place shares none, so it
+   is new and the other gone.
+
+   Designed before the code, within :need:`DEC_ADR_045_D10`, as boards 9, 10 and 13 draw it.
+   Each point is a *design reading*.
+
+   - **The index** is one file, ``<oracle home>/oracle/documents/search.sqlite``, derived: gone,
+     or of another shape, it is made again. ``documents/index`` is a third program after a
+     landed build, at low priority and in its time limit. It replaces one project's rows in
+     one transaction, so a reader sees the old or the new. Drafts are not searched. A project
+     that is not registered any more loses its rows at the next look.
+   - **What a row is:** one block, or one point of a list inside a need, with the project, page,
+     part, place and nearest heading, and three columns of text: ``title``, ``heading``,
+     ``text``.
+   - **Umlauts.** SQLite's ``unicode61`` takes the marks off, so "Prüfung" and "prufung" are one
+     word to it; "Pruefung" and ß are not. So the text is stored with ß as ss, and a query asks
+     for every spelling of its words: ue, ü and u, and so for the others. All three find each
+     other. The words shown are always the page's own.
+   - **What a query means.** Words apart must all be in one row; if no row has them, in one
+     page. Words in quotation marks are one phrase. The last word also finds longer ones, from
+     three letters on; a shorter word is found only as it is, "D2", "Q7". **Code** is found by
+     its pieces in order: ``core/needviews.py``, ``oracle.chain.hours`` and
+     ``DEC_ADR_045_D2`` are phrases by themselves, since the dot, the stroke and the line under
+     letters part words in text and query alike. No sign of the query language comes
+     through: every word is quoted by us. At most 200 letters, twelve words, two seconds.
+   - **The order.** First the need or page whose id or whole title was typed. Then ``bm25`` with
+     the title counted eight times, the heading three, the text once; a page stands by its best
+     row, a tie by more places. Up to three hits of one book are a row each; more are one row
+     for the book, "14 places on 6 pages", which opens in place (guideline 3). Each row has the
+     best place's words with what was found marked, as pieces and never as markup.
+   - **Without the module** (a Python whose SQLite lacks it) the field says "Searching is not
+     possible on this Mac." and why under Technical details. ``doctor`` says it too.
+   - **Comparing** is ``documents/compare``, pure: two lists of marks give the changes. Blocks
+     are paired by their place where they have one, then by their mark, then by order, so a
+     need that moved is not new. A need or a list that changed is **looked into**: its points
+     are compared the same way, as deep as they go. So one new point in a decision of forty is
+     marked, and not the whole decision. A changed paragraph is marked whole. What went is
+     shown struck through where it was. Over 6000 blocks only marks are matched, which needs no
+     order.
+   - **What a mark tree is.** ``pages`` keeps for each block its mark, its place and the same
+     of the points in it (:need:`DEC_ADR_045_I20`). It is in the first shape of what is kept,
+     so no project is built again for it.
+   - **The last look** is ``<oracle home>/web/looked/<project's fingerprint>.json``, owner-only: a
+     page's marks, how its needs stood, and when. It is written by ``POST /documents/looked``,
+     which the app sends once a page has been open and in front for five seconds, with the
+     edition it showed. One a user, for all devices. A project met for the first time is noted
+     as seen, so nothing old is called new.
+   - **"New since you last looked"** has a row a page, newest first, twenty at most and then
+     "and 12 more pages". The kind of change is the first that holds in a table: "new page";
+     "new decision", by the project's own word for a need; "decision accepted", where only how
+     it stands changed; "2 points added"; "changed". A page that only moved words says "changed".
+     It counts nothing unread anywhere else.
+   - **A draft** is compared with the landed page of the same name, both whole on disk. The
+     banner names the task and has "Show the draft", then "Show what has landed". The draft's
+     build begins with that tap and the page says "The draft is being made readable." A draft
+     that does not build says so and keeps the landed page. A new page has no landed one and
+     says "This whole page is new." The words under a run of marks are board 13's; marks are
+     told by a line at the edge and by words, besides the colour.
+   - **By name.** The index and the last looks are Repositories
+     (``patterns.rst#enterprise.repository``). The query and ``compare`` are pure
+     functions and name none.
+
+.. dec:: ADR-045 increment 23: two questions asked of the needs, boxes placed by arithmetic of our own, and the same parts as a list beside them
+   :id: DEC_ADR_045_I23
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_CORE_NEEDS, COMP_ORACLE_WEB
+
+   *As built* (2026-12-23): above twelve parts the list beside a drawing starts as one row,
+   "As a list of 29", which opens it; the drawing's box for the decision has its title. Of one
+   group over forty all parts are sent, each with ``drawn``: the forty heaviest have a box, the
+   list has every one ("40 are drawn, the list has all 43.").
+
+   Designed before the code, within :need:`DEC_ADR_045_D11`, as board 11 draws it. Each point
+   is a *design reading*.
+
+   - **core/needviews** (new, pure) has a table of questions, a Strategy each
+     (``patterns.rst#gof.strategy``): for which role of need it is asked, and the function that
+     answers. ``ask(needs, types, subject, group)`` takes the first that fits. ``core/needs.Need``
+     gains ``title`` and ``section``, which ``needs.json`` has.
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 26 74
+
+        * - Question
+          - Answer
+        * - **What a decision changes,** of a need whose role is ``decision``
+          - Its points are the decisions that are ``part_of`` it, to any depth, or itself where
+            it has none. Its parts are the needs of the role ``element`` any point links to, by
+            whatever link the project uses. A part's weight is how many points do: "9 of the
+            18 points in this decision touch it."
+        * - **What shaped a part,** of a need whose role is ``element``
+          - The decisions that link to it, gathered by the record they are ``part_of``, a box a
+            record: "4 points of this decision are about it."
+
+     An external need, a link to nothing and a link of an item are left out. Where nothing is
+     linked there is no view, and the page keeps its drawing.
+   - **``View``** has ``question``, ``title``, ``says`` ("The nine parts this decision changes.
+     Tap one."), ``subject``, ``groups`` (``id``, ``title``, ``tint`` 1 to 3), ``parts`` (``id``,
+     ``title``, ``shape``, ``group``, ``says``, ``weight``, ``page``, ``place``, ``near``: the
+     parts next to it) and ``folded`` (``group``, ``count``, ``says``).
+   - **The groups** are where the documents describe the parts: the page, or its section where
+     all are on one page. Where no two parts share a page, as with records that each have
+     one, the group is the part of the book they stand in: a frame around each box alone would
+     say nothing. The colours go round in the order of the page. The type of need gives
+     the shape, by its role, from Archviz's table; one without is a plain box.
+   - **More than forty** boxes are not drawn. Each group is then one box with its count, "Host
+     parts, 12", and a tap asks for that group alone. This record's own view has over sixty
+     parts, so it opens this way. One group over forty shows the forty heaviest and says how
+     many more the list has.
+   - **The layout is our own,** ``entities/placing.ts``: numbers in, numbers out. The subject
+     stands on top, the groups under it, as many beside each other as the width takes, the
+     boxes in rows in each group, heaviest first. Cytoscape.js is given the places (its
+     ``preset``) and draws. *Not chosen:* a layout extension (dagre 0.8 MB, fcose 8.7 MB as
+     published, elk with a library of its own). They answer how to untangle a net; these two
+     views have none, and such a layout puts boxes elsewhere each time. The map of parts, once
+     the links for it exist, may bring one.
+   - **One line a group,** from the subject to its frame, not one a part: what a line would say
+     is what the frame says.
+   - **The colours and the type** come from the app's tokens and Archviz's, read as values and
+     handed to Cytoscape.js; when the palette changes they are handed over again. It draws
+     once the typeface is there. No box can be moved, one finger scrolls the page, two make
+     the drawing larger. The library's own style element stays taken (:need:`DEC_ADR_045_D1`).
+   - **The list beside it** is not hidden and not a second reading: "As a list", under the
+     drawing, has the groups as headings and each part as a button with its sentence. A tap in
+     either marks the same part in both, says what it is and shows "Open its page". The drawing
+     itself is one picture to a screen reader, named by ``says`` and followed by the list, and
+     the keyboard goes through the list.
+   - **The example.** The page of this repository that describes the settings' own parts gets
+     ``uses`` links between them, and its hand-drawn picture goes. Those parts are new with
+     stage C, so no other session's page is touched. It shows "What shaped a part"; the
+     links are what a later map needs.
+   - **By name.** Views are value objects (``patterns.rst#domain.value-object``); ``placing`` is
+     arithmetic and names none.
+
+.. dec:: ADR-045 increment 24: a note is a record first, filed by one command that can be repeated, tried until it is in, and marked where it was made
+   :id: DEC_ADR_045_I24
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_DOMAINS_WORKITEM, COMP_CMD_ITEMS, COMP_DOMAINS_RECORDCOMMIT, COMP_ORACLE_TALK, COMP_ORACLE_WEB
+
+   Designed before the code, within :need:`DEC_ADR_045_D12`, as boards 11 and 12 draw it. Each
+   point is a *design reading*.
+
+   .. mermaid::
+
+      stateDiagram-v2
+          [*] --> Kept: Add to the backlog
+          Kept --> InBacklog: filed and committed
+          Kept --> Kept: the project is busy, tried again
+          Kept --> Refused: private text in it, or the words are not taken
+          Refused --> Kept: the words were changed
+          Refused --> [*]: taken back
+          Kept --> [*]: taken back
+          InBacklog --> Landed: its item is done
+
+   - **The store** is ``<oracle home>/web/notes.json``, owner-only, written whole under a lock
+     before the page is answered (``documents/notebook``). A note holds ``id`` (12 hex),
+     ``once``, ``project``, ``page``, ``need``, ``place``, ``heading``, ``quote``, ``words``,
+     ``at``, ``device``, ``state``, ``item``, ``tries``, ``next``, ``why`` and ``ended``.
+     ``once`` is made by the app when the sheet opens, so a second tap, or sending again
+     after a lost answer, is the same note. A note is kept while its section's page is there
+     and for 90 days after its item is done.
+   - **Filing** is a port, ``Filer.file(note)``, which answers the item's id, ``Busy`` or
+     ``Refused``, each with a sentence. The CLI fills it with ``invariant item new idea --title …
+     --body-file … --commit --once <note's id> --json`` in the main checkout.
+
+     - ``--commit`` commits that one write whatever ``items.commit_on_write`` says, and first
+       refuses, with exit 3 and nothing written, while the items' file has an unsaved change,
+       a merge or a rebase is under way or the items' lock is held. These are the
+       conditions of a setting, asked by the same function (``domains/recordcommit.why_busy``).
+     - ``--once`` looks for the mark in the backlog before writing and answers the item that
+       has it. So a note whose item was made just before a crash is not filed twice.
+     - *The item.* Title: the note's first sentence, at most 90 letters. Body: the words, the
+       sentence it is about as a quotation, where it is ("On: Tokens, in The panel", as a link
+       of the backlog's own form, to the need where there is one), and last "Oracle note
+       <id>". It names no design (``docs.items-carry-no-design``).
+
+   - **Trying again.** The documents' thread asks what is due: after one minute, then twice as
+     long each time up to 15 minutes, and at once when the project's main branch has moved.
+     It never gives up; after a day it is a card under Needs you: "A note for Billing is not in
+     its backlog yet", with why and "Try now".
+   - **Privacy** is asked twice: before keeping, so a password never stands in the note's file,
+     and by the command. The sheet stays open with the words that caused it marked, and
+     nothing was kept.
+   - **To the running session** is offered where one works in the project; it is one ordinary
+     message by :need:`DEC_ADR_029_D5` with its five seconds of Undo: the place, the sentence
+     and the words. It is no note of the backlog, and the section says "Sent to the running
+     session." **It needs the conversation under** ``/api/v1`` (increment 15). Until that is
+     there ``Notes`` says ``session`` null and the button is not drawn, as for every action the
+     app cannot carry out; the rest of this increment does not wait.
+   - **The marks.** ``GET /notes`` answers each note with its place, words, ``says``, ``tone``
+     and, where known, the item: "Not in the backlog yet: the project is busy.", "In the
+     backlog.", "Being worked on.", "The work has landed.", "It was dropped." How an item
+     stands is read from the titles' own read of the backlog. A section is found again by its
+     place, else by its heading; else the note stands at the top with "On a section that is
+     gone". A mark is a button beside "Leave a note" that says how many.
+   - **What a note is about.** "Leave a note" is at each heading and at each need. Text the
+     reader has marked is the sentence, else the section's first one; at most 300 letters.
+     The words: at most 2000.
+   - **From a task to its design** is ``documents/tasks``: an entry's increment, its item's
+     ``decided_by``, then the pages its landing changed, in that order, each only where the
+     landed build has the page. It gives the action "Read its design" to a stop
+     (:need:`DEC_ADR_045_I5`) and opens the need's place. **Back:** the same table read the
+     other way gives "Tasks behind this page", what is open first, five and then "and 8 more",
+     each with "Show it on the line", which opens the queues at that stop.
+   - **By name.** The notebook is a Repository (``patterns.rst#enterprise.repository``), ``Filer``
+     an Adapter's port (``patterns.rst#gof.adapter``). The states are a table, as a question's
+     are.

@@ -23,6 +23,10 @@
    the only module ``cli/main.py`` imports, over ``asking``, ``writes`` and
    ``command``; ``init`` requires it.
 
+   It is handed ``allow``, which answers the write plan once the user allowed what
+   is locked in it (``cli/setting_allowing``), and is told when it is written
+   (:need:`DEC_ADR_045_I17`)
+
    **Never does:** decide a default or a level; ``core/questionnaire`` does.
    Emit, or register its parser: the composition root does.
 

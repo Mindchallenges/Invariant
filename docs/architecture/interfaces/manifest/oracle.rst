@@ -225,52 +225,33 @@ Whoever adds a file lets more run together, and two tasks that change the same l
 when the second one lands. A build of invariant that does not know the key refuses the whole
 configuration, so set it once every checkout that reads it runs a build that does.
 
-Every setting, its order and its lock (ADR-045, accepted, not built)
---------------------------------------------------------------------
+Questions to the user (ADR-045)
+-------------------------------
 
-:need:`DEC_ADR_045` lets every key on this page be changed from the oracle. A
-change made there that makes one looser is signed with the user's passkey; at the
-Mac's keyboard the typed confirmation stands, as for a check today (its
-:ref:`rulings 3 to 5 <adr-045-ruling-3>` and :ref:`27 <adr-045-ruling-27>`).
+.. code:: yaml
 
-- **One description** of every key: its name and one sentence in plain words,
-  its choices from safest to freest, and its lock (free, looser, always). It is
-  data the engine loads (``core/settings``), and the page, ``config show``,
-  ``config set``, the edit hook and the landing read it. A key without an entry
-  fails the suite (:need:`DEC_ADR_045_D5`). The whole table is
-  :need:`DEC_ADR_045_D8`.
-- **Two yardsticks, one order.** "Loosening a built-in" above compares a level
-  with the ``standard`` profile, at every load. A lock compares a value with
-  the one before the change. Both ask ``core/rulings`` which level is looser.
-- **``config set``** writes the project's own level, or each project's, or the
-  Mac's file for a setting of the Mac; validates the whole result first; keeps
-  comments; and commits what it wrote in the main checkout
-  (:need:`DEC_ADR_045_D6`).
-- **New keys** for an agent's questions (:need:`DEC_ADR_045_D18`,
-  :need:`DEC_ADR_045_D22`): ``oracle.questions.where`` (``both``, ``oracle`` or
-  ``window_first``; default ``both``), ``oracle.questions.window_minutes``
-  (default 10, read under ``window_first``), ``.keep_days`` (default 30),
-  ``.incomplete`` (``refuse`` or ``mark``), and for a spoken answer
-  (:need:`DEC_ADR_045_D23`) ``.voice_when`` (``standstill`` or ``waiting``),
-  ``.voice_after`` (15 minutes, null for never) and ``.voice_hours`` (whole
-  hours, 8 to 21).
-- **At the landing,** ``config.changes_signed`` refuses a locked key that got
-  looser with neither a verified record in ``signed-rulings.jsonl`` nor a new
-  confirmation under ``enforcement.rulings`` (``setting.<key>``, with its value), and
-  ``config.rulings_by_user`` refuses an agent's edit that would do it
-  (:need:`DEC_ADR_045_D7`).
+   oracle:
+     questions:
+       where: both            # both | oracle | window_first: where a question is shown first
+       window_minutes: 10     # under window_first, how long the window has it alone
+       incomplete: refuse     # refuse | mark: a question without enough to decide
+       keep_days: 30          # days a question that is over is kept
+       voice_when: standstill # standstill | waiting: when one may be offered aloud
+       voice_after: 15        # minutes unanswered until then; null: never
+       voice_hours: [8, 21]   # whole local hours; null: at any hour
 
-.. mermaid::
+What becomes of a question an agent asks (:need:`DEC_ADR_045_D18`, :need:`DEC_ADR_045_D19`,
+:need:`DEC_ADR_045_D22`, :need:`DEC_ADR_045_D23`). ``where: oracle`` leaves one line in the window,
+"A question waits for you in Oracle."; ``window_first`` holds the notice back for
+``window_minutes``. ``incomplete: mark`` shows a question that leaves out what the user needs, with
+what is missing named, instead of sending it back to its agent. After ``keep_days`` a question that is
+over is deleted with everything sent for it. The three ``voice_*`` keys say when a question nobody
+answered is offered aloud, with one alert more (:need:`DEC_ADR_045_I11`): under ``standstill`` once its
+agent has had nothing left to do for ``voice_after`` minutes, under ``waiting`` that long after it was
+asked, and only inside ``voice_hours``, a span that may go over midnight (``[22, 6]``). They act where an
+answer can be spoken on this Mac (``invariant oracle speech install``). Refused at load, naming the key: a
+word outside those, a number of minutes or days that is not one, hours as ``hours`` refuses them, and
+any other key under ``oracle.questions``.
 
-   flowchart TD
-       C[A change to a setting] --> L{Its lock}
-       L -- free --> W[Written]
-       L -- looser --> D{Looser than before?}
-       D -- no --> W
-       D -- "yes, or not comparable" --> S{Signed with the passkey, or confirmed at the Mac's keyboard?}
-       L -- always --> S
-       S -- yes --> K[Written, the signature or the confirmation kept beside it]
-       S -- no --> N[Nothing is written]
-       H[A hand edit] --> D2{A locked key got looser?}
-       D2 -- no --> G[It lands]
-       D2 -- "yes, with no record" --> R[The landing refuses it]
+Every key on this page and the others is described once, with its order and its lock, on
+:doc:`settings`.

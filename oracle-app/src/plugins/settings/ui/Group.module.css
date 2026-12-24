@@ -1,0 +1,88 @@
+.group {
+  background: var(--color-panel);
+  border-radius: var(--radius-card);
+  min-width: 0;
+  padding: var(--gap-wide) var(--gap-wide) var(--gap-tight);
+}
+
+.title {
+  font-size: var(--type-line-name);
+  font-weight: var(--weight-800);
+  padding-bottom: var(--gap-tight);
+}
+
+.rows {
+  list-style: none;
+}
+
+.row {
+  border-top: thin solid var(--color-rule);
+}
+
+.whole {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  font: inherit;
+  font-size: var(--type-row-least);
+  gap: var(--gap-tight) var(--gap);
+  justify-content: space-between;
+  line-height: 1.375;
+  min-height: calc(var(--target-min) * 1.25);
+  padding: var(--gap-tight) 0;
+  text-align: start;
+  text-decoration: none;
+  width: 100%;
+}
+
+/* The value stands at the right while both fit, and under the name where a
+   long one or a large text leaves no room. */
+.name {
+  display: grid;
+  flex: 1 1 calc(var(--type-row-least) * 8);
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.under {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+}
+
+.stands {
+  align-items: center;
+  display: inline-flex;
+  gap: var(--gap-tight);
+  margin-inline-start: auto;
+  max-width: max(52%, calc(var(--type-row-least) * 10));
+  min-width: 0;
+}
+
+.value {
+  -webkit-box-orient: vertical;
+  display: -webkit-box;
+  font-weight: var(--weight-700);
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-align: end;
+}
+
+.leads {
+  fill: none;
+  flex: none;
+  height: var(--type-second-line-most);
+  stroke: var(--color-dim);
+  stroke-linecap: round;
+  stroke-width: 2;
+  width: var(--type-second-line-most);
+}
+
+.more {
+  font-weight: var(--weight-700);
+}

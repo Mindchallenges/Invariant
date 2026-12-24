@@ -118,6 +118,19 @@
    after a fresh look, tries a start that does not come up once more, then
    fails its entry and goes on, up to ``1 + oracle.chain.failover`` in a row.
 
+   Before the weekly usage stands one more hold, ``unallowed``
+   (``unallowed_hold``, :need:`DEC_ADR_045_I17`): a value in the user's own file
+   that is looser than they allowed, asked of the injected ``unallowed`` at each
+   tick. Nothing starts by itself and one notice says why, until it is put back
+   or signed; no greenlight lifts it, and a hand-over's claim is refused. A start
+   by the user is not held. A list that cannot be read holds too.
+
+   Every followed start's end passes one place, which tells whoever listens
+   (``ended``, the CLI fills it with ``oracle/history``) before the ledger is
+   written (:need:`DEC_ADR_045_I5`). ``type_line`` is the one way the watcher's
+   steps type into a window. A session that waits on its own question is passed
+   over by the health check (:need:`DEC_ADR_045_I8`).
+
    **Never does:** write a project's record (the CLI's ``ChainHands`` do,
    through ``domains/queue``); open a window itself; type into or close one
    itself (the hands do); import ``hosts/``; replace a ledger it cannot read.

@@ -43,12 +43,17 @@ class NotifyError(InvariantError):
 
 @dataclass(frozen=True)
 class Notification:
-    """One message for the person. ``sound`` ``None`` is a silent banner."""
+    """One message for the person. ``sound`` ``None`` is a silent banner.
+
+    ``opens`` is where a tap on it leads, an address on the page's own origin
+    (ADR-045 I9). A channel that opens nothing passes over it.
+    """
 
     title: str
     message: str
     subtitle: str = ""
     sound: str | None = None
+    opens: str = "/"
 
 
 class Notifier(Protocol):

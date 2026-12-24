@@ -16,5 +16,8 @@
    (``yields_to_held_content``) when another detected ecosystem holds every
    ``.py`` file the project has (:need:`DEC_ADR_015_B118`).
 
+   ``setup_files``: ``pyproject.toml`` and ``uv.lock`` are its own, so a change to
+   one is judged by its suite (:need:`DEC_ADR_045_I3`).
+
    **Never does:** run a tool found only on ``PATH`` when the manifest names
    one.

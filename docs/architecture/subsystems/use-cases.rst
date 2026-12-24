@@ -39,6 +39,12 @@ What the use cases call, each arrow with what it carries:
            TELLINGD["telling (ADR-046 D14): what each side is told, and in which words"]
            PATCHESD["patches (ADR-046 D14): ask, offer, apply, decline, withdraw"]
            LOOKSD["looks (ADR-046 D22): a task says its files"]
+           QUESTD["questions (ADR-045 I8): the steps, Witness, AnswerChannel"]
+           SETD["settings (ADR-045 I17): plan, apply, the Approval port"]
+           SETPLACED["settingplaces: ProjectPlace, MacPlace"]
+           SETSIGNED["settingsigned: BySignature"]
+           SETREADD["settingread: Standing"]
+           MACSETD["macsettings: accepted.json"]
        end
        CBUILDS["core: builds"]
        CDOCFMT["core: docformat"]
@@ -51,6 +57,15 @@ What the use cases call, each arrow with what it carries:
        CMDCONV["core: mdconvert"]
        CMODELLINE["core: modelline"]
        CMOVEPROOF["core: moveproof"]
+       CSUITES["core: suites"]
+       CSET["core: settings and its parts"]
+       CACCEPTED["core: accepted"]
+       CINPLACE["core: inplace, textfile"]
+       CRULINGS["core: rulings"]
+       CSIGNSTORE["core: signingstore"]
+       CHOME["core: home"]
+       CQUESTION["core: questions, questiondraft"]
+       CPICT["core: pictures"]
        CNEEDS["core: needs"]
        CNUMBERS["core: numbers"]
        CPARTS["core: parts"]
@@ -97,9 +112,8 @@ What the use cases call, each arrow with what it carries:
        OVERDOM -- "current, history, machine_for, record_verdicts: the user's fail" --> PIPELINE
        OVERDOM -- "overturnable, overturn_record, follow-up title, body and brief" --> CVERD
        GDOM -- "the ruled entry's signed key (ADR-037 D4)" --> CGUIDE
-       QUEUED -- "ModelLine: whether an entry's model needs the user's signature (ADR-037 D22)" --> CMODELLINE
+       QUEUED -- "ModelLine: whether an entry's model needs the user's signature; forbidden_entry: one on the forbidden list refused (ADR-037 D22)" --> CMODELLINE
        QUEUED -- "Confirmation, RECORD_PREFIX: an entry's signed plan (ADR-037 D23)" --> CSIGNING
-       QUEUED -- "forbidden_entry: an entry's model on the forbidden list refused (ADR-037 D22)" --> RULES
        QUEUED -- "declared, vet_reason: what an entry changes, or why nobody can say (ADR-046 D2)" --> PARTSD
        QUEUED -- "common_files, unless the CLI injects another (ADR-046 D3)" --> CCOMMON
        QUEUED -- "Common: the common files, as its caller gives them (ADR-046 D3)" --> CPARTS
@@ -150,6 +164,27 @@ What the use cases call, each arrow with what it carries:
        PIPELINE -- "run_builds: arming, build_record (ADR-041 inc 1)" --> CBUILDS
        PIPELINE -- "run_lints: lint_record (ADR-041 inc 2)" --> CLINTS
        PIPELINE -- "run_lints: arming (ADR-041 inc 2)" --> CBUILDS
+       PIPELINE -- "coverage_entry, last_tests, by_owner: a run kept and read by its ecosystem (ADR-045 I3)" --> CSUITES
+       QUESTD -- "MOVES, taken; lacking, build: the rules it steps by" --> CQUESTION
+       QUESTD -- "look: a photo sent" --> CPICT
+       SETD -- "find, compare, locked, warning; COMMAND" --> CSET
+       SETD -- "edited: the text with the change" --> CINPLACE
+       SETD -- "SETTING_PREFIX, PROFILE_KEY: the rulings a change needs" --> CRULINGS
+       SETD -- "Confirmation, Part, SignedRecord" --> CSIGNING
+       SETD -- "RulingLog: the record first" --> CSIGNSTORE
+       SETD --> SETPLACED
+       SETPLACED -- "with_level: the configuration a text would make" --> MANIFEST
+       SETPLACED -- "parse_user_config" --> CHOME
+       SETPLACED -- "own_level, setting_log; the user's word beside a value" --> CRULINGS
+       SETPLACED -- "Unaccepted: what stands unasked" --> CACCEPTED
+       SETPLACED -- "under_way, dirty paths" --> GIT
+       SETPLACED -- "the commit in the main checkout" --> RECCOMMIT
+       SETSIGNED -- "Approval, by the passkey" --> SETD
+       SETSIGNED -- "RulingSigning, Held" --> SIGNDOM
+       SETREADD -- "in_words, value_of, signed_for, confirmed_for" --> CSET
+       SETREADD --> CACCEPTED
+       MACSETD --> CACCEPTED
+       MACSETD --> SETPLACED
        WORKITEM --> ITEMS
        WORKITEM -- "take: a new item's number (ADR-046 D11)" --> CNUMBERS
        DOCSD -- "Kind, take, following: a new decision record's number (ADR-046 D11)" --> CNUMBERS
@@ -164,7 +199,7 @@ What the use cases call, each arrow with what it carries:
        DOCPAGESD -- "plan_problems, parse_plan, expand, cut, compose, moved" --> CPAGEMOVES
        DOCPAGESD -- "split_record" --> CRECORDCUT
        DOCPAGESD -- "proof, before anything is written" --> CMOVEPROOF
-       DOCPAGESD -- "limit_of, length, render_signpost" --> CPAGES
+       DOCPAGESD -- "limit_of, length, render_signpost, section_text" --> CPAGES
        DOCPAGESD -- "is_generated, alone_directives, RECORDS_DIR" --> CPAGECHECK
        DOCPAGESD -- "level_of, levels_of" --> CLEVELS
        DOCPAGESD -- "types_of, tree_files, prefixes_of" --> CNEEDS
@@ -203,7 +238,7 @@ What the use cases call, each arrow with what it carries:
        WORKITEM --> GIT
        PIPELINE --> adapters
        DOCSD -- "plan_starter: the docs starter's templates (ADR-018 D11)" --> SCAFFOLD
-       GDOM -- render_checklist, split_managed, for show; ROLE_PHASES, phases_for, select, render_selected, for show --phase --> CGUIDE
+       GDOM -- "render_checklist, split_managed, for show; ROLE_PHASES, phases_for, select, render_selected, for show by phase" --> CGUIDE
        GDOM -- plan_render, plan_baseline, ruleset_or_refuse, touched_paths, policy_relpath --> RULES
        GDOM -- plan_verdicts, read_standings --> RULES
        GDOM -- record_verdicts --> PIPELINE

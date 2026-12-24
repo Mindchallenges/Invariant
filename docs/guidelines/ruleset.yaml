@@ -47,9 +47,49 @@ plugins:
   severity: blocker
   evidence: imports          # imports | fitness | judgement
   host:
-    composition_root: ["src/invariant/cli/main.py"]     # globs: the only host code that imports a plug-in's entry
+    composition_root:        # globs: the only host code that imports a plug-in's entry
+      - "src/invariant/cli/main.py"
+      - "oracle-app/src/plugins/registry.ts"
     sdk:
-      surface: []            # globs: the only host code a plug-in imports
+      # globs: the only host code a plug-in imports, file by file (DEC_ADR_045_I4B)
+      surface:
+        # what the Oracle's app lends its plug-ins, and what their tests stand on
+        - "oracle-app/src/sdk/**"
+        - "oracle-app/tests/a-host.ts"
+        - "oracle-app/tests/a-screen.tsx"
+        - "oracle-app/tests/hand-clock.ts"
+        # what the oracle lends the features' halves in the engine
+        - "src/invariant/oracle/contract/**"
+        - "src/invariant/oracle/exchange.py"
+        - "src/invariant/oracle/home.py"
+        - "src/invariant/oracle/reads.py"
+        - "src/invariant/oracle/routes.py"
+        - "src/invariant/oracle/signedruns.py"
+        - "src/invariant/oracle/slots.py"
+        - "src/invariant/oracle/speech.py"
+        # what they use of the use cases and of the entities
+        - "src/invariant/domains/docs.py"
+        - "src/invariant/domains/questions.py"
+        - "src/invariant/domains/settingplaces.py"
+        - "src/invariant/domains/settingread.py"
+        - "src/invariant/domains/settings.py"
+        - "src/invariant/core/accepted.py"
+        - "src/invariant/core/errors.py"
+        - "src/invariant/core/git.py"
+        - "src/invariant/core/manifest.py"
+        - "src/invariant/core/needs.py"
+        - "src/invariant/core/needviews.py"
+        - "src/invariant/core/pictures.py"
+        - "src/invariant/core/plainwords.py"
+        - "src/invariant/core/questions.py"
+        - "src/invariant/core/questionstore.py"
+        - "src/invariant/core/settings.py"
+        - "src/invariant/core/settings_orders.py"
+        - "src/invariant/core/settings_values.py"
+        - "src/invariant/core/settings_words.py"
+        - "src/invariant/core/signing.py"
+        - "src/invariant/core/spoken.py"
+        - "src/invariant/core/store.py"
       version: null          # the surface's semantic version, MAJOR.MINOR.PATCH
       compat_test: null      # the selector of the surface's compatibility check
     ports:
@@ -57,11 +97,13 @@ plugins:
       flags: []              # globs of an optional runtime-flag port
     slots: []                # the host's extension points: [{id, title}]
   kit:                       # named parts, globs relative to a plug-in's root
-    tests: ["test_*.py", "*/test_*.py", "*_test.py", "conftest.py", "*/conftest.py", "tests", "*/tests", "test", "*/test"]
+    tests: ["test_*.py", "*/test_*.py", "*_test.py", "conftest.py", "*/conftest.py", "tests", "*/tests", "test", "*/test", "*.test.ts", "*.test.tsx"]
   namespaces: []             # [{kind, in, key}]: settings, words, routes, data
   separator: "."
   registries:                # the project's own files listing the plug-ins
-    presence: {"path": "src/invariant/cli/main.py", "entry": "(?<![\\w.])sub\\.add_parser\\(\\s*\"(?P<id>[a-z0-9]+(?:-[a-z0-9]+)*)\""}
+    presence:
+      - {"path": "src/invariant/cli/main.py", "entry": "(?<![\\w.])sub\\.add_parser\\(\\s*\"(?P<id>[a-z0-9]+(?:-[a-z0-9]+)*)\""}
+      - {"path": "oracle-app/src/plugins/registry.ts", "entry": "^ {2}\"(?P<id>[a-z0-9]+(?:-[a-z0-9]+)*)\": \\w+,$"}
     tiers: {path: null, entry: null}
   capabilities: [network, storage, files, purchases, notifications, location, camera, microphone]
   capability_surfaces: {}    # capability: [SDK globs that hand it out]
@@ -186,6 +228,11 @@ plugins:
       root: "src/invariant/cli/commands/oracle"
       paths: ["src/invariant/cli/commands/oracle/**", "src/invariant/oracle/tui.py"]
       entry: ["src/invariant/cli/commands/oracle/__init__.py"]
+    - id: "ask"
+      title: "invariant ask"
+      root: "src/invariant/cli/commands/ask"
+      paths: ["src/invariant/cli/commands/ask/**"]
+      entry: ["src/invariant/cli/commands/ask/__init__.py"]
     - id: "hooks"
       title: "invariant hooks"
       root: "src/invariant/cli/commands/hooks"
@@ -211,6 +258,26 @@ plugins:
       root: "src/invariant/cli/commands/context"
       paths: ["src/invariant/cli/commands/context/**"]
       entry: ["src/invariant/cli/commands/context/__init__.py"]
+    - id: "oracle-queues"
+      title: "the Oracle app's Lines"
+      root: "oracle-app/src/plugins/queues"
+      paths: ["oracle-app/src/plugins/queues/**", "src/invariant/oracle/lines.py", "src/invariant/oracle/linecards.py", "src/invariant/oracle/linehalts.py", "src/invariant/oracle/lineroutes.py", "src/invariant/oracle/linescreens.py", "src/invariant/oracle/linewords.py", "src/invariant/oracle/stopkinds.py", "src/invariant/oracle/stopsheet.py"]
+      entry: ["oracle-app/src/plugins/queues/index.ts", "src/invariant/oracle/lineroutes.py"]
+    - id: "oracle-documents"
+      title: "the Oracle app's Library"
+      root: "oracle-app/src/plugins/documents"
+      paths: ["oracle-app/src/plugins/documents/**", "src/invariant/oracle/documents/**"]
+      entry: ["oracle-app/src/plugins/documents/index.ts", "src/invariant/oracle/documents/feature.py"]
+    - id: "oracle-settings"
+      title: "the Oracle app's Settings"
+      root: "oracle-app/src/plugins/settings"
+      paths: ["oracle-app/src/plugins/settings/**", "src/invariant/oracle/settings.py"]
+      entry: ["oracle-app/src/plugins/settings/index.ts", "src/invariant/oracle/settings.py"]
+    - id: "oracle-questions"
+      title: "the Oracle app's questions"
+      root: "oracle-app/src/plugins/questions"
+      paths: ["oracle-app/src/plugins/questions/**", "src/invariant/oracle/questions.py"]
+      entry: ["oracle-app/src/plugins/questions/index.ts", "src/invariant/oracle/questions.py"]
 rules:
   - id: layers.only-the-cli-imports-the-oracle
     section: layers

@@ -1,0 +1,39 @@
+.open {
+  display: grid;
+  font-size: var(--type-row-most);
+  gap: var(--gap-tight);
+  grid-template-columns: minmax(0, 1fr);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.heading {
+  font-size: var(--type-reading);
+  font-weight: var(--weight-700);
+  margin: 0;
+}
+
+.card {
+  background: var(--color-panel);
+  border-radius: var(--radius-card);
+  display: grid;
+  gap: var(--gap);
+  justify-items: start;
+  margin-top: var(--gap);
+  padding: var(--gap-wide);
+}
+
+.answer {
+  font-size: var(--type-line-name);
+  font-weight: var(--weight-700);
+  white-space: pre-line;
+}
+
+.why {
+  color: var(--color-warn);
+  font-size: var(--type-second-line-most);
+}
+
+.dim {
+  color: var(--color-dim);
+}

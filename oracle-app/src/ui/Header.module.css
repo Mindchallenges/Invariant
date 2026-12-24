@@ -1,0 +1,64 @@
+/* The bar stands at the right where there is room, and under the title on a phone. */
+.row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  justify-content: space-between;
+}
+
+/* The title at its left and today's page at its right, across the whole phone. */
+.head {
+  align-items: center;
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 0 var(--gap);
+  justify-content: space-between;
+}
+
+.today {
+  align-items: center;
+  color: var(--color-dim);
+  display: flex;
+  font-size: var(--type-second-line-most);
+  min-height: var(--target-min);
+}
+
+.title {
+  font-size: var(--type-title);
+  font-weight: var(--weight-800);
+  line-height: 1.1;
+}
+
+.screens {
+  min-width: 0;
+}
+
+/* Under each other where not even the narrow room beside the labels is left; the
+   corners are those of one row then too. */
+.bar {
+  background: var(--color-panel);
+  border-radius: calc(var(--target-min) / 2);
+  display: flex;
+  flex-wrap: wrap;
+  list-style: none;
+}
+
+/* The room beside a label is 12 px on a phone and 20 on a Mac, as the side margin grows. */
+.tab {
+  align-items: center;
+  border-radius: calc(var(--target-min) / 2);
+  color: var(--color-ink);
+  display: flex;
+  font-size: var(--type-button);
+  font-weight: var(--type-button-weight);
+  min-height: var(--target-min);
+  padding: 0 calc(var(--gap-tight) + var(--margin-side) / 3);
+  text-decoration: none;
+}
+
+.tab[aria-current] {
+  background: var(--color-ink);
+  color: var(--color-bg);
+}

@@ -1,0 +1,38 @@
+.whole {
+  display: grid;
+  gap: var(--gap-tight);
+  justify-self: stretch;
+}
+
+.label {
+  font-weight: var(--weight-700);
+}
+
+/* Never below 16 px: an iPhone zooms the page into a smaller field. */
+.field {
+  background: var(--color-bg);
+  border: thin solid var(--color-edge);
+  border-radius: var(--radius-card);
+  color: var(--color-ink);
+  font-family: inherit;
+  font-size: var(--type-reading);
+  line-height: var(--type-reading-line);
+  min-height: var(--button-height);
+  padding: var(--gap-tight) var(--gap);
+  resize: vertical;
+  width: 100%;
+}
+
+.about {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+}
+
+.left {
+  color: var(--color-ink);
+  display: block;
+}
+
+.about:empty {
+  display: none;
+}

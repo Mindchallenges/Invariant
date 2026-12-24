@@ -65,4 +65,21 @@
    ``session parts``; the entry a session took up, noted at ``session start``; and the step's hand to the
    shared files, which answers only while a batch is on.
 
+   ``oracle web`` puts the app together (:need:`DEC_ADR_045_I4`,
+   :need:`DEC_ADR_045_I5`): ``_ORACLE_FEATURES``, one table from a feature's id to
+   what makes its ``Contribution`` and to ``doctor``'s rows about it, the one place
+   that leads to a feature's modules (:need:`DEC_ADR_045_I4B`); the reads' ``Reader``,
+   whose last document the features share; the talk seam, the talker and the signing
+   desk they lend. ``_working`` begins what a feature does in the background when the
+   page is served and ends it after: the library's builds, a thread of the web agent,
+   made with the library (``_oracle_builds``).
+   ``oracle watch`` is given the questions' step, and the chain's step the
+   history it tells each end. ``ask``, ``config`` and ``queue``'s verbs are handed
+   their ports (:need:`DEC_ADR_045_I7`, :need:`DEC_ADR_045_I8`,
+   :need:`DEC_ADR_045_I17`).
+
+   For the settings it hands ``_setting_facts`` and ``_mac_settings_watched`` to every
+   ``RuleContext`` and to ``SessionDomain``, and ``unallowed`` to the chain's step, the
+   limits of a hand-over and ``oracle next`` (:need:`DEC_ADR_045_I17`).
+
    **Never does:** hold policy of its own; a command asks a domain or a rule.

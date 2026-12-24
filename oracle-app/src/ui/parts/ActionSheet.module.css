@@ -1,0 +1,39 @@
+.said {
+  display: grid;
+  gap: var(--gap);
+}
+
+.dim {
+  color: var(--color-dim);
+}
+
+.bad {
+  color: var(--color-bad);
+  font-weight: var(--weight-700);
+}
+
+.ends {
+  padding-left: var(--gap-wide);
+}
+
+.output {
+  justify-self: stretch;
+  min-width: 0;
+}
+
+.summary {
+  align-content: center;
+  cursor: pointer;
+  min-height: var(--target-min);
+}
+
+.text {
+  background: var(--color-panel);
+  border-radius: var(--radius-card);
+  font-size: var(--type-second-line-least);
+  line-height: 1.5;
+  margin: 0;
+  overflow: auto;
+  padding: var(--gap);
+  white-space: pre-wrap;
+}

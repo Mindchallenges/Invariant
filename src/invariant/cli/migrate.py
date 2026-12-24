@@ -70,6 +70,7 @@ def to_store(args) -> tuple[dict[str, Any], str]:
     from ..adapters.sphinx import HOMES as SPHINX_HOMES
     from ..core.stores import link_repo
     from .main import Context, _ensure_store_hooks, _release_docs
+    from .setting_wiring import wrote_in_mac_file
 
     cwd = Path.cwd()
     ctx = Context(required=False)
@@ -92,6 +93,7 @@ def to_store(args) -> tuple[dict[str, Any], str]:
             f"store {plan.store}"
         )
         linked = link_repo(plan.top, plan.store)
+        wrote_in_mac_file("repos")
         done.append(f"linked {linked.key} to it in the user level")
         hook_notes = _ensure_store_hooks(plan.store)
 
@@ -288,6 +290,7 @@ def queue_to_store(args) -> tuple[dict[str, Any], str]:
     ``(payload, text)``."""
     from ..core.stores import link_repo
     from .main import Context, _ensure_store_hooks
+    from .setting_wiring import wrote_in_mac_file
 
     cwd = Path.cwd()
     ctx = Context(required=False)
@@ -309,6 +312,7 @@ def queue_to_store(args) -> tuple[dict[str, Any], str]:
         hook_notes = _ensure_store_hooks(plan.store)
         store_sha = storemigrate.commit_data_store(plan)
         linked = link_repo(plan.top, plan.store)
+        wrote_in_mac_file("repos")
         done.append(f"linked {linked.key} to it in the user level")
 
         session = ctx.sessions.start(TASK_QUEUE, parked=True)
@@ -857,6 +861,7 @@ def _finish_repo(move: dict, main: Path) -> list[str]:
     from ..core.identity import repo_identity
     from ..core.stores import unlink_repo
     from .main import Context
+    from .setting_wiring import wrote_in_mac_file
 
     lines: list[str] = []
     wiring = move.get("wiring") or {}
@@ -880,6 +885,7 @@ def _finish_repo(move: dict, main: Path) -> list[str]:
     )]
     try:
         removed_keys = unlink_repo([k for k in keys if k], Path(move.get("store", "")))
+        wrote_in_mac_file("repos")
         lines.append(
             f"the user level's link of {', '.join(removed_keys)} to store "
             f"{Path(move.get('store', '')).name} is removed"

@@ -22,6 +22,8 @@ An adapter is a Python class exposing ecosystem knowledge:
        def command_hazards(self, command: str, *, device_named: bool = False) -> CommandReading: ...  # ADR-041 D6
        def command_reading(self, command: str, *, device_named: bool = False) -> CommandReading: ...  # asked by every run
        def references(self, path: Path, relative: Path, root: Path) -> list[Reference] | None: ...  # ADR-012 D4
+       def owns_path(self, path: Path) -> bool: ...                # ADR-045 I3
+       setup_files: tuple[str, ...]
        def can_import(self, relative: Path) -> bool | None: ...  # DEC_ADR_012_B188
        def markers(self, relative: Path, text: str) -> list[Marker] | None: ...  # ADR-041 D7
        def is_generated(self, relative: Path, text: str) -> bool: ...
@@ -53,12 +55,19 @@ positive evidence — the base answer is "full" for nothing extra and doubt for
 anything else. Python reads pytest's narrowing arguments (a positional, ``-k``,
 ``-m``, ``--lf``, ``--ff``, ``--deselect``) and its known non-narrowing options;
 Swift reads ``-only-testing:`` and doubts ``-skip-testing:``; node claims nothing
-past the bare script (ADR-010 D5).
+past the bare script but ``--coverage`` alone, which measures a run and leaves
+none of it out (ADR-010 D5).
 
 ``owns_selector`` is asked only where several ecosystems are declared, to
 route a scoped run (see "Several ecosystems"). It claims a selector only on
 positive evidence, from the adapter's test-file convention; ``False`` leaves
 the run with the primary.
+
+``owns_path`` is asked in the same projects, about a file: is it this ecosystem's? Yes
+for a source file by its suffix, a test file, and one of ``setup_files``, by name, the
+files that set its tools up (Python: ``pyproject.toml``, ``uv.lock``; node:
+``package.json``, its lock file, ``tsconfig*.json``, ``*.config.*``). ``False`` claims
+nothing, and the caller gives the file to the primary (:need:`DEC_ADR_045_I3`).
 
 ``failing_test_ids`` is asked by ``sweep run``: which tests failed, each named as
 a selector ``commands.test_one`` takes back, so a new red can be re-run alone

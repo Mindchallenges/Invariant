@@ -866,7 +866,7 @@ class TestHostSessionAttribution:
             domain.current(cwd=m.root)
 
     def test_the_host_identifier_resolves_it(self, m):
-        domain, made = self.three_sessions(m)
+        domain, _ = self.three_sessions(m)
         found = domain.current(
             cwd=m.root, host_session_id="bbbbbbbb-1111-2222-3333-44440615b555"
         )
@@ -927,7 +927,7 @@ class TestHostSessionAttribution:
 
     def test_adopt_binds_a_host_id_after_the_fact(self, m):
         domain = SessionDomain(m)
-        session = domain.start("later", session_id="deadbeef")
+        domain.start("later", session_id="deadbeef")
         domain.adopt_host_session("deadbeef", "ffffffff-0000-0000-0000-000000009999")
         found = domain.current(
             cwd=m.root, host_session_id="ffffffff-0000-0000-0000-000000009999"
@@ -954,12 +954,12 @@ class TestAttributionByEditTarget:
         return domain, domain.get(ids[0]), domain.get(ids[1])
 
     def test_a_target_inside_a_worktree_names_its_session(self, m):
-        domain, a, b = self.two_sessions(m)
+        domain, a, _ = self.two_sessions(m)
         target = Path(a.worktree) / "src" / "thing.swift"
         assert domain.current(m.root, strict=False, target=target).id == a.id
 
     def test_the_other_worktree_names_the_other_session(self, m):
-        domain, a, b = self.two_sessions(m)
+        domain, _, b = self.two_sessions(m)
         target = Path(b.worktree) / "src" / "thing.swift"
         assert domain.current(m.root, strict=False, target=target).id == b.id
 
@@ -1004,7 +1004,7 @@ class TestAttributionByEditTarget:
         assert domain.resolve(m.root).how == "ambiguous"
 
     def test_a_dead_session_does_not_claim_its_old_worktree(self, m):
-        domain, a, b = self.two_sessions(m)
+        domain, a, _ = self.two_sessions(m)
         a.state = "abandoned"
         domain._save(a)
         target = Path(a.worktree) / "f.swift"
@@ -1031,7 +1031,7 @@ def branch_names(m) -> set[str]:
     """The branches that exist in the project's main checkout."""
     out = subprocess.run(
         ["git", "branch", "--format=%(refname:short)"],
-        cwd=str(m.root), capture_output=True, text=True,
+        cwd=str(m.root), capture_output=True, text=True, check=False,
     ).stdout
     return set(out.split())
 
@@ -1792,7 +1792,7 @@ exit 65
         """100% measured on a red run is not the same fact as on a green one."""
         pipelines, session = self.pipeline_with(m, self.RED_RUN_WITH_REPORT)
         pipelines.run_coverage(session.id, cwd=m.root)
-        run = pipelines.current(session.id).evidence["coverage_run"]
+        run = pipelines.current(session.id).evidence["coverage_runs"]["swift"]["run"]
         assert run["executed"] == 6
         assert run["failed"] == 4
         assert run["suite_passed"] is False
@@ -1955,7 +1955,7 @@ exit 72
     def test_the_two_statuses_are_recorded_apart(self, m):
         pipelines, session = self.pipeline_with(m, self.RED_RUN, self.CLEAN_REPORT)
         pipelines.run_coverage(session.id, cwd=m.root)
-        run = pipelines.current(session.id).evidence["coverage_run"]
+        run = pipelines.current(session.id).evidence["coverage_runs"]["swift"]["run"]
         assert run["exit_code"] == 65
         assert run["report_exit_code"] == 0
 
@@ -1978,7 +1978,7 @@ exit 72
         first command's status meaning the reporter's — the defect intact
         behind a configuration that appears migrated.
         """
-        pipelines, session = self.pipeline_with(m, self.GREEN_RUN, self.CLEAN_REPORT)
+        _, session = self.pipeline_with(m, self.GREEN_RUN, self.CLEAN_REPORT)
         chained = yaml.safe_load(
             (m.root / MANIFEST_RELPATH).read_text(encoding="utf-8")
         )
@@ -1993,7 +1993,7 @@ exit 72
 
     def test_a_command_that_merely_chains_something_else_is_allowed(self, m):
         """Detection is by containment, not by the presence of a `;`."""
-        pipelines, session = self.pipeline_with(m, self.RED_RUN, self.CLEAN_REPORT)
+        _, session = self.pipeline_with(m, self.RED_RUN, self.CLEAN_REPORT)
         chained = yaml.safe_load(
             (m.root / MANIFEST_RELPATH).read_text(encoding="utf-8")
         )
@@ -2180,12 +2180,12 @@ Nothing here yet.
         assert "Closed" in text and "Nothing here yet." in text
 
     def test_the_existing_entry_is_untouched(self, tmp_path):
-        backend, path, Item = self.backend(tmp_path)
+        backend, _, Item = self.backend(tmp_path)
         backend.save(Item(id="BUG_TWO", type="bug", title="Second", status="open"))
         assert backend.get("BUG_ONE").title == "First"
 
     def test_both_entries_parse_back(self, tmp_path):
-        backend, path, Item = self.backend(tmp_path)
+        backend, _, Item = self.backend(tmp_path)
         backend.save(Item(id="BUG_TWO", type="bug", title="Second", status="open"))
         assert {i.id for i in backend.load_all()} == {"BUG_ONE", "BUG_TWO"}
 

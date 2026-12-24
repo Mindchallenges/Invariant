@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Meta": {
+      "type": "object",
+      "properties": {
+        "signing": { "type": "boolean" },
+        "push": { "type": "boolean" },
+        "warning": { "type": ["string", "null"] },
+        "plugins": { "type": "array", "items": { "type": "string" } },
+        "engine": { "type": "string" }
+      },
+      "required": ["signing", "push", "warning", "plugins", "engine"],
+      "additionalProperties": false
+    }
+  },
+  "x-owner": null,
+  "x-routes": [
+    { "method": "GET", "path": "/api/v1/meta", "request": null, "answer": { "$ref": "#/$defs/Meta" } }
+  ]
+}

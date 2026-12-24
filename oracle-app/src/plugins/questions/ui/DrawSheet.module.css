@@ -1,0 +1,17 @@
+/* As large as it can be with the tools still in sight. A finger on it draws,
+   so it does not move the sheet. */
+.paper {
+  border-radius: var(--gap);
+  cursor: crosshair;
+  display: block;
+  justify-self: center;
+  max-height: calc(var(--target-min) * 8);
+  max-width: 100%;
+  touch-action: none;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+}

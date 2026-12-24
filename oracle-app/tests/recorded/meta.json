@@ -1,0 +1,12 @@
+{
+  "api": 1,
+  "build": "recorded",
+  "boot": "recorded",
+  "data": {
+    "signing": false,
+    "push": false,
+    "warning": "This page is not over HTTPS, so signing and alerts are off.",
+    "plugins": ["oracle-queues", "oracle-documents", "oracle-settings"],
+    "engine": "0.1.0"
+  }
+}

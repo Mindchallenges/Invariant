@@ -166,6 +166,27 @@ Invariants this domain enforces:
 |                                      | wait for, with or without a |         |
 |                                      | session (ADR-046 D18)       |         |
 +--------------------------------------+-----------------------------+---------+
+| ``session.no_window_close``          | No agent's shell command    | block   |
+|                                      | closes the window of a      |         |
+|                                      | session that is still open  |         |
+|                                      | (ADR-045 I7)                |         |
++--------------------------------------+-----------------------------+---------+
+| ``questions.filed``                  | A question to the user is   | block   |
+|                                      | filed, not put with the     |         |
+|                                      | host's own tool, where a    |         |
+|                                      | paired device can show it   |         |
+|                                      | whole (ADR-045 D18)         |         |
++--------------------------------------+-----------------------------+---------+
+| ``questions.settled``                | A session merges with every | block   |
+|                                      | question it asked answered  |         |
+|                                      | and read, or taken back     |         |
+|                                      | (ADR-045 D21)               |         |
++--------------------------------------+-----------------------------+---------+
+| ``config.changes_signed``            | No locked setting that got  | block   |
+|                                      | looser lands without the    |         |
+|                                      | user's passkey or typed yes |         |
+|                                      | (ADR-045 I17)               |         |
++--------------------------------------+-----------------------------+---------+
 | ``store.docs_lock_held``             | In a store project, a Read  | block   |
 |                                      | or edit of a store policy   |         |
 |                                      | path holds the path's       |         |

@@ -18,3 +18,4 @@ The settings file
    paths
    validation
    resolution
+   settings

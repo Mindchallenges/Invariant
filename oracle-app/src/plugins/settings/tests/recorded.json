@@ -1,0 +1,6093 @@
+{
+ "lists": {
+  "billing": {
+   "asked": "No calls for you here, and nothing changes by itself.",
+   "projects": [
+    {
+     "key": "/made/up/billing",
+     "name": "Billing",
+     "tint": 0,
+     "unread": null
+    },
+    {
+     "key": "/made/up/website",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/made/up/billing",
+   "lock": "A lock means: making it safer is free, making it looser asks for your passkey.",
+   "unread": null,
+   "groups": [
+    {
+     "id": "queue",
+     "title": "Line",
+     "more": "15 more",
+     "rows": [
+      {
+       "key": "oracle.chain.queue",
+       "name": "Start the next task by itself",
+       "value": "By itself",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.backlog",
+       "name": "Take work from the backlog",
+       "value": "By itself",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.daily_cap",
+       "name": "Tasks started a day",
+       "value": "6",
+       "others": "The other project: No limit",
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "chain.weekly_usage_max",
+       "name": "Week’s budget",
+       "value": "95 %",
+       "others": null,
+       "lock": "looser",
+       "mac": true,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.hours",
+       "name": "Service hours",
+       "value": "Any time",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.stall_after",
+       "name": "Tell me when nothing moves for",
+       "value": "2 hours",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.health_after",
+       "name": "Ask a long task how it is going",
+       "value": "4 hours",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.failover",
+       "name": "When a task does not start, try others",
+       "value": "One more",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "chain.machine_cap",
+       "name": "Tasks at once on this Mac",
+       "value": "No limit",
+       "others": null,
+       "lock": "looser",
+       "mac": true,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.mirror",
+       "name": "Put open backlog items on the line",
+       "value": "On",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.mirror_states",
+       "name": "Which backlog items go on the line",
+       "value": "The usual ones",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.common_files",
+       "name": "Files two tasks may change at once",
+       "value": "None",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.delivered_states.idea",
+       "name": "When an idea counts as delivered",
+       "value": "The usual ones",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.delivered_states.bug",
+       "name": "When a bug counts as delivered",
+       "value": "The usual ones",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.reproduce_first",
+       "name": "Prove a bug before fixing it",
+       "value": "On",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.prompt",
+       "name": "What a new task is told",
+       "value": "The usual words",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.reproduce_prompt",
+       "name": "What a task that proves a bug is told",
+       "value": "The usual words",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.bind_wait",
+       "name": "Wait for the next task to begin",
+       "value": "10 minutes",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.kill_after",
+       "name": "Wait before a conversation is closed by force",
+       "value": "10 seconds",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.health_reply",
+       "name": "Wait for a long task’s answer",
+       "value": "15 minutes",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.end_window",
+       "name": "Close a conversation when its task is done",
+       "value": "Those that started by themselves",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.end_window_wait",
+       "name": "Time a conversation has to close",
+       "value": "10 minutes",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.reviews.days",
+       "name": "How far back inspections are shown",
+       "value": "14 days",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      }
+     ]
+    },
+    {
+     "id": "checks",
+     "title": "Checkpoints",
+     "more": "108 more",
+     "rows": [
+      {
+       "key": "enforcement.profile",
+       "name": "Strictness",
+       "value": "Standard",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "methodology.gates.coverage_min",
+       "name": "Tests must cover",
+       "value": "85 %",
+       "others": "The other project: 90 %",
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.test.all_pass",
+       "name": "Tests pass",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.coverage.meets_floor",
+       "name": "Too little is covered",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.updated",
+       "name": "Design documents are up to date",
+       "value": "Only says so",
+       "others": "The other project: Stops the work",
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.privacy.clean",
+       "name": "Nothing private in the text",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.test.new_test_fails",
+       "name": "A new test fails first",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.build.passes",
+       "name": "It builds",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.lint.clean",
+       "name": "The style check is clean",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.sweep.fresh",
+       "name": "The full test run is recent",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.sweep.no_full_run",
+       "name": "No full test run for one change",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.read_architecture",
+       "name": "Design documents are read first",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.ahead_of_code",
+       "name": "The design comes before the code",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.diagrams_current",
+       "name": "Drawings are up to date",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.area_documented",
+       "name": "Every part is described",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.page_size",
+       "name": "Pages stay short",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.page_level",
+       "name": "New design pages have a level",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.assessment",
+       "name": "Design documents are complete",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.builds_strict",
+       "name": "The documents build",
+       "value": "Stops the work",
+       "others": "The other project: Only says so",
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.needs_traceable",
+       "name": "Entries in the documents are linked",
+       "value": "Stops the work",
+       "others": "The other project: Only says so",
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.design_home",
+       "name": "Design is written in one place",
+       "value": "Stops the work",
+       "others": "The other project: Only says so",
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.decisions_recorded",
+       "name": "Decisions are written down",
+       "value": "Stops the work",
+       "others": "The other project: Only says so",
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.increments_carried",
+       "name": "Every planned step has a place",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.plan_current",
+       "name": "The plan page matches the line",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.mandate_kept",
+       "name": "The documents stay strict",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.items.decisions_linked",
+       "name": "Backlog items name real decisions",
+       "value": "Stops the work",
+       "others": "The other project: Only says so",
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.item.bug_reproduced_before_fix",
+       "name": "A bug is proven before it is fixed",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.item.residue_matches_status",
+       "name": "Finished items owe nothing",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.item.history_matches_status",
+       "name": "An item’s history fits",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.guidelines.ruleset_valid",
+       "name": "The house rules can be read",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.guidelines.generated_current",
+       "name": "Copies of the house rules are fresh",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.guidelines.mechanical_clean",
+       "name": "No new break of a house rule",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.guidelines.verdicts_complete",
+       "name": "Every house rule has its finding",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.guidelines.blocking_verdicts",
+       "name": "The strictest house rules are met",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.guidelines.user_rules_ruled",
+       "name": "Your own house rules change only with you",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.guidelines.baseline_only_shrinks",
+       "name": "Old breaks only get fewer",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.plugins.removal_proven",
+       "name": "A feature can be taken out",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.memory.schema_valid",
+       "name": "Notes can be read",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.memory.index_current",
+       "name": "The list of notes is complete",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.memory.no_dead_links",
+       "name": "Links in notes work",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.memory.no_duplicates",
+       "name": "No note twice",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.agents.design_agent_ran",
+       "name": "The design agent did the design",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.agents.review_agent_ran",
+       "name": "The inspection agent did the inspection",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.agents.judge_agent_ran",
+       "name": "The judge judged",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.agents.gated_dispatch_has_pipeline",
+       "name": "Design and inspection belong to a task",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.agents.rendered_current",
+       "name": "The agents are up to date",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.pipeline.complete",
+       "name": "All steps were taken",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.pipeline.started_before_edit",
+       "name": "Work begins with its first step",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.config.rulings_by_user",
+       "name": "Only you loosen a checkpoint",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.config.changes_signed",
+       "name": "Nothing gets looser without your yes",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.isolated_before_edit",
+       "name": "Every task has its own copy",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.no_edit_in_main_checkout",
+       "name": "The main copy is left alone",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.named_after_isolating",
+       "name": "Every task has a name",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.branch_is_current",
+       "name": "A task keeps up with the others",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.own_file_set_only",
+       "name": "Only its own files",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.deliverables_complete",
+       "name": "Everything promised is done",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.brief_accounted",
+       "name": "The task’s order is answered",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.ff_merge_target",
+       "name": "Work lands from the main copy",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.push_enabled",
+       "name": "Sent out only where you allow it",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.push_barrier",
+       "name": "Sent out once, after landing",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.teardown_complete",
+       "name": "Finished copies are cleared away",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.work_would_be_stranded",
+       "name": "No work is left behind",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.no_machine_wide_kill",
+       "name": "No task stops another’s programs",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.heavy_run_in_turn",
+       "name": "Big test runs take turns",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.tested_as_landed",
+       "name": "What lands was tested as it lands",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.shared_file_asked",
+       "name": "Parallel tasks ask before they change a file",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.patches_settled",
+       "name": "Changes between tasks are answered",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.parts_declared",
+       "name": "Parallel tasks say what they change",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.no_window_close",
+       "name": "Only you break off a task",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.questions.filed",
+       "name": "A question reaches you",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.questions.settled",
+       "name": "Your answers are read",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.store.docs_lock_held",
+       "name": "Shared documents are changed by one at a time",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.store.docs_lock_released",
+       "name": "Shared documents are let go again",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rulings",
+       "name": "Checkpoints you allowed to be looser",
+       "value": "None",
+       "others": null,
+       "lock": "none",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "methodology.gates.schedule.cadence_days",
+       "name": "Full test run",
+       "value": "Every day",
+       "others": "The other project: Every 7 days",
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "methodology.gates.coverage_scope",
+       "name": "Which files the tests must cover",
+       "value": "The files a change touches",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "methodology.gates.coverage_exclude",
+       "name": "Files the tests need not cover",
+       "value": "None",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "methodology.gates.non_source",
+       "name": "Files that are not code",
+       "value": "None",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "methodology.gates.coverage_advisory_paths",
+       "name": "Files where too little cover is only mentioned",
+       "value": "None",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "methodology.gates.coverage_baseline",
+       "name": "List of files that were covered too little before",
+       "value": "No list",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "guidelines.baseline",
+       "name": "List of old breaks of the house rules",
+       "value": "No list",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "methodology.gates.schedule.grace_days",
+       "name": "How late a full test run may be",
+       "value": "3 days",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "methodology.gates.schedule.gates",
+       "name": "Checkpoints left to the full test run",
+       "value": "Tests pass",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "methodology.gates.schedule.held_paths",
+       "name": "Files that always need a full test run",
+       "value": "None",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "methodology.gates.build_timeout",
+       "name": "Longest time a build may take",
+       "value": "No limit",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "methodology.extra_machines",
+       "name": "Routes of your own",
+       "value": "None",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.needs.state",
+       "name": "Documents in the strict form",
+       "value": "Held to it",
+       "others": "The other project: On the way",
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.require_diagram_update",
+       "name": "Drawings must follow the text",
+       "value": "On",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.pages.max_lines",
+       "name": "Longest page",
+       "value": "500 lines",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.levels",
+       "name": "Levels the design pages are sorted by",
+       "value": "The usual eight",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.needs.types",
+       "name": "Kinds of entries in the documents",
+       "value": "The usual seven",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.needs.require_links",
+       "name": "Links every entry must have",
+       "value": "2 entries",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.needs.refused_paths",
+       "name": "Places where no design may be written",
+       "value": "The usual places",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.needs.decision_statuses",
+       "name": "How a decision may stand",
+       "value": "4 entries",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.needs.srcdir",
+       "name": "Where the documents begin",
+       "value": "Found by itself",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.assess.checks",
+       "name": "What is looked at in the design documents",
+       "value": "5 entries",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.assess.sections",
+       "name": "Chapters the design documents need",
+       "value": "Layers, Component responsibilities and Compliance checklist",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.assess.areas.from",
+       "name": "How the parts of the project are found",
+       "value": "Found from the code",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.assess.areas.globs",
+       "name": "Patterns that find the parts",
+       "value": "None",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.assess.areas.declared",
+       "name": "Your own list of parts",
+       "value": "None",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.assess.areas.exclude",
+       "name": "Parts that need no document",
+       "value": "None",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.onboarding",
+       "name": "How missing documents are caught up",
+       "value": "Not at all",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.format",
+       "name": "How the documents are written",
+       "value": "Sphinx",
+       "others": "The other project: Markdown",
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.diagrams",
+       "name": "How drawings are written",
+       "value": "Mermaid",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.index",
+       "name": "The documents’ first page",
+       "value": "Not named",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.adopt.mode",
+       "name": "How older documents were taken over",
+       "value": "None were taken over",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.adopt.source",
+       "name": "Where older documents came from",
+       "value": "None were taken over",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "privacy.enabled",
+       "name": "Look for private text",
+       "value": "On",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "privacy.patterns",
+       "name": "What counts as private",
+       "value": "6 entries",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "privacy.extra",
+       "name": "More that counts as private",
+       "value": "None",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "privacy.allow",
+       "name": "Private-looking text that is fine",
+       "value": "None",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "privacy.scope",
+       "name": "Where private text is looked for",
+       "value": "4 entries",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "privacy.store.scan",
+       "name": "Look for private text in the store",
+       "value": "On",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "memory.managed",
+       "name": "Look after the agents’ notes",
+       "value": "On",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "memory.index_generated",
+       "name": "Write the list of notes by itself",
+       "value": "On",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      }
+     ]
+    },
+    {
+     "id": "models",
+     "title": "Models and agents",
+     "more": "19 more",
+     "rows": [
+      {
+       "key": "host.window_model",
+       "name": "Main conversation",
+       "value": "Opus",
+       "others": "The other project: Opus, the usual one",
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "host.window_effort",
+       "name": "Effort",
+       "value": "High, the usual one",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "host.tier_map.deep",
+       "name": "Design work",
+       "value": "Opus, the usual one",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "host.tier_map.standard",
+       "name": "Everyday agent work",
+       "value": "Opus, the usual one",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "host.tier_map.light",
+       "name": "Small agent work",
+       "value": "Opus, the usual one",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "host.forbidden_models",
+       "name": "Never used",
+       "value": "Haiku, as usual",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "agents.roles.judge",
+       "name": "A separate judge",
+       "value": "None",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "agents.roles.design",
+       "name": "Who designs",
+       "value": "The design agent",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "agents.roles.review",
+       "name": "Who inspects",
+       "value": "The inspection agent",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "host.tier_effort.deep",
+       "name": "Effort for design work",
+       "value": "High, the usual one",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "host.tier_effort.standard",
+       "name": "Effort for everyday agent work",
+       "value": "Medium, the usual one",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "host.tier_effort.light",
+       "name": "Effort for small agent work",
+       "value": "Medium, the usual one",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "agents.tiers.feature-architect",
+       "name": "Sort of work the design agent does",
+       "value": "As the agent comes",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "agents.tiers.compliance-reviewer",
+       "name": "Sort of work the inspection agent does",
+       "value": "As the agent comes",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "agents.tiers.guideline-judge",
+       "name": "Sort of work the judge does",
+       "value": "As the agent comes",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "agents.tiers.backlog-curator",
+       "name": "Sort of work the backlog agent does",
+       "value": "As the agent comes",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "agents.tiers.bug-reproducer",
+       "name": "Sort of work the bug agent does",
+       "value": "As the agent comes",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "agents.library",
+       "name": "Agents that come along",
+       "value": "5 entries",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "agents.local",
+       "name": "The project’s own agents",
+       "value": "None",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "agents.overlays",
+       "name": "Changes to the agents that come along",
+       "value": "None",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "host.launch",
+       "name": "Where a new conversation opens",
+       "value": "In the background",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "host.kind",
+       "name": "Program the agents run in",
+       "value": "Claude Code",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "signing.minimum_model",
+       "name": "Model from which a task needs your passkey",
+       "value": "Fable, the usual one",
+       "others": null,
+       "lock": "looser",
+       "mac": true,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "signing.model_ladder",
+       "name": "Models from small to big",
+       "value": "The usual order",
+       "others": null,
+       "lock": "always",
+       "mac": true,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "signing.wait_minutes",
+       "name": "Wait for your passkey",
+       "value": "10 minutes, the usual time",
+       "others": null,
+       "lock": "free",
+       "mac": true,
+       "first": false,
+       "opens": null
+      }
+     ]
+    },
+    {
+     "id": "rules",
+     "title": "House rules",
+     "more": "7 more",
+     "rows": [
+      {
+       "key": "door.rules",
+       "name": "House rules in force",
+       "value": "42",
+       "others": null,
+       "lock": "none",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "door.rule",
+       "name": "Add, loosen or retire a house rule",
+       "value": "At the Mac",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "door.pass",
+       "name": "Allow a pass",
+       "value": "At the Mac",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "guidelines.ruleset",
+       "name": "The project’s list of house rules",
+       "value": "No house rules",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "guidelines.checklist",
+       "name": "House rules as a page to read",
+       "value": "Beside the list",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "guidelines.instruction_files",
+       "name": "Files that carry the house rules to the agents",
+       "value": "The usual file",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "guidelines.injection.max_lines",
+       "name": "Longest list of rules given to an agent",
+       "value": "40 lines",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "guidelines.injection.on_edit",
+       "name": "Remind the agent of the rules at each change",
+       "value": "On",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "guidelines.injection.oversight",
+       "name": "Tell the agents how they are overseen",
+       "value": "On",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "guidelines.verdicts.note_max_chars",
+       "name": "Longest note on a finding",
+       "value": "280 characters",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      }
+     ]
+    },
+    {
+     "id": "project",
+     "title": "Project",
+     "more": "48 more",
+     "rows": [
+      {
+       "key": "methodology.pipeline",
+       "name": "Usual route",
+       "value": "A new feature",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "commands.test",
+       "name": "Test command",
+       "value": "make test",
+       "others": "The other project: npm test",
+       "lock": "always",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "commands.test_one",
+       "name": "Command for a few tests",
+       "value": "pytest {selector}",
+       "others": "The other project: npm test -- {selector}",
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "commands.build",
+       "name": "Build command",
+       "value": "Not set",
+       "others": "The other project: npm run build",
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "commands.lint",
+       "name": "Style check command",
+       "value": "ruff check .",
+       "others": "The other project: npm run lint",
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "commands.coverage",
+       "name": "Command that measures what tests cover",
+       "value": "pytest --cov --cov-report=term-missing",
+       "others": "The other project: npm test -- --run --coverage.enabled=true --coverage.reporter=json-summary --coverage.reportOnFailure=true --coverage.reportsDirectory={result_bundle}",
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "commands.coverage_one",
+       "name": "Command that measures what a few tests cover",
+       "value": "pytest --cov --cov-report=term-missing {selector}",
+       "others": "The other project: npm test -- --run --coverage.enabled=true --coverage.reporter=json-summary --coverage.reportOnFailure=true --coverage.reportsDirectory={result_bundle} {selector}",
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "commands.coverage_report",
+       "name": "Command that reads the measurement",
+       "value": "Not set",
+       "others": "The other project: cat {result_bundle}/coverage-summary.json",
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "steps",
+       "name": "Steps of your own",
+       "value": "None",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "targets",
+       "name": "Things to build in the full test run",
+       "value": "None",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "vars",
+       "name": "Texts put into commands",
+       "value": "2 entries",
+       "others": "The other project: None",
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "discover",
+       "name": "Texts found out for commands",
+       "value": "None",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "session.push",
+       "name": "Send work to the internet by itself",
+       "value": "Off",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "records.queue",
+       "name": "Where the line is kept",
+       "value": "In the project",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "paths.queue",
+       "name": "The line’s file",
+       "value": "docs/queue.json",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "project.name",
+       "name": "Name of the project",
+       "value": "Billing",
+       "others": "The other project: Website",
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "project.ecosystems",
+       "name": "Languages of the project",
+       "value": "Python",
+       "others": "The other project: JavaScript and TypeScript",
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "session.exempt_paths",
+       "name": "Files any task may change in the main copy",
+       "value": ".claude/*, .claude/** and MEMORY.md",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "session.plan_stale_days",
+       "name": "When a resting task counts as forgotten",
+       "value": "7 days",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "session.worktree_dir",
+       "name": "Where a task’s copy is made",
+       "value": "Beside the project",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "session.worktree_prefix",
+       "name": "How the names of copies begin",
+       "value": "Nothing",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "items.backend",
+       "name": "How the backlog is written",
+       "value": "A page of the documents",
+       "others": "The other project: One text file for each item",
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "items.path",
+       "name": "Where the backlog is",
+       "value": "docs/backlog",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "items.closed_path",
+       "name": "Where finished items go",
+       "value": "They stay in the backlog",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "items.id_prefix",
+       "name": "How item numbers begin",
+       "value": "Nothing",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "items.id_strategy",
+       "name": "How items are numbered",
+       "value": "With a number",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "items.exempt",
+       "name": "Change the backlog in the main copy",
+       "value": "On",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "items.commit_on_write",
+       "name": "Keep every change to the backlog at once",
+       "value": "Off",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "records.docs",
+       "name": "Where the documents are kept",
+       "value": "In the project",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "records.backlog",
+       "name": "Where the backlog is kept",
+       "value": "In the project",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "records.guidelines",
+       "name": "Where the house rules are kept",
+       "value": "In the project",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "records.memory",
+       "name": "Where the agents’ notes are kept",
+       "value": "In the project",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "records.reports",
+       "name": "Where reports are kept",
+       "value": "In the project",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "records.sweeps",
+       "name": "Where results of full test runs are kept",
+       "value": "In the project",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "records.hooks",
+       "name": "Who shares the link to the agents’ program",
+       "value": "Everybody in the project",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "records.agents",
+       "name": "Who shares the installed agents",
+       "value": "Everybody in the project",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "paths.state",
+       "name": "Where tasks under way are noted",
+       "value": "Found by itself",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "paths.docs",
+       "name": "The design documents’ folder",
+       "value": "docs/architecture",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "paths.memory",
+       "name": "The notes’ folder",
+       "value": ".claude/memory",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "paths.memory_index",
+       "name": "The file that lists the notes",
+       "value": "MEMORY.md",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "paths.reports",
+       "name": "The reports’ folder",
+       "value": "docs/reports",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "paths.sweeps",
+       "name": "The folder for results of full test runs",
+       "value": "docs/sweeps",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "store",
+       "name": "The project’s store",
+       "value": "None",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "store_naming",
+       "name": "How stores are named",
+       "value": "After the project",
+       "others": null,
+       "lock": "always",
+       "mac": true,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "repos",
+       "name": "Which project uses which store",
+       "value": "None",
+       "others": null,
+       "lock": "always",
+       "mac": true,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "sync.pull_at_start",
+       "name": "Fetch the store when a task starts",
+       "value": "On",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "sync.push_after_landing",
+       "name": "Send the store to the internet by itself",
+       "value": "Off",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "sync.offline",
+       "name": "When the store cannot be reached",
+       "value": "It starts and says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "sync.diverged",
+       "name": "When the store was changed in two places",
+       "value": "The task does not start",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "sync.timeout_seconds",
+       "name": "Longest time fetching may take",
+       "value": "20 seconds, the usual time",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "questionnaire",
+       "name": "Questions asked when a project is set up",
+       "value": "4 entries",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "version",
+       "name": "Version of the settings file",
+       "value": "1",
+       "others": null,
+       "lock": "none",
+       "mac": false,
+       "first": false,
+       "opens": null
+      }
+     ]
+    },
+    {
+     "id": "phones",
+     "title": "Trusted devices and passkeys",
+     "more": "1 more",
+     "rows": [
+      {
+       "key": "door.alerts",
+       "name": "Alerts on this device",
+       "value": "On today’s page, under Settings",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": true,
+       "opens": {
+        "kind": "today",
+        "to": "settings",
+        "query": {}
+       }
+      },
+      {
+       "key": "door.devices",
+       "name": "Trusted devices",
+       "value": "2",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "door.signers",
+       "name": "Passkeys that can sign",
+       "value": "1",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "signing.revoked",
+       "name": "Passkeys that no longer count",
+       "value": "None",
+       "others": null,
+       "lock": "always",
+       "mac": true,
+       "first": false,
+       "opens": null
+      }
+     ]
+    },
+    {
+     "id": "questions",
+     "title": "Questions to you",
+     "more": "3 more",
+     "rows": [
+      {
+       "key": "oracle.questions.where",
+       "name": "Where a question appears",
+       "value": "Here and in the conversation",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "oracle.questions.incomplete",
+       "name": "Questions without enough to decide",
+       "value": "Sent back to the agent",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "oracle.questions.voice_after",
+       "name": "Talk to me when everything stands still",
+       "value": "15 minutes",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "oracle.questions.voice_hours",
+       "name": "Hours you may be asked aloud",
+       "value": "8 to 21 o’clock",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "oracle.questions.voice_when",
+       "name": "When a question may be asked aloud",
+       "value": "When everything stands still",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.questions.window_minutes",
+       "name": "How long the conversation has a question first",
+       "value": "10 minutes",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.questions.keep_days",
+       "name": "How long answered questions are kept",
+       "value": "30 days",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      }
+     ]
+    }
+   ]
+  },
+  "website": {
+   "asked": "No calls for you here, and nothing changes by itself.",
+   "projects": [
+    {
+     "key": "/made/up/billing",
+     "name": "Billing",
+     "tint": 0,
+     "unread": null
+    },
+    {
+     "key": "/made/up/website",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/made/up/website",
+   "lock": "A lock means: making it safer is free, making it looser asks for your passkey.",
+   "unread": null,
+   "groups": [
+    {
+     "id": "queue",
+     "title": "Line",
+     "more": "15 more",
+     "rows": [
+      {
+       "key": "oracle.chain.queue",
+       "name": "Start the next task by itself",
+       "value": "By itself",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.backlog",
+       "name": "Take work from the backlog",
+       "value": "By itself",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.daily_cap",
+       "name": "Tasks started a day",
+       "value": "No limit",
+       "others": "The other project: 6",
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "chain.weekly_usage_max",
+       "name": "Week’s budget",
+       "value": "95 %",
+       "others": null,
+       "lock": "looser",
+       "mac": true,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.hours",
+       "name": "Service hours",
+       "value": "Any time",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.stall_after",
+       "name": "Tell me when nothing moves for",
+       "value": "2 hours",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.health_after",
+       "name": "Ask a long task how it is going",
+       "value": "4 hours",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.failover",
+       "name": "When a task does not start, try others",
+       "value": "One more",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "chain.machine_cap",
+       "name": "Tasks at once on this Mac",
+       "value": "No limit",
+       "others": null,
+       "lock": "looser",
+       "mac": true,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.mirror",
+       "name": "Put open backlog items on the line",
+       "value": "On",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.mirror_states",
+       "name": "Which backlog items go on the line",
+       "value": "The usual ones",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.common_files",
+       "name": "Files two tasks may change at once",
+       "value": "None",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.delivered_states.idea",
+       "name": "When an idea counts as delivered",
+       "value": "The usual ones",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.delivered_states.bug",
+       "name": "When a bug counts as delivered",
+       "value": "The usual ones",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.reproduce_first",
+       "name": "Prove a bug before fixing it",
+       "value": "On",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.prompt",
+       "name": "What a new task is told",
+       "value": "The usual words",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.reproduce_prompt",
+       "name": "What a task that proves a bug is told",
+       "value": "The usual words",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.bind_wait",
+       "name": "Wait for the next task to begin",
+       "value": "10 minutes",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.kill_after",
+       "name": "Wait before a conversation is closed by force",
+       "value": "10 seconds",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.health_reply",
+       "name": "Wait for a long task’s answer",
+       "value": "15 minutes",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.end_window",
+       "name": "Close a conversation when its task is done",
+       "value": "Those that started by themselves",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.chain.end_window_wait",
+       "name": "Time a conversation has to close",
+       "value": "10 minutes",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.reviews.days",
+       "name": "How far back inspections are shown",
+       "value": "14 days",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      }
+     ]
+    },
+    {
+     "id": "checks",
+     "title": "Checkpoints",
+     "more": "108 more",
+     "rows": [
+      {
+       "key": "enforcement.profile",
+       "name": "Strictness",
+       "value": "Standard",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "methodology.gates.coverage_min",
+       "name": "Tests must cover",
+       "value": "90 %",
+       "others": "The other project: 85 %",
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.test.all_pass",
+       "name": "Tests pass",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.coverage.meets_floor",
+       "name": "Too little is covered",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.updated",
+       "name": "Design documents are up to date",
+       "value": "Stops the work",
+       "others": "The other project: Only says so",
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.privacy.clean",
+       "name": "Nothing private in the text",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.test.new_test_fails",
+       "name": "A new test fails first",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.build.passes",
+       "name": "It builds",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.lint.clean",
+       "name": "The style check is clean",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.sweep.fresh",
+       "name": "The full test run is recent",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.sweep.no_full_run",
+       "name": "No full test run for one change",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.read_architecture",
+       "name": "Design documents are read first",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.ahead_of_code",
+       "name": "The design comes before the code",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.diagrams_current",
+       "name": "Drawings are up to date",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.area_documented",
+       "name": "Every part is described",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.page_size",
+       "name": "Pages stay short",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.page_level",
+       "name": "New design pages have a level",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.assessment",
+       "name": "Design documents are complete",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.builds_strict",
+       "name": "The documents build",
+       "value": "Only says so",
+       "others": "The other project: Stops the work",
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.needs_traceable",
+       "name": "Entries in the documents are linked",
+       "value": "Only says so",
+       "others": "The other project: Stops the work",
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.design_home",
+       "name": "Design is written in one place",
+       "value": "Only says so",
+       "others": "The other project: Stops the work",
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.decisions_recorded",
+       "name": "Decisions are written down",
+       "value": "Only says so",
+       "others": "The other project: Stops the work",
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.increments_carried",
+       "name": "Every planned step has a place",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.plan_current",
+       "name": "The plan page matches the line",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.docs.mandate_kept",
+       "name": "The documents stay strict",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.items.decisions_linked",
+       "name": "Backlog items name real decisions",
+       "value": "Only says so",
+       "others": "The other project: Stops the work",
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.item.bug_reproduced_before_fix",
+       "name": "A bug is proven before it is fixed",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.item.residue_matches_status",
+       "name": "Finished items owe nothing",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.item.history_matches_status",
+       "name": "An item’s history fits",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.guidelines.ruleset_valid",
+       "name": "The house rules can be read",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.guidelines.generated_current",
+       "name": "Copies of the house rules are fresh",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.guidelines.mechanical_clean",
+       "name": "No new break of a house rule",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.guidelines.verdicts_complete",
+       "name": "Every house rule has its finding",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.guidelines.blocking_verdicts",
+       "name": "The strictest house rules are met",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.guidelines.user_rules_ruled",
+       "name": "Your own house rules change only with you",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.guidelines.baseline_only_shrinks",
+       "name": "Old breaks only get fewer",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.plugins.removal_proven",
+       "name": "A feature can be taken out",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.memory.schema_valid",
+       "name": "Notes can be read",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.memory.index_current",
+       "name": "The list of notes is complete",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.memory.no_dead_links",
+       "name": "Links in notes work",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.memory.no_duplicates",
+       "name": "No note twice",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.agents.design_agent_ran",
+       "name": "The design agent did the design",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.agents.review_agent_ran",
+       "name": "The inspection agent did the inspection",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.agents.judge_agent_ran",
+       "name": "The judge judged",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.agents.gated_dispatch_has_pipeline",
+       "name": "Design and inspection belong to a task",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.agents.rendered_current",
+       "name": "The agents are up to date",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.pipeline.complete",
+       "name": "All steps were taken",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.pipeline.started_before_edit",
+       "name": "Work begins with its first step",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.config.rulings_by_user",
+       "name": "Only you loosen a checkpoint",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.config.changes_signed",
+       "name": "Nothing gets looser without your yes",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.isolated_before_edit",
+       "name": "Every task has its own copy",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.no_edit_in_main_checkout",
+       "name": "The main copy is left alone",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.named_after_isolating",
+       "name": "Every task has a name",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.branch_is_current",
+       "name": "A task keeps up with the others",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.own_file_set_only",
+       "name": "Only its own files",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.deliverables_complete",
+       "name": "Everything promised is done",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.brief_accounted",
+       "name": "The task’s order is answered",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.ff_merge_target",
+       "name": "Work lands from the main copy",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.push_enabled",
+       "name": "Sent out only where you allow it",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.push_barrier",
+       "name": "Sent out once, after landing",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.teardown_complete",
+       "name": "Finished copies are cleared away",
+       "value": "Only says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.work_would_be_stranded",
+       "name": "No work is left behind",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.no_machine_wide_kill",
+       "name": "No task stops another’s programs",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.heavy_run_in_turn",
+       "name": "Big test runs take turns",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.tested_as_landed",
+       "name": "What lands was tested as it lands",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.shared_file_asked",
+       "name": "Parallel tasks ask before they change a file",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.patches_settled",
+       "name": "Changes between tasks are answered",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.parts_declared",
+       "name": "Parallel tasks say what they change",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.session.no_window_close",
+       "name": "Only you break off a task",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.questions.filed",
+       "name": "A question reaches you",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.questions.settled",
+       "name": "Your answers are read",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.store.docs_lock_held",
+       "name": "Shared documents are changed by one at a time",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rules.store.docs_lock_released",
+       "name": "Shared documents are let go again",
+       "value": "Stops the work",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "enforcement.rulings",
+       "name": "Checkpoints you allowed to be looser",
+       "value": "None",
+       "others": null,
+       "lock": "none",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "methodology.gates.schedule.cadence_days",
+       "name": "Full test run",
+       "value": "Every 7 days",
+       "others": "The other project: Every day",
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "methodology.gates.coverage_scope",
+       "name": "Which files the tests must cover",
+       "value": "The files a change touches",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "methodology.gates.coverage_exclude",
+       "name": "Files the tests need not cover",
+       "value": "None",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "methodology.gates.non_source",
+       "name": "Files that are not code",
+       "value": "None",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "methodology.gates.coverage_advisory_paths",
+       "name": "Files where too little cover is only mentioned",
+       "value": "None",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "methodology.gates.coverage_baseline",
+       "name": "List of files that were covered too little before",
+       "value": "No list",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "guidelines.baseline",
+       "name": "List of old breaks of the house rules",
+       "value": "No list",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "methodology.gates.schedule.grace_days",
+       "name": "How late a full test run may be",
+       "value": "3 days",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "methodology.gates.schedule.gates",
+       "name": "Checkpoints left to the full test run",
+       "value": "Tests pass",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "methodology.gates.schedule.held_paths",
+       "name": "Files that always need a full test run",
+       "value": "None",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "methodology.gates.build_timeout",
+       "name": "Longest time a build may take",
+       "value": "No limit",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "methodology.extra_machines",
+       "name": "Routes of your own",
+       "value": "None",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.needs.state",
+       "name": "Documents in the strict form",
+       "value": "On the way",
+       "others": "The other project: Held to it",
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.require_diagram_update",
+       "name": "Drawings must follow the text",
+       "value": "On",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.pages.max_lines",
+       "name": "Longest page",
+       "value": "500 lines",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.levels",
+       "name": "Levels the design pages are sorted by",
+       "value": "The usual eight",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.needs.types",
+       "name": "Kinds of entries in the documents",
+       "value": "The usual seven",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.needs.require_links",
+       "name": "Links every entry must have",
+       "value": "2 entries",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.needs.refused_paths",
+       "name": "Places where no design may be written",
+       "value": "The usual places",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.needs.decision_statuses",
+       "name": "How a decision may stand",
+       "value": "4 entries",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.needs.srcdir",
+       "name": "Where the documents begin",
+       "value": "Found by itself",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.assess.checks",
+       "name": "What is looked at in the design documents",
+       "value": "5 entries",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.assess.sections",
+       "name": "Chapters the design documents need",
+       "value": "Layers, Component responsibilities and Compliance checklist",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.assess.areas.from",
+       "name": "How the parts of the project are found",
+       "value": "Found from the code",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.assess.areas.globs",
+       "name": "Patterns that find the parts",
+       "value": "None",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.assess.areas.declared",
+       "name": "Your own list of parts",
+       "value": "None",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.assess.areas.exclude",
+       "name": "Parts that need no document",
+       "value": "None",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.onboarding",
+       "name": "How missing documents are caught up",
+       "value": "Not at all",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.format",
+       "name": "How the documents are written",
+       "value": "Markdown",
+       "others": "The other project: Sphinx",
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.diagrams",
+       "name": "How drawings are written",
+       "value": "Mermaid",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.index",
+       "name": "The documents’ first page",
+       "value": "Not named",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.adopt.mode",
+       "name": "How older documents were taken over",
+       "value": "None were taken over",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "docs.adopt.source",
+       "name": "Where older documents came from",
+       "value": "None were taken over",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "privacy.enabled",
+       "name": "Look for private text",
+       "value": "On",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "privacy.patterns",
+       "name": "What counts as private",
+       "value": "6 entries",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "privacy.extra",
+       "name": "More that counts as private",
+       "value": "None",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "privacy.allow",
+       "name": "Private-looking text that is fine",
+       "value": "None",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "privacy.scope",
+       "name": "Where private text is looked for",
+       "value": "4 entries",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "privacy.store.scan",
+       "name": "Look for private text in the store",
+       "value": "On",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "memory.managed",
+       "name": "Look after the agents’ notes",
+       "value": "On",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "memory.index_generated",
+       "name": "Write the list of notes by itself",
+       "value": "On",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      }
+     ]
+    },
+    {
+     "id": "models",
+     "title": "Models and agents",
+     "more": "19 more",
+     "rows": [
+      {
+       "key": "host.window_model",
+       "name": "Main conversation",
+       "value": "Opus, the usual one",
+       "others": "The other project: Opus",
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "host.window_effort",
+       "name": "Effort",
+       "value": "High, the usual one",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "host.tier_map.deep",
+       "name": "Design work",
+       "value": "Opus, the usual one",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "host.tier_map.standard",
+       "name": "Everyday agent work",
+       "value": "Opus, the usual one",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "host.tier_map.light",
+       "name": "Small agent work",
+       "value": "Opus, the usual one",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "host.forbidden_models",
+       "name": "Never used",
+       "value": "Haiku, as usual",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "agents.roles.judge",
+       "name": "A separate judge",
+       "value": "None",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "agents.roles.design",
+       "name": "Who designs",
+       "value": "The design agent",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "agents.roles.review",
+       "name": "Who inspects",
+       "value": "The inspection agent",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "host.tier_effort.deep",
+       "name": "Effort for design work",
+       "value": "High, the usual one",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "host.tier_effort.standard",
+       "name": "Effort for everyday agent work",
+       "value": "Medium, the usual one",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "host.tier_effort.light",
+       "name": "Effort for small agent work",
+       "value": "Medium, the usual one",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "agents.tiers.feature-architect",
+       "name": "Sort of work the design agent does",
+       "value": "As the agent comes",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "agents.tiers.compliance-reviewer",
+       "name": "Sort of work the inspection agent does",
+       "value": "As the agent comes",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "agents.tiers.guideline-judge",
+       "name": "Sort of work the judge does",
+       "value": "As the agent comes",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "agents.tiers.backlog-curator",
+       "name": "Sort of work the backlog agent does",
+       "value": "As the agent comes",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "agents.tiers.bug-reproducer",
+       "name": "Sort of work the bug agent does",
+       "value": "As the agent comes",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "agents.library",
+       "name": "Agents that come along",
+       "value": "5 entries",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "agents.local",
+       "name": "The project’s own agents",
+       "value": "None",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "agents.overlays",
+       "name": "Changes to the agents that come along",
+       "value": "None",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "host.launch",
+       "name": "Where a new conversation opens",
+       "value": "In the background",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "host.kind",
+       "name": "Program the agents run in",
+       "value": "Claude Code",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "signing.minimum_model",
+       "name": "Model from which a task needs your passkey",
+       "value": "Fable, the usual one",
+       "others": null,
+       "lock": "looser",
+       "mac": true,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "signing.model_ladder",
+       "name": "Models from small to big",
+       "value": "The usual order",
+       "others": null,
+       "lock": "always",
+       "mac": true,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "signing.wait_minutes",
+       "name": "Wait for your passkey",
+       "value": "10 minutes, the usual time",
+       "others": null,
+       "lock": "free",
+       "mac": true,
+       "first": false,
+       "opens": null
+      }
+     ]
+    },
+    {
+     "id": "rules",
+     "title": "House rules",
+     "more": "7 more",
+     "rows": [
+      {
+       "key": "door.rules",
+       "name": "House rules in force",
+       "value": "42",
+       "others": null,
+       "lock": "none",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "door.rule",
+       "name": "Add, loosen or retire a house rule",
+       "value": "At the Mac",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "door.pass",
+       "name": "Allow a pass",
+       "value": "At the Mac",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "guidelines.ruleset",
+       "name": "The project’s list of house rules",
+       "value": "No house rules",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "guidelines.checklist",
+       "name": "House rules as a page to read",
+       "value": "Beside the list",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "guidelines.instruction_files",
+       "name": "Files that carry the house rules to the agents",
+       "value": "The usual file",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "guidelines.injection.max_lines",
+       "name": "Longest list of rules given to an agent",
+       "value": "40 lines",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "guidelines.injection.on_edit",
+       "name": "Remind the agent of the rules at each change",
+       "value": "On",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "guidelines.injection.oversight",
+       "name": "Tell the agents how they are overseen",
+       "value": "On",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "guidelines.verdicts.note_max_chars",
+       "name": "Longest note on a finding",
+       "value": "280 characters",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      }
+     ]
+    },
+    {
+     "id": "project",
+     "title": "Project",
+     "more": "48 more",
+     "rows": [
+      {
+       "key": "methodology.pipeline",
+       "name": "Usual route",
+       "value": "A new feature",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "commands.test",
+       "name": "Test command",
+       "value": "npm test",
+       "others": "The other project: make test",
+       "lock": "always",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "commands.test_one",
+       "name": "Command for a few tests",
+       "value": "npm test -- {selector}",
+       "others": "The other project: pytest {selector}",
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "commands.build",
+       "name": "Build command",
+       "value": "npm run build",
+       "others": "The other project: Not set",
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "commands.lint",
+       "name": "Style check command",
+       "value": "npm run lint",
+       "others": "The other project: ruff check .",
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "commands.coverage",
+       "name": "Command that measures what tests cover",
+       "value": "npm test -- --run --coverage.enabled=true --coverage.reporter=json-summary --coverage.reportOnFailure=true --coverage.reportsDirectory={result_bundle}",
+       "others": "The other project: pytest --cov --cov-report=term-missing",
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "commands.coverage_one",
+       "name": "Command that measures what a few tests cover",
+       "value": "npm test -- --run --coverage.enabled=true --coverage.reporter=json-summary --coverage.reportOnFailure=true --coverage.reportsDirectory={result_bundle} {selector}",
+       "others": "The other project: pytest --cov --cov-report=term-missing {selector}",
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "commands.coverage_report",
+       "name": "Command that reads the measurement",
+       "value": "cat {result_bundle}/coverage-summary.json",
+       "others": "The other project: Not set",
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "steps",
+       "name": "Steps of your own",
+       "value": "None",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "targets",
+       "name": "Things to build in the full test run",
+       "value": "None",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "vars",
+       "name": "Texts put into commands",
+       "value": "None",
+       "others": "The other project: 2 entries",
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "discover",
+       "name": "Texts found out for commands",
+       "value": "None",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "session.push",
+       "name": "Send work to the internet by itself",
+       "value": "Off",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "records.queue",
+       "name": "Where the line is kept",
+       "value": "In the project",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "paths.queue",
+       "name": "The line’s file",
+       "value": "docs/queue.json",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "project.name",
+       "name": "Name of the project",
+       "value": "Website",
+       "others": "The other project: Billing",
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "project.ecosystems",
+       "name": "Languages of the project",
+       "value": "JavaScript and TypeScript",
+       "others": "The other project: Python",
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "session.exempt_paths",
+       "name": "Files any task may change in the main copy",
+       "value": ".claude/*, .claude/** and MEMORY.md",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "session.plan_stale_days",
+       "name": "When a resting task counts as forgotten",
+       "value": "7 days",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "session.worktree_dir",
+       "name": "Where a task’s copy is made",
+       "value": "Beside the project",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "session.worktree_prefix",
+       "name": "How the names of copies begin",
+       "value": "Nothing",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "items.backend",
+       "name": "How the backlog is written",
+       "value": "One text file for each item",
+       "others": "The other project: A page of the documents",
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "items.path",
+       "name": "Where the backlog is",
+       "value": "docs/backlog",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "items.closed_path",
+       "name": "Where finished items go",
+       "value": "They stay in the backlog",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "items.id_prefix",
+       "name": "How item numbers begin",
+       "value": "Nothing",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "items.id_strategy",
+       "name": "How items are numbered",
+       "value": "With a number",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "items.exempt",
+       "name": "Change the backlog in the main copy",
+       "value": "On",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "items.commit_on_write",
+       "name": "Keep every change to the backlog at once",
+       "value": "Off",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "records.docs",
+       "name": "Where the documents are kept",
+       "value": "In the project",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "records.backlog",
+       "name": "Where the backlog is kept",
+       "value": "In the project",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "records.guidelines",
+       "name": "Where the house rules are kept",
+       "value": "In the project",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "records.memory",
+       "name": "Where the agents’ notes are kept",
+       "value": "In the project",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "records.reports",
+       "name": "Where reports are kept",
+       "value": "In the project",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "records.sweeps",
+       "name": "Where results of full test runs are kept",
+       "value": "In the project",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "records.hooks",
+       "name": "Who shares the link to the agents’ program",
+       "value": "Everybody in the project",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "records.agents",
+       "name": "Who shares the installed agents",
+       "value": "Everybody in the project",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "paths.state",
+       "name": "Where tasks under way are noted",
+       "value": "Found by itself",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "paths.docs",
+       "name": "The design documents’ folder",
+       "value": "docs/architecture",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "paths.memory",
+       "name": "The notes’ folder",
+       "value": ".claude/memory",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "paths.memory_index",
+       "name": "The file that lists the notes",
+       "value": "MEMORY.md",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "paths.reports",
+       "name": "The reports’ folder",
+       "value": "docs/reports",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "paths.sweeps",
+       "name": "The folder for results of full test runs",
+       "value": "docs/sweeps",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "store",
+       "name": "The project’s store",
+       "value": "None",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "store_naming",
+       "name": "How stores are named",
+       "value": "After the project",
+       "others": null,
+       "lock": "always",
+       "mac": true,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "repos",
+       "name": "Which project uses which store",
+       "value": "None",
+       "others": null,
+       "lock": "always",
+       "mac": true,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "sync.pull_at_start",
+       "name": "Fetch the store when a task starts",
+       "value": "On",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "sync.push_after_landing",
+       "name": "Send the store to the internet by itself",
+       "value": "Off",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "sync.offline",
+       "name": "When the store cannot be reached",
+       "value": "It starts and says so",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "sync.diverged",
+       "name": "When the store was changed in two places",
+       "value": "The task does not start",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "sync.timeout_seconds",
+       "name": "Longest time fetching may take",
+       "value": "20 seconds, the usual time",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "questionnaire",
+       "name": "Questions asked when a project is set up",
+       "value": "4 entries",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "version",
+       "name": "Version of the settings file",
+       "value": "1",
+       "others": null,
+       "lock": "none",
+       "mac": false,
+       "first": false,
+       "opens": null
+      }
+     ]
+    },
+    {
+     "id": "phones",
+     "title": "Trusted devices and passkeys",
+     "more": "1 more",
+     "rows": [
+      {
+       "key": "door.alerts",
+       "name": "Alerts on this device",
+       "value": "On today’s page, under Settings",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": true,
+       "opens": {
+        "kind": "today",
+        "to": "settings",
+        "query": {}
+       }
+      },
+      {
+       "key": "door.devices",
+       "name": "Trusted devices",
+       "value": "2",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "door.signers",
+       "name": "Passkeys that can sign",
+       "value": "1",
+       "others": null,
+       "lock": "always",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "signing.revoked",
+       "name": "Passkeys that no longer count",
+       "value": "None",
+       "others": null,
+       "lock": "always",
+       "mac": true,
+       "first": false,
+       "opens": null
+      }
+     ]
+    },
+    {
+     "id": "questions",
+     "title": "Questions to you",
+     "more": "3 more",
+     "rows": [
+      {
+       "key": "oracle.questions.where",
+       "name": "Where a question appears",
+       "value": "Here and in the conversation",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "oracle.questions.incomplete",
+       "name": "Questions without enough to decide",
+       "value": "Sent back to the agent",
+       "others": null,
+       "lock": "looser",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "oracle.questions.voice_after",
+       "name": "Talk to me when everything stands still",
+       "value": "15 minutes",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "oracle.questions.voice_hours",
+       "name": "Hours you may be asked aloud",
+       "value": "8 to 21 o’clock",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "oracle.questions.voice_when",
+       "name": "When a question may be asked aloud",
+       "value": "When everything stands still",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.questions.window_minutes",
+       "name": "How long the conversation has a question first",
+       "value": "10 minutes",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      },
+      {
+       "key": "oracle.questions.keep_days",
+       "name": "How long answered questions are kept",
+       "value": "30 days",
+       "others": null,
+       "lock": "free",
+       "mac": false,
+       "first": false,
+       "opens": null
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "settings": {
+  "line": {
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "key": "oracle.chain.queue",
+   "title": "Start the next task by itself",
+   "says": "When a task is done, the next one on the line starts without you.",
+   "value": "By itself",
+   "typed": "auto",
+   "by": "choices",
+   "choices": [
+    {
+     "value": "off",
+     "says": "Off",
+     "now": false,
+     "locked": false
+    },
+    {
+     "value": "propose",
+     "says": "Asks you first",
+     "now": false,
+     "locked": false
+    },
+    {
+     "value": "auto",
+     "says": "By itself",
+     "now": true,
+     "locked": false
+    }
+   ],
+   "unit": null,
+   "source": "Comes with invariant.",
+   "allowed": null,
+   "fixed": null,
+   "everywhere": "Change it in both projects",
+   "lock": "looser",
+   "technical": [
+    {
+     "name": "Setting",
+     "value": "oracle.chain.queue"
+    },
+    {
+     "name": "File",
+     "value": "invariant.yaml"
+    }
+   ]
+  },
+  "cap": {
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "key": "oracle.chain.daily_cap",
+   "title": "Tasks started a day",
+   "says": "The most tasks that start by themselves in one day in this project.",
+   "value": "6",
+   "typed": "6",
+   "by": "number",
+   "choices": [
+    {
+     "value": null,
+     "says": "No limit",
+     "now": false,
+     "locked": true
+    }
+   ],
+   "unit": null,
+   "source": "Set in this project.",
+   "allowed": null,
+   "fixed": null,
+   "everywhere": "Change it in both projects",
+   "lock": "looser",
+   "technical": [
+    {
+     "name": "Setting",
+     "value": "oracle.chain.daily_cap"
+    },
+    {
+     "name": "File",
+     "value": "invariant.yaml"
+    }
+   ]
+  },
+  "week": {
+   "project": "/made/up/billing",
+   "name": "On this Mac",
+   "key": "chain.weekly_usage_max",
+   "title": "Week’s budget",
+   "says": "Once this much of your plan’s week is used, nothing more starts by itself.",
+   "value": "95 %",
+   "typed": "95",
+   "by": "number",
+   "choices": [
+    {
+     "value": null,
+     "says": "95 %, the usual limit",
+     "now": false,
+     "locked": false
+    }
+   ],
+   "unit": "%",
+   "source": "Set on this Mac.",
+   "allowed": null,
+   "fixed": null,
+   "everywhere": null,
+   "lock": "looser",
+   "technical": [
+    {
+     "name": "Setting",
+     "value": "chain.weekly_usage_max"
+    },
+    {
+     "name": "File",
+     "value": "~/.invariant/config.yaml"
+    }
+   ]
+  },
+  "hours": {
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "key": "oracle.chain.hours",
+   "title": "Service hours",
+   "says": "Tasks start by themselves only between these hours.",
+   "value": "Any time",
+   "typed": null,
+   "by": "hours",
+   "choices": [
+    {
+     "value": null,
+     "says": "Any time",
+     "now": true,
+     "locked": false
+    }
+   ],
+   "unit": null,
+   "source": "Comes with invariant.",
+   "allowed": null,
+   "fixed": null,
+   "everywhere": "Change it in both projects",
+   "lock": "looser",
+   "technical": [
+    {
+     "name": "Setting",
+     "value": "oracle.chain.hours"
+    },
+    {
+     "name": "File",
+     "value": "invariant.yaml"
+    }
+   ]
+  },
+  "stall": {
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "key": "oracle.chain.stall_after",
+   "title": "Tell me when nothing moves for",
+   "says": "A task under way that shows no activity for this long is reported to you.",
+   "value": "2 hours",
+   "typed": "2",
+   "by": "number",
+   "choices": [],
+   "unit": "hours",
+   "source": "Comes with invariant.",
+   "allowed": null,
+   "fixed": null,
+   "everywhere": "Change it in both projects",
+   "lock": "free",
+   "technical": [
+    {
+     "name": "Setting",
+     "value": "oracle.chain.stall_after"
+    },
+    {
+     "name": "File",
+     "value": "invariant.yaml"
+    }
+   ]
+  },
+  "failover": {
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "key": "oracle.chain.failover",
+   "title": "When a task does not start, try others",
+   "says": "How many further tasks are tried when one does not start.",
+   "value": "One more",
+   "typed": "1",
+   "by": "number",
+   "choices": [],
+   "unit": null,
+   "source": "Comes with invariant.",
+   "allowed": null,
+   "fixed": null,
+   "everywhere": "Change it in both projects",
+   "lock": "looser",
+   "technical": [
+    {
+     "name": "Setting",
+     "value": "oracle.chain.failover"
+    },
+    {
+     "name": "File",
+     "value": "invariant.yaml"
+    }
+   ]
+  },
+  "cover": {
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "key": "methodology.gates.coverage_min",
+   "title": "Tests must cover",
+   "says": "How much of every changed file the tests must reach.",
+   "value": "85 %",
+   "typed": "85",
+   "by": "number",
+   "choices": [
+    {
+     "value": null,
+     "says": "Nothing is asked",
+     "now": false,
+     "locked": true
+    }
+   ],
+   "unit": "%",
+   "source": "Set in this project.",
+   "allowed": "Signed by Ada on 12 December.",
+   "fixed": null,
+   "everywhere": "Change it in both projects",
+   "lock": "looser",
+   "technical": [
+    {
+     "name": "Setting",
+     "value": "methodology.gates.coverage_min"
+    },
+    {
+     "name": "File",
+     "value": "invariant.yaml"
+    }
+   ]
+  },
+  "docs": {
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "key": "enforcement.rules.docs.updated",
+   "title": "Design documents are up to date",
+   "says": "A change to how things are built also changes the documents that describe it.",
+   "value": "Only says so",
+   "typed": "warn",
+   "by": "choices",
+   "choices": [
+    {
+     "value": "block",
+     "says": "Stops the work",
+     "now": false,
+     "locked": false
+    },
+    {
+     "value": "ask",
+     "says": "Asks you",
+     "now": false,
+     "locked": false
+    },
+    {
+     "value": "warn",
+     "says": "Only says so",
+     "now": true,
+     "locked": false
+    },
+    {
+     "value": "off",
+     "says": "Off",
+     "now": false,
+     "locked": true
+    }
+   ],
+   "unit": null,
+   "source": "Set in this project.",
+   "allowed": "Changed by hand. Nobody’s word is written down for it.",
+   "fixed": null,
+   "everywhere": "Change it in both projects",
+   "lock": "looser",
+   "technical": [
+    {
+     "name": "Setting",
+     "value": "enforcement.rules.docs.updated"
+    },
+    {
+     "name": "File",
+     "value": "invariant.yaml"
+    }
+   ]
+  },
+  "kept": {
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "key": "enforcement.rules.docs.mandate_kept",
+   "title": "The documents stay strict",
+   "says": "A project whose documents are held to the strict form does not go back.",
+   "value": "Stops the work",
+   "typed": "block",
+   "by": "nothing",
+   "choices": [],
+   "unit": null,
+   "source": "Comes with how strict the project is.",
+   "allowed": null,
+   "fixed": "Your documents are held to the strict form, so this stays on.",
+   "everywhere": null,
+   "lock": "looser",
+   "technical": [
+    {
+     "name": "Setting",
+     "value": "enforcement.rules.docs.mandate_kept"
+    },
+    {
+     "name": "File",
+     "value": "invariant.yaml"
+    }
+   ]
+  },
+  "route": {
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "key": "methodology.pipeline",
+   "title": "Usual route",
+   "says": "The steps a task goes through when nothing else is said.",
+   "value": "A new feature",
+   "typed": "tdd",
+   "by": "choices",
+   "choices": [
+    {
+     "value": "tdd",
+     "says": "A new feature",
+     "now": true,
+     "locked": false
+    },
+    {
+     "value": "spec-first",
+     "says": "A design first",
+     "now": false,
+     "locked": true
+    },
+    {
+     "value": "bugfix",
+     "says": "A fix",
+     "now": false,
+     "locked": true
+    },
+    {
+     "value": "docs-project",
+     "says": "A project of documents only",
+     "now": false,
+     "locked": true
+    },
+    {
+     "value": "docs",
+     "says": "A change to the documents",
+     "now": false,
+     "locked": true
+    },
+    {
+     "value": "chore",
+     "says": "A small chore",
+     "now": false,
+     "locked": true
+    },
+    {
+     "value": "none",
+     "says": "No steps at all",
+     "now": false,
+     "locked": true
+    }
+   ],
+   "unit": null,
+   "source": "Comes with invariant.",
+   "allowed": null,
+   "fixed": null,
+   "everywhere": "Change it in both projects",
+   "lock": "looser",
+   "technical": [
+    {
+     "name": "Setting",
+     "value": "methodology.pipeline"
+    },
+    {
+     "name": "File",
+     "value": "invariant.yaml"
+    }
+   ]
+  },
+  "command": {
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "key": "commands.test",
+   "title": "Test command",
+   "says": "What the Mac runs to test everything.",
+   "value": "make test",
+   "typed": "make test",
+   "by": "text",
+   "choices": [
+    {
+     "value": null,
+     "says": "Not set",
+     "now": false,
+     "locked": true
+    }
+   ],
+   "unit": null,
+   "source": "Set in this project.",
+   "allowed": null,
+   "fixed": null,
+   "everywhere": "Change it in both projects",
+   "lock": "always",
+   "technical": [
+    {
+     "name": "Setting",
+     "value": "commands.test"
+    },
+    {
+     "name": "File",
+     "value": "invariant.yaml"
+    }
+   ]
+  },
+  "push": {
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "key": "session.push",
+   "title": "Send work to the internet by itself",
+   "says": "Work that has landed is also sent to the project’s place on the internet.",
+   "value": "Off",
+   "typed": "off",
+   "by": "choices",
+   "choices": [
+    {
+     "value": "off",
+     "says": "Off",
+     "now": true,
+     "locked": false
+    },
+    {
+     "value": "on",
+     "says": "On",
+     "now": false,
+     "locked": true
+    }
+   ],
+   "unit": null,
+   "source": "Comes with invariant.",
+   "allowed": null,
+   "fixed": null,
+   "everywhere": "Change it in both projects",
+   "lock": "looser",
+   "technical": [
+    {
+     "name": "Setting",
+     "value": "session.push"
+    },
+    {
+     "name": "File",
+     "value": "invariant.yaml"
+    }
+   ]
+  },
+  "model": {
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "key": "host.window_model",
+   "title": "Main conversation",
+   "says": "The model a new conversation works with.",
+   "value": "Opus",
+   "typed": "opus",
+   "by": "choices",
+   "choices": [
+    {
+     "value": null,
+     "says": "Opus, the usual one",
+     "now": false,
+     "locked": false
+    },
+    {
+     "value": "sonnet",
+     "says": "Sonnet",
+     "now": false,
+     "locked": false
+    },
+    {
+     "value": "opus",
+     "says": "Opus",
+     "now": true,
+     "locked": false
+    },
+    {
+     "value": "fable",
+     "says": "Fable",
+     "now": false,
+     "locked": true
+    }
+   ],
+   "unit": null,
+   "source": "Set in this project.",
+   "allowed": null,
+   "fixed": null,
+   "everywhere": "Change it in both projects",
+   "lock": "looser",
+   "technical": [
+    {
+     "name": "Setting",
+     "value": "host.window_model"
+    },
+    {
+     "name": "File",
+     "value": "invariant.yaml"
+    }
+   ]
+  },
+  "never": {
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "key": "host.forbidden_models",
+   "title": "Never used",
+   "says": "Models that no conversation and no agent may work with.",
+   "value": "Haiku, as usual",
+   "typed": "haiku",
+   "by": "several",
+   "choices": [
+    {
+     "value": "haiku",
+     "says": "Haiku",
+     "now": true,
+     "locked": true
+    },
+    {
+     "value": "sonnet",
+     "says": "Sonnet",
+     "now": false,
+     "locked": false
+    },
+    {
+     "value": "opus",
+     "says": "Opus",
+     "now": false,
+     "locked": false
+    },
+    {
+     "value": "fable",
+     "says": "Fable",
+     "now": false,
+     "locked": false
+    }
+   ],
+   "unit": null,
+   "source": "Comes with invariant.",
+   "allowed": null,
+   "fixed": null,
+   "everywhere": "Change it in both projects",
+   "lock": "looser",
+   "technical": [
+    {
+     "name": "Setting",
+     "value": "host.forbidden_models"
+    },
+    {
+     "name": "File",
+     "value": "invariant.yaml"
+    }
+   ]
+  },
+  "allow": {
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "key": "privacy.allow",
+   "title": "Private-looking text that is fine",
+   "says": "These texts are let through although they look private.",
+   "value": "None",
+   "typed": "",
+   "by": "entries",
+   "choices": [],
+   "unit": null,
+   "source": "Comes with invariant.",
+   "allowed": null,
+   "fixed": null,
+   "everywhere": "Change it in both projects",
+   "lock": "looser",
+   "technical": [
+    {
+     "name": "Setting",
+     "value": "privacy.allow"
+    },
+    {
+     "name": "File",
+     "value": "invariant.yaml"
+    }
+   ]
+  },
+  "private": {
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "key": "privacy.patterns",
+   "title": "What counts as private",
+   "says": "The kinds of text that may not be written down.",
+   "value": "6 entries",
+   "typed": "home_paths, emails, ip_addresses, tokens, clock_times, links",
+   "by": "several",
+   "choices": [
+    {
+     "value": "home_paths",
+     "says": "Home folders",
+     "now": true,
+     "locked": true
+    },
+    {
+     "value": "emails",
+     "says": "Email addresses",
+     "now": true,
+     "locked": true
+    },
+    {
+     "value": "ip_addresses",
+     "says": "Network addresses",
+     "now": true,
+     "locked": true
+    },
+    {
+     "value": "tokens",
+     "says": "Secret keys",
+     "now": true,
+     "locked": true
+    },
+    {
+     "value": "clock_times",
+     "says": "Times of day",
+     "now": true,
+     "locked": true
+    },
+    {
+     "value": "links",
+     "says": "Links",
+     "now": true,
+     "locked": true
+    },
+    {
+     "value": "durations",
+     "says": "Lengths of time",
+     "now": false,
+     "locked": false
+    },
+    {
+     "value": "device_ids",
+     "says": "Numbers that name a device",
+     "now": false,
+     "locked": false
+    }
+   ],
+   "unit": null,
+   "source": "Comes with invariant.",
+   "allowed": null,
+   "fixed": null,
+   "everywhere": "Change it in both projects",
+   "lock": "looser",
+   "technical": [
+    {
+     "name": "Setting",
+     "value": "privacy.patterns"
+    },
+    {
+     "name": "File",
+     "value": "invariant.yaml"
+    }
+   ]
+  },
+  "vars": {
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "key": "vars",
+   "title": "Texts put into commands",
+   "says": "Fixed texts that are filled into what the Mac runs.",
+   "value": "2 entries",
+   "typed": "{region: north, currency: EUR}",
+   "by": "mapping",
+   "choices": [],
+   "unit": null,
+   "source": "Set in this project.",
+   "allowed": null,
+   "fixed": null,
+   "everywhere": "Change it in both projects",
+   "lock": "always",
+   "technical": [
+    {
+     "name": "Setting",
+     "value": "vars"
+    },
+    {
+     "name": "File",
+     "value": "invariant.yaml"
+    }
+   ]
+  },
+  "queue": {
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "key": "records.queue",
+   "title": "Where the line is kept",
+   "says": "Whether the line is kept in the project or outside it.",
+   "value": "In the project",
+   "typed": "repo",
+   "by": "nothing",
+   "choices": [],
+   "unit": null,
+   "source": "Comes with invariant.",
+   "allowed": null,
+   "fixed": "Its files move with it, so it is changed at the Mac.",
+   "everywhere": null,
+   "lock": "always",
+   "technical": [
+    {
+     "name": "Setting",
+     "value": "records.queue"
+    },
+    {
+     "name": "File",
+     "value": "invariant.yaml"
+    },
+    {
+     "name": "At the Mac",
+     "value": "invariant store migrate --to store --records queue"
+    }
+   ]
+  },
+  "rulings": {
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "key": "enforcement.rulings",
+   "title": "Checkpoints you allowed to be looser",
+   "says": "Who allowed a looser checkpoint, when and why.",
+   "value": "None",
+   "typed": null,
+   "by": "nothing",
+   "choices": [],
+   "unit": null,
+   "source": "Comes with invariant.",
+   "allowed": null,
+   "fixed": "This is only shown. Nobody sets it by hand.",
+   "everywhere": null,
+   "lock": "none",
+   "technical": [
+    {
+     "name": "Setting",
+     "value": "enforcement.rulings"
+    },
+    {
+     "name": "File",
+     "value": "invariant.yaml"
+    }
+   ]
+  },
+  "where": {
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "key": "oracle.questions.where",
+   "title": "Where a question appears",
+   "says": "The first answer counts, wherever you give it.",
+   "value": "Here and in the conversation",
+   "typed": "both",
+   "by": "choices",
+   "choices": [
+    {
+     "value": "both",
+     "says": "Here and in the conversation",
+     "now": true,
+     "locked": false
+    },
+    {
+     "value": "oracle",
+     "says": "Only here",
+     "now": false,
+     "locked": false
+    },
+    {
+     "value": "window_first",
+     "says": "In the conversation first",
+     "now": false,
+     "locked": false
+    }
+   ],
+   "unit": null,
+   "source": "Comes with invariant.",
+   "allowed": null,
+   "fixed": null,
+   "everywhere": "Change it in both projects",
+   "lock": "free",
+   "technical": [
+    {
+     "name": "Setting",
+     "value": "oracle.questions.where"
+    },
+    {
+     "name": "File",
+     "value": "invariant.yaml"
+    }
+   ]
+  },
+  "pass": {
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "key": "door.pass",
+   "title": "Allow a pass",
+   "says": "One file that a house rule does not hold for, until somebody takes the pass out.",
+   "value": "",
+   "typed": null,
+   "by": "nothing",
+   "choices": [],
+   "unit": null,
+   "source": "",
+   "allowed": null,
+   "fixed": "It is done at the Mac, in the folder of Billing. Fill in what stands in angle brackets. It asks you once more before anything changes.",
+   "everywhere": null,
+   "lock": "always",
+   "technical": [
+    {
+     "name": "Give a file a pass",
+     "value": "invariant guidelines except <rule> <file> --by <your name> --reason <why>"
+    }
+   ]
+  },
+  "devices": {
+   "project": "/made/up/billing",
+   "name": "On this Mac",
+   "key": "door.devices",
+   "title": "Trusted devices",
+   "says": "Which devices may open Oracle.",
+   "value": "2",
+   "typed": null,
+   "by": "nothing",
+   "choices": [],
+   "unit": null,
+   "source": "",
+   "allowed": null,
+   "fixed": "A device is trusted or removed at the Mac. One you remove is out at once.",
+   "everywhere": null,
+   "lock": "always",
+   "technical": [
+    {
+     "name": "Show them all",
+     "value": "invariant oracle web devices"
+    },
+    {
+     "name": "Trust another device",
+     "value": "invariant oracle web pair"
+    },
+    {
+     "name": "Remove a device",
+     "value": "invariant oracle web revoke <its number in the list>"
+    }
+   ]
+  }
+ },
+ "plans": {
+  "line-off": {
+   "turn": "ac65032c9d6ce16ab508836b1d386b036fd6f7dac569081e4e784dc183a7232a",
+   "refused": null,
+   "where": "In Billing",
+   "was": "By itself",
+   "becomes": "Off",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [
+    {
+     "name": "Billing",
+     "refused": null
+    }
+   ],
+   "signing": null
+  },
+  "cap-4": {
+   "turn": "94bb83d9513507b10689ff5bedc56e3c14f86e48b3292cd7050583c14adb28b6",
+   "refused": null,
+   "where": "In Billing",
+   "was": "6",
+   "becomes": "4",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [
+    {
+     "name": "Billing",
+     "refused": null
+    }
+   ],
+   "signing": null
+  },
+  "cap-none": {
+   "turn": "f94e2c7386ac80ca3c01bf5473798b1c7e653f011eff76c0b5156770796934a7",
+   "refused": null,
+   "where": "In Billing",
+   "was": "6",
+   "becomes": "No limit",
+   "locked": true,
+   "says": "This makes it looser, so it needs your passkey.",
+   "warning": "Tasks can go on starting with nobody there.",
+   "steps": [
+    {
+     "name": "Billing",
+     "refused": null
+    }
+   ],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant config set oracle.chain.daily_cap --unset --project Billing --by <your name> --reason <why>"
+   }
+  },
+  "cap-word": {
+   "turn": null,
+   "refused": "Give a number, for example 12.",
+   "where": "In Billing",
+   "was": "6",
+   "becomes": null,
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null
+  },
+  "cap-same": {
+   "turn": null,
+   "refused": "It stands like this already.",
+   "where": "In Billing",
+   "was": "6",
+   "becomes": "6",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null
+  },
+  "route-none": {
+   "turn": "db0aed546fa01a47c0ea06e7c1a0ed600951b047dc8c9de3133a4f47190adb04",
+   "refused": null,
+   "where": "In Billing",
+   "was": "A new feature",
+   "becomes": "No steps at all",
+   "locked": true,
+   "says": "This makes it looser, so it needs your passkey.",
+   "warning": "Nothing checks the work before it lands.",
+   "steps": [
+    {
+     "name": "Billing",
+     "refused": null
+    }
+   ],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant config set methodology.pipeline \"none\" --project Billing --by <your name> --reason <why>"
+   }
+  },
+  "command": {
+   "turn": "54431973b6482c586f2a15d026fedbb48ecb6a9ca2f0f86093a3489d7e4c8b7b",
+   "refused": null,
+   "where": "In Billing",
+   "was": "make test",
+   "becomes": "make check",
+   "locked": true,
+   "says": "Every change here needs your passkey.",
+   "warning": "The Mac runs this with your rights, and does not ask again.",
+   "steps": [
+    {
+     "name": "Billing",
+     "refused": null
+    }
+   ],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant config set commands.test \"make check\" --project Billing --by <your name> --reason <why>"
+   }
+  },
+  "hours": {
+   "turn": "b4871b193e53122217acdcb9ccdf1d54c691b2f6afc0323caf99677c77774ab5",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Any time",
+   "becomes": "8 to 20 o’clock",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [
+    {
+     "name": "Billing",
+     "refused": null
+    }
+   ],
+   "signing": null
+  },
+  "vars": {
+   "turn": "01e80e4b1bf1c8560de60376e6dc3afd3f65816b7f1be8a59293b1496bb9cff6",
+   "refused": null,
+   "where": "In Billing",
+   "was": "2 entries",
+   "becomes": "1 entry",
+   "locked": true,
+   "says": "Every change here needs your passkey.",
+   "warning": "The Mac runs this with your rights, and does not ask again.",
+   "steps": [
+    {
+     "name": "Billing",
+     "refused": null
+    }
+   ],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant config set vars \"{region: south}\" --project Billing --by <your name> --reason <why>"
+   }
+  },
+  "week-80": {
+   "turn": "db23d12a93aa17dff1da608681abe3e466e701d441222d88da4d5028f86840ed",
+   "refused": null,
+   "where": "On this Mac",
+   "was": "95 %",
+   "becomes": "80 %",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null
+  },
+  "docs-block": {
+   "turn": "fa2c4fedb8a0f9ba625da21e6fa11d6259c25cca4ccfe70e3f4c165670c2cc47",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Only says so",
+   "becomes": "Stops the work",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [
+    {
+     "name": "Billing",
+     "refused": null
+    }
+   ],
+   "signing": null
+  },
+  "never-none": {
+   "turn": "977e522cf28e7ab30a18c26638bb1b596c223489f443cdf7d294e60d2e053d43",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Haiku, as usual",
+   "becomes": "None",
+   "locked": true,
+   "says": "This makes it looser, so it needs your passkey.",
+   "warning": null,
+   "steps": [
+    {
+     "name": "Billing",
+     "refused": null
+    }
+   ],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant config set host.forbidden_models \"\" --project Billing --by <your name> --reason <why>"
+   }
+  },
+  "route-none-both": {
+   "turn": "c4fbfb0ea2b8e1fa82ddb026c3428e6604d93eb3d6c80c5d54b145c40841f134",
+   "refused": null,
+   "where": "In both projects",
+   "was": "A new feature",
+   "becomes": "No steps at all",
+   "locked": true,
+   "says": "This makes it looser, so it needs your passkey.",
+   "warning": "Nothing checks the work before it lands.",
+   "steps": [
+    {
+     "name": "Billing",
+     "refused": null
+    },
+    {
+     "name": "Website",
+     "refused": null
+    }
+   ],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant config set methodology.pipeline \"none\" --all-projects --by <your name> --reason <why>"
+   }
+  },
+  "route-plain": {
+   "turn": "db0aed546fa01a47c0ea06e7c1a0ed600951b047dc8c9de3133a4f47190adb04",
+   "refused": null,
+   "where": "In Billing",
+   "was": "A new feature",
+   "becomes": "No steps at all",
+   "locked": true,
+   "says": "This makes it looser, so it needs your passkey.",
+   "warning": "Nothing checks the work before it lands.",
+   "steps": [
+    {
+     "name": "Billing",
+     "refused": null
+    }
+   ],
+   "signing": {
+    "can": false,
+    "why_not": "This page has no secure connection, so it cannot ask for your passkey.",
+    "line": "invariant config set methodology.pipeline \"none\" --project Billing --by <your name> --reason <why>"
+   }
+  },
+  "cap-4-busy": {
+   "turn": "ee2b609ad40b6fc86da83bc6c6f8320324e8765d090b0d2ffa23ee3c775c88dc",
+   "refused": null,
+   "where": "In both projects",
+   "was": "Not the same everywhere",
+   "becomes": "4",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [
+    {
+     "name": "Billing",
+     "refused": null
+    },
+    {
+     "name": "Website",
+     "refused": "Its settings file has changes nobody has kept yet."
+    }
+   ],
+   "signing": null
+  }
+ },
+ "changes": {
+  "declined": {
+   "turn": "db0aed546fa01a47c0ea06e7c1a0ed600951b047dc8c9de3133a4f47190adb04",
+   "state": "not_done",
+   "ask": null,
+   "says": "You went back. Nothing was changed.",
+   "holds": null,
+   "steps": []
+  },
+  "asks": {
+   "turn": "db0aed546fa01a47c0ea06e7c1a0ed600951b047dc8c9de3133a4f47190adb04",
+   "state": "asks",
+   "ask": {
+    "request": "0123456789ab",
+    "challenge": "Y2hhbGxlbmdl",
+    "keys": [
+     "a2V5"
+    ],
+    "rp_id": "localhost"
+   },
+   "says": "It waits for your passkey.",
+   "holds": null,
+   "steps": []
+  },
+  "signed": {
+   "turn": "db0aed546fa01a47c0ea06e7c1a0ed600951b047dc8c9de3133a4f47190adb04",
+   "state": "done",
+   "ask": null,
+   "says": "Changed to No steps at all.",
+   "holds": "In Billing, from the next task on.",
+   "steps": [
+    {
+     "name": "Billing",
+     "ok": true,
+     "why": null
+    }
+   ]
+  },
+  "saved": {
+   "turn": "94bb83d9513507b10689ff5bedc56e3c14f86e48b3292cd7050583c14adb28b6",
+   "state": "done",
+   "ask": null,
+   "says": "Changed to 4.",
+   "holds": "In Billing, from the next task on.",
+   "steps": [
+    {
+     "name": "Billing",
+     "ok": true,
+     "why": null
+    }
+   ]
+  },
+  "working": {
+   "turn": "94bb83d9513507b10689ff5bedc56e3c14f86e48b3292cd7050583c14adb28b6",
+   "state": "working",
+   "ask": null,
+   "says": "Writing it down.",
+   "holds": null,
+   "steps": []
+  },
+  "preparing": {
+   "turn": "db0aed546fa01a47c0ea06e7c1a0ed600951b047dc8c9de3133a4f47190adb04",
+   "state": "working",
+   "ask": null,
+   "says": "Getting it ready to sign.",
+   "holds": null,
+   "steps": []
+  },
+  "not-everywhere": {
+   "turn": "ee2b609ad40b6fc86da83bc6c6f8320324e8765d090b0d2ffa23ee3c775c88dc",
+   "state": "done",
+   "ask": null,
+   "says": "Changed to 4.",
+   "holds": "In Billing, from the next task on.",
+   "steps": [
+    {
+     "name": "Billing",
+     "ok": true,
+     "why": null
+    },
+    {
+     "name": "Website",
+     "ok": false,
+     "why": "Its settings file has changes nobody has kept yet."
+    }
+   ]
+  }
+ }
+}

@@ -5,8 +5,7 @@ One session is many writers, so every read-modify-write of ``pipelines/<sid>.jso
 holds the store's lock across its load and its save (BUG_107). The writers:
 ``start``, ``acknowledge``, ``advance``, ``record_docs_read``, ``record_agent_run``,
 ``record_verdicts``, ``stamp_verdict_agent``, ``record_audit``, ``record_coverage``,
-``_record_test_run`` (``run_tests`` and ``run_coverage`` reach it), ``run_coverage``'s
-own ``coverage_run`` write, ``_record_build_run`` (``run_builds``, ADR-041
+``_record_test_run`` (``run_tests`` and ``run_coverage`` reach it), ``_record_build_run`` (``run_builds``, ADR-041
 increment 1) and ``_record_lint_run`` (``run_lints``, increment 2). A test lists them and scans the domain for a writer it
 does not list. Reads take no lock, because a write is atomic.
 
@@ -80,8 +79,8 @@ wait is unchanged.
 |                         |                       | run it again         |
 +-------------------------+-----------------------+----------------------+
 | ``_record_test_run``,   | ``pipeline test``,    | The same. The run    |
-| ``record_coverage``,    | ``pipeline coverage`` | happened and is not  |
-| ``coverage_run``        |                       | on the record, so    |
+| ``record_coverage``     | ``pipeline coverage`` | happened and is not  |
+|                         |                       | on the record, so    |
 |                         |                       | the gate reads what  |
 |                         |                       | it read before; run  |
 |                         |                       | it again             |
@@ -130,17 +129,19 @@ does not ignore, by content, plus what those two reads leave out (an untracked
 file's executable bit, an untracked symlink's target, a submodule's or an
 embedded repository's contents, a tracked file flagged ``--assume-unchanged``
 or ``--skip-worktree``). A file ``.gitignore`` names is outside the tree, and
-staging alone moves nothing, since no file on disk changed. Both land in ``coverage_run.tree`` (``root``,
+staging alone moves nothing, since no file on disk changed. Both land in
+``coverage_runs.<ecosystem>.run.tree`` (``root``,
 ``commit``, ``before``, ``commit_after``, ``after``) in the same write as the
-rest of ``coverage_run``, or ``None`` when git cannot name the tree.
+rest of that ecosystem's entry, or ``None`` when git cannot name the tree.
 
 ``gate_receipt`` (``invariant pipeline receipt``) is a read and takes no lock.
-It matches when all five hold, and names each one that does not:
+It matches when all five hold for every ecosystem that has a coverage run on record or
+owns a touched source file (:need:`DEC_ADR_045_I3`), and names each one that does not:
 
 .. mermaid::
 
    flowchart TD
-       R[coverage_run on record, tree signed?] -->|no| N[NO MATCH, exit 1]
+       R[a coverage run on record, tree signed?] -->|no| N[NO MATCH, exit 1]
        R -->|yes| H[before == after: the tree held still for the run?]
        H -->|no| N
        H -->|yes| T[signature now == before: same commit, same digest?]
@@ -174,8 +175,9 @@ is what counts. A raise would lose it with the save, and a hook would still exit
   leaves it as it is.
 - **``record_audit``** records nothing on a malformed audit and leaves it as it is,
   since no gate waits for that record.
-- **``record_coverage`` and ``run_coverage``** replace their fields whole without
-  reading them.
+- **``record_coverage``** replaces one ecosystem's entry of ``coverage_runs`` whole. The pair
+  a record from before holds, ``coverage`` and ``coverage_run``, is read as the entry of the
+  ecosystem its run names, until that one runs again (``core/suites``).
 - **``record_landed``** (ADR-040 increment 3, :need:`DEC_ADR_040_I3`) sets
   ``landed``, ``{"commit", "at"}``, whole: the commit a ``session merge``
   landed, read by the oracle's Recent reviews feed and by no gate. A pipeline

@@ -21,3 +21,4 @@ shapes an element links to it, and the build checks every link.
    oracle/index
    data/index
    adapters/index
+   oracle-app/index

@@ -26,6 +26,7 @@ from invariant.cli.main import Context, main
 from invariant.core import rulings
 from invariant.core.errors import ManifestError
 from invariant.core.home import user_config_path
+from invariant.core.inplace import NotInPlace
 from invariant.core.machines import MACHINE_DIR
 from invariant.core.manifest import MANIFEST_RELPATH, Level, Manifest
 from invariant.core.rules import RuleContext, evaluate, get_rule
@@ -539,7 +540,7 @@ class TestRulesLoosen:
         code, text = run(capsys, "rules", "loosen", "coverage.meets_floor", "--to", "off",
                          "--by", "owner", "--reason", "no tool yet")
         assert code == 1
-        assert "written inline" in text and "by hand" in text
+        assert "written on one line" in text and "by hand" in text
         assert "coverage.meets_floor: 'off'" in text
         assert manifest_path(repo).read_text(encoding="utf-8") == before
 
@@ -874,7 +875,7 @@ class TestTheLineEditor:
         text = 'enforcement:\n    rules:\n        "test.all_pass": block\n'
         after = rulings.edit_text(text, [(("enforcement", "rules"), "test.all_pass", "warn")])
         assert yaml.safe_load(after) == {"enforcement": {"rules": {"test.all_pass": "warn"}}}
-        assert "        test.all_pass: warn" in after
+        assert after == text.replace("block", "warn")
 
     def test_it_replaces_a_mapping_entry_whole(self):
         text = "a:\n  b:\n    c: 1\n    d: 2\n  e: 3\n"
@@ -882,22 +883,35 @@ class TestTheLineEditor:
         assert yaml.safe_load(after) == {"a": {"b": {"f": 4}, "e": 3}}
 
     @pytest.mark.parametrize("text, said", [
-        ("a: [1\n", "not valid YAML"),
-        ("- 1\n- 2\n", "does not hold a mapping"),
-        ("enforcement: standard\n", "written inline"),
+        ("a: [1\n", "cannot be read"),
+        ("- 1\n- 2\n", "does not hold settings"),
+        ("enforcement: standard\n", "holds a value of its own"),
     ])
     def test_what_it_will_not_edit(self, text, said):
-        with pytest.raises(rulings._Unwritable, match=said):
+        with pytest.raises(NotInPlace, match=said):
             rulings.edit_text(text, [(("enforcement", "rules"), "x", "off")])
+
+    def test_a_file_with_the_other_line_ends_keeps_them(self):
+        """BUG_148, the first symptom: one ruling was a change of every line."""
+        text = "a:\r\n  b: 1  # why\r\nz: 1\r\n"
+        after = rulings.edit_text(text, [(("a",), "b", 2), (("a",), "c", {"by": "Ann"})])
+        assert after == "a:\r\n  b: 2  # why\r\n  c:\r\n    by: Ann\r\nz: 1\r\n"
+
+    def test_a_replaced_ruling_leaves_nothing_of_the_old_one(self):
+        """BUG_148, the second symptom: a line beginning with # stayed behind."""
+        text = ("r:\n  x:\n    by: Ann\n    reason: |\n      Slow.\n      # Ask again.\n"
+                "z: 1\n")
+        after = rulings.edit_text(text, [(("r",), "x", {"by": "Ben", "reason": "Fast."})])
+        assert after == "r:\n  x:\n    by: Ben\n    reason: Fast.\nz: 1\n"
 
     def test_an_empty_file_and_a_null_block_are_filled(self):
         assert yaml.safe_load(rulings.edit_text("", [(("a",), "b", 1)])) == {"a": {"b": 1}}
         assert yaml.safe_load(rulings.edit_text("a: null\n", [(("a",), "b", 1)])) == {"a": {"b": 1}}
         assert yaml.safe_load(rulings.edit_text("# only\n", [(("a",), "b", 1)])) == {"a": {"b": 1}}
 
-    def test_a_misjudged_edit_is_refused(self):
+    def test_a_key_written_twice_is_refused(self):
         text = "a:\n  b: 1\na:\n  c: 2\n"
-        with pytest.raises(rulings._Unwritable, match="would not read back"):
+        with pytest.raises(NotInPlace, match="written twice"):
             rulings.edit_text(text, [(("a",), "b", 3)])
 
     def test_changed_rulings_reads_every_level_and_answers_none_on_bad_yaml(self):
@@ -938,6 +952,17 @@ class TestTheLineEditor:
         before = target.path.read_text(encoding="utf-8")
         after = before + "# written\n"
         return target, before, rulings.Plan(target, (), before, after, "")
+
+    def test_the_file_on_disk_keeps_its_line_ends(self, repo):
+        """BUG_148 through the command's own way: plan, write, read again."""
+        path = manifest_path(repo)
+        path.write_bytes(HEAP_LIKE.replace("\n", "\r\n").encode("utf-8"))
+        with rulings.collecting():
+            manifest = Manifest.locate(repo)
+        plan, _ = rulings.plan_carry_over(manifest, datetime.date(2026, 1, 2))
+        rulings.write(plan, lambda: Manifest.locate(repo))
+        after = path.read_bytes()
+        assert b"carried over" in after and after.count(b"\n") == after.count(b"\r\n")
 
     def test_a_file_changed_since_the_plan_is_not_written_over(self, repo):
         target, before, plan = self._plan_for(repo)

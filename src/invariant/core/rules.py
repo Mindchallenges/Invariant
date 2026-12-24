@@ -33,8 +33,20 @@ import yaml
 
 from ..adapters import Adapter, get_adapter
 from ..adapters.base import Reference
+from . import (
+    accepted,
+    doclock,
+    git,
+    pagecheck,
+    settings_edit,
+    settings_landing,
+    settings_lines,
+    shell,
+    signing,
+    signingstore,
+    storescan,
+)
 from . import builds as builds_reader
-from . import doclock, git, pagecheck, shell, signing, signingstore, storescan
 from . import findings as findings_reader
 from . import guidelines as guidelines_reader
 from . import heavycommands as heavy_reader
@@ -44,10 +56,12 @@ from . import levels as levels_reader
 from . import lints as lints_reader
 from . import pages as pages_reader
 from . import plan as plan_reader
+from . import questions as questions_reader
 from . import queue as queue_reader
 from . import rulings as rulings_reader
 from . import sharing as sharing_reader
 from . import steps as steps_reader
+from . import suites as suites_reader
 from . import sweep as sweep_reader
 from . import verdicts as verdicts_reader
 from .docformat import rst_directives, rst_increments
@@ -72,7 +86,9 @@ from .manifest import (
     glob_matches,
     project_relative,
 )
+from .modelline import forbidden_entry
 from .privacy import EXEMPTION_MARKER, AttributionTrailer, PrivacyScanner
+from .questionstore import question_store
 from .store import JsonStore
 
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
@@ -358,23 +374,6 @@ def _without_audit(pipeline: dict | None) -> dict | None:
     }
 
 
-def forbidden_entry(value: Any, entries: Iterable[Any]) -> str | None:
-    """The first of ``entries`` found in ``value``, ignoring case; else ``None``.
-
-    The one comparison behind every forbidden-model check (DEC_ADR_030_D3):
-    plain text against configured text, so ``core`` knows no model family and
-    holds no model name. A value or an entry that is not non-empty text
-    matches nothing.
-    """
-    if not isinstance(value, str) or not value:
-        return None
-    folded = value.casefold()
-    for entry in entries:
-        if isinstance(entry, str) and entry and entry.casefold() in folded:
-            return entry
-    return None
-
-
 def _forbidden_runs(pipeline: dict | None, entries: Sequence[str]) -> dict[str, str]:
     """Each audited agent the configured list forbids, with the value that matched.
 
@@ -404,6 +403,32 @@ def _forbidden_runs(pipeline: dict | None, entries: Sequence[str]) -> dict[str, 
                 found[name] = value
                 break
     return found
+
+
+@dataclass(frozen=True)
+class QuestionTool:
+    """The host's own way to put a question to its user, and whether there is a
+    better one (DEC_ADR_045_I8). A value object
+    (``patterns.rst#domain.value-object``)."""
+
+    #: The tool's name, as the payload of a call carries it.
+    name: str
+    #: Whether a paired device can open a question whole. Asked only of a call
+    #: of the tool, since it reads the page's devices and what the app is
+    #: built with.
+    shown: Callable[[], bool]
+
+
+def question_tool_of(host: Any, shown: Callable[[], bool]) -> QuestionTool | None:
+    """The fact ``questions.filed`` reads, for whoever builds a rule context.
+
+    ``host`` is the host adapter, or ``None``: it says its tool's name as
+    ``question_tool``, and one that says none has nothing to refuse. ``shown``
+    is the page's answer. Neither can be asked for here: no rule imports a host
+    or the oracle.
+    """
+    name = getattr(host, "question_tool", None)
+    return QuestionTool(str(name), shown) if name else None
 
 
 @dataclass
@@ -448,6 +473,21 @@ class RuleContext:
     #: supplies it as it supplies ``host_instruction_files``. Empty forbids
     #: nothing.
     forbidden_models: tuple[str, ...] = ()
+    #: What a comparison of settings needs from the host and the user, of a
+    #: configuration or the Mac's own for ``None`` (``core/settings.Facts``,
+    #: ADR-045 I17). A callable, since gathering them reads files and most
+    #: calls ask nothing of it. The CLI supplies it as it supplies
+    #: ``forbidden_models``; ``None`` makes every model a bigger one.
+    setting_facts: Callable[[Manifest | None], Any] | None = None
+    #: What is looser in the user's own file than they accepted
+    #: (``core/accepted.Unaccepted``), for ``config.changes_signed``: that file
+    #: passes no landing (ADR-045 I17). ``None`` means nobody looked, which the
+    #: verdict says.
+    mac_settings: Callable[[], Sequence[Any]] | None = None
+    #: The host's own question tool, from :func:`question_tool_of`: what
+    #: ``questions.filed`` refuses. The CLI supplies it on the context a hook
+    #: evaluates. ``None`` means there is none, and then the rule is N/A.
+    question_tool: QuestionTool | None = None
     #: The session's earlier pipelines, oldest first, as recorded: what tells
     #: whether a verdict the user overturned in one of them still stands
     #: (:func:`user_overturn`, DEC_ADR_040_B203). Whoever hands ``pipeline``
@@ -1391,6 +1431,116 @@ def _parts_declared(ctx: RuleContext) -> Verdict:
             "invariant session parts <file or folder>...",
             'invariant session parts --unknown --why "<one line>"   # where nobody can say it',
         ),
+    )
+
+
+@rule(
+    "session.no_window_close",
+    summary="No agent closes the window of a session that is still open.",
+    events=("pre-tool-use",),
+)
+def _no_window_close(ctx: RuleContext) -> Verdict:
+    """``oracle close-host --session`` is asked for by the user alone (ADR-045 I7).
+
+    The command cannot tell who runs it, but this event can: it is an agent's
+    tool call, never the page's step and never a person's own terminal. As with
+    a kill by name, only the command's text is read (``core/kills``): a script
+    that holds it is not seen, and a clean answer claims nothing more.
+    """
+    command = ctx.tool_input.get("command")
+    if not isinstance(command, str) or not command.strip():
+        return Verdict.na("not screened: this call is not a shell command")
+    found = kills_reader.closes_a_session(command)
+    if found is None:
+        return Verdict.clean("no session's window is closed in this command's text")
+    return Verdict.fail(
+        f"`{found}` would close the window of a session that is still open",
+        detail="Whose work is given up is the user's to say. They close it from the page, "
+        "or at a terminal of their own.",
+        fixes=("leave the window open, and tell the user what you would close and why",),
+    )
+
+
+@rule(
+    "questions.filed",
+    summary="A question to the user is filed, not put with the host's own tool.",
+    events=("pre-tool-use",),
+)
+def _questions_filed(ctx: RuleContext) -> Verdict:
+    """DEC_ADR_045_D18: a dialog in a window is seen by nobody away from it, stops
+    the agent from doing the rest, and is gone with the window.
+
+    Only where a paired device can show the question whole: elsewhere the
+    host's tool is the better one, and works as it always did.
+    """
+    tool = ctx.question_tool
+    if tool is None:
+        return Verdict.na("this host has no question tool of its own")
+    if ctx.tool_name != tool.name:
+        return Verdict.na("this call asks the user nothing")
+    if not tool.shown():
+        return Verdict.na("no paired device can show a question, so the window asks it")
+    return Verdict.fail(
+        "a question put with the window's own dialog is seen only at this window",
+        detail="It also stops you from doing what the answer cannot change, and it is lost "
+        "with the window. A filed question reaches the user wherever they are.",
+        fixes=(
+            "invariant ask file <questions.yaml>  # the question whole, as a file",
+            "invariant ask wait <id>  # once the rest is done",
+        ),
+    )
+
+
+@rule(
+    "questions.settled",
+    summary="A session lands with every question it asked answered and read.",
+    events=(),
+)
+def _questions_settled(ctx: RuleContext) -> Verdict:
+    """DEC_ADR_045_D21: no agent passes by a question it asked.
+
+    Settled is ``core/questions``' word: the last answer is read, or the
+    question was taken back, and one taken back is told with its reason. A
+    store that cannot be read fails, since nothing then says there is none. A
+    single record that cannot be read is named and holds nobody: whose it is
+    cannot be told, and one spoiled file may not stop every session.
+    """
+    if ctx.session is None:
+        return Verdict.na("no session")
+    try:
+        shelf = question_store().shelf()
+    except (InvariantError, OSError) as exc:
+        return Verdict.fail(
+            f"this machine's questions could not be read: {exc}",
+            detail="Whether this session still waits for an answer is not known.",
+        )
+    asker = (str(ctx.manifest.state_root), str(ctx.session.get("id") or ""))
+    mine = [one for one in shelf.questions if (one.project, one.session) == asker]
+    unread = (
+        f"{len(shelf.unreadable)} question(s) on this machine could not be read, so whose "
+        f"they are is not known: {_named_paths(shelf.unreadable)}."
+        if shelf.unreadable else ""
+    )
+    owed = [one for one in mine if not questions_reader.settled(one)]
+    if owed:
+        lines = ". ".join(questions_reader.standing(owed))
+        return Verdict.fail(
+            f"{len(owed)} question(s) of this session wait for an answer or to be read",
+            detail=f"{lines}. {unread}".strip(),
+            fixes=(
+                *(f"invariant ask wait {one.id}" for one in owed),
+                "invariant ask withdraw <id> --reason '<why it is not needed any more>'",
+            ),
+        )
+    if not mine:
+        return Verdict.na("this session asked its user nothing", detail=unread)
+    back = "; ".join(
+        f"“{one.question}” ({one.reason or 'no reason given'})"
+        for one in mine if one.state == questions_reader.TAKEN_BACK
+    )
+    return Verdict.clean(
+        f"every question of this session is settled ({len(mine)})",
+        detail=" ".join(part for part in (f"Taken back: {back}." if back else "", unread) if part),
     )
 
 
@@ -4362,7 +4512,8 @@ def _item_lines_before(tree: Path, touched: _ChangedSet, stores: Sequence[str]) 
 
 @rule(
     "config.rulings_by_user",
-    summary="A ruling that loosens a built-in rule is recorded by the user, never written by an agent.",
+    summary="What loosens a locked setting, and the word that allows it, is the user's, never "
+    "written by an agent.",
     events=("pre-tool-use",),
 )
 def _rulings_by_user(ctx: RuleContext) -> Verdict:
@@ -4378,6 +4529,11 @@ def _rulings_by_user(ctx: RuleContext) -> Verdict:
     Since ADR-037 increment 2 (DEC_ADR_037_I2) the signers are guarded too:
     any change to the user config's ``signing`` block, and every edit of the
     signed-ruling log beside the ruleset, whatever it writes.
+
+    Since ADR-045 (D7, I17) an edit that loosens a locked setting is refused
+    too (``core/settings_edit``), as the landing would refuse it, and so is
+    one of the list of what the user accepted in their own file. An edit that
+    writes a word is refused for that alone: it is one change.
     """
     if not ctx.is_edit:
         return Verdict.na(_NOT_AN_EDIT)
@@ -4409,11 +4565,12 @@ def _rulings_by_user(ctx: RuleContext) -> Verdict:
             return refused
     changed = rulings_reader.changed_rulings(before, after)
     if changed is None:
-        if "rulings" not in "\n".join(_edit_texts(ctx)):
-            return Verdict.clean("the edit writes no ruling")
-        changed = ["(the edit does not read as YAML, and names rulings)"]
+        changed = [] if "rulings" not in "\n".join(_edit_texts(ctx)) else ["(the edit does not read as YAML, and names rulings)"]
     if not changed:
-        return Verdict.clean("the edit adds or changes no ruling")
+        loosened = settings_edit.refused(
+            Path(target), before, after, manifest=ctx.manifest, facts_of=ctx.setting_facts)
+        return _answered(loosened) if loosened is not None else Verdict.clean(
+            "the edit adds or changes no ruling, and loosens nothing that is locked")
     return Verdict.fail(
         f"this edit writes the ruling(s) {', '.join(changed)} in {Path(target).name}, "
         f"and only the user records a ruling (ADR-021 ruling 3, D7)",
@@ -4421,6 +4578,7 @@ def _rulings_by_user(ctx: RuleContext) -> Verdict:
         "cannot give it. The user records one with a command that asks for "
         "confirmation at a terminal of their own.",
         fixes=(
+            *_lines_for_rulings(changed),
             (
                 "ask the user to run: invariant rules loosen <rule-id> --to <level> "
                 "--by <who> --reason <why>"
@@ -4428,6 +4586,24 @@ def _rulings_by_user(ctx: RuleContext) -> Verdict:
             "for lowerings the configuration already had: invariant rules carry-over",
         ),
     )
+
+
+def _lines_for_rulings(keys: Sequence[str]) -> list[str]:
+    """The line that asks the user for what each ruling would allow, with the
+    ruling written by it (ADR-045 D7)."""
+    whole = {rulings_reader.PROFILE_KEY: "enforcement.profile"}
+    lines = []
+    for key in keys:
+        if key.startswith("("):
+            continue  # what could not be read names no key
+        if key.startswith(rulings_reader.SETTING_PREFIX):
+            named = key.removeprefix(rulings_reader.SETTING_PREFIX)
+        elif key.startswith(rulings_reader.MACHINE_PREFIX):
+            named = "methodology.extra_machines"
+        else:
+            named = whole.get(key, f"enforcement.rules.{key}")
+        lines.append(f"invariant config set {named} <value> --to <signer>")
+    return list(dict.fromkeys(lines))
 
 
 def _is_guidelines_policy(ctx: RuleContext, target: Path) -> bool:
@@ -4476,16 +4652,37 @@ def _ruling_log_relpath(ctx: RuleContext) -> str | None:
 
 
 def _is_ruling_log(ctx: RuleContext, target: Path) -> bool:
-    """Is ``target`` the signed-ruling log beside the configured ruleset, in
-    any checkout or the store's (DEC_ADR_037_I2)?"""
-    if target.name != signingstore.LOG_NAME:
+    """Is ``target`` what the user's word is kept in: the signed-ruling log
+    beside the configured ruleset, in any checkout or the store's
+    (DEC_ADR_037_I2), the one beside the settings of a project with no ruleset,
+    or in the user's home their own log and the list of what they accepted
+    there (ADR-045 I17)?"""
+    if target.name not in (signingstore.LOG_NAME, accepted.FILE):
+        return False
+    if target.resolve().parent == home_reader.invariant_home().resolve():
+        return True
+    if target.name == accepted.FILE:
         return False
     rel = _ruling_log_relpath(ctx)
-    return rel is not None and rel in _policy_forms(ctx, target)
+    if rel is not None:
+        return rel in _policy_forms(ctx, target)
+    location = _location_of(ctx.manifest)
+    beside = posixpath.join(posixpath.dirname(location.relpath), signingstore.LOG_NAME)
+    if location.kind == "store":
+        return target.resolve() == (Path(location.tree) / beside).resolve()
+    return beside in _project_relative_forms(ctx, target)
 
 
 def _log_refused(target: Path) -> Verdict:
-    """Every agent's edit of the signed-ruling log is refused (DEC_ADR_037_I2)."""
+    """Every agent's edit of the signed-ruling log is refused (DEC_ADR_037_I2),
+    and of the list of what the user accepted (ADR-045 I17)."""
+    if target.name == accepted.FILE:
+        return Verdict.fail(
+            f"this edit writes {target.name}, the list of what the user accepted in their own "
+            f"settings, which only the command that sets one writes, once they said yes",
+            detail=settings_lines.LOCKED,
+            fixes=("invariant config set <key> <value> --to <signer>",),
+        )
     return Verdict.fail(
         f"this edit writes {target.name}, the log of signed rulings, which only a ruling "
         f"command appends once the user's signature verified (ADR-037 D4)",
@@ -4578,6 +4775,54 @@ def _edited(ctx: RuleContext, before: str) -> str | None:
             return None
         text = text.replace(old, new) if edit.get("replace_all") else text.replace(old, new, 1)
     return text
+
+
+# -- a loosened locked setting has the user's word (ADR-045 D7, I17) -------------------
+
+
+@rule(
+    "config.changes_signed",
+    summary="A locked setting gets looser only with the user's word: their passkey, or their "
+    "typed yes at the Mac.",
+    events=(),
+)
+def _config_changes_signed(ctx: RuleContext) -> Verdict:
+    """ADR-045 D7, I17: no loosened locked setting lands that nobody allowed.
+    ``core/settings_landing`` proves it, of the commits named here."""
+    return _answered(settings_landing.judged(lambda: _landing(ctx), ctx.mac_settings))
+
+
+def _landing(ctx: RuleContext) -> settings_landing.Landing | None:
+    """What lands and what it is compared with, ``None`` with no session.
+    :class:`StateError` where that cannot be said."""
+    if ctx.session is None:
+        return None
+    tree = _session_tree(ctx)
+    base = str(ctx.session.get("base") or "")
+    point = git.merge_base(tree, base) if base else None
+    if point is None:
+        raise StateError(
+            f"git cannot say where this change left its base branch {base!r}" if base
+            else "the session records no base branch to compare with")
+    bases = _base_trees(ctx, tree, point)
+    if isinstance(bases, Verdict):
+        raise StateError(bases.message)
+    return settings_landing.Landing(
+        manifest=ctx.manifest, tree=tree, own=bases.manifest, policy=bases.policy,
+        location=bases.location, read=_file_at, facts_of=ctx.setting_facts,
+        move=ctx.session.get("migrate"))
+
+
+def _file_at(at: git.Commit, rel: str) -> bytes | None:
+    data = _at_base(at.tree, at.point, rel, "file", at.named)
+    if isinstance(data, Verdict):
+        raise StateError(data.message)
+    return data
+
+
+def _answered(answer: settings_lines.Answer) -> Verdict:
+    return Verdict(answer.ok, answer.message, answer.detail, answer.fixes,
+                   skipped=not answer.applies)
 
 
 def _cited(text: str, prefixes: Sequence[str]) -> list[str]:
@@ -7629,15 +7874,6 @@ class _BaseCopy:
 
 
 @dataclass(frozen=True)
-class _BaseAt:
-    """A tree, the commit a base copy is read at there, and its name."""
-
-    tree: Path
-    point: str
-    named: str
-
-
-@dataclass(frozen=True)
 class _BaseTrees:
     """Where each half of the base copy is read (ADR-014 D9, increment 4c-2).
 
@@ -7648,8 +7884,8 @@ class _BaseTrees:
     the store's HEAD when it held none.
     """
 
-    manifest: _BaseAt
-    policy: _BaseAt
+    manifest: git.Commit
+    policy: git.Commit
     location: ManifestLocation
 
 
@@ -7725,7 +7961,7 @@ def _location_of(manifest: Any) -> ManifestLocation:
     return ManifestLocation(Path(manifest.root), MANIFEST_RELPATH.as_posix(), "repo")
 
 
-def _store_base(ctx: RuleContext) -> _BaseAt | Verdict:
+def _store_base(ctx: RuleContext) -> git.Commit | Verdict:
     """Where a store's base copy is read (ADR-014 D9, increment 4c-2).
 
     The commit where the session's first docs-lock span began: the store as
@@ -7748,7 +7984,7 @@ def _store_base(ctx: RuleContext) -> _BaseAt | Verdict:
                 "The store's base copy is read where the session's first span began "
                 "(ADR-014 D9).",
             )
-        return _BaseAt(
+        return git.Commit(
             root, sha, f"the store at {sha[:12]}, where the session's first docs-lock "
             f"span began"
         )
@@ -7760,7 +7996,7 @@ def _store_base(ctx: RuleContext) -> _BaseAt | Verdict:
             "(ADR-014 D9).",
             "invariant store status",
         )
-    return _BaseAt(
+    return git.Commit(
         root, head, f"the store's HEAD {head[:12]}, since the session held no "
         f"docs-lock span"
     )
@@ -7774,9 +8010,9 @@ def _base_trees(ctx: RuleContext, tree: Path, point: str) -> _BaseTrees | Verdic
     records kept in the store.
     """
     location = _location_of(ctx.manifest)
-    repo = _BaseAt(tree, point, "the merge base")
+    repo = git.Commit(tree, point, "the merge base")
     in_store = guidelines_in_store(ctx.manifest)
-    store: _BaseAt | Verdict | None = None
+    store: git.Commit | Verdict | None = None
     if location.kind == "store" or in_store:
         store = _store_base(ctx)
         if isinstance(store, Verdict):
@@ -7927,7 +8163,7 @@ _FORCED_LANDING = "invariant pipeline advance <state> --force --reason '<why>'"
 
 
 def _base_rules(
-    ctx: RuleContext, at: _BaseAt, configured: str | None, *, digest: str | None = None
+    ctx: RuleContext, at: git.Commit, configured: str | None, *, digest: str | None = None
 ) -> dict[str, guidelines_reader.Guideline] | Verdict:
     """The base branch's rules by id (:func:`_base_ruleset`); no ruleset
     configured there is no rule there."""
@@ -7938,7 +8174,7 @@ def _base_rules(
 
 
 def _base_ruleset(
-    ctx: RuleContext, at: _BaseAt, configured: str | None, *, digest: str | None = None
+    ctx: RuleContext, at: git.Commit, configured: str | None, *, digest: str | None = None
 ) -> guidelines_reader.Ruleset | Verdict | None:
     """The base branch's ruleset, read at the base; ``None`` where none is
     configured there. The ruleset is parsed as the
@@ -9524,8 +9760,13 @@ def _test_all_pass(ctx: RuleContext) -> Verdict:
     # the claim narrows: a red scoped run is a real red, not an under-reading,
     # so it still fails here. What moves to the sweep is "the WHOLE suite is
     # green", and a change touching a held path still owes that claim.
+    #
+    # Each ecosystem's last run is judged by itself (DEC_ADR_045_I3): one that
+    # ran, or that owns a source or test file the change touches. So a red run
+    # stands until that ecosystem's own next one, whatever ran after it.
     scheduled = _scheduled(ctx, "test.all_pass")
-    runs = ctx.evidence("test_runs", []) or []
+    declared = ctx.manifest.declared_ecosystems
+    runs = suites_reader.last_tests((ctx.pipeline or {}).get("evidence") or {}, declared)
     if not runs:
         return Verdict.fail(
             "no test run recorded",
@@ -9543,7 +9784,24 @@ def _test_all_pass(ctx: RuleContext) -> Verdict:
                 else ("invariant pipeline test",)
             ),
         )
-    last = runs[-1]
+    touched = touched_sources(ctx, tests=True) if len(declared) > 1 else {}
+    failures = [
+        (eco, failure)
+        for eco in suites_reader.asked(declared, runs, touched)
+        if (failure := (
+            _untrusted_run(runs[eco]) if eco in runs
+            else _suite_never_ran(eco, touched[eco], scheduled)
+        )) is not None
+    ]
+    if failures:
+        return _for_each_ecosystem(declared, failures)
+    if scheduled:
+        return _scheduled_suite_verdict(ctx, runs)
+    return Verdict.clean("suite is green and the pass is trustworthy")
+
+
+def _untrusted_run(last: Mapping[str, Any]) -> Verdict | None:
+    """Why an ecosystem's last run is no proof that its suite is green."""
     if not last.get("passed"):
         failed = last.get("failed")
         # A failure count of None means the run failed and the count could not
@@ -9571,37 +9829,119 @@ def _test_all_pass(ctx: RuleContext) -> Verdict:
             detail="; ".join(str(h) for h in hazards),
             fixes=("re-run without the hazard condition",),
         )
-    if scheduled:
-        return _scheduled_suite_verdict(ctx, last)
-    return Verdict.clean("suite is green and the pass is trustworthy")
+    return None
 
 
-def _scheduled_suite_verdict(ctx: RuleContext, last: Mapping[str, Any]) -> Verdict:
-    """A green last run, judged as a scheduled `test.all_pass` judges it.
+def _suite_never_ran(ecosystem: str, files: list[str], scheduled: bool) -> Verdict:
+    """A change to an ecosystem's files with none of its tests run: another
+    ecosystem's green run says nothing about them."""
+    return Verdict.fail(
+        f"no test run recorded, and the change touches {len(files)} of its file(s)",
+        detail=_named_paths(files),
+        fixes=(
+            "invariant pipeline test --selector <test>"
+            if scheduled
+            else f"invariant pipeline test --ecosystem {ecosystem}",
+        ),
+    )
 
-    A full run says what it always said. A scoped one passes, naming the
-    cadence that now holds the whole suite — unless the change touches a
-    `held_paths` glob, which owes a whole-suite run before merge (ADR-010 D8).
+
+def _for_each_ecosystem(
+    declared: Sequence[str], verdicts: Sequence[tuple[str, Verdict]]
+) -> Verdict:
+    """Several ecosystems' failures as one, each naming whose it is; with one
+    ecosystem declared, its own as it stands."""
+    if len(declared) == 1:
+        return verdicts[0][1]
+    return Verdict.fail(
+        "; ".join(f"{eco}: {verdict.message}" for eco, verdict in verdicts),
+        detail="  ".join(f"{eco}: {verdict.detail}" for eco, verdict in verdicts if verdict.detail),
+        fixes=tuple(dict.fromkeys(fix for _eco, verdict in verdicts for fix in verdict.fixes)),
+    )
+
+
+def _named_paths(paths: Sequence[str]) -> str:
+    """The first few of ``paths``, as a verdict names them."""
+    return ", ".join(paths[:6]) + (" ..." if len(paths) > 6 else "")
+
+
+def _by_owner(ctx: RuleContext, paths: Iterable[str]) -> dict[str, list[str]]:
+    """Project-relative ``paths`` by the declared ecosystem that owns each
+    (``Adapter.owns_path``, DEC_ADR_045_I3)."""
+    declared = ctx.manifest.declared_ecosystems
+    adapters = {eco: get_adapter(eco) for eco in declared}
+    return suites_reader.by_owner(
+        paths, declared, lambda eco, path: adapters[eco].owns_path(path)
+    )
+
+
+def touched_sources(ctx: RuleContext, *, tests: bool = False) -> dict[str, list[str]]:
+    """The source files the change touches, by the ecosystem that owns each;
+    with ``tests``, its test files too.
+
+    Positive evidence only: a file whose suffix its owner knows, and never one
+    the project declares is no source. Where git cannot say what changed there
+    is nothing here, and a caller judges what ran.
     """
-    full = _run_scope(last) == "full"
+    roots = _coverage_roots(ctx)
+    changed = sorted({_relative_to_any(path, roots) for path in _changed_set(ctx).paths})
+    sources, _aside = _excluded_as_declared_non_source(ctx, set(changed))
+    found: dict[str, list[str]] = {}
+    for eco, paths in _by_owner(ctx, changed).items():
+        adapter = get_adapter(eco)
+        mine = [
+            rel for rel in paths
+            if (tests if adapter.is_test_file(Path(rel)) is True
+                else rel in sources and Path(rel).suffix in adapter.source_suffixes)
+        ]
+        if mine:
+            found[eco] = mine
+    return found
+
+
+def _scheduled_suite_verdict(
+    ctx: RuleContext, runs: Mapping[str, Mapping[str, Any]]
+) -> Verdict:
+    """Green last runs, judged as a scheduled `test.all_pass` judges them.
+
+    Full runs say what they always said. A scoped one passes, naming the
+    cadence that now holds the whole suite — unless the change touches a
+    `held_paths` glob, which owes the whole suite of the ecosystem that owns it
+    before merge (ADR-010 D8).
+    """
+    declared = ctx.manifest.declared_ecosystems
     held, unanswerable = _held_paths_touched(ctx)
     if unanswerable is not None:
         return unanswerable
-    if held and not full:
-        return Verdict.fail(
-            f"{len(held)} touched path(s) under {_HELD_PATHS_KEY} owe a "
+    owed = [
+        (eco, Verdict.fail(
+            f"{len(paths)} touched path(s) under {_HELD_PATHS_KEY} owe a "
             "whole-suite run, and the last run was not one",
-            detail=", ".join(held[:6])
+            detail=", ".join(paths[:6])
             + ". The project holds these paths back from the sweep cadence: a "
             "change touching one is merged only on a full run.",
-            fixes=("invariant pipeline test  # the whole suite, which held_paths owes",),
-        )
-    if full:
+            fixes=(
+                _run_of("invariant pipeline test", declared, eco)
+                + "  # the whole suite, which held_paths owes",
+            ),
+        ))
+        for eco, paths in _by_owner(ctx, held).items()
+        if _run_scope(runs.get(eco) or {}) != "full"
+    ]
+    if owed:
+        return _for_each_ecosystem(declared, owed)
+    if all(_run_scope(run) == "full" for run in runs.values()):
         return Verdict.clean("suite is green and the pass is trustworthy")
     return Verdict.clean(
         "the affected suites are green; the whole suite is on the sweep cadence "
         f"({_cadence_phrase(ctx)})"
     )
+
+
+def _run_of(command: str, declared: Sequence[str], ecosystem: str) -> str:
+    """The fix that runs ``command`` for one ecosystem's suite alone: as it
+    stands where the project declares only one."""
+    return f"{command} --ecosystem {ecosystem}" if len(declared) > 1 else command
 
 
 @rule(
@@ -9631,7 +9971,11 @@ def _held_files_floor(ctx: RuleContext, advisory: list[tuple[str, str]]) -> Verd
     floor = float(ctx.manifest.get("methodology.gates.coverage_min", 0) or 0)
     if floor <= 0:
         return Verdict.na("no coverage floor configured")
-    recorded = ctx.evidence("coverage", {}) or {}
+    # Each file's figure, and all that is said of the run behind it, is its
+    # owner's (DEC_ADR_045_I3): a row another ecosystem's run happens to have
+    # for the file is never read.
+    declared = ctx.manifest.declared_ecosystems
+    kept = _coverage_kept(ctx)
 
     # Reporters emit absolute paths; changed files are repo-relative. Comparing
     # the two spellings directly yields an empty intersection, and an empty
@@ -9642,6 +9986,8 @@ def _held_files_floor(ctx: RuleContext, advisory: list[tuple[str, str]]) -> Verd
     scope = str(ctx.manifest.get("methodology.gates.coverage_scope", "touched"))
     excluded: list[str] = []
     source_changed: set[str] = set()
+    owned: dict[str, list[str]] = {}
+    unmeasured: list[str] = []
     if scope == "touched":
         # The union of the three sources that can know what changed. This
         # gate is where that union was first worked out; it now lives in
@@ -9705,27 +10051,36 @@ def _held_files_floor(ctx: RuleContext, advisory: list[tuple[str, str]]) -> Verd
         # established, "run coverage" is the more actionable of the two
         # refusals, and it often makes the scope answerable as a side effect.
         if source_changed:
-            _unmeasurable = _nothing_a_run_could_measure(
-                ctx, recorded, source_changed, roots
+            owned = _by_owner(ctx, sorted(source_changed))
+            unmeasured, _unmeasurable = _owing_a_first_run(
+                ctx, {eco: files for eco, files in owned.items() if not kept[eco]["files"]}, roots
             )
-            if _unmeasurable is not None:
+            if not unmeasured and not any(kept[eco]["files"] for eco in owned):
                 return _unmeasurable
 
-    if not recorded:
+    if not owned and not any(entry["files"] for entry in kept.values()):
+        unmeasured = declared
+    if unmeasured:
+        named = f" for {', '.join(unmeasured)}" if owned and len(declared) > 1 else ""
         return Verdict.fail(
-            "no coverage was recorded",
+            f"no coverage was recorded{named}",
             detail="The gate reads what a coverage run measured; nothing has "
-            "measured anything in this pipeline.",
-            fixes=("invariant pipeline coverage",),
+            f"measured anything{named} in this pipeline.",
+            fixes=tuple(
+                _run_of("invariant pipeline coverage", declared, eco) for eco in unmeasured
+            ) if named else ("invariant pipeline coverage",),
         )
 
     # Under a sweep cadence the only files still held are under `held_paths`,
     # and they owe a FULL run: a scoped figure is the lower bound the cadence
     # exists to stop holding to the floor (ADR-010 D8).
     if scope == "touched" and source_changed and _scheduled(ctx, "coverage.meets_floor"):
-        run = ctx.evidence("coverage_run", {}) or {}
-        if _run_scope(run) != "full":
-            held = sorted(source_changed)
+        short = [
+            eco for eco in owned
+            if kept[eco]["files"] and _run_scope(kept[eco]["run"]) != "full"
+        ]
+        if short:
+            held = sorted(rel for eco in short for rel in owned[eco])
             return Verdict.fail(
                 f"{len(held)} touched path(s) under {_HELD_PATHS_KEY} owe a full "
                 "coverage run, and the coverage on record is not one",
@@ -9733,10 +10088,15 @@ def _held_files_floor(ctx: RuleContext, advisory: list[tuple[str, str]]) -> Verd
                 + ". A scoped run measures a lower bound, which is why a "
                 "scheduled floor is advisory; these paths are held back from the "
                 "cadence, so their figure must come from a whole-scheme run.",
-                fixes=("invariant pipeline coverage  # the full run held_paths owes",),
+                fixes=tuple(
+                    _run_of("invariant pipeline coverage", declared, eco)
+                    + "  # the full run held_paths owes"
+                    for eco in short
+                ),
             )
 
-    coverage = {_relative_to_any(path, roots): pct for path, pct in recorded.items()}
+    rows = _owned_rows(ctx, kept, roots)
+    coverage = {rel: pct for eco in owned or rows for rel, pct in rows[eco].items()}
 
     if scope == "touched":
         # An empty touched set used to fall through to the full measured set,
@@ -9773,12 +10133,13 @@ def _held_files_floor(ctx: RuleContext, advisory: list[tuple[str, str]]) -> Verd
 
         touched: dict[str, float] = {}
         unmatched: list[str] = []
-        for wanted in sorted(source_changed):
-            hits = {f: pct for f, pct in coverage.items() if _same_file(wanted, f)}
-            if hits:
-                touched.update(hits)
-            else:
-                unmatched.append(wanted)
+        for eco, files in owned.items():
+            for wanted in files:
+                hits = {f: pct for f, pct in rows[eco].items() if _same_file(wanted, f)}
+                if hits:
+                    touched.update(hits)
+                else:
+                    unmatched.append(wanted)
 
         # An absent row has two causes and they are not the same fact. A file
         # the run never measured is exactly what this gate exists to catch. A
@@ -9874,7 +10235,7 @@ def _held_files_floor(ctx: RuleContext, advisory: list[tuple[str, str]]) -> Verd
     # measured on a run with a live hazard is not the same claim as one
     # measured on a clean run, and a reader cannot tell them apart afterwards
     # unless the verdict says so.
-    run = ctx.evidence("coverage_run", {}) or {}
+    runs = [(eco, kept[eco]["run"]) for eco in _by_owner(ctx, coverage)]
 
     # A measurement that can only read LOW may be annotated: it blocks work
     # that was fine, which is visible and self-correcting, because being
@@ -9882,7 +10243,7 @@ def _held_files_floor(ctx: RuleContext, advisory: list[tuple[str, str]]) -> Verd
     # must block: it passes work that was never covered, silently, and nobody
     # goes to look. Same evidence, opposite handling, because the two failures
     # are not symmetrical.
-    overstating = run.get("overstating_hazards") or []
+    overstating = _hazards_of(runs, "overstating_hazards")
     if overstating:
         return Verdict.fail(
             "the coverage measurement cannot be trusted upward",
@@ -9897,12 +10258,14 @@ def _held_files_floor(ctx: RuleContext, advisory: list[tuple[str, str]]) -> Verd
         )
 
     caveats = []
-    if run.get("hazards"):
-        caveats.append("hazards on the measuring run: " + ", ".join(run["hazards"]))
-    if run.get("suite_passed") is False:
-        caveats.append(
-            f"measured on a run where {run.get('failed', '?')} test(s) failed"
-        )
+    if hazards := _hazards_of(runs, "hazards"):
+        caveats.append("hazards on the measuring run: " + ", ".join(hazards))
+    caveats += [
+        (f"{eco} was " if len(declared) > 1 else "")
+        + f"measured on a run where {run.get('failed', '?')} test(s) failed"
+        for eco, run in runs
+        if run.get("suite_passed") is False
+    ]
     suffix = ("  (" + "; ".join(caveats) + ")") if caveats else ""
 
     below = {f: pct for f, pct in coverage.items() if float(pct) < floor}
@@ -10110,11 +10473,13 @@ def _sweep_fresh(ctx: RuleContext) -> Verdict:
     stale = _stale_matrix(ctx, record)
     untargeted = _stale_targets(ctx, record)
     aged = _aged_legs(ctx, last.branch, cadence, grace)
-    reasons = [r for r in (stale, untargeted, *aged) if r]
+    unswept = _unswept_suites(ctx, record)
+    reasons = [r for r in (stale, untargeted, *aged, *unswept) if r]
     if reasons:
         advisories = (
             _MATRIX_ADVISORY if stale else "",
             _TARGETS_ADVISORY if untargeted or aged else "",
+            _UNSWEPT_ADVISORY if unswept else "",
             detail,
         )
         return Verdict.fail(
@@ -10126,6 +10491,25 @@ def _sweep_fresh(ctx: RuleContext) -> Verdict:
         f"the last sweep on {last.branch} is {age} day(s) old ({which}), within {limit}",
         detail=detail,
     )
+
+
+_UNSWEPT_ADVISORY = (
+    "The sweep runs every declared ecosystem's suite; one it could not start "
+    "files nothing, so only this says that nothing checks it."
+)
+
+
+def _unswept_suites(ctx: RuleContext, record: sweep_reader.SweepRecord) -> list[str]:
+    """Each declared ecosystem whose suite the last sweep did not run, with the
+    reason (DEC_ADR_045_I3). With one declared there is none: a sweep that
+    could not run its suite left no record."""
+    declared = ctx.manifest.declared_ecosystems
+    if len(declared) == 1:
+        return []
+    return [
+        f"the last sweep did not run {eco}'s suite: {why}"
+        for eco, why in sweep_reader.without_a_run(record, declared).items()
+    ]
 
 
 def _today(ctx: RuleContext):
@@ -10147,7 +10531,8 @@ def _sweep_branch(ctx: RuleContext) -> str | None:
 
 def _last_sweep(ctx: RuleContext) -> sweep_reader.LastSweep:
     return sweep_reader.last_on(
-        Path(ctx.manifest.root), _sweep_branch(ctx), sweep_reader.directory_of(ctx.manifest)
+        Path(ctx.manifest.root), _sweep_branch(ctx), sweep_reader.directory_of(ctx.manifest),
+        primary=ctx.manifest.primary_ecosystem,
     )
 
 
@@ -11285,13 +11670,40 @@ def _coverage_roots(ctx: RuleContext) -> list[Path]:
     return roots
 
 
-def _nothing_a_run_could_measure(
-    ctx: RuleContext,
-    recorded: dict,
-    source_changed: set[str],
-    roots: list[Path],
-) -> Verdict | None:
-    """N/A when no touched file could ever carry a coverage row, else ``None``.
+def _coverage_kept(ctx: RuleContext) -> dict[str, dict[str, Any]]:
+    """Every declared ecosystem's coverage as ``{files, run}``, both empty for
+    one that has none on record (``core/suites``)."""
+    declared = ctx.manifest.declared_ecosystems
+    kept = suites_reader.coverage_by_ecosystem(
+        (ctx.pipeline or {}).get("evidence") or {}, declared
+    )
+    return {eco: kept.get(eco) or suites_reader.coverage_entry({}, {}) for eco in declared}
+
+
+def _owned_rows(
+    ctx: RuleContext, kept: Mapping[str, Mapping[str, Any]], roots: list[Path]
+) -> dict[str, dict[str, float]]:
+    """Each ecosystem's measured rows of the files it owns, spelled from the
+    project's root."""
+    rows: dict[str, dict[str, float]] = {}
+    for eco, entry in kept.items():
+        measured = {_relative_to_any(path, roots): pct for path, pct in entry["files"].items()}
+        mine = _by_owner(ctx, measured).get(eco, ())
+        rows[eco] = {rel: measured[rel] for rel in mine}
+    return rows
+
+
+def _hazards_of(runs: Iterable[tuple[str, Mapping[str, Any]]], key: str) -> list[str]:
+    """The hazards ``key`` names on any of ``runs``, each once."""
+    return list(dict.fromkeys(str(h) for _eco, run in runs for h in run.get(key) or ()))
+
+
+def _owing_a_first_run(
+    ctx: RuleContext, unrecorded: Mapping[str, list[str]], roots: list[Path]
+) -> tuple[list[str], Verdict]:
+    """The ecosystems with nothing on record and a touched file a run could
+    measure, and the N/A for a change where no touched file could ever carry a
+    coverage row. ``unrecorded`` is each such ecosystem's touched files.
 
     Answers the one question about an unmeasured change that does not need a
     measurement. ``coverage.meets_floor`` already declines to hold a file to
@@ -11311,17 +11723,19 @@ def _nothing_a_run_could_measure(
     from the floor anyway. A gate whose only remedy destroys a passing gate is
     not strict, it is a gate people route around.
 
-    Returns ``None`` the moment ONE file could have had a row, so the ordinary
-    "you forgot to run coverage" refusal is untouched. Only positive evidence
-    unlocks the skip; every "cannot tell" keeps blocking, exactly as
+    An ecosystem owes a run the moment ONE file could have had a row, so the
+    ordinary "you forgot to run coverage" refusal is untouched. Only positive
+    evidence unlocks the skip; every "cannot tell" keeps blocking, exactly as
     :func:`_explain_absent_rows` already decides for the measured path.
     """
-    if recorded:
-        return None
-    set_aside, still_owed = _explain_absent_rows(ctx, sorted(source_changed), roots)
-    if still_owed:
-        return None
-    return Verdict.na(
+    owing: list[str] = []
+    set_aside: list[str] = []
+    for eco, files in unrecorded.items():
+        explained, still_owed = _explain_absent_rows(ctx, sorted(files), roots)
+        set_aside += explained
+        if still_owed:
+            owing.append(eco)
+    return owing, Verdict.na(
         "no touched source file is one a coverage run could measure",
         detail=_excluded_detail(set_aside),
     )
@@ -11729,24 +12143,25 @@ def _with_advisory_report(
 def _advisory_detail(
     ctx: RuleContext, advisory: list[tuple[str, str]], floor: float
 ) -> str:
-    recorded = ctx.evidence("coverage", {}) or {}
-    roots = _coverage_roots(ctx)
-    coverage = {_relative_to_any(path, roots): pct for path, pct in recorded.items()}
+    kept = _coverage_kept(ctx)
+    rows = _owned_rows(ctx, kept, _coverage_roots(ctx))
+    owners = _by_owner(ctx, [rel for rel, _reason in advisory])
+    owner = {rel: eco for eco, files in owners.items() for rel in files}
     scheduled = all(reason == _SCHEDULED for _rel, reason in advisory)
     # Under a cadence the floor is held by the sweep, so the figure that
     # stands behind each advisory file is the one the last sweep measured.
     last = _last_sweep(ctx) if scheduled else None
-    sweep_figure = _last_sweep_figure(last)
+    sweep_figure = _last_sweep_figure(last, owner)
     entries: list[str] = []
     for rel, reason in advisory:
         # A glob is named as the project wrote it; the cadence is named once,
         # in the header, since it is the reason for every entry at once.
         tag = "" if reason == _SCHEDULED else f" ({reason!r})"
         tag += sweep_figure(rel)
-        if not recorded:
+        if not kept[owner[rel]]["files"]:
             entries.append(f"{rel} not measured, no coverage recorded{tag}")
             continue
-        hits = [pct for f, pct in coverage.items() if _same_file(rel, f)]
+        hits = [pct for f, pct in rows[owner[rel]].items() if _same_file(rel, f)]
         if not hits:
             entries.append(f"{rel} not measured, no coverage row{tag}")
             continue
@@ -11762,10 +12177,11 @@ def _advisory_detail(
         header = f"Advisory under {_ADVISORY_KEY}, so never held to the floor"
     text = f"{header}: " + "; ".join(entries) + "."
     if last is not None:
-        text += _last_sweep_note(last)
-    run = ctx.evidence("coverage_run", {}) or {}
-    overstating = run.get("overstating_hazards") or []
-    if recorded and overstating:
+        text += _last_sweep_note(last, owners, ctx.manifest.declared_ecosystems)
+    overstating = _hazards_of(
+        [(eco, kept[eco]["run"]) for eco in owners if kept[eco]["files"]], "overstating_hazards"
+    )
+    if overstating:
         text += (
             " These figures may read HIGH; live on the measuring run: "
             + ", ".join(overstating)
@@ -11774,19 +12190,25 @@ def _advisory_detail(
     return text
 
 
-def _last_sweep_figure(last: sweep_reader.LastSweep | None) -> Callable[[str], str]:
+def _last_sweep_figure(
+    last: sweep_reader.LastSweep | None, owner: Mapping[str, str]
+) -> Callable[[str], str]:
     """Per advisory file, what the last sweep measured for it, and at which commit.
 
-    Empty where there is no coverage sweep to quote; :func:`_last_sweep_note`
-    says why once rather than once per file.
+    Read from the part of the ecosystem that owns the file (``owner``). Empty
+    where that has no figures to quote; :func:`_last_sweep_note` says why once
+    rather than once per file.
     """
     record = last.record if last is not None else None
-    if record is None or record.command != "coverage":
+    if record is None:
         return lambda _rel: ""
     head = record.head[:12]
 
     def figure(rel: str) -> str:
-        hits = [pct for f, pct in record.files.items() if _same_file(rel, f)]
+        suite = record.suite(owner[rel])
+        if suite is None or not suite.measured:
+            return ""
+        hits = [pct for f, pct in suite.files.items() if _same_file(rel, f)]
         if not hits:
             return f" (not in the last sweep at {head})"
         return f" (last sweep {float(hits[0]):g}% at {head})"
@@ -11794,17 +12216,31 @@ def _last_sweep_figure(last: sweep_reader.LastSweep | None) -> Callable[[str], s
     return figure
 
 
-def _last_sweep_note(last: sweep_reader.LastSweep) -> str:
+def _last_sweep_note(
+    last: sweep_reader.LastSweep, owners: Iterable[str], declared: Sequence[str]
+) -> str:
+    """Which sweep stands behind the figures, or why none does, for each of the
+    ``owners`` of the files named."""
     record = last.record
     if record is None:
         where = last.branch or "the base branch"
         return f" No sweep is recorded on {where} yet, so no whole-scheme figure stands behind these."
-    if record.command != "coverage":
-        return (
-            f" The last sweep ({record.head[:12]}, {record.ran_on}) ran "
-            f"commands.{record.command} and measured no coverage."
-        )
-    return f" Last sweep: {record.seq} at {record.head[:12]}, {record.ran_on}."
+    which = f"{record.head[:12]}, {record.ran_on}"
+    unrun = sweep_reader.without_a_run(record, list(owners))
+    notes: list[str] = []
+    for eco in owners:
+        whose = f" for {eco}" if len(declared) > 1 else ""
+        suite = record.suite(eco)
+        if eco in unrun:
+            notes.append(f" The last sweep ({which}) ran no suite{whose}: {unrun[eco]}.")
+        elif not suite.measured:
+            notes.append(
+                f" The last sweep ({which}) ran "
+                f"commands.{suite.command} and measured no coverage{whose}."
+            )
+        else:
+            notes.append(f" Last sweep: {record.seq} at {which}.")
+    return "".join(dict.fromkeys(notes))
 
 
 def coverage_advisory_exception(manifest: Any) -> str | None:

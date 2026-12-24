@@ -228,23 +228,23 @@ class TestTheLandingRecord:
             "earlier", "reviewing"]
 
 
-class TestTheWritersThatReadNothing:
-    """Each replaces its field whole, so a malformed one cannot reach them. Pinned
-    because a later change that reads the old value first would bring the failure."""
+class TestRecordCoverage:
+    """It keeps the other ecosystems' entries, so it reads the field it writes
+    (DEC_ADR_045_I3), and one of the wrong shape reads as empty."""
 
     @pytest.mark.parametrize("value", **shapes({**NOT_A_MAPPING, "mapping": {"a": 1}}))
     def test_record_coverage(self, pipelines, value):
-        given(pipelines, coverage=value)
+        given(pipelines, coverage_runs=value)
         pipelines.record_coverage(SID, {"a.py": 90.0})
-        assert evidence(pipelines)["coverage"] == {"a.py": 90.0}
+        assert evidence(pipelines)["coverage_runs"]["python"]["files"] == {"a.py": 90.0}
 
     @pytest.mark.parametrize("value", **shapes(NOT_A_MAPPING))
     def test_run_coverage(self, pipelines, m, value):
-        given(pipelines, coverage=value, coverage_run=value)
+        given(pipelines, coverage_runs=value)
         pipelines.run_coverage(SID, cwd=m.root)
-        found = evidence(pipelines)
-        assert found["coverage"] == {"a.py": 90.0}
-        assert found["coverage_run"]["suite_passed"] is True
+        kept = evidence(pipelines)["coverage_runs"]["python"]
+        assert kept["files"] == {"a.py": 90.0}
+        assert kept["run"]["suite_passed"] is True
 
 
 class TestTheAcknowledgementReader:

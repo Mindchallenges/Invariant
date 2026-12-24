@@ -68,7 +68,7 @@ nothing:
   ``hazards`` are the adapter's output hazards the run's output matched,
   then the hazards its reading of the resolved command found
   (``Adapter.command_reading``, ADR-041 D6, :need:`DEC_ADR_041_I6`), whose
-  notes join ``note``. A ``test_runs`` entry and the ``coverage_run`` take the
+  notes join ``note``. A ``test_runs`` entry and a coverage run take the
   same reading of their command into their ``hazards`` and ``note``, so a
   command hazard fails ``test.all_pass`` as an output hazard does.
   ``exit_code`` is null for a run stopped at the bound or one that could not

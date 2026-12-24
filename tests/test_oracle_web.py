@@ -34,11 +34,12 @@ from pathlib import Path
 
 import pytest
 import test_oracle_scan
+from web_seams import builds_seam, speech_seam  # noqa: F401
 
 from invariant.cli import main as cli_main
 from invariant.cli.main import main
 from invariant.core.errors import InvariantError, StateError, UsageError
-from invariant.oracle import dashboard, panel, web, webpage
+from invariant.oracle import dashboard, keepalive, panel, web, webpage
 from invariant.oracle.devices import (
     CODE_LENGTH,
     COOKIE_NAME,
@@ -2615,7 +2616,7 @@ def _handler(app, path="/api/state", wfile=None):
     import io
 
     handler = web._Handler.__new__(web._Handler)
-    handler.server = type("S", (), {"app": app})()
+    handler.server = type("S", (), {"app": app, "slots": keepalive.Places(1)})()
     handler.command, handler.path = "GET", path
     handler.request_version = "HTTP/1.1"
     handler.requestline = f"GET {path} HTTP/1.1"

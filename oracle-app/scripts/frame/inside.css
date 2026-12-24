@@ -1,0 +1,17 @@
+/* As the page has it. A frame in another scheme gets a ground of its own, white
+   behind a dark drawing. */
+:root {
+  color-scheme: light dark;
+}
+
+html,
+body {
+  background: transparent;
+  margin: 0;
+}
+
+#drawing svg {
+  display: block;
+  height: auto;
+  max-width: 100%;
+}

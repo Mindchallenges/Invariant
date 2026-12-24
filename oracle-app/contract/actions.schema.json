@@ -1,0 +1,206 @@
+{
+  "$defs": {
+    "Act": {
+      "additionalProperties": false,
+      "description": "The yes to one confirm.",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "nonce": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "nonce"
+      ],
+      "type": "object"
+    },
+    "Confirm": {
+      "additionalProperties": false,
+      "description": "What a tap is about to do, before it is done.\n\n``ends`` is what it closes or deletes. ``run`` holds the words of the button, or null where it may not run, and ``refused`` then says why. ``nonce`` is good for one run, until ``expires``, in seconds since 1970.",
+      "properties": {
+        "ends": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "expires": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "key": {
+          "type": "string"
+        },
+        "nonce": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "place": {
+          "type": "string"
+        },
+        "refused": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "run": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sentence": {
+          "type": "string"
+        },
+        "technical": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "title",
+        "sentence",
+        "place",
+        "ends",
+        "run",
+        "refused",
+        "nonce",
+        "expires",
+        "technical"
+      ],
+      "type": "object"
+    },
+    "Detail": {
+      "additionalProperties": false,
+      "description": "A name and its value, for what is technical.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "type": "object"
+    },
+    "Job": {
+      "additionalProperties": false,
+      "description": "An action that runs or ran. ``ok`` is null until it is done, and ``why`` is the reason of a failure, or null.",
+      "properties": {
+        "headline": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "line": {
+          "type": "string"
+        },
+        "ok": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "output": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "running",
+            "done"
+          ],
+          "type": "string"
+        },
+        "why": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "state",
+        "ok",
+        "headline",
+        "line",
+        "why",
+        "output"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "x-owner": null,
+  "x-routes": [
+    {
+      "answer": {
+        "$ref": "#/$defs/Confirm"
+      },
+      "method": "GET",
+      "path": "/api/v1/confirm",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Job"
+      },
+      "method": "POST",
+      "path": "/api/v1/act",
+      "request": {
+        "$ref": "#/$defs/Act"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Job"
+      },
+      "method": "GET",
+      "path": "/api/v1/job",
+      "request": null
+    }
+  ]
+}

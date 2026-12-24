@@ -1,0 +1,412 @@
+ADR-045: I5 to I7
+=================
+
+.. dec:: ADR-045 increment 5: the machine's reads as values, a table that says what each stop is, one ordered list of what waits, and the file that keeps when a task ended
+   :id: DEC_ADR_045_I5
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_045_D2, DEC_ADR_045_D3, DEC_ADR_045_D14, DEC_ADR_045_I4
+   :affects: COMP_ORACLE_CHAINVIEW, COMP_ORACLE_CHAINSTEP, COMP_ORACLE_PANEL, COMP_ORACLE_WEB, COMP_CMD_ORACLE
+
+   *As built* (2026-12-23): a read is let go before its two seconds are over once something was
+   sent from the app, a refusal too, or an action has ended (``Reader.drop``). The composition
+   root puts ``actionroutes.dropping``, a Decorator (``patterns.rst#gof.decorator``), around every
+   feature's routes, so no feature has to think of it. ``totals`` leaves out what there is none
+   of and names suggestions.
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045_I14`: ``todaycards`` ends in stage E, and
+   ``slots.Contribution`` gains ``screens``.
+
+   Designed before the code, within :need:`DEC_ADR_045_D2`, :need:`DEC_ADR_045_D3` and
+   :need:`DEC_ADR_045_D14`, over the ledger that follows several starts
+   (:need:`DEC_ADR_046_D8`). Each point is a *design reading*. Where it differs from D2's
+   table of routes, D14's arrows or I4's slots and SDK surface, this one holds.
+
+   .. mermaid::
+
+      flowchart LR
+          CV["chainview: what may be done"] --> R["oracle/reads: values"]
+          SC["the scan's rows"] --> R
+          Q["the queue, the items' titles"] --> R
+          H["oracle/history: when it ended"] --> R
+          R --> L["oracle/lines: what a stop is"]
+          R --> S["the other features' cards, counts and actions"]
+          S --> A["oracle/slots: order, fold, nothing waits"]
+          A --> L
+          L --> API["/api/v1/lines, /line, /stops, /stop"]
+
+   - **By name.** ``oracle/reads`` (host, new): what the machine says of each project, as
+     frozen dataclasses, and ``Reader``, which fills them from the reads there are.
+     ``oracle/lines`` (plug-in ``oracle-queues``, new): pure, decides and words the stops;
+     it gives ``contribution()``. ``oracle/slots`` (host, new): what a feature may put on
+     the first screen. ``oracle/history`` (host, new). ``oracle/todaycards`` (host, new,
+     goes with the swap): the cards only today's page can act on. ``contract/shared``,
+     ``contract/lines``, ``contract/actions`` and ``contract/questions``.
+   - **Why reads stands between.** A plug-in may import the SDK surface alone, so D14's
+     arrows ``oracle/lines → oracle/chain``, ``oracle/scan``, ``core/queue`` are not
+     allowed by the map. They start at ``oracle/reads`` instead, which joins the surface,
+     as do ``oracle/slots``, ``core/questions`` and ``domains/questions``.
+   - **A project's key is a path,** so it goes in the query, never in an address's part:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 44 56
+
+        * - Route
+          - Answers
+        * - ``GET /lines``
+          - ``Lines``: what waits, every project's line around now, the counts
+        * - ``GET /line?project=``
+          - ``Project``: the same line, twenty stops each way, and what its screen says
+        * - ``GET /stops?project=&side=&from=``
+          - ``Stops``: twenty more on ``side`` (``past`` or ``next``), after the stop ``from``
+        * - ``GET /stop?key=``
+          - ``StopSheet``
+
+   - **The types.** Every field is always there; "or null" where it may say nothing.
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 16 84
+
+        * - Type
+          - Fields
+        * - ``Opens`` (shared)
+          - ``kind``: ``screen``, ``today`` or ``stop``; ``to``: the app's screen, today's
+            page's screen, or a stop's key; ``query``: a mapping of text
+        * - ``Detail`` (shared)
+          - ``name``, ``value``
+        * - ``Action`` (shared)
+          - ``id``, ``words``, ``confirm`` (the key ``/confirm`` takes, or null), ``opens``
+            (``Opens`` or null), ``note`` (the name of a field that must be filled, or
+            null). Exactly one of ``confirm`` and ``opens`` is set: the first asks first,
+            the second only shows
+        * - ``Card`` (shared)
+          - ``key``, ``kind``, ``project``, ``name``, ``tint`` (each null for the Mac),
+            ``says``, ``still`` (what stands still, or null), ``since`` (seconds since 1970,
+            or null), ``action`` (or null), ``where`` (or null), ``session`` (or null),
+            ``holds`` (the cards a fold opens; empty for a card)
+        * - ``Count`` (shared)
+          - ``id``, ``says``, ``opens`` (or null)
+        * - ``Stop``
+          - ``key``, ``kind``, ``count`` (1, or how many it folds), ``title``, ``says``
+        * - ``End``
+          - ``count``, ``says`` ("82 earlier"), ``at`` (the key ``/stops`` goes on from)
+        * - ``Line``
+          - ``project``, ``name``, ``tint`` (0 to 4), ``says`` (its sentence), ``tone``
+            (``plain``, ``warn``, ``bad``), ``totals`` ("37 to do, 36 finished"), ``past``,
+            ``now``, ``next`` (tuples of ``Stop``), ``earlier``, ``later`` (``End`` or
+            null), ``rests`` (nothing runs, waits or is to come), ``unread`` (why it cannot
+            be read, or null)
+        * - ``Lines``
+          - ``nothing`` ("Nothing waits for you." or null), ``waits`` (cards), ``lines``,
+            ``resting`` ("4 projects have nothing to do", or null), ``counts``
+        * - ``Project``
+          - ``line``, ``asked`` (the sentence under its name), ``parts`` ("5 of 7 parts
+            done", or null), ``waits`` (its cards), ``actions``
+        * - ``Stops``
+          - ``stops``, ``end`` (``End`` or null)
+        * - ``StopSheet``
+          - ``key``, ``kind``, ``project``, ``name``, ``tint``, ``title``, ``stands``,
+            ``means`` (sentences), ``actions`` (the first is the main one), ``facts`` (its
+            model and who signed it: IDEA_089), ``technical`` (both of ``Detail``)
+
+   - **A stop's kind** is one of ``asks``, ``reopening``, ``stuck``, ``running``,
+     ``quiet``, ``never``, ``held``, ``waits``, ``offer``, ``ready``, ``failed``,
+     ``finished``. ``lines.KINDS`` is D3's table: an ordered tuple of entries, each with
+     its kind, when it holds, its line, its sentences and the ids of its actions. The first
+     that holds decides, and nothing else tests a kind. Two readings on it: a task behind
+     one that can never start can never start either, though ``core/queue`` calls its wait
+     pending, and its cause is the first one that failed or is gone; and a live window
+     nothing follows that is not idle is ``running``, "opened by hand".
+   - **"Running" needs a window.** A followed start whose session has no live window, and
+     which is not still opening, is ``reopening`` from the first read that sees it, before
+     the ledger has noted the loss, and ``stuck`` once the ledger says that no try is due.
+     Why is told in today's words, through ``panel.lost_words``.
+   - **A stop's key** names the task, never its state, so it survives a reload, a move and
+     its own end: ``<project>|stop:Q12`` for an entry, ``|stop:item:<item>`` for a proposal
+     from the backlog, ``|stop:session:<id>`` for a session no entry has, and
+     ``|stop:behind:Q5`` for the tasks folded behind Q5. The app never takes one apart. A
+     key nobody has any more answers 404, "This task is not on the line any more."
+   - **Folding comes before counting out.** Neighbours of one kind and one cause are one
+     stop; then eight each way are drawn and the rest is an ``End``. Finished stops stand by
+     their end where it is known, before them those without one, in the queue's order.
+   - **What waits is one list, made in the engine.** I4 let each plug-in draw its own card,
+     and then nobody could order them, fold them, or say that nothing waits. So D14's slots
+     for a card, a count and an action on a stop are filled in Python: a feature hands in a
+     ``slots.Contribution`` with ``id``, ``routes`` (its ``RouteGroup``), and, where it has
+     them, ``cards(reads)``, ``counts(reads)`` and ``actions(task, reads)``. The app draws
+     what comes. ``waiting``, ``counts`` and ``stopActions`` leave ``definePlugin``;
+     ``documentBlocks`` stays.
+   - **The order,** a table from a card's kind to its place, the longest wait first within
+     one:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 10 50 40
+
+        * - Place
+          - Kind
+          - Folds
+        * - 1
+          - ``signature`` (:need:`DEC_ADR_043_D4`)
+          - never
+        * - 2
+          - ``question``
+          - never
+        * - 3
+          - ``permission``, and a host's own question
+          - never
+        * - 4
+          - ``input``, ``stuck`` (it says so itself), ``finished``, ``docs``
+          - never
+        * - 5
+          - ``lost``: a window nothing reopens; ``circle``: tasks that wait for each other and
+            keep the whole project from starting anything; ``not_started``: starts that did not
+            come up, so that nothing more starts there by itself
+          - never
+        * - 6
+          - ``go_ahead``: the week's allowance cannot be read; ``loosened``: a setting of the
+            Mac's own is looser than the user allowed (:need:`DEC_ADR_045_I17`), one card for
+            the Mac
+          - never
+        * - 7
+          - ``later``: a question put off
+          - never
+        * - 8
+          - ``loop``: tasks that wait for each other, beside which the project goes on;
+            ``never``
+          - past three over all projects, each kind by itself
+        * - 9
+          - ``problem``: a check, a hook, a project that cannot be read
+          - past three over all projects
+        * - 10
+          - ``offer``
+          - past three of one project
+
+     A card that holds its whole project never folds (oracle-panel.rst, "What folds"). So a
+     circle is a ``circle`` where the chain's ``hold`` names it, and a ``loop`` otherwise.
+
+     ``slots.arranged`` leaves out a card with neither an action nor a ``where``
+     (guideline 1). A session has one card: of two features that speak of it, the first
+     handed in wins, and they are handed in as questions, lines, today's. A question put off
+     does not count as its session's card, so it never hides a permission or an input of the
+     same task. A fold is a card
+     whose ``holds`` are the ones it opens in place.
+   - **Who fills it.** Lines: ``lost``, ``circle``, ``not_started``, ``go_ahead``, ``loosened``,
+     ``loop``, ``never``, ``offer``, and the allowance's count. Today's: 1, 3, 4 and 9 from ``panel.view``, each opening today's
+     page there, and the counts of the landings and the leftovers. So the first screen
+     never says that nothing waits while something does. What only the user ends is an entry
+     of ``linehalts.HALTS`` that names its card's kind, so a line that says "Your call" and the
+     sentence over the lines cannot differ.
+   - **The history file** is ``<oracle home>/oracle/history/<name>.jsonl``, ``<name>`` the
+     first 16 hex of the SHA-256 of the project's key, owner-only, one line an end:
+     ``{"v": 1, "project", "start": "C12", "entry", "ref", "session", "started", "ended",
+     "how"}``, times in seconds since 1970, ``how`` the ledger's outcome. *The writer* is
+     ``ChainStep._record_start``, where every end passes, through ``ended``, a callable
+     the CLI fills; it writes under the ledger's lock, before the ledger, and is off in the
+     look-ahead that writes no ledger. *The reader* keeps the last line of a start, so an end
+     told twice counts once, takes an entry's newest, and passes over a line it cannot
+     read. A file that cannot be written costs the time and is logged, never the chain's
+     step. Nothing is cut: a line is some 200 bytes.
+   - **Titles** come from the project's backlog, read once a minute. A task goes by its
+     item's title; else the item it serves; else its label where that is plain
+     (``core/plainwords``, :need:`DEC_ADR_045_I8`); else its first prompt's first sentence;
+     else "A task with no title".
+   - **One read** is shared by every device and route for two seconds, since the scan, the
+     queues and the titles are the same.
+   - **Who composes.** ``cli/main.py`` holds one table, ``_ORACLE_FEATURES``: an id to the
+     function that imports the feature and gives its contribution. ``_oracle_features(parts,
+     without=())`` makes them; the host's own group, ``actions``
+     (:need:`DEC_ADR_045_I7`), stands beside them. The removal test asks for the features
+     without one as it asks for the parser without a command.
+   - **SOLID and patterns.** What a stop is, what may be done, what stands first and what the
+     machine says are four owners. A kind, a card's place and a feature are entries. A
+     contribution and a slot name no pattern, as D14 has it for a route group; the reads,
+     lines and stops are value objects (``patterns.rst#domain.value-object``), and the
+     history is a Repository (``patterns.rst#enterprise.repository``).
+
+.. dec:: ADR-045 increment 6: a line is a list the browser scrolls, the geometry is arithmetic, and what was loaded stays put
+   :id: DEC_ADR_045_I6
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEB
+
+   Designed before the code, within :need:`DEC_ADR_045_D3`, :need:`DEC_ADR_045_D17` and
+   :need:`DEC_ADR_045_D24`, which holds what a stop looks like until the user has signed.
+   Before that signature nothing here is built. Each point is a *design reading*.
+
+   - **The files,** in ``oracle-app/src/plugins/queues/``: ``entities/geometry.ts`` and
+     ``entities/kept.ts``; ``use-cases/lines.ts``; ``ui/QueuesScreen``, ``ProjectScreen``,
+     ``Waits``, ``Line``, ``Stop``, ``Rest`` and ``words.ts``; ``index.ts`` with the
+     screens "" and ``project`` (``/app/project/?project=``).
+   - **A line is an ordered list** in a box that scrolls sideways by itself. A stop is an
+     item as wide as the spacing, and the rail is drawn by the item, 8 px behind now and 4
+     px before it. So nothing is placed by hand, no style stands in the markup, and a line
+     of one stop and one of eighty need no other code.
+   - **The geometry** is what is left to work out, pure functions of numbers:
+     ``opensAt(past, spacing, width)``, the offset that shows now with one finished stop
+     before it on a phone and three on a Mac; ``afterMore(offset, added, spacing)``, the
+     offset that keeps what was seen in place when stops came in at the left;
+     ``nearEnd(offset, width, whole, spacing)``, the side to ask more of, four stops before
+     its end; ``atNow(offset, …)``.
+   - **It opens at now** without a movement. While the reader is at now, a new answer keeps
+     them there; once they have scrolled, nothing moves the line but them and "Now", which
+     moves at once where the device asks for less motion.
+   - **More** is asked near an end, and by the count at that end, which is a button. What
+     came is kept: ``kept.ts`` joins the newest answer's middle with what was loaded around
+     it by the stops' keys. Where the two no longer meet, or the engine does not know the
+     key any more (409), what was loaded is let go, the line shows its middle, and the
+     reader stays at the stop nearest to the one they saw.
+   - **By keyboard** a line is one stop of the Tab key. Left and Right go through it and ask
+     for more at its end, Home and End go to the first and last drawn, Enter opens the
+     sheet; the stop with the focus is brought into view. The name and "Now" come before it.
+   - **By screen reader** a line is a region with the project's name, its sentence, and a
+     list. A stop is a button that says its title and how it stands; its mark is hidden,
+     since the words say the same. A running one is the current step. "8 earlier tasks
+     added" is said once, politely. A refresh says nothing.
+   - **One project's screen** is the same stops down the page from ``/line``, opened at now,
+     with "Pause" or "Resume" and "Settings", which opens the settings' tab. No "Add a
+     task".
+   - **One, five, twenty projects.** They stand in the order they were registered, which is
+     also that of their colours, so none jumps when its state changes; what needs the user
+     is above them. A project that ``rests`` is drawn while at most three do. Past three they
+     fold behind ``resting`` and open in place (guideline 4). With one project its line has
+     the width of the page and all else is the same. With none: "No project is registered
+     on this Mac yet." and where to do it. A line far below is laid out only when it comes
+     near (``content-visibility``). A project that cannot be read keeps its place and says
+     why.
+   - **The use case** ``createLines(reader, clock)`` holds the poll of ``/lines``, what was
+     loaded, and which folds are open. The screens watch it. When the client fails, the last
+     lines stay with their age.
+   - **Left on the page until then:** the sheet is increment 7's; here a stop that is tapped
+     opens it by its key, handed to ``ui/StopSheet``.
+
+.. dec:: ADR-045 increment 7: a stop's sheet, one table from an action to its command, the confirm under /api/v1, and the queue verbs that were missing
+   :id: DEC_ADR_045_I7
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_ORACLE_CHAINVIEW, COMP_ORACLE_WEBACTIONS, COMP_ORACLE_PANEL, COMP_ORACLE_CLOSEHOST, COMP_ORACLE_WEBPAGE, COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE, COMP_CMD_QUEUE, COMP_CMD_ORACLE
+
+   *As built* (2026-12-23): "asked for by the user alone" is held by the check
+   ``session.no_window_close``, asked of an agent's shell call; it reads the text only.
+   What became of an action is a sentence for each (``deedwords.DONE``), "It is off the line.";
+   while it runs, or where it failed, the button's words stand there. The engine lets go of
+   what it had read when the action ends (:need:`DEC_ADR_045_I5`), so the app looks at the line
+   once and it is the new one.
+
+   Designed before the code, within :need:`DEC_ADR_045_D3` and :need:`DEC_ADR_045_D2`. It
+   takes in IDEA_083 and IDEA_089. Each point is a *design reading*.
+
+   - **The routes** are the host's own group, ``actions``, in ``oracle/actionroutes`` over
+     ``RemoteActions``, whose nonce, one at a time and audit lines stay as they are:
+     ``GET /confirm?key=&note=``, ``POST /act`` with ``Act``, ``GET /job?id=``.
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 14 86
+
+        * - Type
+          - Fields (``contract/actions``)
+        * - ``Confirm``
+          - ``key``, ``title``, ``sentence``, ``place`` ("In Billing › main checkout"),
+            ``ends`` (what it closes or deletes), ``run`` (the words of the button, or null
+            where it may not run), ``refused`` (or null), ``nonce`` (or null), ``expires``
+            (seconds, or null), ``technical`` (the command and its folder)
+        * - ``Act``
+          - ``key``, ``nonce``
+        * - ``Job``
+          - ``id``, ``state`` (``running``, ``done``), ``ok`` (or null), ``headline``,
+            ``line``, ``why`` (or null), ``output``
+
+   - **In the app** the host has the use case and the sheet, since later features confirm
+     too: ``use-cases/action.ts`` (ask, confirm, run, look again until it is done) and
+     ``ui/parts/ActionSheet``. The SDK gains ``Sender`` beside ``Reader``, so that a screen
+     that only reads cannot send. ``ui/StopSheet`` and ``use-cases/stop.ts`` in the queues'
+     folder draw a stop's sheet and read it again every five seconds. After an action it
+     says what happened, and the line is read at once.
+   - **One table says what may be done.** ``chainview`` keeps each action's command and
+     whether the state allows it; the sheet offers what it offers, in the order of the
+     kind's entry in ``lines.KINDS``. A new action is an entry in ``_ARGV``, ``_FACTS``,
+     ``_WHY_NOT`` and in ``panel._CHAIN_STEPS``.
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 26 30 44
+
+        * - On the sheet
+          - Id
+          - Does
+        * - Start it next
+          - ``first`` (new)
+          - ``queue move Q --to <the first queued place>``; not for one that is first
+        * - Start it now
+          - ``start``, ``start_item``
+          - as today, on an idle chain
+        * - Move it
+          - ``move_up``, ``move_down``
+          - as today; two buttons side by side
+        * - Take it off, Dismiss, Take these off
+          - ``remove``, ``dismiss``, ``remove_behind`` (new)
+          - the last takes a fold off, and what waits on it only where that goes too
+        * - Stop waiting, Start without it
+          - ``unwait``, ``unwait_behind`` (new)
+          - ``queue unwait``: it starts when its turn comes
+        * - Try it again, Try the failed task again
+          - ``retry`` (new)
+          - ``queue retry``
+        * - Put it back on the queue
+          - ``yield`` (new, IDEA_083)
+          - ``oracle chain yield <project> --entry Q``; only while its session has done no
+            work
+        * - It is done already
+          - ``done`` (new, IDEA_083)
+          - ``queue done Q --reason <note>``, on a running, ready, waiting or never starting
+            one; the reason is the sheet's ``note`` and part of what the nonce binds
+        * - Add it to the queue
+          - ``accept``, ``add_item``
+          - as today
+        * - Pause after this task, Resume, Try to reopen it
+          - ``pause``, ``resume``, ``renew``
+          - as today
+        * - Close the window, Close the windows
+          - ``close`` (new)
+          - below
+        * - Open the conversation, Show the windows, See what changed, See why it failed
+          - (none)
+          - an ``Opens`` of ``today``. The last two only while the landing is within the
+            days the reviews show; the reason itself is on the sheet
+        * - Open the question; Read its design
+          - (none)
+          - contributed by ``oracle-questions`` (increment 9) and ``oracle-documents``
+
+   - **The commands that were missing.** Each writes under the queue's lock, writes nothing
+     on a refusal, and takes ``--if-unchanged <digest>``, the queue's own digest as the sheet
+     saw it, so an entry that moved, started or was edited since is refused:
+
+     - ``queue unwait Q… [--on Q5]`` drops the named wait of each entry, or all of its waits
+       without ``--on``. *Example:* Q7 waits on Q5, which failed, and on Q6. ``--on Q5``
+       leaves it waiting on Q6. An entry that is not queued or has no such wait is refused.
+     - ``queue retry Q5`` puts a new entry with the same work, first prompt, item, increment
+       and mode where the first entry that waits on Q5 stands, else first, naming Q5 as what
+       it retries. What waited on Q5 then waits on the retry (:need:`DEC_ADR_027_D64`).
+       Refused while a retry is queued or runs. A model that needs the user's signature is
+       asked for again, as ``queue add --model`` asks; the sheet says so before.
+     - ``queue remove Q7 Q8 …`` takes several, and refuses only for a waiter that is not
+       among them.
+     - ``oracle close-host --session <id>`` closes the window of a session that is still open,
+       which it refuses today. It is asked for by the user alone, names the session, and is
+       refused while the window works or shows a prompt. The session stays, unfinished, and
+       the chain says so. "Close the windows" runs once per window the ledger names.
+
+   - **Refused when the state moved.** The step is derived again at the tap, as today; a
+     fold's entries are in the command the nonce binds, so one that joined or left refuses.
+   - **Not on the sheet yet: "Change model or effort".** Its board is a setting's, whose
+     lock needs the passkey's sheet (increments 13 and 18), and an entry has no effort of
+     its own today. An action the app cannot carry out is not drawn; the sheet says which
+     model it runs on.
+   - **Today's page at the right place.** It has no address for a screen, so ``/`` takes
+     ``?open=<screen>&key=<key>`` for ``detail``, ``conversation``, ``chain``, ``landing``,
+     ``leftovers`` and ``signature``, opens it and drops the query. Any other is ignored.
+   - **Patterns.** An action, planned, confirmed and run, is a Command
+     (``patterns.rst#gof.command``), as D14 has it. No new abstraction.

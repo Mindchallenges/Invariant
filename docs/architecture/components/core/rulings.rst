@@ -15,7 +15,8 @@
    (``in_force``), collected for one release before that (``unruled``,
    ``warning``) and while ``collecting``; where a ruling is written
    (``own_level``: the in-repo manifest, or the repository's block in the
-   store's ``invariant.yaml``), what ``rules loosen`` and ``rules
+   store's ``invariant.yaml``) and what a text of that file sets there
+   (``own_raw``), what ``rules loosen`` and ``rules
    carry-over`` would write (``plan_loosen``, ``plan_carry_over``, ``Plan``),
    the comment above an entry as a carried-over reason (``comment_for``), the
    line edit that keeps every other line of the file and is refused unless
@@ -28,6 +29,15 @@
    increment 2); whether a file is the user config (``is_user_config``) and
    whether an edit changes its ``signing`` block (``changed_signing``),
    :need:`DEC_ADR_037_I2`
+
+   A configuration's rulings are written through the one editor of its text
+   (``core/inplace``), line ends as they were. A ruling may carry ``signed``,
+   the record of the passkey that gave it; ``confirmed`` answers the typed yes
+   kept for one setting (``enforcement.rulings: setting.<key>``), whose value
+   it names; ``setting_log`` says where a project keeps the signed records of
+   its settings, for the writer and whoever checks alike; and ``weaker`` and
+   ``profile_weaker`` are the one order of levels and profiles, asked by
+   ``core/settings_orders`` too (:need:`DEC_ADR_045_I17`)
 
    **Never does:** ask for the confirmation (the CLI does, at a terminal);
    decide that an edit is refused (``core/rules`` does, from its answer)
@@ -47,9 +57,13 @@ loosening: ``rules list`` and ``doctor``'s ``rulings`` row.
 A shadowing machine is read through ``core/machines.shipped_ids`` at call
 time; ``core/machines`` is not drawn here. ``RULES --> CRULINGS`` is
 ``config.rulings_by_user``, the ``pre-tool-use``
-rule that refuses an agent's edit adding or changing a ruling. The host
+rule that refuses an agent's edit adding or changing a ruling, and since
+ADR-045 increment 17 one that loosens a locked setting. The host
 evaluates it as it evaluates every ``pre-tool-use`` rule, so no arrow
 leaves ``hosts/`` for it. ADR-032 increment 2 (:need:`DEC_ADR_032_I2`)
 widens its reach to the configured guidelines ruleset and its catalogue:
 the same arrow gains ``changed_ruled``, every ``ruled`` mapping an edit
-adds or changes, and the host is unchanged.
+adds or changes, and the host is unchanged. ``config.changes_signed`` takes
+three answers from here at a landing (:need:`DEC_ADR_045_I17`): which level is a
+project's own, where the signed records of its settings lie, and what is loosened
+with no ruling, collected rather than refused.

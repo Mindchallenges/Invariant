@@ -1,7 +1,7 @@
 ADR-045: Rulings
 ================
 
-All thirty are the user's, of 2026-12-22 and 2026-12-23. Rulings 16 to 25 answer the user's
+All 40 are the user's, of 2026-12-22 to 2026-12-24. Rulings 16 to 25 answer the user's
 last ask of that day: an agent that can ask a question in its window can be set
 to file it to the oracle, with everything needed to decide, so that the user is
 never forced to go to the Mac or to look into the agent's window.
@@ -257,6 +257,196 @@ acceptance.
      - 25-27
 
 A session that turns out too big lands what is finished and continues in a new window.
+
+.. _adr-045-ruling-32:
+
+**Ruling 32 — all of it now, in one session, beside the ones that run**
+(2026-12-23). Asked when the app is built, the user chose "Start it now, beside this
+one", over right after the session that sorts the documents has landed, and over leaving
+the order as it was. It replaces the order of :ref:`ruling 30 <adr-045-ruling-30>` (the
+parallel mode first) and :ref:`ruling 31 <adr-045-ruling-31>`'s 13 sessions. The increments keep
+their numbers and their acceptance, and are built in six stages, each landing by itself:
+
+- A: increments 1 to 4;
+- B: 5 to 11;
+- C: 16 to 19;
+- D: 20 to 24;
+- E: 12, then 13 to 15 and 26;
+- F: 27, with the user's yes.
+
+Increment 25 is built with :need:`IDEA_101`. Several builders work at once on files that
+do not overlap; a stage is tested together before it lands.
+
+.. _adr-045-ruling-33:
+
+**Ruling 33 — three answers for the queue screens** (2026-12-23), each picked from
+concrete options:
+
+- *The speech model* (:need:`DEC_ADR_045_I11`): the large whisper.cpp model, 574 MB, may
+  be fetched and installed on the Mac. Where one sentence takes over 15 seconds there, the
+  small one, 190 MB, takes its place. Not chosen: the small one only; none for now.
+- *The rule on interviewing the user* gains one sentence, "Where ``invariant ask`` is
+  there, file the question with it, whole.", signed in one request with the two wordings
+  of :need:`DEC_ADR_045_D4`. Not chosen: leaving the rule as it is.
+- *"Change model or effort"* comes with the settings, when the passkey sheet exists. Until
+  then a task's sheet says which model it runs on. So increment 7 is complete without this
+  one action, and increment 18 owes it. Not chosen: at once, for the models that need no
+  signature.
+
+.. _adr-045-ruling-34:
+
+**Ruling 34 — a kind of work that loses checks is locked, and a dangerous change says so**
+(2026-12-23). Asked whether "Usual kind of work", drawn without a lock, should need the
+passkey, since one of its choices has no checks at all, the user picked "Lock it when
+checks are lost": changing to a kind of work with fewer checks asks for the passkey, the
+way back is free. Not chosen: locking only the choice with no checks; leaving it free, as
+drawn. They added: "Also consider communicating a warning to user when the change is
+critical or dangerous." So a change that is, says before the passkey what can go wrong
+(:need:`DEC_ADR_045_I16`, "A warning").
+
+.. _adr-045-ruling-35:
+
+**Ruling 35 — a bigger model for one task asks for the passkey** (2026-12-23), whenever it,
+or its effort, is bigger than the project's own setting; the same or a smaller one is a tap.
+Otherwise the lock on "Main window" could be passed task by task. Not chosen: asking only
+from the signing line up, as at the Mac.
+
+The same day they gave the same answer for a conversation opened by hand from the app: a
+model bigger than the project's asks for the passkey, the same or a smaller one is a tap. Not
+chosen: leaving one's own conversations free, as today; not offering bigger models on the phone.
+
+.. _adr-045-ruling-36:
+
+**Ruling 36 — the second round of boards is approved, its words are not** (2026-12-23).
+Boards 19 to 31 may be built as drawn. Of the three places drawn twice the user picked:
+
+- *Board 23, the conversation:* a screen of its own, opened from the session, and "in the
+  phone it should be collapsible, so I can be able to read the texts and then answer". Asked
+  what that means, they chose "Fold the answer part away" over folding long messages: on a
+  phone what stands above and below the conversation, the session's head and the
+  field or the choices to answer with, folds to one row each while the user reads, and a tap
+  opens it again. Nothing typed is lost by folding.
+- *Board 26, adding a task:* words first, the rest one sentence whose words can be tapped.
+- *Board 28, several running tasks:* the line splits into one track for each and joins again
+  after them. It replaces "next to each other" in :need:`DEC_ADR_045_D3` and
+  :need:`DEC_ADR_045_D24`.
+
+They asked for the wording and the names to be revised: "we need to bring our own terminology
+for the words we use, list the common terms we use and suggest an improvement on each". So
+the boards' names are settled by a list of terms the user picks from, before a screen that
+shows them is built.
+
+.. invariant: allow-privacy
+
+Visual reference: https://claude.ai/artifact/F8YsAgrVnhRKoxYD1RKqcX (the second round).
+
+.. _adr-045-ruling-37:
+
+**Ruling 37 — the app's own words** (2026-12-23), picked by the user term by term from a list
+of 33 with a suggestion for each. What the app, its notices and what the engine words for it
+say from now on:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 56 44
+
+   * - Before
+     - Now
+   * - Queues (the tab); a project's queue
+     - Lines; Line
+   * - Add to the queue
+     - Put it on the line
+   * - Running, working
+     - Under way
+   * - Ready, next
+     - Next to depart
+   * - Can never start
+     - Cut off
+   * - Held up
+     - Held
+   * - Side by side, batch
+     - Parallel tracks
+   * - Offer, proposal
+     - Suggestion
+   * - What waits for you
+     - Your calls
+   * - Session (invariant's: the work, its plan and its landing)
+     - Task
+   * - Session, Claude window, window (the program's)
+     - Conversation
+   * - Claude, as the one who works
+     - Agent
+   * - New session
+     - New conversation
+   * - Signature request
+     - Sign-off
+   * - Ways to settle this
+     - Other ways through
+   * - Always allowed from a phone
+     - Standing permissions
+   * - Kind of work
+     - Route
+   * - Checks before work lands
+     - Checkpoints
+   * - Coding rules
+     - House rules
+   * - Exception, let through once
+     - Pass: one-time or standing
+   * - Review; verdict, judgement
+     - Inspection; finding
+   * - Overturn
+     - Send it back
+   * - Documents (the tab)
+     - Library
+   * - New since you last looked
+     - What's new
+   * - Weekly allowance
+     - Week's budget
+   * - Hours it may start work
+     - Service hours
+   * - Phones, paired devices
+     - Trusted devices
+   * - Task; Landed, landing; Backlog; Leftovers; Pause, resume; Draft; Passkey, sign; Settings
+     - as before
+
+Kept against the suggestion: "landed" (not "arrived"), "backlog" (not "depot"), "leftovers" (not
+"sidings"). Of "agent, Claude, session, window" they wrote: "There is a confusion between Claude
+and invariant sessions", and then chose the answer above: "invariant session becomes a task, and
+Claude window becomes conversation, which is actually good, and LLM agnostic or brand agnostic."
+So no word of the app names a program or its maker; one is named only where it is itself the
+thing meant, under Technical details or as a setting's value.
+
+The commands, the settings' keys and the engine's own names stay as they are: this is what a
+person reads in the app. The approved boards and the design page are read through this table, and
+the page of today keeps its words until it goes.
+
+.. _adr-045-ruling-38:
+
+**Ruling 38 — the yes to the swap** (2026-12-23), given ahead: told that the swap to the new
+app waits for their yes, the user wrote "so you have my yes". So nobody asks for it again.
+What :need:`DEC_ADR_045_D17` asks before it stays: all fifteen items of the parity list are
+true, and the list is shown to the user with what was checked and how. An item only a phone
+can prove waits for their look at it.
+
+.. _adr-045-ruling-39:
+
+**Ruling 39 — one session lands what is built, three finish the app** (2026-12-24). Asked
+whether to go on in the one session of :ref:`ruling 32 <adr-045-ruling-32>`, whose work had
+grown to over 400 files with nothing landed, or to land it, end there and queue the rest as
+three sessions, the user answered "Yes, end the session after landing, and queue the 3 sessions."
+They run one after the other, each lands by itself, and
+:ref:`the build plan says what each takes <adr-045-three-sessions>`. The increments keep their
+numbers and their acceptance.
+
+.. _adr-045-ruling-40:
+
+**Ruling 40 — one list of shared parts for all features** (2026-12-24). Asked "Which parts of
+invariant may its features use?" (question 878f02c44521), with the 34 entries of
+:need:`DEC_ADR_045_I4B`'s surface shown one by one, the user wrote "Go with option 1": "Take this
+list for all features". The four features of the app are checked from now on. The command groups
+may use the same parts, so the rules are a little less strict for them until the user decides
+on their own list (IDEA_069). Not chosen: a list of their own for the app's features, which the
+house rules would first have to learn; leaving the features off the list.
 
 .. invariant: allow-privacy
 

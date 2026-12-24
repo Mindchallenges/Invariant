@@ -1,0 +1,32 @@
+.library {
+  display: grid;
+  gap: var(--gap-wide);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.asked {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+  line-height: 1.5;
+}
+
+/* Beside each other where both have room, under each other on a phone. */
+.parts {
+  align-items: start;
+  display: grid;
+  gap: calc(var(--gap-wide) * 1.5) var(--margin-side);
+  grid-template-columns: repeat(auto-fit, minmax(min(calc(var(--page-width) / 2.1), 100%), 1fr));
+}
+
+.head {
+  font-size: var(--type-line-name);
+  font-weight: var(--weight-800);
+  padding-bottom: var(--gap-tight);
+}
+
+.empty {
+  border-top: thin solid var(--color-rule);
+  color: var(--color-dim);
+  font-size: var(--type-row-least);
+  padding: var(--gap) 0;
+}

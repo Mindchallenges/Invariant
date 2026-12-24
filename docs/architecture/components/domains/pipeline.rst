@@ -31,9 +31,13 @@
    unless forced (``run_steps``, ADR-021 increment 1), and a ``warn`` step's
    rule can be acknowledged like any rule (``rule_spec``). The gate receipt
    (:need:`ADR-026 <DEC_ADR_026>`): ``run_coverage`` signs the tree it
-   measured before and after the run (``core/git.tree_signature``) into
-   ``coverage_run.tree``, and ``gate_receipt`` reads that record against the
-   tree now, the run's suite and ``coverage.meets_floor``, writing nothing.
+   measured before and after the run (``core/git.tree_signature``) into its
+   ecosystem's entry of ``coverage_runs``, and ``gate_receipt`` reads each
+   against the tree now, the run's suite and ``coverage.meets_floor``, writing
+   nothing. In a project with several ecosystems ``run_test_suites`` and
+   ``run_coverage_suites`` run each one's whole suite where no selector is
+   given, or the one named, a record each, going on after a red one
+   (:need:`DEC_ADR_045_I3`); ``core/suites`` holds how they are kept.
    Every ``test_runs`` record is signed the same way (``tree``, ADR-032
    increment 5, :need:`DEC_ADR_032_I5`), so the ``fitness`` engine can tell a
    run over the tree in hand from one before the last edit. It names each

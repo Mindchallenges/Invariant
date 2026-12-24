@@ -105,7 +105,7 @@ ADR-012: B161 and B188
      file by path or package, and ``plugins:`` names code the analyzer runs. An
      adapter could answer with those references; none does yet.
    - **SVG** (scripts, ``use`` and ``image`` references, stylesheet imports),
-     **CSS** (``@import``), **HTML** (scripts and links) and **shell**
+     **CSS** (``@import``; answered by ``node`` since :need:`DEC_ADR_045_I4B`), **HTML** (scripts and links) and **shell**
      (``source``).
    - **Markdown as a kind**: some site generators read imports in it.
    - **``.txt``**: a build script or a requirements list that includes others

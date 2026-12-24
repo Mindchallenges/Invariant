@@ -1,0 +1,43 @@
+.chapters,
+.leaves {
+  display: grid;
+  gap: calc(var(--gap-tight) / 2);
+  grid-template-columns: minmax(0, 1fr);
+  list-style: none;
+}
+
+.leaf,
+.part {
+  align-content: center;
+  border-radius: var(--radius-card);
+  color: inherit;
+  display: block;
+  font-size: var(--type-row-least);
+  line-height: 1.3;
+  min-height: var(--target-min);
+  overflow-wrap: anywhere;
+  padding: var(--gap-tight) var(--gap);
+  text-decoration: none;
+}
+
+.part {
+  cursor: pointer;
+}
+
+.leaf[aria-current] {
+  background: var(--color-panel);
+  font-weight: var(--weight-700);
+}
+
+.leaves {
+  padding-inline-start: var(--gap);
+}
+
+.deeper {
+  padding-inline-start: calc(var(--gap) * 2);
+}
+
+.count {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+}

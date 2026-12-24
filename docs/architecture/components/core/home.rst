@@ -36,6 +36,10 @@
    Since ADR-046 increment 5 (:need:`DEC_ADR_046_D18`): ``heavy_turn_folder``,
    where ``core/heavyturn`` keeps the turn all projects share
 
+   ``parse_user_config`` checks a text as the file's load would, for whoever
+   writes the file; ``accepted_keys`` names every setting the user level holds
+   (:need:`DEC_ADR_045_I17`)
+
    **Never does:** Merge a level into a configuration (``manifest`` does);
    write ``repos:`` (``stores`` does, for ``store link``); resolve a store
 

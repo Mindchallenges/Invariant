@@ -137,6 +137,8 @@ KILL_AFTER = 10
 FAILOVER = 1
 #: The plan's weekly usage, which holds a proposal too (ruling 10).
 WEEKLY_USAGE = "weekly_usage"
+#: A looser setting of the user's own that nobody allowed (ADR-045 I17).
+UNALLOWED = "unallowed"
 #: A chained window's label is the work's ref, cut to this many characters.
 LABEL_MAX = 40
 #: How an ended session ended, as :func:`session_end` answers.

@@ -219,7 +219,7 @@ h1, h2, p { margin: 0; }
            flex-wrap: wrap; }
 .headtext { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 #title { font-size: 32px; line-height: 38px; font-weight: 700; letter-spacing: -0.4px; }
-#top.sub #title, #top.sub #refresh, #top.sub #settings { display: none; }
+#top.sub #title, #top.sub #refresh, #top.sub #settings, #top.sub #newapp { display: none; }
 .headbtns { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
 .fresh { display: flex; align-items: center; gap: 6px; font-size: 13px;
          color: var(--text-secondary); }
@@ -229,6 +229,7 @@ h1, h2, p { margin: 0; }
 .fresh.stale .dot { background: var(--accent-problem); }
 .iconbtn { width: 44px; height: 44px; border-radius: 22px; background: var(--surface-button);
            display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+#newapp { width: auto; padding: 0 16px; font-weight: 600; color: var(--text); }
 .notice { border-radius: 14px; padding: 10px 14px; font-size: 14px; line-height: 20px; }
 #insecure { background: var(--tile-problem); color: var(--accent-problem); font-weight: 600; }
 #banner { background: var(--tile-needs); color: var(--accent-needs); }
@@ -505,6 +506,24 @@ const ORACLE = (function () {
   function ageOf(state, now) {
     if (!state.data || state.fetchedAt === null) return null;
     return state.data.freshness.age + Math.max(0, (now - state.fetchedAt) / 1000);
+  }
+  // The screen the page's address asks for (ADR-045 I7): what the new app cannot
+  // show yet is opened here, at the right place. Any other is the overview.
+  const ASKED = ["detail", "conversation", "chain", "landing", "leftovers", "signature",
+                 "reviews", "settings"];
+  const KEYLESS = ["leftovers", "reviews", "settings"];
+  function asked(search) {
+    const found = {};
+    for (const part of String(search || "").replace(/^\?/, "").split("&")) {
+      const at = part.indexOf("=");
+      if (at < 0) continue;
+      try {
+        found[part.slice(0, at)] = decodeURIComponent(part.slice(at + 1).replace(/\+/g, " "));
+      } catch (err) { return null; }
+    }
+    if (!ASKED.includes(found.open)) return null;
+    if (KEYLESS.includes(found.open)) return {screen: found.open, key: null};
+    return found.key ? {screen: found.open, key: found.key} : null;
   }
   function fill(template, values) {
     return String(template).replace(/\{(\w+)\}/g, (all, name) =>
@@ -1884,7 +1903,7 @@ const ORACLE = (function () {
     return {nodes: nodes, focus: done};
   }
   return {retryDelay: retryDelay, ageOf: ageOf, fill: fill, freshnessText: freshnessText,
-          countdown: countdown, makeLoop: makeLoop, actionBody: actionBody, jobPoll: jobPoll,
+          asked: asked, countdown: countdown, makeLoop: makeLoop, actionBody: actionBody, jobPoll: jobPoll,
           moved: moved, clock: clock, screen: screen, messageSheet: messageSheet,
           confirmSheet: confirmSheet, resultSheet: resultSheet, startUrl: startUrl,
           startBody: startBody, startSheet: startSheet, fillStart: fillStart,
@@ -3205,6 +3224,13 @@ if (typeof document !== "undefined") {
       }
     }, true);
   }
+  // Opened from the new app: its place is a step from the overview, so Back
+  // leads there, and the address is let go, so a reload does not go back to it.
+  const place = ORACLE.asked(location.search);
+  if (place) {
+    history.replaceState(null, "", "/");
+    go(place.screen, place.key, true);
+  }
   loop.tick();
 }
 """
@@ -3240,15 +3266,24 @@ self.addEventListener("push", (event) => {
     data = {};
   }
   const body = [data.subtitle, data.message].filter((part) => part).join("\\n");
+  // An address on this page's own origin, or the front.
+  const opens = /^\\/(?![\\/\\\\])/.test(data.opens || "") ? data.opens : "/";
   event.waitUntil(self.registration.showNotification(data.title || "invariant", {
-    body: body, silent: data.silent === true, icon: "/icon-192.png", data: {url: "/"}}));
+    body: body, silent: data.silent === true, icon: "/icon-192.png", data: {url: opens}}));
 });
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
+  const url = (event.notification.data || {}).url || "/";
   event.waitUntil(self.clients.matchAll({type: "window", includeUncontrolled: true})
     .then((windows) => {
-      for (const client of windows) if ("focus" in client) return client.focus();
-      return self.clients.openWindow("/");
+      // The front is any open window; another screen is the window that shows it,
+      // so nothing typed in one is lost under it.
+      for (const client of windows) {
+        if ("focus" in client && (url === "/" || (client.url || "").endsWith(url))) {
+          return client.focus();
+        }
+      }
+      return self.clients.openWindow(url);
     }));
 });
 """
@@ -3386,17 +3421,21 @@ def _script_json(value: object) -> str:
 
 
 def page(nonce: str, words: Mapping[str, str], interval: float = DEFAULT_INTERVAL,
-         warning: str | None = None) -> str:
+         warning: str | None = None, app: bool = False) -> str:
     """The panel: a header with its freshness line, then the screen the script draws.
 
     ``words`` are ``oracle/panel``'s fixed strings, embedded for the script.
+    With ``app`` the header has the way to the new app (DEC_ADR_045_D17), which
+    is there only when this server serves it.
     """
+    new_app = (f'<a id="newapp" class="iconbtn" href="/app/">{escape(words["new_app"])}</a>'
+               if app else "")
     body = (
         '<header id="top"><div class="headrow"><div class="headtext">'
         f'<h1 id="title">{escape(words["title"])}</h1>'
         f'<div id="fresh" class="fresh stale"><span class="dot" aria-hidden="true"></span>'
         f'<span id="freshtext">{escape(words["never"])}</span></div></div>'
-        '<div class="headbtns">'
+        f'<div class="headbtns">{new_app}'
         f'<button id="settings" class="iconbtn" aria-label="{escape(words["settings"])}">'
         f"{_SETTINGS_ICON}</button>"
         f'<button id="refresh" class="iconbtn" aria-label="{escape(words["refresh"])}">'

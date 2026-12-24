@@ -1,0 +1,14 @@
+``cli/commands/queue``
+======================
+
+.. comp:: ``cli/commands/queue``
+   :id: COMP_CLI_QUEUE
+   :part_of: SUB_COMMAND_LINE
+   :uses: COMP_DOMAINS_QUEUE
+
+   **Owns:** the plug-in ``queue``: ``unwait``, ``retry`` and ``remove``, the verbs a task's
+   sheet runs (:need:`DEC_ADR_045_I7`), each an entry of ``VERBS``, with
+   ``--if-unchanged <digest>``, by which an edit confirmed on a phone is refused once the
+   queue is another. The rest of ``invariant queue`` is still in ``cli/main.py`` (IDEA_072).
+
+   **Never does:** import host code (it is handed its ``Ports``); judge an edit.

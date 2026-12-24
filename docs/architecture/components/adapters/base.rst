@@ -48,6 +48,10 @@
    the always-present fallback that
    executes the manifest's literal commands and parses nothing.
 
+   ``owns_path``: whether a file is this ecosystem's, by its suffix, as a test
+   file, or as one of ``setup_files``, the files that set its tools up; asked where
+   a project declares several ecosystems (:need:`DEC_ADR_045_I3`)
+
    **Never does:** gate a transition; a hazard annotates a result, and a rule
    decides.
 

@@ -768,3 +768,24 @@ class TestBackground:
         for idle in (19 * 60, 21 * 60, 99 * 60):
             row = session_row(hosts=[host(record)], last_activity=NOW - idle)
             assert sig.STUCK not in kinds(classify(row, NOW)), idle
+
+
+class TestAFiledQuestion:
+    """ADR-045 I8: a session that asked its user with ``invariant ask``."""
+
+    @pytest.mark.parametrize("status", ["busy", "idle"])
+    def test_it_waits_and_neither_its_silence_nor_its_hours_are_news(self, status):
+        row = session_row(hosts=[recorded(status, attention(turn="running", turn_since="t"))],
+                          last_activity=NOW - 5 * 3600, asks=2)
+        found = classify(row, NOW)
+        said = only(found, "waiting")
+        assert (said.cause, said.alert) == ("filed", False) and "2 questions" in said.detail
+        assert not kinds(found) & {"stuck", "stalled"}
+        row.asks = 0
+        assert "waiting" not in kinds(classify(row, NOW)) and "stalled" in kinds(classify(row, NOW))
+
+    def test_a_prompt_on_its_screen_is_still_the_first_thing(self):
+        row = session_row(hosts=[host(attention(waiting=waiting("permission"), turn="running"))],
+                          asks=1)
+        assert [(s.cause, s.alert) for s in classify(row, NOW) if s.kind == "waiting"] == [
+            ("permission", True), ("filed", False)]

@@ -65,6 +65,12 @@
    the inputs it needs; each entry a strategy (``patterns.rst#gof.strategy``)
    over one shared ``_Inputs``, so no engine's name is branched on
 
+   The presence registry may be several files (:need:`DEC_ADR_045_I1`): a
+   ``listed`` check holds its files as a tuple, an id none of them names is one
+   finding at the first file, an id two of them name is found at the second, and
+   a file that cannot be read is one finding, after which nothing is called
+   missing
+
    **Never does:** Read a file, list the tree, call ``git``, or ask an adapter
    directly: the bytes, the file list, the mask, the references and the
    change's history (``History``) arrive as callables. Give a cochange finding a fingerprint (DN-4). Decide a

@@ -1,0 +1,9 @@
+.age {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-least);
+  font-variant-numeric: tabular-nums;
+}
+
+.stale {
+  color: var(--color-bad);
+}

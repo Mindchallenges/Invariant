@@ -10,17 +10,24 @@ and committing anything is ``domains/sweep``'s.
 A finding is named by one KEY, and the key is what deduplicates it across
 sweeps and machines: ``test:<id>`` a test red again when run alone,
 ``flaky:<id>`` one green alone, ``floor:<path>`` a held file under the floor,
-``suite:red`` a red run whose failing tests cannot be named,
+``suite:red`` a red run whose failing tests cannot be named
+(``suite:red:<ecosystem>`` where the suite is a further ecosystem's),
 ``removal:<run key>`` a red run of the plugins map's removal matrix (ADR-033
 D16, DEC_ADR_033_I4), and ``build:<target>`` and ``integration:<target>`` a red
 leg of the manifest's target matrix (ADR-041 D3, DEC_ADR_041_I3).
+
+A project with several ecosystems has a suite for each (DEC_ADR_045_I3). A
+record's flat fields are the primary's and its ``suites`` holds a part per
+further one; :meth:`SweepRecord.suite` answers for any of them, so no reader
+asks which is the primary. Each suite is compared with the last sweep that ran
+it (:func:`last_run_of`, :func:`suite_diff`).
 """
 
 from __future__ import annotations
 
 import json
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields, replace
 from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -44,6 +51,11 @@ COMMAND_KEYS = ("coverage", "test")
 #: Item statuses that claim the defect is gone. An item in one of these whose
 #: key is still red is a regression signal, named as such and never re-filed.
 _CLAIMED_FIXED = frozenset({"fixed", "verified"})
+
+
+def suite_red_key(ecosystem: str) -> str:
+    """:data:`SUITE_RED` for a further ecosystem's suite: ``suite:red:<ecosystem>``."""
+    return f"{SUITE_RED}:{ecosystem}"
 
 
 def test_key(test_id: str) -> str:
@@ -213,6 +225,67 @@ def record_name(ran_on: str, head: str) -> str:
     return f"{ran_on}-{short_hash(head)}.json"
 
 
+#: What a sweep did with an ecosystem's suite: ran it, or could not start it.
+RAN = "ran"
+UNRUN = "unrun"
+SUITE_OUTCOMES = (RAN, UNRUN)
+
+
+@dataclass(frozen=True)
+class SuiteRun:
+    """One ecosystem's suite in one sweep (DEC_ADR_045_I3).
+
+    A value object (``patterns.rst#domain.value-object``). ``why`` says why a
+    suite is ``unrun``, or how one that named no test ended. One that did not
+    run is neither green nor red, so its ``passed`` is ``None``.
+    """
+
+    command: str
+    outcome: str = RAN
+    why: str = ""
+    executed: int | None = None
+    failed: int | None = None
+    passed: bool | None = None
+    failing: list[str] | None = None
+    flaky: list[str] = field(default_factory=list)
+    files: dict[str, float] = field(default_factory=dict)
+    hazards: list[str] = field(default_factory=list)
+
+    @property
+    def ran(self) -> bool:
+        return self.outcome == RAN
+
+    @property
+    def measured(self) -> bool:
+        """Whether ``files`` are figures: a suite run without coverage has none."""
+        return self.ran and self.command == "coverage"
+
+    @classmethod
+    def from_dict(cls, raw: Any) -> SuiteRun:
+        """A part from its committed form, as strictly as the record is read."""
+        if not isinstance(raw, Mapping):
+            raise SweepRecordError("a suite in a sweep record is a JSON object")
+        missing = [f.name for f in fields(cls) if f.name not in raw]
+        if missing:
+            raise SweepRecordError(f"a suite is missing field(s): {', '.join(missing)}")
+        judged = bool if raw["outcome"] == RAN else type(None)
+        checks = (
+            ("command", lambda v: v in COMMAND_KEYS),
+            ("outcome", lambda v: v in SUITE_OUTCOMES),
+            ("why", lambda v: isinstance(v, str)),
+            ("passed", lambda v: isinstance(v, judged)),
+            ("failing", lambda v: v is None or _strings(v)),
+            ("flaky", _strings),
+            ("files", lambda v: isinstance(v, Mapping)),
+            ("hazards", _strings),
+        )
+        for name, ok in checks:
+            if not ok(raw[name]):
+                raise SweepRecordError(f"a suite's {name!r} has the wrong shape: {raw[name]!r}")
+        values = {f.name: raw[f.name] for f in fields(cls)}
+        return cls(**{**values, "files": _figures(raw["files"])})
+
+
 @dataclass(frozen=True)
 class SweepRecord:
     """One sweep, as committed (ADR-010 D9).
@@ -254,10 +327,31 @@ class SweepRecord:
     #: ecosystem, outcome, failing}`` per declared leg, ``None`` where the
     #: manifest declares no target. Additive, as ``removal`` is.
     builds: list[dict] | None = None
+    #: The ecosystem whose suite the flat fields are; ``None`` on a record from
+    #: before, which :func:`read_records` gives its reader's. Additive.
+    primary: str | None = None
+    #: Every further ecosystem's suite, by name (DEC_ADR_045_I3); ``None``
+    #: where the manifest declared none. Additive, as ``removal`` is.
+    suites: dict[str, SuiteRun] | None = None
 
     @property
     def name(self) -> str:
         return record_name(self.ran_on, self.head)
+
+    def suite(self, ecosystem: str) -> SuiteRun | None:
+        """What this sweep did with ``ecosystem``'s suite, the primary's or a
+        further one's; ``None`` where the record holds nothing of it."""
+        if self.suites and ecosystem in self.suites:
+            return self.suites[ecosystem]
+        return self._flat_suite() if ecosystem == self.primary else None
+
+    def _flat_suite(self) -> SuiteRun:
+        """The flat fields as the suite they are."""
+        return SuiteRun(
+            command=self.command, executed=self.executed, failed=self.failed,
+            passed=self.passed, failing=self.failing, flaky=self.flaky,
+            files=self.files, hazards=self.hazards,
+        )
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -296,18 +390,30 @@ class SweepRecord:
             ("still_broken", lambda v: isinstance(v, list)),
             ("removal", _matrix),
             ("builds", _legs),
+            ("primary", lambda v: v is None or isinstance(v, str)),
+            ("suites", lambda v: v is None or isinstance(v, Mapping)),
         )
         for name, ok in checks:
             if not ok(raw.get(name)):
                 raise SweepRecordError(f"field {name!r} has the wrong shape: {raw.get(name)!r}")
-        try:
-            files = {str(k): float(v) for k, v in raw["files"].items()}
-            floor = float(raw["floor"])
-        except (TypeError, ValueError) as exc:
-            raise SweepRecordError(f"a figure is not a number: {exc}") from None
+        suites = raw.get("suites")
         values = {f.name: raw.get(f.name) for f in fields(cls)}
-        values.update(files=files, floor=floor)
+        values.update(
+            files=_figures(raw["files"]),
+            floor=_figures({"floor": raw["floor"]})["floor"],
+            suites=None if suites is None else {
+                str(ecosystem): SuiteRun.from_dict(part) for ecosystem, part in suites.items()
+            },
+        )
         return cls(**values)
+
+
+def _figures(raw: Mapping[Any, Any]) -> dict[str, float]:
+    """Figures by name, or :class:`SweepRecordError`."""
+    try:
+        return {str(k): float(v) for k, v in raw.items()}
+    except (TypeError, ValueError) as exc:
+        raise SweepRecordError(f"a figure is not a number: {exc}") from None
 
 
 def _strings(value: Any) -> bool:
@@ -316,7 +422,7 @@ def _strings(value: Any) -> bool:
 
 #: Fields a record may lack, read as their default: added after version 1
 #: shipped, without a version bump, since an older reader ignores them.
-_ADDED = frozenset({"removal", "builds"})
+_ADDED = frozenset({"removal", "builds", "primary", "suites"})
 
 
 def _matrix(value: Any) -> bool:
@@ -346,7 +452,7 @@ def _legs(value: Any) -> bool:
 
 
 def read_records(
-    cwd: Path, ref: str, directory: str
+    cwd: Path, ref: str, directory: str, primary: str | None = None
 ) -> tuple[list[SweepRecord], list[str]] | None:
     """Every committed record under ``directory`` at ``ref``, and the unreadable.
 
@@ -355,6 +461,7 @@ def read_records(
     latest sweep still sees it through its base branch. Returns ``(records,
     paths that are not readable records)``; ``None`` when the ref cannot be
     read at all. Files that are not ``.json`` are not records and are ignored.
+    ``primary`` is the project's, which a record that names none is read as.
     """
     directory = str(directory).strip().removeprefix("./").strip("/")
     paths = git.tree_paths(cwd, ref, directory)
@@ -367,9 +474,11 @@ def read_records(
             continue
         text = git.file_at(cwd, ref, path)
         try:
-            records.append(SweepRecord.from_dict(json.loads(text or "")))
+            record = SweepRecord.from_dict(json.loads(text or ""))
         except (ValueError, TypeError):
             unreadable.append(path)
+            continue
+        records.append(record if record.primary else replace(record, primary=primary))
     return records, unreadable
 
 
@@ -377,6 +486,29 @@ def latest(records: Sequence[SweepRecord], branch: str) -> SweepRecord | None:
     """The record with the highest ``seq`` among those on ``branch``."""
     mine = [r for r in records if r.branch == branch]
     return max(mine, key=lambda r: r.seq) if mine else None
+
+
+def last_run_of(
+    records: Sequence[SweepRecord], branch: str, ecosystem: str
+) -> SweepRecord | None:
+    """The last sweep on ``branch`` that ran ``ecosystem``'s suite: what its
+    next run is compared with, however many sweeps could not start it since."""
+    return latest(
+        [r for r in records if (suite := r.suite(ecosystem)) is not None and suite.ran], branch
+    )
+
+
+def without_a_run(record: SweepRecord, declared: Sequence[str]) -> dict[str, str]:
+    """The ``declared`` ecosystems whose suite ``record``'s sweep did not run,
+    each with the reason: nothing else would say that one is not checked."""
+    found: dict[str, str] = {}
+    for ecosystem in declared:
+        suite = record.suite(ecosystem)
+        if suite is None:
+            found[ecosystem] = "that sweep has no record of its suite"
+        elif not suite.ran:
+            found[ecosystem] = suite.why
+    return found
 
 
 @dataclass(frozen=True)
@@ -394,17 +526,20 @@ class LastSweep:
     unreadable: list[str] = field(default_factory=list)
 
 
-def last_on(cwd: Path, branch: str | None, directory: str) -> LastSweep:
+def last_on(
+    cwd: Path, branch: str | None, directory: str, primary: str | None = None
+) -> LastSweep:
     """The latest record committed on ``branch``, read at that branch's tip.
 
     Read from the branch, not ``HEAD``: a session worktree is on its own
     branch, cut before the latest sweep landed on its base, and freshness is a
     question about the base (D9). ``branch`` ``None`` (a detached HEAD with no
-    session to name a base) reads nothing and says so.
+    session to name a base) reads nothing and says so. ``primary`` is as
+    :func:`read_records` takes it.
     """
     if not branch:
         return LastSweep(None, None, readable=False)
-    read = read_records(cwd, branch, directory)
+    read = read_records(cwd, branch, directory, primary)
     if read is None:
         return LastSweep(branch, None, readable=False)
     records, unreadable = read
@@ -414,32 +549,35 @@ def last_on(cwd: Path, branch: str | None, directory: str) -> LastSweep:
 # -- the diff ----------------------------------------------------------------
 
 
-def red_keys(passed: bool, failing: Sequence[str] | None) -> set[str]:
+def red_keys(
+    passed: bool | None, failing: Sequence[str] | None, red_key: str = SUITE_RED
+) -> set[str]:
     """The keys a run's reds are named by.
 
     A red run whose failing tests the adapter could not name — ``None``, or an
-    empty list from a run that failed anyway — is one ``suite:red``: there is
-    no identity to file under, and inventing one would split one defect into
-    several or merge several into one.
+    empty list from a run that failed anyway — is one ``suite:red``, or the
+    ``red_key`` of the suite's own ecosystem: there is no identity to file
+    under, and inventing one would split one defect into several or merge
+    several into one.
     """
     if passed:
         return set()
     if not failing:
-        return {SUITE_RED}
+        return {red_key}
     return {test_key(t) for t in failing}
 
 
-def _recorded_reds(record: SweepRecord) -> set[str]:
-    """The red keys a committed record stands for.
+def _recorded_reds(suite: SuiteRun, red_key: str) -> set[str]:
+    """The red keys a suite on record stands for.
 
     As :func:`red_keys`, except that a red run whose every red was found flaky
     recorded no failing test and stands for nothing red: its flakes are in
     ``flaky``, and reading it as ``suite:red`` would report a recovery from a
     red that was never filed.
     """
-    if not record.passed and not record.failing and record.failing is not None and record.flaky:
+    if not suite.passed and not suite.failing and suite.failing is not None and suite.flaky:
         return set()
-    return red_keys(record.passed, record.failing)
+    return red_keys(suite.passed, suite.failing, red_key)
 
 
 def _floor_keys(below: Mapping[str, float] | None) -> set[str]:
@@ -450,8 +588,8 @@ def _floor_keys(below: Mapping[str, float] | None) -> set[str]:
 class Diff:
     """This sweep's findings against the last one, by key.
 
-    ``baseline`` is a first sweep on the branch: nothing is new, nothing is
-    filed (ruling 7). ``unbaselined`` holds floor keys with no previous figures
+    ``baseline`` is a first sweep on the branch, or the first of one suite:
+    nothing is new, nothing is filed (ruling 7). ``unbaselined`` holds floor keys with no previous figures
     to compare against — the last sweep ran no coverage — which are reported
     and never filed as drops.
     """
@@ -479,6 +617,7 @@ def diff(
     removal_reds: Collection[str] = (),
     leg_reds: Collection[str] = (),
     unjudged: Collection[str] = (),
+    primary: str | None = None,
 ) -> Diff:
     """Classify this sweep's findings against ``previous``.
 
@@ -494,39 +633,107 @@ def diff(
     way against a last sweep that recorded no ``builds``; ``unjudged`` are the
     legs it recorded owed or unfilled, which are neither still broken nor
     recovered.
-    """
-    reds = red_keys(passed, failing) | set(removal_reds) | set(leg_reds)
-    current = reds | _floor_keys(below_now)
-    if previous is None:
-        return Diff(True, sorted(current), [], [], [], [], {})
 
-    before = (
-        _recorded_reds(previous) | _matrix_reds(previous.removal)
-        | _legs_red(previous.builds) | _floor_keys(below_before)
+    This is :func:`suite_diff` over the primary's suite beside
+    :func:`matrix_diff`: a suite's keys and a matrix's never meet. ``primary``
+    names the ecosystem whose suite was run; where ``previous`` was another's,
+    its flat fields are not compared with it.
+    """
+    before = None
+    if previous is not None:
+        before = previous._flat_suite() if primary is None else previous.suite(primary)
+    suite = suite_diff(
+        before if before is not None and before.ran else None,
+        SuiteRun(command="test", passed=passed, failing=None if failing is None else list(failing)),
+        below_now=below_now, below_before=below_before,
     )
-    unbaselined: set[str] = set()
-    if below_before is None:
-        unbaselined = _floor_keys(below_now)
-    if previous.removal is None:
-        unbaselined |= set(removal_reds)
+    matrices = matrix_diff(
+        previous, removal_reds=removal_reds, leg_reds=leg_reds, unjudged=unjudged
+    )
+    return Diff(
+        baseline=previous is None,
+        current=sorted(suite.current + matrices.current),
+        new=sorted(suite.new + matrices.new),
+        still_broken=sorted(suite.still_broken + matrices.still_broken),
+        recovered=sorted(suite.recovered + matrices.recovered),
+        unbaselined=sorted(suite.unbaselined + matrices.unbaselined),
+        floor_drops=suite.floor_drops,
+    )
+
+
+def suite_diff(
+    before: SuiteRun | None,
+    now: SuiteRun,
+    *,
+    below_now: Mapping[str, float],
+    below_before: Mapping[str, float] | None,
+    red_key: str = SUITE_RED,
+) -> Diff:
+    """One ecosystem's findings against the last sweep that ran its suite.
+
+    ``before`` is that sweep's run of it (:func:`last_run_of`), ``None`` where
+    none ever did: then its reds are told and not filed, as a first sweep's
+    are. A suite that was not run ``now`` says nothing, so nothing of it is
+    still broken or recovered. ``below_now`` and ``below_before`` are as
+    :func:`diff` takes them, of this suite's files. ``red_key`` names a red
+    whose tests have no names (:func:`suite_red_key` for a further ecosystem).
+    """
+    if not now.ran:
+        return Diff(False, [], [], [], [], [], {})
+    floors = _floor_keys(below_now)
+    found = _compared(
+        red_keys(now.passed, now.failing, red_key) | floors,
+        None if before is None else _recorded_reds(before, red_key) | _floor_keys(below_before),
+        floors if below_before is None else set(),
+    )
+    new = set(found.new)
+    return replace(
+        found, floor_drops={p: pct for p, pct in below_now.items() if floor_key(p) in new}
+    )
+
+
+def matrix_diff(
+    previous: SweepRecord | None,
+    *,
+    removal_reds: Collection[str] = (),
+    leg_reds: Collection[str] = (),
+    unjudged: Collection[str] = (),
+) -> Diff:
+    """The removal and the target matrix's findings against the last sweep's,
+    which run once a sweep whatever the ecosystems: as :func:`diff` says."""
+    current = set(removal_reds) | set(leg_reds)
+    if previous is None:
+        return _compared(current, None, set())
+    unbaselined = set(removal_reds) if previous.removal is None else set()
     if previous.builds is None:
         unbaselined |= set(leg_reds)
+    before = _matrix_reds(previous.removal) | _legs_red(previous.builds)
+    return _compared(current, before, unbaselined, unjudged)
+
+
+def _compared(
+    current: set[str],
+    before: set[str] | None,
+    unbaselined: set[str],
+    unjudged: Collection[str] = (),
+) -> Diff:
+    """``current`` keys against those of ``before``; ``None`` is a baseline."""
+    if before is None:
+        return Diff(True, sorted(current), [], [], [], [], {})
     comparable = current - unbaselined
-    new = comparable - before
-    drops = {p: below_now[p] for p in below_now if floor_key(p) in new}
     return Diff(
         baseline=False,
         current=sorted(current),
-        new=sorted(new),
+        new=sorted(comparable - before),
         still_broken=sorted(comparable & before),
         recovered=sorted(before - current - set(unjudged)),
         unbaselined=sorted(unbaselined),
-        floor_drops=drops,
+        floor_drops={},
     )
 
 
-#: :func:`removal_reds` and :func:`leg_reds` under names :func:`diff`'s
-#: parameters do not shadow.
+#: :func:`removal_reds` and :func:`leg_reds` under names
+#: :func:`matrix_diff`'s parameters do not shadow.
 _matrix_reds = removal_reds
 _legs_red = leg_reds
 
@@ -548,19 +755,23 @@ class Settled:
     reds: int = 0
 
 
-def settle(found: Diff, red_again: Mapping[str, bool] | None) -> Settled:
+def settle(
+    found: Diff, red_again: Mapping[str, bool] | None, red_key: str = SUITE_RED
+) -> Settled:
     """Turn new test reds into ``test:`` and ``flaky:`` keys, or one ``suite:red``.
 
     ``red_again`` maps a test id to whether its re-run was red. A test with no
     answer is kept as a red: a re-run that never happened proves nothing about
-    flakiness. Beyond :data:`RERUN_CAP` no per-test key is filed at all.
+    flakiness. Beyond :data:`RERUN_CAP` no per-test key is filed at all, only
+    ``red_key``. Each ecosystem's findings settle by themselves, so the cap
+    counts each by itself.
     """
     if found.baseline:
         return Settled([], [], [], False)
     others = [k for k in found.new if test_id_of(k) is None]
     ids = found.new_test_ids
     if len(ids) > RERUN_CAP:
-        keys = sorted(set(others) | {SUITE_RED})
+        keys = sorted(set(others) | {red_key})
         return Settled(keys, [], [], True, len(ids))
     answers = red_again or {}
     flaky = [t for t in ids if answers.get(t) is False]

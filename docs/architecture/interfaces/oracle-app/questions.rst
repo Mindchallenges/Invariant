@@ -1,16 +1,22 @@
 Questions from agents
 =====================
 
-**Approved 2026-12-23, as drawn** (ADR-045 :ref:`ruling 24 <adr-045-ruling-24>`),
-and not built. They were added to the same canvas page after the others. The
-rulings behind them are ADR-045's :ref:`16 to 25 <adr-045-ruling-16>`, the design
-:need:`DEC_ADR_045_D18` to :need:`DEC_ADR_045_D23`. They are built together with
-the queues.
+.. ui:: The app's screen for a question
+   :id: UI_APP_QUESTION
+   :uses: COMP_APP_QUESTIONS, COMP_ORACLE_QUESTIONS
+   :decided_by: DEC_ADR_045_D19, DEC_ADR_045_D20, DEC_ADR_045_D23, DEC_ADR_045_I9, DEC_ADR_045_I10, DEC_ADR_045_I11
+
+   One question of an agent, whole, and every way to answer it: a choice, words, a photo, a drawing, or
+   speaking.
+
+Boards 14 to 18, approved on 2026-12-23 as drawn (ADR-045 :ref:`ruling 24 <adr-045-ruling-24>`) and built. The rulings
+behind them are ADR-045's :ref:`16 to 25 <adr-045-ruling-16>`. How a question gets from an agent to an answer is
+:doc:`/architecture/functions/oracle-app/a-question-finds-its-answer`.
 
 .. mermaid::
 
    stateDiagram-v2
-       Queues --> Question: Answer on its card, or its stop
+       Lines --> Question: Answer on its card, or its stop
        Question --> AskBack: Ask back
        AskBack --> Question: Back to my choice
        Question --> Draw: Photo or drawing
@@ -19,14 +25,17 @@ the queues.
        Speak --> Question: Correct it by typing
        Speak --> Written: Yes, that is my answer
        Question --> Later: Later
-       Later --> Queues: a time is picked
+       Later --> Lines: a time is picked
        Question --> Written: Send my answer
        Written --> Question: Change it, within one minute
-       Written --> Queues: Done
+       Written --> Lines: Done
 
-**The card** is the one board 1 draws, first of what waits: "**Billing asks:**",
-the question, and "Answer". The stop "Asks you" has one action, "Open the
-question".
+**The card** is the one board 1 draws, first of your calls after a sign-off: "**Billing asks:**",
+the question, and "Answer". A stop that is your call because of a question has the action "Open
+the question".
+
+There is no list of all questions: your calls on the first screen are that list. The question
+screen's address without a question leads to the lines, and Back does not come here again.
 
 **14 · A question, complete.** A screen of its own, at most 1000 px wide on a Mac.
 Top to bottom: "**Billing** asks, 12 minutes ago"; the question as the title (27 px
@@ -57,20 +66,21 @@ or tap. The agent goes on only after your yes."; "Yes, that is my answer" (main)
 
 **18 · Later.** A sheet, "The agent keeps waiting", "Remind me": "In one hour",
 "This evening" and "Tomorrow", each with its hour; "Nobody decides for you in the
-meantime. invariant starts no other task until you answer." The question stays
-among what waits, after those not put off: the same card with its button "Answer",
+meantime." The question stays
+among your calls, after those not put off: the same card with its button "Answer",
 and "You asked to be reminded this evening." At that hour a notice comes and the
 card moves up again.
 
 **After sending:** "Sent to the agent", "Your answer is written down", the answer,
-"The agent has it and goes on. The question in its window is closed.", "Done" and
+"The agent has it and goes on.", "Done" and
 "Change it, within one minute".
 
-**The settings group "Questions to you"** joins board 5 after "Phones and
-signatures": Where a question appears (here and in the window, only here, window
-first); Questions without enough to decide (sent back, or shown with a mark, which
+**The settings group "Questions to you"** joins board 5 after "Trusted devices and
+passkeys": Where a question appears (here and in the conversation, only here, in the
+conversation first); Questions without enough to decide (sent back, or shown with a mark, which
 is locked); Talk to me when everything stands still (after 15 minutes, after an
-hour, never); Hours you may be asked aloud.
+hour, never); Hours you may be asked aloud. The last two say when one alert more offers a
+question to be heard; it opens the question with "Speak" ready.
 
 **Not on the boards** (*design readings*; each is shown to the user on their phone
 by the increment that builds it):
@@ -78,12 +88,12 @@ by the increment that builds it):
 - "Listen" before the first sound on board 17, since a phone plays none without a
   tap.
 - "The agent has it" is said only once the agent has read the answer; until then
-  "Kept. The agent reads it when it is back." where its window is gone.
+  "Kept. The agent reads it when it is back." where its conversation is closed.
 - "Answered at the Mac", with the words typed there and the choice read in them,
   and "Taken back", with the agent's reason.
 - "1 of 3" where several were filed together; a
   question with no choices, which shows the proposed answer in their place; and a
-  line under a choice that will ask for a signature.
+  line under a choice that will ask for a sign-off.
 - Several choices may be taken where the agent allows it, with boxes in place of
   rings.
 - Technical ids stand under Technical details at the end of board 14.

@@ -184,6 +184,10 @@ class TestThePayload:
     def test_a_silent_banner_is_a_silent_push(self):
         assert json.loads(push.payload(_alert(sound=None)))["silent"] is True
 
+    def test_where_a_tap_leads_is_said_only_when_it_is_not_the_front(self):
+        assert "opens" not in json.loads(push.payload(_alert()))
+        assert json.loads(push.payload(Notification("a", "b", opens="/app/")))["opens"] == "/app/"
+
     def test_long_text_is_cut_to_fit_one_record(self):
         sent = json.loads(push.payload(Notification(
             title="t" * 500, subtitle="s" * 500, message="m" * 5000)))

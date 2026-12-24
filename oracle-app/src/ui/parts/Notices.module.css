@@ -1,0 +1,8 @@
+.notice {
+  background: var(--color-panel);
+  border-radius: var(--radius-card);
+  color: var(--color-bad);
+  font-weight: var(--weight-700);
+  margin-top: var(--gap);
+  padding: var(--gap) var(--gap-wide);
+}

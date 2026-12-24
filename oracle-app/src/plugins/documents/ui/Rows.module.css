@@ -1,0 +1,79 @@
+/* Rows with a line between them, as boards 9 and 10 have them. */
+.rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  list-style: none;
+}
+
+.row {
+  border-top: thin solid var(--color-rule);
+}
+
+.whole {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: grid;
+  font: inherit;
+  font-size: var(--type-row-least);
+  gap: calc(var(--gap-tight) / 2);
+  grid-template-columns: minmax(0, 1fr);
+  line-height: 1.375;
+  min-height: var(--target-min);
+  overflow-wrap: anywhere;
+  padding: var(--gap) 0;
+  text-align: start;
+  text-decoration: none;
+  width: 100%;
+}
+
+.project {
+  font-weight: var(--weight-800);
+}
+
+.title {
+  font-size: var(--type-reading);
+}
+
+.second {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+}
+
+.apart {
+  align-items: baseline;
+  display: flex;
+  gap: var(--gap);
+  justify-content: space-between;
+}
+
+.book {
+  font-size: var(--type-line-name);
+  font-weight: var(--weight-800);
+}
+
+.inside {
+  padding: 0 0 var(--gap) var(--gap);
+}
+
+/* Told by weight and a line under it too, not by a colour alone. */
+.found {
+  background: none;
+  color: var(--color-ink);
+  font-weight: var(--weight-700);
+  text-decoration: underline;
+  text-decoration-color: var(--color-pick);
+  text-decoration-thickness: calc(var(--gap-tight) / 2);
+  text-underline-offset: calc(var(--gap-tight) / 2);
+}
+
+.sign {
+  display: inline-block;
+  font-weight: var(--weight-400);
+  margin-inline-start: var(--gap-tight);
+}
+
+.whole[aria-expanded="true"] .sign {
+  rotate: 90deg;
+}

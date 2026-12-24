@@ -480,6 +480,16 @@ def blob_at(cwd: Path, rev: str, path: str) -> bytes | None:
 
 
 @dataclass(frozen=True)
+class Commit:
+    """A commit of a checkout, and what a sentence calls it (Value Object,
+    ``patterns.rst#domain.value-object``)."""
+
+    tree: Path
+    point: str
+    named: str
+
+
+@dataclass(frozen=True)
 class AddedLines:
     """The lines a change added to one file, by their working-tree numbers.
 
@@ -1313,6 +1323,20 @@ def commit_changed(cwd: Path, paths: Sequence[str], message: str) -> str | None:
         return None
     done, said = commit_only(cwd, sorted(set(changed)), message)
     return None if done else (said or "git refused the commit")
+
+
+#: What git keeps in a checkout's own directory while something is under way.
+_UNDER_WAY = ("MERGE_HEAD", "rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", "REVERT_HEAD")
+
+
+def under_way(cwd: Path) -> bool | None:
+    """Is a merge, a rebase or another git command under way in this checkout,
+    so that a commit now would be part of it, or be refused (ADR-045 I17)?
+    ``None`` when git cannot answer."""
+    code, out, _ = _run(["rev-parse", "--absolute-git-dir"], cwd)
+    if code != 0 or not out:
+        return None
+    return any((Path(out) / name).exists() for name in (*_UNDER_WAY, "index.lock"))
 
 
 def set_local_config(cwd: Path, key: str, value: str) -> tuple[bool, str]:

@@ -36,6 +36,9 @@ existed when the map was adopted are recorded in the ratchet baseline
 and a new one blocks. They are paid down by the Boy-Scout rule, chiefly by
 moving the adapter seam inward behind an injected interface. The ruleset's
 two oracle bans stay rules of their own beside the derived ones.
+The oracle's app has the same four layers inside ``oracle-app/src``
+(``entities``, ``use-cases``, ``adapters``, then ``ui`` and ``app``), held by ESLint
+(:need:`DEC_ADR_045_D14`, :doc:`/architecture/components/oracle-app/shell`).
 ``src/invariant/data/`` holds data files rather than code, and the
 package's root modules (``__init__``, ``__main__``) sit in no layer. The
 diagram below draws the components package by package.
@@ -53,14 +56,21 @@ questionnaire engine, which ``init`` requires. ``pipeline``'s ``build``
 and ``lint`` handlers are the second (ADR-041 D11, :need:`DEC_ADR_041_I1`,
 :need:`DEC_ADR_041_I2`): they import no host code, and the composition root
 injects what they run. ``queue`` (:need:`DEC_ADR_046_I3`) and ``session``
-(:need:`DEC_ADR_046_I6`) have their first handler there in the same way. Every other module, ``core/`` and
-``domains/`` included, is shared and so host. The host names no plug-in SDK
-yet, so a plug-in may import no host code. The findings of the rules derived
+(:need:`DEC_ADR_046_I6`) have their first handler there in the same way, and so have ``ask``,
+``config``'s two commands and three verbs of ``queue`` (:need:`DEC_ADR_045_I7`,
+:need:`DEC_ADR_045_I8`, :need:`DEC_ADR_045_I17`). Every other module, ``core/`` and
+``domains/`` included, is shared and so host. The features of the oracle's app are plug-ins
+of the same map (:need:`DEC_ADR_045_I4B`), each with a folder in the app and its modules in
+``oracle/`` (:doc:`/architecture/components/oracle-app/plug-ins`), and
+``oracle-app/src/plugins/registry.ts`` is their composition root and presence registry beside
+``cli/main.py``. ``host.sdk.surface`` lists the host's files a plug-in may import, one by one:
+what those features need. The findings of the rules derived
 from the map that existed when it was adopted are baselined like the layer
-findings; ``tests/test_plugin_removal.py`` proves each group removable
-(``absent``, ``locked``), ``configure``, which ``init`` requires, buildable
-with its command off (``resolved``, :need:`DEC_ADR_033_D28`), and the host
-without any (``empty``). Moving each
+findings; the app's features have none. ``tests/test_plugin_removal.py`` proves
+each group and each feature removable (``absent``, ``locked``), a feature in both
+its halves, ``configure``, which ``init`` requires, buildable with its command off
+(``resolved``, :need:`DEC_ADR_033_D28`), and the host without any (``empty``).
+Moving each
 group into its home is backlog work, paid down by the Boy-Scout rule.
 
 **Dependency rule:** arrows point down and never back up. ``core/`` knows

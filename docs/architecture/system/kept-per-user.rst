@@ -17,6 +17,21 @@ the machine — so it keeps a directory per USER:
      stores/.clone-<hex>/  a clone staged for review; removed whether it is
                            declined or moved into place (D7, inc 5a)
      projects.json         the project index
+     accepted.json         what the user last said yes to in config.yaml: each
+                           locked value, how, by whom and when (0600;
+                           ADR-045 I17); no derived state
+     signed-rulings.jsonl  the signatures of config.yaml's own settings
+                           (ADR-045 D7)
+     signing/              signing requests, passkeys being registered, spent
+                           nonces (0700; ADR-037 D8)
+     questions/            the questions of agents; NOT derived (0700;
+                           ADR-045 I8)
+       <id>/question.json  one question: its parts, talk, answers (0600)
+       <id>/files/         what it shows and what the user sent, each named by
+                           its SHA-256 (0600)
+       locks/<id>.lock     one lock a question
+     speech/               whisper-cli and one model, where `oracle speech
+                           install` put them (ADR-045 I11)
      locks/projects.lock   advisory lock for its read-modify-write
      locks/alerts.lock     advisory lock for the ledger's read-modify-write
      locks/chain.lock      advisory lock for the chain ledger (ADR-027 inc 2)
@@ -30,6 +45,19 @@ the machine — so it keeps a directory per USER:
                            a chained start's stall and released sessions
        usage.json          the plan's last usage reading, as the opt-in
                            status line recorded it (ADR-027 ruling 10)
+       typed.json          fingerprints of the lines the oracle typed by
+                           itself, so none counts as an answer (0600;
+                           ADR-045 I8)
+       history/<name>.jsonl  when each chained start of a project ended, one
+                           line an end; losing it loses times (0600;
+                           ADR-045 I5)
+       documents/          the library (0700; ADR-045 I20); safe to delete
+         <project>/        a fingerprint of the project's key
+           state.json      what is shown, and what failed last
+           landed/<commit>/  the one landed build, as pages, needs, pictures
+           draft/<session>/  the drafts of tasks under way
+           drawings/       PlantUML's, for the next build
+         search.sqlite     the words of every landed page, all projects
        watcher.log         the launchd agent's stdout and stderr
        web.json            the web page loop's report: waiting or serving, where
        web.log             the web page agent's stdout and stderr
@@ -41,6 +69,9 @@ the machine — so it keeps a directory per USER:
                            each end the watcher's reaper asked for (0600)
        phone-rules.json    every "always allow" given from a phone (0600;
                            ADR-029 inc 6)
+       looked/<project>.json  when the user last looked at each page of a
+                           project's documents, and its marks then (0600;
+                           ADR-045 I22)
        tls/                the page's certificate (0700)
          oracle.pem        Tailscale's certificate chain, then its key (0600)
      locks/devices.lock    advisory lock for its read-modify-write

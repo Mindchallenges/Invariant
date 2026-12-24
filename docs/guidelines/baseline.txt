@@ -5,7 +5,6 @@ plugins.assets.entry  src/invariant/cli/commands/assets  f2a93d41a22f  1
 plugins.assets.kit-tests  src/invariant/cli/commands/assets  6a0638338cf9  1
 plugins.check.entry  src/invariant/cli/commands/check  a1e91283fdcd  1
 plugins.check.kit-tests  src/invariant/cli/commands/check  2798bd6fdeef  1
-plugins.config.entry  src/invariant/cli/commands/config  6ee8af795430  1
 plugins.config.kit-tests  src/invariant/cli/commands/config  a3117c97641b  1
 plugins.configure.kit-tests  src/invariant/cli/commands/configure  1e37ad13d328  1
 plugins.configure.imports-declared  src/invariant/cli/commands/configure/asking.py  0a24a56b4666  1

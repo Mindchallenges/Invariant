@@ -73,7 +73,9 @@ Top to bottom, with 20 px between blocks and a 16 px side margin:
    7 px green dot and "Live · updated N s ago". When stale it reads "Stale ·
    updated N s ago" in red, with a red dot. On the right, a round 44 px
    Refresh button that reads at once; since ADR-043 increment 2 the Settings
-   button stands before it ("Overview, redrawn" below).
+   button stands before it ("Overview, redrawn" below). Where the oracle's new
+   app is served, "New app" stands before both and leads to it
+   (:need:`DEC_ADR_045_D17`, :doc:`/architecture/interfaces/oracle-app/index`).
 2. **Summary strip.** Four equal tiles in one row: Need you (amber), Problems
    (red), Working (blue), Leftovers (grey). Each tile is a count over a
    label. The first three are anchor links to their group, the last opens

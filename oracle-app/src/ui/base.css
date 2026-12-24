@@ -1,0 +1,52 @@
+/* What holds on every screen. Every figure comes from the tokens; the few gaps
+   the design leaves open are parts of the least size of a target, said once here. */
+:root {
+  --gap-tight: calc(var(--target-min) / 8);
+  --gap: calc(var(--target-min) / 4);
+  --gap-wide: calc(var(--target-min) / 2.5);
+  --sheet-side: calc(var(--target-min) / 2);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  background: var(--color-bg);
+  text-size-adjust: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  color: var(--color-ink);
+  display: grid;
+  font-family: var(--font-sans);
+  font-size: var(--type-reading);
+  font-weight: var(--weight-400);
+  gap: var(--gap-wide);
+  /* As wide as the window and no wider, whatever stands in it. */
+  grid-template-columns: minmax(0, 1fr);
+  line-height: var(--type-reading-line);
+  margin: 0;
+  padding: calc(var(--gap-wide) + env(safe-area-inset-top))
+    calc(var(--margin-side) + env(safe-area-inset-right))
+    calc(var(--margin-side) + env(safe-area-inset-bottom))
+    calc(var(--margin-side) + env(safe-area-inset-left));
+}
+
+:focus-visible {
+  outline: medium solid var(--color-ink);
+  outline-offset: calc(var(--gap-tight) / 2);
+}

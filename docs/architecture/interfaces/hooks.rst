@@ -92,6 +92,19 @@ The hooks
        pipeline run -- <command>` for any other. A test file started without
        the project's parallel options passes, and so does a command that
        only names one.
+       `session.no_window_close` (block in every profile, ADR-045 I7) denies
+       `invariant oracle close-host --session` in an agent's shell command:
+       whose work is given up is the user's to say. `questions.filed` (block in
+       every profile, ADR-045 D18) denies the host's own question tool where a
+       paired device could show the question whole, naming `invariant ask file`;
+       with no device paired, or an app built without that feature, the tool
+       works as it always did. Claude Code's tool is AskUserQuestion.
+
+       user-prompt-submit keeps the hash and time of the window's last twenty
+       prompts, never a word, by which `invariant ask answered` knows that a
+       person typed an answer. The turn's lines, and `session resume`, name
+       each question of the session that is open, or answered and not read,
+       with the command to run.
 
        `session.shared_file_asked` (block in every profile, ADR-046 D13)
        applies only while a batch is on: an edit in a session's own worktree
@@ -124,6 +137,15 @@ The hooks
        read as YAML is denied only when it names rulings. A shell command
        writing the file is not screened, as for every edit rule; the
        terminal confirmation is what holds that route.
+
+       Since ADR-045 increment 17 it also denies an edit that loosens a
+       locked setting, in every file a config level is read from: a
+       project's own in any checkout, each level of a store's file, and the
+       user's own keys and defaults. It names both values and the
+       `invariant config set` line that asks the user. An edit whose result
+       does not load passes, since nothing holds then; the next one is
+       compared with what was last committed. An edit of accepted.json, or of
+       the signed log beside the settings, is denied whatever it writes.
 
        Built (ADR-014 D5, increment 4b), in a store project: a path in the
        project's own store is home, attributed by the ordinary order and

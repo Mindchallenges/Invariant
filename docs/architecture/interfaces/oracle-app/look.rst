@@ -35,7 +35,7 @@ Every colour has a dark and a light value; the device chooses
    * - ``dim``
      - ``#B9CAD9``
      - ``#4A6177``
-     - second lines, counts, idle and offered stops
+     - second lines, counts, quiet stops and suggestions
    * - ``edge``
      - ``#7FA0BC``
      - ``#6C869D``
@@ -43,7 +43,7 @@ Every colour has a dark and a light value; the device chooses
    * - ``warn``
      - ``#FFE14D``
      - ``#7A5B00``
-     - the lock, "asks you" as text
+     - the lock, "your call" as text
    * - ``pick``
      - ``#FFE14D``
      - ``#C79A00``
@@ -51,11 +51,11 @@ Every colour has a dark and a light value; the device chooses
    * - ``bad``
      - ``#FFB4AD``
      - ``#A8261C``
-     - text of what failed or cannot start
+     - text of what failed or is cut off
    * - ``stop``
      - ``#FF8A80``
      - ``#D9483B``
-     - the mark of what failed or cannot start
+     - the mark of what failed or is cut off
    * - ``add``
      - ``#1C5A4A``
      - ``#D8F3E6``

@@ -19,3 +19,4 @@ What does it do, from start to end, across the parts?
    stores
    one-landing-at-a-time
    a-file-two-tasks-need
+   oracle-app/index

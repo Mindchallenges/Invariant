@@ -299,6 +299,9 @@ are for.
 
 ### INTERVIEW report format
 
+Only where this project's invariant has no `invariant ask`: where it has, file the
+round's questions with it instead (see "Asking the user").
+
 Emit 2–5 questions per round; bias toward fewer, sharper questions. Each gets a
 stable slug the parent echoes back under `INTERVIEW ANSWERS:`.
 
@@ -628,6 +631,34 @@ single report, and list every ID in the verdict line.
 If the parent asked for a draft-first review (PROMPT contains `DRAFT ONLY`),
 emit `MODE: DRAFT` with the full entry body under `PROPOSED ENTRY` and do
 NOT write to the backend; the parent re-invokes with `APPROVE: <id>` to file.
+
+---
+
+<!-- invariant:section asking-the-user -->
+## Asking the user
+
+When a decision is the user's, ask with `invariant ask`, never with your host's
+question tool and never as a sentence at the end of a turn.
+
+1. Write the question whole in a YAML file: what it is about for somebody who
+   has not followed the work, why now, two or more choices with what each leads
+   to, which one you recommend and why. Attach every picture, text and page you
+   speak of, and look at each for anything private first. A link is no
+   attachment.
+2. `invariant ask file <file>`. If it is refused, complete what it names.
+3. Show the short form it prints.
+4. Do everything the answer cannot change.
+5. `invariant ask wait <id>`; run it again while it says "not answered yet". If
+   the user asked back, `invariant ask reply <id> --file <reply>`, then wait
+   again. If they answer in this window,
+   `invariant ask answered <id> --choice <n> --words "<what they typed>"`.
+6. Act on the answer and write the decision where the project keeps its
+   decisions. An answer is no ruling: where a signature is needed, file that
+   request.
+
+File an interview's questions this way too, one entry each in one file. Where
+you run as a subagent, hand the ids back in your report under
+`QUESTIONS FILED:` and end the run: your caller waits for the answers.
 
 ---
 

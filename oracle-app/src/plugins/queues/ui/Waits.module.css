@@ -1,0 +1,38 @@
+/* Beside each other where there is room for two, as board 1 has them on a Mac. */
+.calls {
+  display: grid;
+  gap: calc(var(--gap) * 14 / 11);
+  grid-template-columns: repeat(auto-fit, minmax(min(calc(var(--target-min) * 7.3), 100%), 1fr));
+  list-style: none;
+}
+
+.call {
+  align-content: space-between;
+  background: var(--color-panel);
+  border-radius: var(--radius-card);
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  max-width: var(--page-width);
+  padding: var(--gap-wide) calc(var(--gap-wide) * 1.15);
+}
+
+.says {
+  font-size: var(--type-row-most);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.act {
+  justify-self: start;
+}
+
+.where {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+  line-height: 1.45;
+}
+
+.fold {
+  grid-column: 1 / -1;
+}

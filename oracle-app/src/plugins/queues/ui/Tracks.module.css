@@ -1,0 +1,60 @@
+/* The curves are drawn for tracks of 48 px and stretched with them, so a track
+   whose words need two lines makes all of them as high. */
+.split {
+  display: grid;
+  grid-template-columns: calc(var(--target-min) * 23 / 22) minmax(0, 1fr) calc(var(--target-min) * 23 / 22);
+}
+
+/* A line that has only just begun has nothing to split from. */
+.begins {
+  grid-template-columns: minmax(0, 1fr) calc(var(--target-min) * 23 / 22);
+}
+
+.curves {
+  display: block;
+  fill: none;
+  height: 100%;
+  min-height: 0;
+  /* Of no height of its own: the tracks say how high it is. */
+  contain: size;
+  overflow: visible;
+  stroke: currentcolor;
+  width: 100%;
+}
+
+.curves path {
+  vector-effect: non-scaling-stroke;
+}
+
+.leaves {
+  stroke-width: calc(var(--target-min) * 2 / 11);
+}
+
+.joins {
+  stroke-width: calc(var(--target-min) / 11);
+}
+
+.tracks {
+  display: grid;
+  grid-auto-rows: 1fr;
+  list-style: none;
+}
+
+.track {
+  align-items: center;
+  display: flex;
+  gap: var(--gap);
+}
+
+/* The button is as wide as its words, and the track goes on behind them. */
+.track > button {
+  flex: 0 1 auto;
+  width: auto;
+}
+
+.goesOn::after {
+  background: currentcolor;
+  content: "";
+  flex: 1 0 0;
+  height: calc(var(--target-min) / 11);
+}

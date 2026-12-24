@@ -1,0 +1,53 @@
+.board {
+  display: grid;
+  gap: var(--gap-wide);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.asked {
+  line-height: 1.5;
+}
+
+.projects {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-tight) var(--gap);
+}
+
+/* The ground is the project's colour and the text on it the page's own. */
+.project {
+  background: none;
+  border: medium solid currentcolor;
+  border-radius: var(--radius-button);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: var(--type-button);
+  font-weight: var(--type-button-weight);
+  min-height: var(--target-min);
+  padding: 0 var(--gap-wide);
+}
+
+.project[aria-pressed="true"] {
+  background: currentcolor;
+}
+
+.project[aria-pressed="true"] > span {
+  color: var(--color-bg);
+}
+
+.lock {
+  align-items: baseline;
+  color: var(--color-dim);
+  display: flex;
+  font-size: var(--type-second-line-most);
+  gap: var(--gap-tight);
+  line-height: 1.4;
+}
+
+/* Two beside each other on a Mac, one under the other on a phone. */
+.groups {
+  align-items: start;
+  display: grid;
+  gap: var(--gap-wide);
+  grid-template-columns: repeat(auto-fit, minmax(min(calc(var(--page-width) / 1.7), 100%), 1fr));
+}

@@ -1,0 +1,24 @@
+.warning {
+  border: medium solid var(--color-stop);
+  border-radius: var(--radius-card);
+  color: var(--color-bad);
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: auto 1fr;
+  justify-self: stretch;
+  padding: var(--gap);
+}
+
+.sign {
+  fill: none;
+  height: var(--type-reading-line);
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+  width: var(--type-reading-line);
+}
+
+.careful {
+  font-weight: var(--weight-800);
+}

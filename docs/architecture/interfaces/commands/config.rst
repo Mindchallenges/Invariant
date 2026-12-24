@@ -3,7 +3,7 @@ Show and change the configuration
 
 ::
 
-   invariant config show [--provenance]
+   invariant config show --provenance
        Print resolved configuration and where each value came from: a label
        per value, `default`, `adapter:<eco>`, `profile:<name>`, and the config
        levels (ADR-014 D3): `user:<file>` for the user level's defaults,
@@ -25,23 +25,45 @@ Show and change the configuration
        with the label of the level that recorded it; a date written as a
        YAML date prints as its ISO text.
 
-   invariant ask file <questions.yaml> | wait <id>... | reply <id> --file <f>
-                 | answered <id> | withdraw <id> --reason <why> | list | show <id>
-       Accepted (ADR-045 D18 to D22), not built. An agent's question to the
-       user: filed whole or refused naming what is missing, answered from the
-       oracle or the window, never by the agent.
+   invariant config show [<key>] [--provenance] [--json]
+       Without a key: every resolved value, `key = value`, and behind it what the
+       Settings screen says of it, in the same words (`# Tests must cover: 85
+       %`). With a key, that setting told whole: its value in words, what it
+       does, where the value comes from, and whose word it rests on. A key that
+       is no setting is refused. `--json` has `settings`, each a key, a name, a
+       value in words and a source.
 
-   invariant config set <key> (<value> | --unset) [--project <p>]...
-                        [--level <level>] [--to <signer> | --by <who> --reason <why>]
-                        [--json]
-       Accepted (ADR-045 D6, D7), not built. Change one setting, in this
-       project or in each one named: planned, validated whole, and when
-       the key's lock asks, confirmed at a terminal or signed with the user's
-       passkey on the oracle; written in place with its
-       comments kept, and in a main checkout committed on its own. Refused,
-       writing nothing: a value the load would refuse, a file with unsaved
-       changes, a key another command moves (named), a loosening
-       neither signed nor confirmed.
+   invariant config set <key> (<value> | --unset)
+                        [--project <p>]... | [--all-projects] [--level <level>]
+                        [--by <who> --reason <why> | --to <signer>]
+                        [--files-moved] [--dry-run] [--if-plan <digest>] [--json]
+       Change one setting (ADR-045 D6, D7, I17): in the project the command
+       stands in, in each one named, in every registered one, or, for a setting
+       of this Mac, in the user's file. The value is read by the setting's
+       shape: a choice's own word or its words, a number, hours as 8-20,
+       entries with commas, a mapping as YAML, else the text as it is.
+       `--unset` takes the value out, so the one below shows again. `--level
+       user` writes your default for every project without a value of its own.
+
+       It says what changes in each place. Where the change is locked it asks:
+       at a terminal with --by and --reason, "Change it? [y/N]", with what can
+       go wrong directly above; with --to, through the passkey on the oracle
+       page, waiting as a ruling's signed route does. A change that is no
+       looser asks nobody. A value that stands in the user's own file, where
+       nobody allowed it, is allowed the same way: name it as it stands, and
+       the word is kept while the file stays as it is. The file is edited in place, every comment and line
+       end kept, validated whole first, and committed on its own in the
+       project's main checkout. Of several projects a busy one (an unsaved
+       change, a merge or a rebase under way) is left out and named.
+
+       Refused, exit 1 or 2, writing nothing: a value the load would refuse; a
+       key another command moves (named); a locked change with nobody to ask; a
+       change the user declined; --if-plan with another plan than was shown. A
+       request that is not signed in time stays open, and the same command run
+       again goes on with it; so does one that was signed while a project was
+       busy, whose signature is not used up. JSON: {"key", "name", "plan",
+       "was", "becomes", "locked", "warning", "refused", "written", "signed",
+       "steps": [{"name", "ok", "why"}], "unread"}.
 
    invariant configure [section...] [--level user|store|store-repo|repo]
                        [--set <id>=<value>]... [--answers <file.yaml>] [--yes]
@@ -127,3 +149,9 @@ Show and change the configuration
        "sets", "removes"}`), `notes` (every routing and removal said),
        `actions`, `settings_by_hand`, `next` (the commands named above) and
        `dry_run`.
+
+       An answer that loosens a locked setting asks once more, for all of them
+       together, before anything is written (ADR-045 I17), and keeps the yes
+       beside the values. A run that may not ask writes none of it and names
+       `invariant config set ... --to`. `init` asks nothing of the kind: a
+       first configuration has no value before it.

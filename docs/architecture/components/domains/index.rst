@@ -1,7 +1,7 @@
 The use cases' modules
 ======================
 
-One page per module of ``domains/``.
+One page per module of ``domains/``, or per family of modules that change together.
 
 .. toctree::
    :maxdepth: 1
@@ -29,3 +29,5 @@ One page per module of ``domains/``.
    telling
    patches
    looks
+   questions
+   settings

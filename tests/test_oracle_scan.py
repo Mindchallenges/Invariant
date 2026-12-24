@@ -28,6 +28,7 @@ import yaml
 
 from invariant.cli import main as cli_main
 from invariant.cli.main import main
+from invariant.core.errors import StateError
 from invariant.core.fsm import Machine
 from invariant.core.machines import load_session_machine
 from invariant.core.manifest import MANIFEST_RELPATH, Manifest
@@ -957,3 +958,34 @@ class TestVersionSkew:
         snapshot = scan_project(entry, clock=lambda: NOW, cache=ScanCache())
         assert [r.kind for r in snapshot.rows] == [ROW_ERROR]
         assert snapshot.to_dict()["unread"] is None
+
+
+class TestFiledQuestions:
+    """ADR-045 I8: how many questions a session waits on, read once a pass."""
+
+    def test_a_row_says_how_many_and_nothing_where_there_are_none(self, tmp_path):
+        index = ProjectIndex(tmp_path / "home")
+        manifests = [make_project(tmp_path, name) for name in ("alpha", "beta")]
+        for manifest in manifests:
+            index.register(manifest, "manual")
+            put_session(manifest, id="s-1", name="one", state="working")
+        put_attention(manifests[0], "h-1", heard=[{"hash": "x", "at": "y"}])
+        read = []
+
+        def asked():
+            read.append(1)
+            return {(str(manifests[0].state_root), "s-1"): 2}
+
+        rows = [snapshot.rows for snapshot in scan_all(index, cache=ScanCache(asked=asked))]
+        sessions = [r for found in rows for r in found if r.kind == ROW_SESSION]
+        assert [r.asks for r in sessions] == [2, 0] and read == [1]
+        assert sessions[0].to_dict()["asks"] == 2 and "asks" not in sessions[1].to_dict()
+        # What a window heard is a witness's to read, and no reader's of a row.
+        assert "heard" not in json.dumps([r.to_dict() for found in rows for r in found])
+
+    def test_questions_that_cannot_be_read_stop_no_scan(self, tmp_path):
+        def broken():
+            raise StateError("no")
+
+        cache = ScanCache(asked=broken)
+        assert scan_all(ProjectIndex(tmp_path), cache=cache) == [] and cache.asks == {}

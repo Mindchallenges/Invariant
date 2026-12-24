@@ -28,5 +28,8 @@
    ``find`` still answers it for its digest and ``open_requests`` leaves it
    out
 
+   A request may carry its parts and the run of the page that filed it; both
+   stay on this Mac (:need:`DEC_ADR_045_I17`, :need:`DEC_ADR_045_I18`)
+
    **Never does:** verify a signature (``core/signing`` does); decide when a
    request is filed or a record written (``domains/signing`` does)

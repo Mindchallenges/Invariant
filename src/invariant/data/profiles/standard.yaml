@@ -40,6 +40,15 @@ rules:
   session.patches_settled: block
   session.parts_declared: block
 
+  # Which session's open window is given up is its user's to say (ADR-045 I7).
+  session.no_window_close: block
+
+  # A question to the user is filed where a paired device can show it, and a
+  # session lands past none of its own (ADR-045 D18, D21). Blocks in every
+  # profile: a question passed by is decided without the person it was for.
+  questions.filed: block
+  questions.settled: block
+
   # Pipeline ordering.
   pipeline.complete: warn
   pipeline.started_before_edit: warn
@@ -127,6 +136,10 @@ rules:
   # ruling 3, D7): an agent's edit adding or changing one is refused. Blocks
   # in every profile, as the isolation rules do.
   config.rulings_by_user: block
+  # No locked setting gets looser without the user's passkey or typed yes
+  # (ADR-045 D7, I17): asked at the merge, of the project's own settings and of
+  # the user's own file. Blocks in every profile and can never be lowered.
+  config.changes_signed: block
 
   # Personal data in a commit is not retractable once pushed.
   privacy.clean: block

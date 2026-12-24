@@ -1,0 +1,473 @@
+ADR-045: I17 to I20
+===================
+
+.. dec:: ADR-045 increment 17: a change is planned as a value, asked of whoever may allow it, written line by line and committed; the landing walks two whole configurations
+   :id: DEC_ADR_045_I17
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_045_D6, DEC_ADR_045_D7, DEC_ADR_045_D16
+   :affects: COMP_CMD_SETUP, COMP_CLI_CONFIGURE, COMP_CORE_MANIFEST, COMP_CORE_HOME, COMP_CORE_RULES, COMP_CORE_RULINGS, COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_DOMAINS_SIGNING, COMP_DOMAINS_RECORDCOMMIT, COMP_ORACLE_CHAINSTEP
+
+   *As built* (2026-12-23), four readings of the landing's check. A word for a whole block, such
+   as ``commands``, covers each of its parts, so one request can cover many. What is committed is
+   judged as well as the file, so a value hidden on disk does not land. In a store the project's
+   own block is judged, the store's own level is not. While a ``store migrate`` session's move is
+   unfinished, the keys that say where files lie need no second word. The Mac's looser value has
+   no card: the line and the project's screen say it. *Left open:* a project's own route file
+   edited in place, with its checks taken out, changes no setting and is not seen here.
+
+   *Where the proof lives.* Whether a loosened setting was allowed is the settings' to say and not
+   the rule registry's: ``core/settings_landing`` proves it for a landing, ``core/settings_edit``
+   judges a text an edit would leave, ``core/settings_lines`` words both. ``core/rules`` registers
+   the two checks, says which commits a landing is compared with and turns an ``Answer`` into its
+   verdict. The comparison of a model with configured text (:need:`DEC_ADR_030_D3`) lies in
+   ``core/modelline``, so no setting's module imports the registry. ``Answer``, ``Landing`` and
+   ``git.Commit`` are value objects (``patterns.rst#domain.value-object``).
+
+   *What a place does itself.* A ``Place`` says where it is, writes its own text, writes the
+   user's word beside the value or keeps it in the list, and says what stands there that nobody
+   allowed (``owed``). ``MacPlace`` asks its ``Watch`` for the last two, a port that
+   ``domains/macsettings`` fills, with one implementation, so no pattern but the Adapter's is
+   named. ``config set`` with the value that stands in the Mac's own file, where nobody allowed
+   it, asks for the word and keeps it; the file does not change.
+
+   Designed before the code, within :need:`DEC_ADR_045_D6` and :need:`DEC_ADR_045_D7`, over
+   the catalogue of :need:`DEC_ADR_045_I16`. Each point is a *design reading*.
+
+   .. mermaid::
+
+      flowchart LR
+          CMD["config set, configure"] --> UC["domains/settings: plan, apply"]
+          UC --> CAT["core/settings: looser, locked, warning"]
+          UC --> TXT["core/inplace: one key in a text"]
+          UC --> ASK{"Approval: typed, or signed"}
+          UC --> COM["RecordCommitter"]
+          RULE["config.changes_signed, the hook"] --> WALK["core/settings_walk: two configurations"]
+          CHAIN["the chain's step"] --> ACC["core/accepted: the Mac's own file"]
+          WALK --> CAT
+          ACC --> CAT
+
+   - **The values** (``domains/settings``), all frozen:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 18 82
+
+        * - Value
+          - Fields
+        * - ``Wanted``
+          - ``key``, ``value`` (or unset), ``level`` (or the project's own)
+        * - ``Step``
+          - one project's part: ``project``, ``name``, ``file``, ``before`` and ``after`` (the
+            whole texts), ``was``, ``becomes``, both again in words, ``comparison``,
+            ``locked``, ``refused`` (why this one cannot be written, or null)
+        * - ``Plan``
+          - ``wanted``, ``steps``, ``locked`` (any step is), ``warning`` (or null), ``digest``
+            over all of it
+        * - ``Done``
+          - per step: written, its commit, or why not
+
+     ``Settings.plan(wanted, projects)`` writes nothing. ``Settings.apply(plan, approval)``
+     makes the plan again and stops where its digest is another.
+   - **The command:** ``invariant config set <key> <value>|--unset [--project <p>]…
+     [--all-projects] [--level …] [--by <who> --reason <why> | --to <signer>] [--dry-run]
+     [--if-plan <digest>]``. The value is read by the entry's shape (``core/settings_values``):
+     a choice's own word, a number, ``8-20``, entries with commas, else the text as it is.
+     A mapping is given as YAML. It is a module of the ``config`` plug-in, ``cli/commands/config``,
+     where ``config show`` moves too and gains the words of the catalogue.
+   - **The steps of apply:** plan; ask; take every project's ``settings.lock`` in the order of
+     their keys; read and plan again; look whether each can be written; spend the signature;
+     write, log and commit project by project; let go. Nothing is held while a person is
+     asked. "Can be written" means: the file and the log have no unsaved change, no merge or
+     rebase is under way, and git's own lock is free. **The signature is not used up** by a
+     project that is busy: ``RulingSigning.confirm`` gains ``ready``, asked once a signature is
+     there and before it is spent. A reason ends the command with ``Held``; the request stays
+     signed, and the same command run again uses it. Of several projects the ones that can
+     be written go ahead, and the others are named.
+   - **A refused commit** (a hook of the project's) puts the file and the log back, both as
+     they were, and says git's words. A file in one repository and its log in another are
+     two commits, the log's first, so no value stands without its record.
+   - **The write in place** is ``core/inplace`` (new, pure), what ``core/rulings`` holds
+     privately today: a text and what to set or take out give a text, or a reason why not.
+     Added: taking a key out, and changing a list by its entries: one that goes takes the
+     comment directly above it along, a new one goes to the end, every other line stays. The
+     line ends stay as they are (BUG_148). It must read back as exactly what was meant. A
+     mapping written on one line is not edited; the refusal says to change it at the Mac.
+   - **Who allows it** is a port, ``Approval``, a Strategy (``patterns.rst#gof.strategy``):
+     ``Typed`` at a terminal, ``Signed`` with ``--to``. The use case asks it only where a step
+     is locked. ``configure`` asks the same use case with what it would write, once for all
+     locked keys together. A project's **first** configuration has no value before it, so
+     ``init`` asks nothing.
+   - **A warning** (:ref:`ruling 34 <adr-045-ruling-34>`). ``core/settings.warning`` answers
+     the sentence of this change, and nothing for a change that is not looser. The plan
+     carries it, so its digest and the signature cover it. At a terminal the last lines are:
+
+     .. code-block:: text
+
+        Usual route, in Billing: A new feature -> No steps at all
+        !! WARNING: Nothing checks the work before it lands.
+        Change it? [y/N]
+
+     in red where the terminal has colours; the word and the marks stand without. The request
+     shows it among its lines, first, and as ``warning`` beside them, so today's page has it
+     too. ``--json`` has ``warning``.
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 52 48
+
+        * - Setting, and the value that warns
+          - Says
+        * - Usual route: no steps at all
+          - Nothing checks the work before it lands.
+        * - Strictness: loose
+          - Work can land although a checkpoint found a mistake.
+        * - Any one checkpoint: off
+          - Nobody tells you when this goes wrong.
+        * - Looking for private text: off
+          - Secrets and private text can be written down unseen.
+        * - Send work to the internet by itself: on
+          - Work leaves this Mac before you have seen it.
+        * - The same for what is kept in a store: on
+          - What is kept there leaves this Mac before you have seen it.
+        * - Tasks started a day: no limit
+          - Tasks can go on starting with nobody there.
+        * - Tasks at once on this Mac: no limit
+          - Any number of tasks can be under way at once with nobody there.
+        * - Any command; ``steps``, ``targets``, ``discover``, ``vars``
+          - The Mac runs this with your rights, and does not ask again.
+        * - The program the agents run in
+          - Every agent then runs in another program, with your rights.
+        * - ``oracle.chain.prompt``, ``.reproduce_prompt``
+          - Every task that starts by itself does what this says.
+        * - ``guidelines.ruleset``: not set
+          - No house rule is checked any more.
+        * - ``guidelines.ruleset``: another list
+          - Every task is then held to that list and to no other.
+
+     All of them are in the catalogue. No other setting warns.
+   - **One signature, one or several projects,** one form for both. A ``Part`` is one project's
+     share: its identity, the file before and after, and sixteen random digits. The plan that
+     is signed names no project: it says the setting, both values, the warning, how many
+     projects, and ``parts``, the fingerprint of each part. The record in a project's log
+     holds that plan and **its own** ``part``. It proves itself: the plan has the signed
+     digest, and the part's fingerprint is in the plan. The random digits keep a reader from
+     guessing another project by trying names. The request on this Mac holds every part, and
+     the page names the projects only where their fingerprints are the plan's. ``part`` is
+     additive: a record without it reads as today.
+   - **The log** lies beside the ruleset, else beside the configuration; for the Mac's own file
+     it is ``~/.invariant/signed-rulings.jsonl``. One function says where, for the writer, the
+     landing and the hook.
+   - **What stands in the configuration.** Of a signed change only the record is kept, except
+     that a lowered check, a freer profile and a shadowed lane also keep the ruling the load
+     asks for, now with ``signed``. A typed confirmation is ``enforcement.rulings:
+     setting.<key>`` with ``by``, ``date``, ``reason`` and ``value``. One whose value is not the
+     configured one any more allows nothing and never refuses a load; the next ``config set`` of
+     the key takes it out.
+   - **ADR-044's increment 6 is not waited for.** It has not begun, and waits on two others.
+     The two points of :need:`DEC_ADR_044_D10` this needs, ``signed`` on a configuration's
+     ruling and its proof at the landing, are built here; the rest of it stays there.
+   - **The facts** a comparison needs (:need:`DEC_ADR_045_I16`) are made in one place,
+     ``cli/setting_facts``: the ladder, the forbidden models, the efforts and what "nothing
+     set" means, from the host's adapter, the user's file and the oracle's own default for the
+     week. ``RuleContext`` gains ``setting_facts``, handed in as ``forbidden_models`` is. Where
+     nobody hands it in, every model counts as bigger: a signature too many, never one too few.
+   - **The walk over two configurations** is ``core/settings_walk.changed(before, after,
+     facts)``: every key of either that a configuration level sets, the user's own among them,
+     by its entry, with both resolved values. A value that only follows another (a check's
+     level out of the profile, a command out of the language) is that other's change and not
+     named twice. ``Manifest.with_level(level, raw)``, new, gives the second one: the same project with
+     one level put in place of what it has, validated as a load is. The questionnaire's
+     draft uses it as well, which mends that it forgets a data store.
+   - **config.changes_signed** (``block``, asked at a merge): the project's own level at the
+     merge base against the one the change leaves, over the same lower levels. Each locked
+     change needs what the base does not have yet: a verified record whose plan names the key
+     and the new value and whose part is this project, or a confirmation with that value. No
+     configuration at the base: clean. One that cannot be resolved: it fails and says why. A
+     store's own settings are committed there and pass no landing; the Settings screen says
+     where a value came from.
+   - **It can never be lowered,** by the floor that holds ``docs.mandate_kept``.
+     ``Manifest._floored`` becomes public, ``floored()``, a mapping from a check to its reason
+     in one plain sentence. The page shows that in place of the choices: "This keeps your own
+     yes from being passed over, so it stays on."
+   - **The hook** asks the same walk of the text an edit would leave, for every file a level
+     is read from, and refuses a locked change with the command to run.
+   - **The Mac's own file** has two halves. Its own keys are the catalogue's of ``mac``. Its
+     ``defaults`` hold project keys and reach every project that does not set them, so they are
+     compared as what an empty project resolves with and without them. Both are watched:
+     ``~/.invariant/accepted.json``, owner-only, holds for each locked key set there the value,
+     ``how`` (``signed``, ``confirmed``, ``first``), by whom, when and the record.
+     ``core/accepted`` answers what is looser than accepted, with the sentence for each. The
+     file's first writing takes what stands as ``first``, and the page says "It stood like this
+     when watching began". A looser value stops the next start of the chain with a card and
+     fails ``config.changes_signed``, both with "Sign it" and "Put it back".
+     ``config set --level user`` writes a default and says that it holds for every project
+     without a value of its own.
+   - **Keys whose files no command moves:** ``paths.*`` with no ``changed_by``,
+     ``docs.needs.srcdir``, ``records.hooks``, ``records.agents``. An entry says ``moves: true``.
+     The page shows the value and "Its files lie there. They are moved at the Mac." ``config set``
+     takes a new value only at a terminal, with ``--files-moved``, and only where the new place
+     exists. ``store_naming`` moves nothing: it names stores made from now on, so it is set like
+     any other key.
+   - **By name.** A planned change is a Command (``patterns.rst#gof.command``), plans, steps and
+     parts are value objects (``patterns.rst#domain.value-object``), ``core/accepted``'s file a
+     Repository (``patterns.rst#enterprise.repository``). ``core/inplace`` and the walk are pure
+     functions and name none.
+
+.. dec:: ADR-045 increment 18: the settings' routes, the four boards, the passkey as a part of the host, alerts on this phone, and a task's own model and effort
+   :id: DEC_ADR_045_I18
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_045_D14, DEC_ADR_045_D17
+   :affects: COMP_ORACLE_WEB, COMP_ORACLE_WEBACTIONS, COMP_ORACLE_SIGNING, COMP_ORACLE_PUSH, COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE, COMP_CMD_QUEUE, COMP_CLI_SIGNED_ENTRIES
+
+   *As built* (2026-12-23): a setting is signed under ``/settings/sign`` and ``/settings/decline``,
+   since what comes back is this feature's own ``Change``, and a change is found by its ``turn``.
+   Of the rows that are no setting, alerts open today's page at its Settings; each other one,
+   the passkeys among them, has a sheet with what it is and the lines to run at the Mac.
+
+   Designed before the code, as boards 5 to 8 draw it. Each point is a *design reading*.
+
+   - **The routes,** the group ``settings`` of the plug-in ``oracle-settings``
+     (``oracle/settings``); ``signing`` and ``alerts`` are the host's:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 44 24 32
+
+        * - Route
+          - Sent
+          - Answers
+        * - ``GET /settings?project=``
+          - (none)
+          - ``Settings``
+        * - ``GET /setting?project=&key=``
+          - (none)
+          - ``Setting``
+        * - ``GET /settings/task?stop=``
+          - (none)
+          - ``TaskModel``
+        * - ``POST /settings/plan``
+          - ``Planning``
+          - ``Planned``
+        * - ``POST /settings/apply``
+          - ``Applying``: ``turn``
+          - ``Change``
+        * - ``GET /settings/change?id=``
+          - (none)
+          - ``Change``
+        * - ``POST /signing/sign``
+          - ``Signature``: ``request`` and the four fields of an assertion
+          - ``Change``'s ``id``, or a refusal
+        * - ``POST /signing/decline``
+          - ``Declining``: ``request``, ``note`` (or null)
+          - (nothing)
+        * - ``GET /alerts``; ``POST /alerts``, ``/alerts/off``, ``/alerts/test``
+          - ``Subscription``, or nothing
+          - ``Alerts``: ``on``, ``can``, ``why_not``, ``key``
+
+   - **The types:**
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 16 84
+
+        * - Type
+          - Fields
+        * - ``Settings``
+          - ``asked`` ("No calls for you here, and nothing changes by itself.", or the setting
+            on this Mac that waits for the user),
+            ``projects`` (``key``, ``name``, ``tint``), ``project``, ``lock`` (the sentence of
+            board 5), ``groups`` (``id``, ``title``, ``rows``)
+        * - ``Row``
+          - ``key``, ``name``, ``value``, ``others`` ("The other projects: 85 %" or null),
+            ``lock`` (``free``, ``looser``, ``always``, ``none``), ``mac``, ``first`` (else behind
+            "<n> more"), ``opens`` (``Opens``, or null for board 6)
+        * - ``Setting``
+          - ``project``, ``name``, ``key``, ``title``, ``says``, ``value``, ``typed`` (the value
+            as the field takes it), ``by`` (``choices``, ``number``, ``hours``, ``entries``,
+            ``text``, ``nothing``), ``choices``, ``unit``, ``source`` ("Set in this project"),
+            ``allowed`` ("Signed by …", "Confirmed at the Mac by …", "Changed by hand", or
+            null), ``fixed`` (why it cannot be changed here, or null), ``everywhere`` ("Change
+            it in all five projects" or null), ``lock``, ``technical``
+        * - ``Choice``
+          - ``value``, ``says``, ``now``, ``locked``, ``warning`` (or null)
+        * - ``Planning``
+          - ``project``, ``key``, ``value`` (or null for unset), ``everywhere``; or ``stop``,
+            ``model``, ``effort``
+        * - ``Planned``
+          - ``turn``, ``where`` ("In Billing"), ``was``, ``becomes``, ``locked``, ``says`` ("This
+            makes it looser, so it needs your passkey." or null), ``warning`` (or null),
+            ``steps`` (``name``, ``refused``), ``signing`` (``can``, ``why_not``, ``line``)
+        * - ``Change``
+          - ``id``, ``state`` (``working``, ``asks``, ``done``, ``not_done``), ``ask``
+            (``PasskeyAsk`` or null), ``says``, ``holds`` ("In Billing, from the next task on."),
+            ``warning``, ``steps`` (``name``, ``ok``, ``why``)
+        * - ``PasskeyAsk`` (shared)
+          - ``request``, ``challenge``, ``keys``, ``rp_id``, ``expires``, ``warning``
+        * - ``TaskModel``
+          - ``stop``, ``title``, ``models``, ``efforts`` (each of ``Choice``), ``says``, ``fixed``
+
+   - **The turn** is an HMAC as a question's is (:need:`DEC_ADR_045_I9`), over the device, the
+     plan's digest and a number that grows with each change. The page sends no command and no
+     path. The engine makes the plan again and hands its digest to the command, which
+     refuses another.
+   - **Who runs it.** ``oracle/signedruns`` (host, new) runs one ``invariant`` command that may
+     wait for a signature, and says how it stands. It is apart from ``RemoteActions``, whose
+     places a command that waits for minutes would hold. One run at a time for a device.
+     The command is told the run's number in its environment, files its request with it and
+     sends no notice; the run finds the request by it. **The card is left out only while this
+     web agent knows the run,** so nobody else can file a request the user does not see. "Go
+     back" declines the request. After three minutes with no signature the command ends and
+     the run declines it. Every run has its two audit lines.
+   - **Rows that are no setting.** Five rows of board 5 stand on no key: Rules in force; Add,
+     loosen or retire a rule; Allow one exception; Alerts on this phone; Paired phones. They
+     are entries of a table in ``oracle/settings``, ``DOORS``: group, name, what it says, what
+     it opens. Until increment 19 the first says its count and the other two and the phones
+     say "At the Mac", with the line under Technical details. ``signing.signers`` is a key and
+     its row says how many. Alerts is a switch, on this device alone, since only its browser
+     can ask for them.
+   - **A check** is named by the catalogue's words, "<n> more checks" by how many there are.
+     Where every other project has one value and this one another, the row says it.
+   - **Reading** all projects resolves each once for all its rows and keeps it until one of
+     its files changes. One project that cannot be read says so on its own button.
+   - **The app** (``plugins/settings/``): ``entities/change.ts`` (what may be pressed now),
+     ``use-cases/{settings,changing}.ts``, ``ui/{SettingsScreen,Group,SettingSheet,Choices,
+     Value,PasskeyStep,After,TaskModelSheet,AlertsRow,words}``. What is picked stays through a
+     refresh; the page is not loaded again meanwhile.
+   - **Boards 7 and 8 with a warning** (:ref:`ruling 34 <adr-045-ruling-34>`). A block directly
+     above "Sign and save", and once more directly above "Use my passkey": a triangle with
+     "!" and the words "Be careful." in bold, then the sentence, in ``bad``, inside an outline
+     of ``stop``. So it is told by sign, words and frame, and not by colour alone. A screen
+     reader hears it as the button's description. "Save" of a free change has none. A choice
+     that warns shows nothing in the list. **It adds to two approved boards,** so the second
+     round of the mockup (:need:`DEC_ADR_045_D17`) shows both with it; it is built as said here
+     and follows what the user says there.
+   - **The passkey is the host's:** the port ``Passkey`` in ``use-cases/ports.ts``,
+     ``use-cases/sign.ts`` and ``adapters/passkey.ts``, given out by the SDK as ``Sender`` is. The
+     browser is asked in the tap of "Use my passkey" itself, with the challenge already
+     there; until then the button says "One moment". So these screens do not wait for
+     increment 13, whose plug-in draws requests and registers keys, and ``oracle-settings``
+     requires no other plug-in.
+   - **Where no passkey can be asked** (plain HTTP, none registered) board 7 has the reason and
+     the line for the Mac in place of its button, and the warning stays.
+   - **"Change model or effort"** (:ref:`ruling 33 <adr-045-ruling-33>`), on a stop that is
+     ready or waits. The action ``model`` is ``oracle-settings``' contribution to a stop and
+     opens one sheet: "Model" and "Effort", smallest first, each beginning with "As the
+     project has it: Opus"; forbidden models are not listed; one button for both.
+
+     - *An entry gains* ``effort`` beside ``model``. ``queue add`` and ``queue model`` take
+       ``--effort``, checked against the host's levels, and the launch hands it on where it
+       hands on the model. Only a queued entry changes.
+     - *When it asks.* From the oracle: a model at or above the user's signing line, as
+       today, or a model or effort higher than the project's own, since a task must not pass
+       round the lock of "Main window" and "Effort" (ruling 5: it spends more). Smaller is
+       free. At the Mac ``queue model`` keeps today's line alone (ruling 27).
+     - *The command* is ``queue model Q7 [<model>|--clear] [--effort <level>|--clear-effort]
+       [--by <signer> --sign] --if-unchanged <digest>``. ``--sign`` asks for the signature though
+       the line would not. The signed plan names the entry, both values and, as today, its
+       item and its words, and stays with the entry. At the launch both must still be the
+       signed ones, or it runs as the project has it and says why.
+
+   - **By name.** ``Passkey`` is an Adapter's port (``patterns.rst#gof.adapter``), a run a Command
+     (``patterns.rst#gof.command``). ``DOORS`` names none: declared rows.
+
+.. dec:: ADR-045 increment 19: coding rules, phones and passkeys, each through its own command and one signed run
+   :id: DEC_ADR_045_I19
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_CMD_GUIDELINES, COMP_ORACLE_DEVICES, COMP_ORACLE_SIGNING, COMP_ORACLE_WEBSERVICE, COMP_ORACLE_PHONERULES
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045_I13`: a passkey is revoked under
+   ``/signing/signers/remove``, and ``GET /phones`` is ``GET /devices``.
+
+   Designed before the code. **Its screens are drawn by no board yet** and wait for the second
+   round (:need:`DEC_ADR_045_D17`); what is said here is what they need from the engine. Each
+   point is a *design reading*.
+
+   - **Two groups of routes** in ``oracle-settings``. ``oracle/rulebook``: ``GET /rulebook``
+     (the rules by topic, counted, with how each holds and since whose word), ``GET
+     /rulebook/rule?id=``, ``POST /rulebook/plan``, ``/rulebook/apply``. ``oracle/phones``: ``GET
+     /phones`` (devices, passkeys, phone rules), ``POST /phones/pair``, ``/phones/remove``,
+     ``/passkeys/revoke``. A plan answers ``Planned`` and a run ``Change``, the types of increment
+     18, so the passkey step is the same one.
+   - **Nothing new decides.** Every act on a rule is its command as an agent uses it, with
+     ``--to`` and ``--json`` in a signed run: ``guidelines loosen``, ``retire``, ``except``,
+     ``amend``, ``add``, in the project the user picked. Those without ``--dry-run`` gain it, so
+     that a plan shows the lines that would be signed. New words are sent as text, at
+     most 16 kB, and handed over in a private file that is deleted with the run.
+   - **Committed like a setting:** in the main checkout, with ``--commit``, by the committer and
+     under the conditions of :need:`DEC_ADR_045_I17`, with the pages ``render`` makes. An
+     agent's run in its worktree commits nothing, as today.
+   - **Pairing one more phone** always asks: ``oracle web pair --to <signer>`` files the
+     request, and prints the one-time code once it is signed. The answer holds the link and
+     the code, is never kept or logged, and the code lives its five minutes.
+   - **Removing a phone** is free and at once: a confirm, then ``oracle web revoke``. The next
+     request of that phone gets nothing. Removing the one in the user's hand says so first. Its
+     alerts stop; the phone rules it gave are named and stay.
+   - **Revoking a passkey** gains the signed route: ``guidelines signer revoke <key> --to
+     <signer>``. It is signed by a key that **stays**, so a lost phone's key is revoked from
+     another device. The last one is refused from the page, with the line for the Mac: without
+     one nothing could be signed any more. The signer's name and the key's day are shown, the
+     key itself under Technical details.
+   - **Warnings** (:ref:`ruling 34 <adr-045-ruling-34>`): retiring a rule says "No work is held
+     to this rule any more."; pairing says "That phone can then read every project and talk to
+     its agents." No other.
+   - **Today's page** keeps its lists until the swap; both read the same stores.
+   - **Patterns.** None new: commands, run as in increment 18.
+
+.. dec:: ADR-045 increment 20: the reader's driver, the tree a page becomes, what is kept of a build, and when one runs
+   :id: DEC_ADR_045_I20
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_DOMAINS_DOCS, COMP_ORACLE_WEB, COMP_CORE_NEEDS
+
+   Designed before the code, within :need:`DEC_ADR_045_D9` and :need:`DEC_ADR_045_D10`.
+   Each point is a *design reading*.
+
+   - **The driver** is one file of the standard library and Sphinx alone,
+     ``data/docs_reader/driver.py``, run by the project's own Python. It is given a source
+     folder and an empty output folder and builds with the project's ``conf.py`` and the HTML
+     builder. It writes ``pages/<n>.json`` (name, title, body, table of contents, next and
+     previous page), ``book.json`` (the project's title, the order and nesting of its pages),
+     ``needs.json`` and the images a page uses, and ``said.json`` with the warnings. It
+     changes nothing in the project: doctrees and output are outside it.
+   - **The tree.** ``oracle/documents/tree`` turns a body into nodes: a text, or a kind
+     with its children and the few attributes that kind has. The kinds: section, heading,
+     paragraph, list, item, terms, term, meaning, table, row, cell, code, quote, note (an
+     admonition), strong, emphasis, literal, superscript, subscript, link, image, need,
+     diagram, break, rule, footnote. An element that only groups gives its children. One that may carry something
+     that runs (``script``, ``style``, ``iframe``, ``object``, ``embed``, ``form``, ``svg``,
+     ``math`` and their like) goes with all it holds and is counted; any other unknown one
+     keeps its text. A task's box is a ticked or an empty mark in the text. Nothing is kept of
+     a handler, a style, a class or an address that is
+     not ``https``, ``http``, ``mailto`` or a page's own.
+   - **Links** say where they lead as one of page (with its place), need, outside or
+     nowhere; the app makes the address. An image is named by the fingerprint of its bytes,
+     and only PNG, JPEG, WebP and GIF, told by their first bytes, are kept. An SVG picture
+     is counted as not shown.
+   - **A block** is a node directly under a section. Its mark is a fingerprint over its text
+     and the kinds in it, and over what is said above a need's text, so a new colour, address
+     or place is no change of words and a need's new status is one. A need, a list and a point
+     of a list that holds blocks are looked into: each node in them has a mark too, as deep as
+     they go, in the nodes' own order, so the way to a mark is the way to its node. Anything
+     else changes as a whole. A page's marks lie in a file beside its parts,
+     ``pages/<n>.marks.json``, so two builds are compared without reading their words.
+   - **What is kept** under ``<oracle home>/oracle/documents/<project's fingerprint>/``:
+     ``landed/<commit>/`` and ``draft/<session>/``, each complete or not there (written
+     beside, then renamed), and ``state.json``: what is shown, since when, the last failure
+     in one sentence. The one before is deleted once the new one stands.
+     What is kept of a project that is not registered any more is deleted at the next look,
+     with its words in the index; a list of projects that cannot be read, or is empty,
+     deletes nothing.
+   - **When.** ``Builds`` holds a queue of one build at a time over all projects, run at low
+     priority, with a time limit and its own process group so that a build that hangs is
+     ended whole. A landed build is due where the main branch's commit is another than the
+     kept one's **and** something under the docs source changed between them; else the kept
+     one is said to be of the new commit. A failure is not tried again for the same commit.
+     The files of a commit come out of git (``git archive``), with no checkout touched.
+   - **A project says why not** in one sentence each: no documents project, no environment
+     for it, a build that failed, one that took too long, one still being made.
+   - **By name.** The tree is a Composite (``patterns.rst#gof.composite``) made by a Builder
+     (``patterns.rst#gof.builder``), the kept builds a Repository
+     (``patterns.rst#enterprise.repository``). Running a program is a port the CLI fills.

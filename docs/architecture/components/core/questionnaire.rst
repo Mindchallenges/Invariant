@@ -37,6 +37,9 @@
    of a scripted ``store:location`` (``STORE_LOCATION``, ``step_answer``,
    ``store_location_problem``)
 
+   The draft's manifest is the project's own over other levels (``Manifest.over``),
+   so it keeps a project's data store (:need:`DEC_ADR_045_I17`)
+
    **Never does:** Prompt for anything; write any level; run a command; import
    above ``core``
 

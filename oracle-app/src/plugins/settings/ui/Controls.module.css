@@ -1,0 +1,12 @@
+.marks {
+  align-items: center;
+  display: inline-flex;
+  gap: var(--gap-tight);
+}
+
+.span {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: repeat(auto-fit, minmax(min(calc(var(--target-min) * 3), 100%), 1fr));
+  justify-self: stretch;
+}

@@ -1,0 +1,44 @@
+.text {
+  display: grid;
+  gap: var(--gap-wide);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.text :global([data-places]),
+.text :global([data-block]) {
+  scroll-margin-top: var(--gap);
+}
+
+.text :global([tabindex="-1"]):focus {
+  outline: none;
+}
+
+/* The browser notes a part's size while it is laid out only where this is said by then. */
+.part {
+  contain-intrinsic-size: auto var(--page-width);
+  display: grid;
+  gap: var(--gap-wide);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Out of sight it is not laid out, and keeps the size it had. The room at the
+   sides is for an outline, which would be cut off. */
+.resting {
+  content-visibility: auto;
+  margin-inline: calc(var(--gap-tight) * -1);
+  padding-inline: var(--gap-tight);
+}
+
+.block {
+  display: grid;
+  gap: var(--gap-wide);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.end {
+  color: var(--color-dim);
+  display: grid;
+  font-size: var(--type-second-line-most);
+  gap: var(--gap-tight);
+  justify-items: start;
+}

@@ -37,11 +37,14 @@ What it is made of
    flowchart TD
        CLI["The command line"]
        ORACLE["The oracle"]
+       APP["The oracle's app, in a browser"]
        HOSTS["The agent hosts"]
        USE["The use cases"]
        ENGINE["The engine"]
        ADAPT["The ecosystem adapters"]
        DATA["The shipped data"]
+       APP -- "asks over HTTPS" --> ORACLE
+       DATA -- "holds it, built" --> APP
        CLI -- "puts together" --> ORACLE
        CLI -- "puts together" --> HOSTS
        CLI -- "calls" --> USE

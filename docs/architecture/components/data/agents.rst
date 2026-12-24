@@ -136,6 +136,13 @@
    ``host.tier_map`` its rendered copy names. It names keys and commands,
    never a model.
 
+   Every source carries one block, "Asking the user" (:need:`DEC_ADR_045_D18`,
+   :need:`DEC_ADR_045_I8`): a decision that is the user's is asked with
+   ``invariant ask``, whole, never with the host's question tool and never as a
+   sentence at the end of a turn; the agent shows the short form, does what the
+   answer cannot change, and waits. An answer is no ruling: where a signature is
+   needed, that request is filed.
+
    **Never does:** compute or write the gate receipt
    (:need:`ADR-026 <DEC_ADR_026>` D3). ``feature-architect`` makes its recorded
    coverage run its last act on the tree and ``compliance-reviewer``'s fast

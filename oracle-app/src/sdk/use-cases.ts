@@ -1,0 +1,21 @@
+/** The door for a plug-in's `use-cases/` and `adapters/`: the ports it may name. */
+export * from "./entities";
+export type { ActionState, Actions } from "../use-cases/action";
+export type { Busy } from "../use-cases/busy";
+export { type Poll, createPoll } from "../use-cases/poll";
+export type {
+  Address,
+  Asked,
+  Cancel,
+  Clock,
+  Files,
+  Here,
+  Kept,
+  Navigation,
+  Passkey,
+  Reader,
+  Sender,
+  Sending,
+} from "../use-cases/ports";
+export { type SignState, type Signing, createSigning } from "../use-cases/sign";
+export { type Watched, createWatched } from "../use-cases/watched";

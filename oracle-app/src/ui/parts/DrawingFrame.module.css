@@ -1,0 +1,43 @@
+.place {
+  min-height: var(--target-min);
+  position: relative;
+  width: 100%;
+}
+
+.over {
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-card);
+  cursor: zoom-in;
+  inset: 0;
+  position: absolute;
+  width: 100%;
+}
+
+.around {
+  overflow: auto;
+}
+
+.wide {
+  height: 100%;
+  width: 100%;
+}
+
+.text {
+  color: var(--color-dim);
+  display: grid;
+  gap: var(--gap-tight);
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+}
+
+.source {
+  background: var(--color-panel);
+  border-radius: var(--radius-card);
+  color: var(--color-ink);
+  font-size: var(--type-second-line-most);
+  line-height: 1.5;
+  margin: 0;
+  overflow: auto;
+  padding: var(--gap);
+}

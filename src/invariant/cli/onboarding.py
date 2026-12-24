@@ -54,6 +54,7 @@ from ..domains.docs import (
 )
 from ..domains.session import Session
 from .prompts import Prompter
+from .setting_wiring import wrote_in_mac_file
 
 #: The task slug of the parked session the all-at-once plan sits on.
 PLAN_TASK = "document-architecture"
@@ -259,9 +260,11 @@ def place_store(
     """
     if home.link:
         linked = link_repo(top, home.root)
+        wrote_in_mac_file("repos")
         root, key, created = linked.store, linked.key, False
     else:
         made = init_store(top, home.root)
+        wrote_in_mac_file("repos")
         root, key, created = made.store, made.linked.key, True
     lines = [
         f"link the store {root} as {key}"

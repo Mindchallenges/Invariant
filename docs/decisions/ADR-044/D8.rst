@@ -76,6 +76,9 @@ ADR-044: D8 to D12
    :part_of: DEC_ADR_044
    :affects: COMP_ORACLE_GATES, COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE, COMP_ORACLE_WEB
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045_I14`: the button is "Tell the agent to do
+   this", and the message says "ask for my sign-off".
+
    *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
    built): the choices and the message are built as written here, and the
    screen is drawn once, in the new app (:need:`DEC_ADR_045_D16`,
@@ -137,6 +140,10 @@ ADR-044: D8 to D12
    :part_of: DEC_ADR_044
    :amends: DEC_ADR_037_D21, DEC_ADR_021_D7
    :affects: COMP_CMD_PIPELINE, COMP_CMD_RULES, COMP_DOMAINS_PIPELINE, COMP_DOMAINS_SIGNING, COMP_CORE_SIGNING, COMP_CORE_RULINGS, COMP_CORE_RULES, COMP_DATA_AGENTS
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045_I17`: ``signed`` on a configuration's ruling and
+   its proof at the landing are built there, and the way ``check`` runs ``config set
+   enforcement.rules.<check> warn --to <signer>``.
 
    IDEA_086 and :ref:`ruling 9 <adr-044-ruling-9>`, built last. The points
    are *design readings*.

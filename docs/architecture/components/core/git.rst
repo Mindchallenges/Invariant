@@ -72,6 +72,13 @@
    inside ``without_optional_locks``; the remote calls add no prompt and a
    batch-mode ssh on top
 
+   ``Commit``: one commit of a checkout with what a sentence calls it, a value
+   (``patterns.rst#domain.value-object``), which says where a check read what was
+   there before
+
+   ``under_way``: whether a merge, a rebase or another git command is under way
+   in a checkout, ``None`` where git cannot answer (:need:`DEC_ADR_045_I17`)
+
    **Never does:** Decide what an answer means; a question it cannot answer
    returns ``None`` and relaxes nothing; push anything a caller has not
    screened (``storesync`` screens first); let a caller's ``GIT_DIR``,

@@ -26,6 +26,14 @@
    overturn key where the page may act, and ``/api/confirm``'s ``note``
    handed on with an overturn's key (:need:`DEC_ADR_040_I4`)
 
+   The app beside this page (:need:`DEC_ADR_045_D2`, :need:`DEC_ADR_045_I4`):
+   ``/app/`` and ``/api/v1`` are answered by ``oracle/appapi``, which is called
+   only once the ``Host`` and the token have been checked here. It speaks HTTP/1.1
+   and keeps a connection between requests by the rules of ``oracle/keepalive``;
+   the token, the ``Host`` and the origin are asked on every one. A route's own
+   body cap counts for a paired device only. A read of a conversation is
+   ``oracle/talkreads``', the same for both pages (:need:`DEC_ADR_045_I15`).
+
    **Never does:** Bind the wildcard; answer an unpaired device with anything
    but "not paired"; decide what may run; offer push over plain HTTP; read a
    transcript before the token verifies, or put its text in the document

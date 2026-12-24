@@ -1,0 +1,38 @@
+.picture {
+  background: var(--color-bg);
+  border: 0;
+  border-radius: var(--radius-card);
+  color: var(--color-ink);
+  cursor: zoom-in;
+  display: grid;
+  font-family: inherit;
+  justify-items: center;
+  overflow: hidden;
+  padding: var(--gap-tight);
+  width: 100%;
+}
+
+.image {
+  height: auto;
+  max-height: calc(var(--target-min) * 6);
+  max-width: 100%;
+  object-fit: contain;
+  width: auto;
+}
+
+.whole {
+  align-content: center;
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+  min-height: calc(var(--target-min) / 1.5);
+}
+
+.why {
+  color: var(--color-warn);
+  font-size: var(--type-second-line-most);
+}
+
+.dim {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+}

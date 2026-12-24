@@ -1,0 +1,15 @@
+.card {
+  align-items: start;
+  background: var(--color-panel);
+  border-radius: var(--radius-card);
+  display: grid;
+  gap: var(--gap);
+  justify-items: start;
+  max-width: var(--page-width);
+  padding: var(--gap-wide);
+}
+
+.title {
+  font-size: var(--type-line-name);
+  font-weight: var(--weight-800);
+}

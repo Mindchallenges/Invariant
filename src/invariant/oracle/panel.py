@@ -112,6 +112,7 @@ from ..core.queue import BLIND_RUNS
 from ..core.queue import PROPOSE as ENTRY_PROPOSE
 from . import attach as at
 from . import chainview as cv
+from . import deeds
 from .recommend import (
     CLI,
     CLOSE_CLAIMED,
@@ -155,6 +156,7 @@ from .signals import (
     TURN_BACKGROUND,
     TURN_BUSY,
     WAITING,
+    WAITING_FILED,
     WAITING_INPUT,
     YOUR_TURN,
 )
@@ -271,6 +273,8 @@ WORDS: dict[str, str] = {
     "projects": "Projects",
     # The Settings screen (ADR-043 increment 2, DEC_ADR_043_D4).
     "settings": "Settings",
+    # The way to the new app while both pages are served (DEC_ADR_045_D17).
+    "new_app": "New app",
     "settings_intro": ("This device's own settings. Nothing here waits for you: leave them "
                        "and nothing changes."),
     "settings_signing": "Signing",
@@ -641,6 +645,11 @@ _FACTS: dict[tuple[str, str], tuple[str, str, str, str]] = {
         "Waiting for you", TONE_NEEDS,
         "Claude is waiting for your next message.",
         "Claude is waiting for your next message."),
+    # A question filed with `invariant ask` (ADR-045 I8): the new app shows it whole.
+    (WAITING, WAITING_FILED): (
+        "Waiting for your answer", TONE_NEEDS,
+        "Claude asked you a question {age} ago. Read it whole in the new app.",
+        "Claude asked you a question. Read it whole in the new app."),
     (FINISHED, "reviewed"): (
         "Finished, ready to merge", TONE_NEEDS,
         "The review checks passed. It can be merged.", ""),
@@ -813,6 +822,7 @@ _ORACLE = {
 #: (ADR-029 D45): a permission prompt, or a question it did not read.
 _WAITING_NOTE = "Answer it in Claude on your Mac or phone."
 _INPUT_NOTE = "Claude is waiting for your next message."
+_FILED_NOTE = "Answer it in the new app, or in its Claude window."
 _WINDOW_CLOSED = "Its Claude window closed."
 
 _ACTIVE = ("active {age} ago", "active now")
@@ -1569,6 +1579,7 @@ _ASKS: dict[tuple[str, str], Ask] = {
     (WAITING, "question"): Ask(_prompt_note, where="where_answer"),
     (WAITING, WAITING_INPUT): Ask(lambda row, prompt: _INPUT_NOTE, reply=True,
                                   where="where_input"),
+    (WAITING, WAITING_FILED): Ask(lambda row, prompt: _FILED_NOTE, says_where=True),
     (WAITING, ""): Ask(lambda row, prompt: _WAITING_NOTE),
     (STUCK, STUCK_REPORTED): Ask(lambda row, prompt: _reported(row), reply=True,
                                  withhold_step=True, where="where_answer",
@@ -2235,6 +2246,10 @@ _RULINGS: dict[str, tuple[str, str]] = {
         "Sign new rules",
         ("Adds the rules below to the project's guidelines. Every change from now on "
          "is judged against them.")),
+    "guidelines amend": (
+        "Sign new words for rules",
+        ("Puts the new words below in place of the old ones, and lets rules look at more "
+         "of the project. Every change from now on is judged against them.")),
     "guidelines adopt": (
         "Sign the default guidelines",
         ("Writes invariant's default rules into this project. Every change from now on "
@@ -3104,6 +3119,7 @@ _CHAIN = {
     "line_hours": "waiting for its hours",
     "line_daily_cap": "done starting for today",
     "line_machine_cap": "waiting for a session to end",
+    "line_unallowed": "waiting for your word on a setting",
     "lead_limit_held": ("Nothing is asked of you. A limit you set holds the queued work, which "
                         "starts by itself once that allows it."),
     "lead_hours": ("Nothing is asked of you. The queued work waits for the hours work may start "
@@ -3112,6 +3128,8 @@ _CHAIN = {
                        "queued work starts by itself tomorrow."),
     "lead_machine_cap": ("Nothing is asked of you. As many sessions run on the Mac as you allow; "
                          "the queued work starts by itself once one ends."),
+    "lead_unallowed": ("One of your settings on this Mac was loosened, and nobody allowed it. "
+                       "Until you put it back, or sign it at the Mac, nothing here starts by itself."),
     "tech_withheld": "Held: {why}",
     "lead_window_held": ("Nothing is asked of you. If you leave that window open, the queued "
                          "work waits."),
@@ -3315,6 +3333,8 @@ _CHAIN_WORDS: dict[tuple[str, str | None], ChainWords] = {
         _CHAIN["line_daily_cap"], "lead_daily_cap", start="lead_start"),
     (cv.LIMIT_HELD, cv.LIMIT_MACHINE): ChainWords(
         _CHAIN["line_machine_cap"], "lead_machine_cap", start="lead_start"),
+    (cv.LIMIT_HELD, cv.LIMIT_UNALLOWED): ChainWords(
+        _CHAIN["line_unallowed"], "lead_unallowed", start="lead_start"),
     (cv.WINDOW_HELD, None): ChainWords(_CHAIN[cv.WINDOW_HELD][0], "lead_window_held",
                                        start="lead_start"),
     (cv.PAUSED, None): ChainWords(_CHAIN[cv.PAUSED][0], "lead_paused"),
@@ -4039,14 +4059,23 @@ def _sheet_words(words: StepWords, values: Mapping[str, Any], argv: Iterable[str
     }
 
 
-#: The queue edits the page runs, by their command's words: whether the page's
-#: step carries the confirm's guard, and the chain action whose deed it is. The
-#: user's add of a backlog item has no position to guard (ADR-043 I5).
-_QUEUE_DEEDS = (
-    (("queue", "remove"), True, cv.REMOVE),
-    (("queue", "accept"), True, cv.ACCEPT),
-    (("queue", "add"), False, cv.ADD_ITEM),
+#: The page's chain commands, by their words: the guard the page's step carries,
+#: ``None`` where it has none, and the action whose deed it is, today's page's or
+#: a task's sheet's (``oracle/deeds``, ADR-045 I7). The user's add of a backlog
+#: item has no position to guard (ADR-043 I5).
+_CHAIN_COMMANDS = (
+    (("queue", "remove"), "--if-queued-at", cv.REMOVE),
+    (("queue", "remove"), "--if-unchanged", "remove_behind"),
+    (("queue", "accept"), "--if-queued-at", cv.ACCEPT),
+    (("queue", "add"), None, cv.ADD_ITEM),
+    (("queue", "unwait"), "--if-unchanged", "unwait"),
+    (("queue", "retry"), "--if-unchanged", "retry"),
+    (("queue", "done"), "--if-unchanged", "done"),
+    (("oracle", "chain", "yield"), None, "yield"),
 )
+#: What each deed of a task's sheet is called once it is done: its button's words.
+_DEED_STEPS = {deed.id: StepWords(deed.run, deed.title, deed.sentence, deed.run)
+               for deed in deeds.DEEDS.values()}
 
 
 def _chain_step_words(rest: tuple[str, ...]) -> StepWords | None:
@@ -4058,9 +4087,9 @@ def _chain_step_words(rest: tuple[str, ...]) -> StepWords | None:
         except (IndexError, ValueError):
             return None
         return _CHAIN_STEPS[cv.MOVE_UP if to < at else cv.MOVE_DOWN]
-    for words, guarded, action in _QUEUE_DEEDS:
-        if rest[:2] == words and (not guarded or "--if-queued-at" in rest):
-            return _CHAIN_STEPS[action]
+    for words, guard, action in _CHAIN_COMMANDS:
+        if rest[:len(words)] == words and (guard is None or guard in rest):
+            return _CHAIN_STEPS.get(action) or _DEED_STEPS[action]
     if rest[:2] == ("oracle", "chain") and len(rest) > 2:
         return _CHAIN_STEPS.get(rest[2]) if rest[2] != cv.START_ITEM else None
     return None

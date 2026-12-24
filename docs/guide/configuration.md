@@ -15,6 +15,29 @@ first ecosystem → the enforcement profile → your manifest. `--provenance`
 labels each value with the layer that set it, which is how "why is this rule
 blocking me" gets answered without reading library source.
 
+## Changing one setting
+
+You can edit the file by hand. Or let the command do it, which says what changes,
+keeps your comments and commits the change on its own:
+
+```bash
+invariant config show methodology.gates.coverage_min    # one setting, told in words
+invariant config set methodology.gates.coverage_min 90
+invariant config set enforcement.profile loose --by Ada --reason "first week here"
+invariant config set oracle.chain.hours 8-20 --all-projects
+invariant config set methodology.gates.coverage_min --unset    # the value below shows again
+```
+
+A change that makes something safer is made at once. One that makes it looser asks
+first: at your terminal, with your name and why (`--by`, `--reason`), or with your
+passkey on the oracle page (`--to <your signer name>`), which is how an agent has to
+ask. `--dry-run` only says what it would do. `--level user` sets your default for
+every project that has no value of its own.
+
+It refuses to touch a file with unsaved changes, and a setting whose files another
+command moves; it names that command. `invariant configure` and the settings in
+[the oracle's app](oracle-app.md#settings) write the same way.
+
 ## Enforcement
 
 ### Profiles
@@ -102,6 +125,35 @@ passes without a coverage run, and the verdict says so. `invariant doctor`
 lists a configured list as an active exception. Ending the phase is deleting
 the list, after the owed coverage run. Each of the three glob lists must be a
 YAML list: a bare string is refused at load.
+
+### More than one ecosystem
+
+A Python package with a web app in the same repository declares both, the main one
+first. The flat `commands` are the first one's; every other has a block of its own:
+
+```yaml
+project:
+  ecosystems: [python, node]
+commands:
+  test: uv run pytest
+  node:
+    test: npm test
+    test_one: npm test -- --run {selector}
+```
+
+`invariant pipeline test` and `invariant pipeline coverage` then run every
+ecosystem's suite, one after the other; `--ecosystem node` runs one, and a selector
+runs only the suite it belongs to. A changed file is held to its own ecosystem's
+tests and coverage, and `invariant sweep run` runs them all. Node's coverage is read
+from the `json-summary` report. The defaults are Vitest's; a Jest project sets
+`coverage` and `coverage_one` itself:
+
+```yaml
+commands:
+  node:
+    coverage: npm test -- --coverage --coverageReporters=json-summary --coverageDirectory={result_bundle}
+    coverage_one: npm test -- --coverage --coverageReporters=json-summary --coverageDirectory={result_bundle} {selector}
+```
 
 ### A sweep cadence
 
@@ -248,6 +300,22 @@ none of these, or an empty list is refused at load, by name.
 the levels, both from the moment every required level has a page.
 [The documentation](documentation.md) says which page may be longer, and what cuts
 one that is too long.
+
+## Questions to you
+
+```yaml
+oracle:
+  questions:
+    where: both          # both | oracle | window_first
+    window_minutes: 10   # with window_first: how long the window has it alone
+    incomplete: refuse   # refuse | mark: a question that leaves out what you need
+    keep_days: 30
+```
+
+Agents ask you with `invariant ask`, and you answer on your phone or in their window
+([The oracle's app](oracle-app.md#a-question-of-an-agent)). With `refuse` a question
+that is not complete goes back to its agent; with `mark` you see it, and what is
+missing.
 
 ## Work items
 

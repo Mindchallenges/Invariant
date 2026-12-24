@@ -51,6 +51,7 @@ from ..core.git import files_under as git_files_under
 from ..core.git import main_checkout as git_main_checkout
 from ..core.guidelines import render_edit, render_turn_index
 from ..core.manifest import Manifest, project_relative
+from ..core.modelline import forbidden_entry
 from ..core.privacy import AttributionTrailer, PrivacyScanner
 from ..core.rules import (
     AGENT_TOOLS,
@@ -65,7 +66,6 @@ from ..core.rules import (
     edit_advisory,
     edit_guidelines,
     evaluate_event,
-    forbidden_entry,
     is_architecture_doc,
     is_exempt_path,
     standdown_in_force,
@@ -481,14 +481,14 @@ WINDOW_MODEL = "opus"
 
 #: The forbidden-model list where no level sets ``host.forbidden_models``
 #: (DEC_ADR_030_D2, the user's ruling 4). Each entry forbids every model whose
-#: name holds it, ignoring case (``core/rules.forbidden_entry``).
+#: name holds it, ignoring case (``core/modelline.forbidden_entry``).
 FORBIDDEN_MODELS: tuple[str, ...] = ("haiku",)
 
 
 #: This host's models, lowest first, where the user config sets no
 #: ``signing.model_ladder`` (DEC_ADR_037_D22, the user's ruling 22): the order
 #: a queue entry's model is placed on, each rung matched as a forbidden model
-#: is (``core/rules.forbidden_entry``).
+#: is (``core/modelline.forbidden_entry``).
 MODEL_LADDER: tuple[str, ...] = ("haiku", "sonnet", "opus", "fable")
 
 #: The model at and above which a queue entry needs the user's signature,
@@ -652,6 +652,9 @@ class ClaudeCodeHost:
     EFFORT_LEVELS = EFFORT_LEVELS
     WINDOW_EFFORT = WINDOW_EFFORT
     TIER_EFFORT = TIER_EFFORT
+    #: The tool Claude Code puts a question to its user with, which
+    #: ``questions.filed`` refuses where the page shows a filed one (ADR-045 I8).
+    question_tool = _QUESTION_TOOL
 
     def __init__(
         self, root: Path, manifest: Manifest | None = None, *, record: bool = True
@@ -3793,6 +3796,9 @@ def build_context(ctx, greeting: bool = False) -> str:
     lines += [f"  {line}" for line in plan_reader.summary_lines(session.plan)]
     lines += _docs_lock_lines(ctx, session)
     lines += _shared_lines(ctx, session)
+    # What it asked its user with `invariant ask` and has no answer to yet, or has
+    # not read (ADR-045 I8): an agent answered in this window learns here what to run.
+    lines += [f"  {line}" for line in ctx.question_lines(session)]
 
     machine = ctx.sessions.machine
     legal = machine.next_states(session.state)

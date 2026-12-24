@@ -1,0 +1,20 @@
+.things {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+}
+
+.text {
+  font-family: inherit;
+  font-size: var(--type-row-most);
+  justify-self: stretch;
+  line-height: 1.5;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.dim {
+  color: var(--color-dim);
+  font-size: var(--type-row-least);
+}

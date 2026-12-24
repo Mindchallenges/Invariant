@@ -27,10 +27,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from web_seams import builds_seam, speech_seam  # noqa: F401
 
 from invariant.cli import main as cli_main
 from invariant.cli.main import main
-from invariant.oracle import launchd, tls, webservice
+from invariant.oracle import launchd, panel, tls, webservice
 from invariant.oracle.devices import DeviceStore
 from invariant.oracle.home import oracle_home
 from invariant.oracle.launchd import (
@@ -432,6 +433,13 @@ class TestTheAuditLogTail:
         log.record({"event": "done", "job": "a"})
         with (tmp_path / AUDIT_FILE).open("a") as handle:
             handle.write('{"event": "start", "jo')
+        assert log.last()["job"] == "a"
+
+    def test_a_step_of_a_question_is_no_action(self, tmp_path):
+        """ADR-045 D22: their lines stand in the same log and name no command."""
+        log = AuditLog(tmp_path, clock=lambda: 0.0)
+        log.record({"event": "done", "job": "a"})
+        log.record({"event": "question-read", "question": "x"})
         assert log.last()["job"] == "a"
 
     def test_an_unreadable_log_is_none(self, tmp_path):
@@ -1229,7 +1237,9 @@ class TestCertificateCommands:
         main(["oracle", "web", "--wait"])
         (server,) = oracle_web.servers
         assert server.served is None
-        assert "no certificate in the test suite" in server.app.insecure
+        # The page says it in the panel's words; the terminal keeps the cause.
+        assert server.app.insecure == panel.WORDS["insecure"]
+        assert "no certificate in the test suite" in capsys.readouterr().out
 
 
 # -- an older page restarts itself (BUG_089) ------------------------------------------

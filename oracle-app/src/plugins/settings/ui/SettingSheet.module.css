@@ -1,0 +1,66 @@
+.step {
+  display: grid;
+  font-size: var(--type-row-most);
+  gap: var(--gap-wide);
+  grid-template-columns: minmax(0, 1fr);
+  justify-self: stretch;
+  line-height: 1.5;
+}
+
+/* It is given the keyboard by the page and not by whoever uses it. */
+.step:focus {
+  outline: none;
+}
+
+.plan {
+  display: grid;
+  gap: var(--gap-tight);
+  overflow-wrap: anywhere;
+}
+
+.plan:empty {
+  display: none;
+}
+
+.bad {
+  color: var(--color-bad);
+}
+
+.reason {
+  color: var(--color-warn);
+  font-size: var(--type-second-line-most);
+}
+
+.origin {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+}
+
+.wanted {
+  background: var(--sheet-inset);
+  border-radius: var(--radius-card);
+  display: grid;
+  gap: var(--gap-tight);
+  overflow-wrap: anywhere;
+  padding: var(--gap-wide);
+}
+
+.dim {
+  color: var(--color-dim);
+}
+
+.new {
+  font-size: var(--type-title);
+  font-weight: var(--weight-700);
+  line-height: 1.25;
+}
+
+.buttons {
+  display: grid;
+  gap: var(--gap);
+}
+
+.said {
+  font-size: var(--type-line-name);
+  font-weight: var(--weight-700);
+}

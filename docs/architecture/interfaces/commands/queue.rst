@@ -119,19 +119,40 @@ Read and change the queue
        carries a signature (ADR-037 increment 7); an entry that said what it
        changes (parts src/app/, thing:simulator), or (parts not known: WHY).
        JSON has them as "parts", a list, and "looked", the reason.
-   invariant queue remove (ID | --retry-of Q<n>) [--if-queued-at N] [--json]
-       Take entry ID (Q<n>) off the queue; its id is never issued again.
+   invariant queue unwait Q<n>... [--on REF] [--if-unchanged DIGEST] [--json]
+       Let queued entries start without what they wait on (ADR-045 I7): each
+       drops its wait on REF, or every wait of its own without --on. All or
+       none: an entry that is not queued, or has no such wait, refuses the edit
+       (exit 2). Nothing starts by it. JSON: {"unwaited": [...], "path",
+       "next", "entries"}.
+   invariant queue retry Q<n> [--by NAME] [--if-unchanged DIGEST] [--json]
+       Queue failed entry Q<n>'s work once more (ADR-045 I7), with its ref,
+       first prompt, model, item, increment and continued session. It stands
+       where the first entry that waits on the failed one stands, else first,
+       and what waited on the failed one waits on it. Refused (exit 2) while
+       another entry has the work, or its item is closed. A model that needs
+       the user's signature is signed again (--by names the signer). JSON:
+       {"entry", "path", "next", "entries"}.
+
+       --if-unchanged, on these two, `remove` and `done`, names the queue as
+       it was when the edit was asked about: another one refuses the edit,
+       writing nothing. The app's confirmed actions pass it.
+   invariant queue remove (Q<n>... | --retry-of Q<n>) [--if-queued-at N | --if-unchanged DIGEST] [--json]
+       Take the entries off the queue; an id is never issued again. Several at
+       once may wait on each other; the edit is refused while an entry that
+       would stay waits on one of them.
        --retry-of Q<n> names the entry by the failed one it retries (ADR-027
        ruling 23, DEC_ADR_027_D77): the newest queued or started retry of
        Q<n>'s work minted after it, refused (exit 2) when there is none; the
        triage brief names this form, so it survives any edit of the queue.
-       ID and --retry-of are exclusive.
-       --if-queued-at N refuses (exit 2), writing nothing, unless the entry is
+       Ids and --retry-of are exclusive.
+       --if-queued-at N, with one id, refuses (exit 2), writing nothing, unless the entry is
        still queued at position N, checked under the queue's lock: the phone's
        confirmed remove (ADR-027 increment 3, DEC_ADR_027_D33). An entry a
        queued entry waits on is refused (exit 2), naming the waiters
        (DEC_ADR_027_D67): clear their waits with `queue wait-on` first.
-       JSON: {"removed", "path", "next", "entries"}.
+       JSON: {"removed" (one entry, or a list of several), "path", "next",
+       "entries"}.
    invariant queue accept ID [--if-queued-at N] [--json]
        Built (ADR-043 increment 5, ruling 6, DEC_ADR_043_D9,
        DEC_ADR_043_I5). Turn queued entry ID, of the propose mode (add
@@ -153,7 +174,7 @@ Read and change the queue
        Exit 0, "nothing to prune" when there is none. JSON: {"removed":
        [{"entry", "ref"}], "kept": [{"entry", "ref", "waiters"}], "path",
        "next", "entries"}.
-   invariant queue done ID --reason "<ruling>" [--project <name|key|root>] [--json]
+   invariant queue done ID --reason "<ruling>" [--if-unchanged DIGEST] [--project <name|key|root>] [--json]
        Close queued or started entry ID as done by the user's ruling
        (ADR-027 ruling 23, DEC_ADR_027_D76): its reason is "done by the
        user's ruling: <ruling>" (one line, vetted as a brief is). No failed
@@ -346,3 +367,8 @@ the repository's ``paths.queue``.
    the oracle page's Add to queue…. Since ADR-046 increment 3
    (:need:`DEC_ADR_046_I3`) an entry says what its work changes, ``add --parts`` and
    ``parts``.
+   Since ADR-045 increment 7
+   (:need:`DEC_ADR_045_I7`) ``unwait`` drops one wait or all, ``retry`` queues a
+   failed entry's work again, ``remove`` takes several at once, and all three
+   with ``done`` take ``--if-unchanged``; ``unwait``, ``retry`` and ``remove`` are
+   the ``queue`` plug-in's (``cli/commands/queue``).

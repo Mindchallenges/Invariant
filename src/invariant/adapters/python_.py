@@ -44,6 +44,8 @@ class PythonAdapter(Adapter):
 
     source_suffixes: ClassVar[frozenset[str]] = frozenset({".py"})
 
+    setup_files: ClassVar[tuple[str, ...]] = ("pyproject.toml", "uv.lock")
+
     def lexical_mask(self, relative: Path, text: str, keep: str) -> str | None:
         """Through ``tokenize``, so the regions are Python's own.
 

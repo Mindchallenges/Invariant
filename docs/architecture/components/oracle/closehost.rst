@@ -25,6 +25,11 @@
    window in a tmux session, which ends with its launch file, gets no tab
    close and its last line says the window closes itself.
 
+   ``close_session`` (``oracle close-host --session``) closes the window of a
+   session that is still open, by the same path: ``window_of`` says from a fresh
+   scan whether it may go, and one the chain follows is refused
+   (:need:`DEC_ADR_045_I7`)
+
    **Never does:** Import ``hosts/``; read a setting (the bound is its
    caller's); send SIGKILL unless its caller passed ``force_after`` (the
    hand-over's end and ``oracle close-host`` do), or any signal to a group;

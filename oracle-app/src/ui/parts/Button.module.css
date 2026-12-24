@@ -1,0 +1,35 @@
+.button {
+  align-items: center;
+  border: thin solid transparent;
+  border-radius: var(--radius-button);
+  cursor: pointer;
+  display: inline-flex;
+  font-family: inherit;
+  font-size: var(--type-button);
+  font-weight: var(--type-button-weight);
+  justify-content: center;
+  min-height: var(--button-height);
+  padding: 0 var(--gap-wide);
+  text-decoration: none;
+}
+
+.main {
+  background: var(--color-main);
+  color: var(--color-main-ink);
+}
+
+.outlined {
+  background: transparent;
+  border-color: var(--color-edge);
+  color: var(--color-ink);
+}
+
+.pressed {
+  background: var(--color-ink);
+  color: var(--color-bg);
+}
+
+.button:disabled {
+  cursor: default;
+  opacity: 50%;
+}

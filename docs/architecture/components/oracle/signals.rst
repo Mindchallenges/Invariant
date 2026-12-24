@@ -18,6 +18,10 @@
    row of a chained job whose window is gone and that nothing will reopen,
    from the lost job ``classify`` is handed (:need:`DEC_ADR_038_D22`)
 
+   A session that waits on a question it filed is ``waiting`` with the cause
+   ``filed`` and no alert: the question has a notice of its own. Its silence is
+   neither stuck nor stalled (:need:`DEC_ADR_045_I8`)
+
    **Never does:** Read a store, a process table or the wall clock
 
 ``oracle/signals``

@@ -377,6 +377,10 @@ EMPTY = (0, "no tests " + "ran" + _RAN)
 RED_IT = (1, "FAILED it/test_app.py::test_launch - boom\n" + "1 failed, 2 passed" + _RAN)
 
 
+#: A further ecosystem with a target and no suite of its own to sweep.
+NO_SUITE = {"coverage": None, "test": None}
+
+
 def sweep(root, runner, targets=None, *, today=TODAY, dry_run=False, **extra):
     m = manifest(root, **({"targets": targets} if targets is not None else {}), **extra)
     return SweepDomain(m, JsonStore(m.state_root), runner=runner, today=today).run(
@@ -490,7 +494,7 @@ class TestTheMatrix:
     def test_a_further_ecosystems_target_names_it(self, proj):
         targets = {"web": {"build": "build-web", "ecosystem": "node"}}
         report = sweep(proj, Matrix({"build-web": BUILT}), targets,
-                       project__ecosystems=["python", "node"])
+                       project__ecosystems=["python", "node"], commands__node=NO_SUITE)
         assert report.record.builds[0]["ecosystem"] == "node"
         assert outcomes(report) == {"build:web": "pass"}
 
@@ -503,7 +507,8 @@ class TestTheMatrix:
 
         targets = {"web": {"build": "build-web", "ecosystem": "node"},
                    "docs": {"build": "build-docs", "ecosystem": "node"}}
-        m = manifest(proj, targets=targets, project__ecosystems=["python", "node"])
+        m = manifest(proj, targets=targets, project__ecosystems=["python", "node"],
+                     commands__node=NO_SUITE)
         runner = Matrix({"build-web": (0, "flagged"), "build-docs": BUILT})
         report = SweepDomain(m, JsonStore(m.state_root), runner=runner, today=TODAY,
                              adapter=PythonAdapter(), adapter_for=adapter_for).run()

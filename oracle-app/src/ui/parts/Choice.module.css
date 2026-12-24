@@ -1,0 +1,128 @@
+.choices {
+  border: 0;
+  justify-self: stretch;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.question {
+  font-size: var(--type-reading);
+  font-weight: var(--weight-700);
+  margin-bottom: var(--gap);
+  padding: 0;
+}
+
+.hint {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+  margin-bottom: var(--gap);
+}
+
+.all {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  position: relative;
+}
+
+.choice:has(input:focus-visible) {
+  outline: medium solid var(--color-ink);
+  outline-offset: calc(var(--gap-tight) / 2);
+}
+
+.choice input:focus-visible {
+  outline: none;
+}
+
+.whole {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  gap: var(--gap);
+  line-height: 1.375;
+  min-height: var(--target-min);
+}
+
+/* A tap anywhere on the choice is one on its title. */
+.whole::after {
+  content: "";
+  inset: 0;
+  position: absolute;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mark {
+  align-items: center;
+  color: var(--color-dim);
+  display: flex;
+  font-size: var(--type-second-line-most);
+}
+
+.inside {
+  position: relative;
+  z-index: 1;
+}
+
+.about {
+  display: grid;
+  font-size: var(--type-row-least);
+  gap: var(--gap);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* A card each, two beside each other where there is room (board 14). */
+.cards .all {
+  gap: var(--gap);
+  grid-template-columns: repeat(auto-fit, minmax(min(calc(var(--target-min) * 7), 100%), 1fr));
+}
+
+.cards .choice {
+  align-content: start;
+  background: var(--color-panel);
+  border: medium solid var(--color-rule);
+  border-radius: var(--radius-card);
+  gap: var(--gap);
+  padding: var(--gap) var(--gap-wide) var(--gap-wide);
+}
+
+.cards .picked {
+  border-color: var(--color-pick);
+}
+
+.cards .title {
+  font-size: var(--type-reading);
+  font-weight: var(--weight-700);
+}
+
+/* A line between them (boards 6 and 7); the question is a sentence there. */
+.rows .question {
+  font-size: inherit;
+  font-weight: var(--weight-400);
+}
+
+.rows .choice {
+  border-top: thin solid var(--color-rule);
+  font-size: var(--type-row-most);
+  padding: calc(var(--gap-tight) / 1.5) 0;
+}
+
+.rows .picked .title {
+  font-weight: var(--weight-700);
+}
+
+/* Under the title, past the ring. */
+.rows .about,
+.rows .inside {
+  padding-inline-start: calc(var(--target-min) * 0.55 + var(--gap));
+}

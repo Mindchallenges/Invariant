@@ -97,6 +97,9 @@ ADR-045: D1 to D6
    :amends: DEC_ADR_009_D3
    :affects: COMP_ORACLE_WEB, COMP_ORACLE_PANEL, COMP_ORACLE_WEBACTIONS
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045_I5`: a project's key goes in the query
+   (``/line?project=``, ``/stops?project=``), since it is a folder's path.
+
    - **``/api/v1``.** New routes live under it. The routes of today's page keep
      their addresses and shapes until that page goes, so neither page can
      break the other.
@@ -181,6 +184,10 @@ ADR-045: D1 to D6
    :part_of: DEC_ADR_045
    :amends: DEC_ADR_009_D2, DEC_ADR_043_D1, DEC_ADR_043_D5, DEC_ADR_043_D10
    :affects: COMP_ORACLE_CHAINVIEW, COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINSTEP, COMP_ORACLE_SCAN, COMP_ORACLE_PANEL
+
+   *Amended 2026-12-23 by* :ref:`ruling 36 <adr-045-ruling-36>`: where several tasks run the
+   line splits into one track each (:need:`DEC_ADR_045_I26`). Its words are read through
+   :ref:`ruling 37 <adr-045-ruling-37>`.
 
    - **The first screen,** top to bottom: the header with Queues, Documents
      and Settings; what waits for the user, each a card with its action

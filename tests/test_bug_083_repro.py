@@ -29,6 +29,8 @@ import ssl
 from pathlib import Path
 from typing import ClassVar
 
+from web_seams import builds_seam, speech_seam  # noqa: F401
+
 from invariant.cli.main import main
 from invariant.oracle.tls import Issued
 from invariant.oracle.web import LOOPBACK, WebServer

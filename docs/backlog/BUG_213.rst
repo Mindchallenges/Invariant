@@ -229,3 +229,29 @@ Bugs from BUG_213
    **Affected:** :need:`COMP_CORE_RULES`.
 
    **Next step:** Run bug-reproducer first.
+
+.. bug:: session merge ends in a traceback after a landing that replaced its own code
+   :id: BUG_225
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: cli/main,domains/session
+   :affects: COMP_DOMAINS_SESSION,COMP_DOMAINS_QUEUE
+
+   **Symptom:** ``invariant session merge``, run with the installed editable invariant on invariant's own repository, ends with a traceback and exit 1 after the merge succeeded, when the merged change replaces invariant's own modules. The process holds the old modules and imports the rest from the new files. Seen on 2026-12-24 at the landing of ADR-045 (session 9cc56a8d): ``TypeError: queue_path() takes 1 positional argument but 2 were given``, from ``_plan_page_lines`` in ``cli/main.py`` through ``render`` and ``path`` in ``domains/queue.py``. The merge, the session state (merged) and the turn to land were all right. The merge's own summary was lost and the plan page stayed stale until ``invariant queue render``.
+
+   **Expected:** After a merge that changed the code the command runs from, the steps that follow the merge either run in a new process or are left to one, and the command says that it landed, with exit 0.
+
+   **Repro:** In invariant's own repository, with the editable install, land a session whose change alters the signature of a function across two modules, one already loaded by the running process and one imported only after the merge, on the path of a post-merge step.
+
+   **Suspected cause:** Version skew inside one process. The fast-forward rewrites the installed files while ``session merge`` is running, and the steps after it (after-merge steps, the plan page, the push after landing) run in that same process, mixing modules already loaded with modules imported from the new files. ``_plan_page_lines`` catches only ``InvariantError`` and ``OSError``, so any other error ends the command.
+
+   **Affected:** session merge (``cli/main.py``, ``domains/session.py``) and the plan page render (``domains/queue.py``). It arises only for a project that is invariant itself, or any project whose merge changes the running tool.
+
+   **Danger:** A caller that chains ``merge && teardown``, or an agent that reads exit 1 as "not merged", may merge again, force, or stop.
+
+   **Workaround:** Run ``invariant session list`` to see that the session is merged, then ``invariant queue render``, then go on with the teardown.
+
+   **Fix sketch / next step:** Red test first at the merge command: make a step after the merge raise the error that skew raises, and assert that the command reports the landing and exits 0. Then decide between handing the post-merge steps to a new process and leaving them to one, with the changed installed tree as the signal.
+
+   **Related:** :need:`BUG_089 <BUG_089>` (the oracle restarts itself on code skew; the same editable-install skew in a long-running process).

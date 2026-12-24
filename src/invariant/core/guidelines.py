@@ -91,6 +91,7 @@ import operator
 import posixpath
 import re
 import string
+import textwrap
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, is_dataclass, replace
 from datetime import date
@@ -226,7 +227,8 @@ REMOVAL_REQUIRED = ("plugin", "mode")
 #: only a word with the agent-tier vocabulary core never reads (ADR-012 D11).
 PLUGIN_TIERS_KEY = "tiers"
 PROFILE_TIER_KEY = "tier"
-REGISTRY_KINDS = ("presence", PLUGIN_TIERS_KEY)
+PRESENCE_KEY = "presence"
+REGISTRY_KINDS = (PRESENCE_KEY, PLUGIN_TIERS_KEY)
 _PLUGIN_ID = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 #: The rules derived from a filled map (ADR-033 D7, D9; DEC_ADR_033_I2): their
 #: section, phases and names. A per-plug-in rule's id is ``plugins.<id>.<name>``,
@@ -261,7 +263,7 @@ ABSENT, LOCKED, EMPTY, PROFILE = "absent", "locked", "empty", "profile"
 RESOLVED = "resolved"
 #: Each registry's derived rule and what the rule and the pages call it.
 REGISTRY_RULES = {
-    "presence": (PRESENCE_RULE, "presence registry"),
+    PRESENCE_KEY: (PRESENCE_RULE, "presence registry"),
     PLUGIN_TIERS_KEY: (TIER_RULE, "tier registry"),
 }
 
@@ -458,12 +460,13 @@ class Check:
     verdict_scope: str | None = None
     not_applicable_when: tuple[NaCondition, ...] = ()
     #: An ``exists`` check's folder and its globs, relative to it; a
-    #: ``listed`` check's file, its entry expression (group ``id``) and the
-    #: ids it must name (version 3, DEC_ADR_033_I3).
+    #: ``listed`` check's files, each with its entry expression (group
+    #: ``id``), and the ids they must name together (version 3,
+    #: DEC_ADR_033_I3). A written rule has one file; the presence registry
+    #: may be several (DEC_ADR_045_I1).
     root: str | None = None
     globs: tuple[str, ...] = ()
-    file: str | None = None
-    entry: str | None = None
+    files: tuple[PluginRegistry, ...] = ()
     ids: tuple[str, ...] = ()
     #: A ``declared`` check (derived only, DEC_ADR_033_I4) reads ``root``,
     #: where its finding sits, and ``test``, the selector the map declares,
@@ -785,12 +788,11 @@ class Namespace:
 
 @dataclass(frozen=True)
 class PluginRegistry:
-    """The project's presence or tier registry file (ADR-033 D5): its path
-    and the expression whose group ``id`` finds each entry; both ``None``
-    where the project names none."""
+    """One file of the project's presence or tier registry (ADR-033 D5): its
+    path and the expression whose group ``id`` finds each entry."""
 
-    path: str | None = None
-    entry: str | None = None
+    path: str
+    entry: str
 
 
 @dataclass(frozen=True)
@@ -897,8 +899,9 @@ class PluginMap:
     kit: tuple[tuple[str, tuple[str, ...]], ...] = ()
     namespaces: tuple[Namespace, ...] = ()
     separator: str = "."
-    #: ``(kind, registry)`` for ``presence`` and ``tiers`` (D5).
-    registries: tuple[tuple[str, PluginRegistry], ...] = ()
+    #: ``(kind, files)`` for ``presence`` and ``tiers`` (D5), in declared
+    #: order; the presence registry may be several files (DEC_ADR_045_I1).
+    registries: tuple[tuple[str, tuple[PluginRegistry, ...]], ...] = ()
     capabilities: tuple[str, ...] = ()
     capability_surfaces: tuple[tuple[str, tuple[str, ...]], ...] = ()
     #: The block's ``tiers`` (D17).
@@ -917,9 +920,9 @@ class PluginMap:
     def by_id(self, plugin_id: str) -> Plugin | None:
         return next((p for p in self.plugins if p.id == plugin_id), None)
 
-    def registry(self, kind: str) -> PluginRegistry:
-        """The ``presence`` or ``tiers`` registry; an empty one where none is named."""
-        return dict(self.registries).get(kind, PluginRegistry())
+    def registry(self, kind: str) -> tuple[PluginRegistry, ...]:
+        """The files of the ``presence`` or ``tiers`` registry; none where none is named."""
+        return dict(self.registries).get(kind, ())
 
     def holders(self, rel: str) -> tuple[Plugin, ...]:
         """Every plug-in holding ``rel``: one, none (host code), or more (a map to fix)."""
@@ -1390,29 +1393,29 @@ def _structure_rules(block: PluginMap, location: str | None) -> list[Guideline]:
             ))
     paid = [p for p in block.plugins if p.entitlements]
     for kind, listed, what in (
-        ("presence", list(block.plugins), "every plug-in in the map"),
+        (PRESENCE_KEY, list(block.plugins), "every plug-in in the map"),
         (PLUGIN_TIERS_KEY, paid, "every plug-in that needs an entitlement"),
     ):
-        registry = block.registry(kind)
-        if registry.path is None:
+        files = block.registry(kind)
+        if not files:
             continue
         name, noun = REGISTRY_RULES[kind]
+        paths = [registry.path for registry in files]
         found.append(_plugin_guideline(
             block, PluginRule(name, block, scope=f"the {noun}"),
             title=f"The {noun} lists {what}",
             statement=(
-                f"The {noun}, {registry.path}, names {what} and nothing "
+                f"The {noun}, {_and(paths)}, names {what} and nothing "
                 f"else.\n\n"
                 f"Fix: add an entry for each plug-in it misses and remove each entry "
                 f"naming no such plug-in, in the change that adds or removes the "
                 f"plug-in."
             ),
             applies_to=tuple(dict.fromkeys(
-                [registry.path, *(g for p in listed for g in p.paths), *own]
+                [*paths, *(g for p in listed for g in p.paths), *own]
             )),
             exclude=(),
-            check=Check(kind="listed", file=registry.path, entry=registry.entry,
-                        ids=tuple(p.id for p in listed)),
+            check=Check(kind="listed", files=files, ids=tuple(p.id for p in listed)),
             rationale=_STRUCTURE_RATIONALE,
         ))
     return found
@@ -1606,7 +1609,7 @@ def _plugin_guideline(
 
 
 def _unnamed_registry(kind: str) -> str:
-    """What a registry with no path leaves underived (DEC_ADR_033_I3)."""
+    """What a registry with no file leaves underived (DEC_ADR_033_I3)."""
     name, noun = REGISTRY_RULES[kind]
     return f"no {noun} is named, so {PLUGINS_SECTION}.{name} is not derived"
 
@@ -2455,21 +2458,8 @@ def add_exception(
     if held is not None and not isinstance(held, list):
         raise EditUnwritable(["exceptions is not a list to append to"], entry)
     node["exceptions"] = [*(held or []), {k: v for k, v in exception.items() if v is not None}]
-    key_line = _key_at(lines, start + 1, end, indent, "exceptions")
-    pad = " " * indent
-    if key_line is None:
-        at = _last_content(lines, start, end)
-        lines[at:at] = [f"{pad}exceptions:\n", *_exception_lines(exception, indent + 2)]
-    elif _inline_value(lines[key_line]) == "[]":
-        lines[key_line:key_line + 1] = [
-            f"{pad}exceptions:\n", *_exception_lines(exception, indent + 2)
-        ]
-    elif _inline_value(lines[key_line]):
-        raise EditUnwritable(["exceptions is written inline, so it is not edited in place"], entry)
-    else:
-        stop = _value_end(lines, key_line, end, indent)
-        listed, _starts = _item_starts(lines, key_line, stop)
-        lines[stop:stop] = _exception_lines(exception, indent + 2 if listed is None else listed)
+    _list_item(lines, (start, end, indent), "exceptions",
+               lambda pad: _exception_lines(exception, pad), entry)
     edited = "".join(lines)
     _exact(edited, expected, entry)
     return RulesetEdit(edited, entry)
@@ -2504,13 +2494,7 @@ def lower_severity(
         lines[severity] = re.sub(
             r"(severity:\s*)[^\s#]+", lambda m: m.group(1) + spelled, lines[severity], count=1
         )
-    start, end, indent = span()
-    held = _key_at(lines, start + 1, end, indent, "ruled")
-    if held is not None:
-        lines[held:_value_end(lines, held, end, indent)] = _ruled_lines(ruled, indent)
-    else:
-        at = _last_content(lines, start, end)
-        lines[at:at] = _ruled_lines(ruled, indent)
+    _set_ruled(lines, span(), ruled)
     if severity is None:
         start, end, indent = span()
         at = _last_content(lines, start, end)
@@ -2782,6 +2766,252 @@ def widen_rule(
     edited = text[:begins] + written + text[ends:]
     _exact(edited, expected, entry)
     return edited
+
+
+#: What ``amend_rules`` reads from its file, and from each of its rules
+#: (DEC_ADR_045_I1). Nothing here takes a path out: that narrows, and is
+#: ``except``'s or ``retire``'s.
+_AMENDMENT_KEYS = frozenset({"decision", "rules"})
+_WIDENED = ("applies_to", "links")
+_AMENDED_RULE_KEYS = frozenset({"id", "statement", *_WIDENED})
+#: How wide the request a person reads is written.
+_REQUEST_WIDTH = 78
+
+
+def amend_rules(
+    text: str, amendments: str, ruled: Mapping, *, derived: Iterable[str] = ()
+) -> RulesetEdit:
+    """``text`` with the rules ``amendments`` names reworded, widened or both
+    (DEC_ADR_045_D4, DEC_ADR_045_I1).
+
+    ``amendments`` is YAML: ``decision``, the need that decided it, and
+    ``rules``, each an ``id`` with a new ``statement`` (whole) and the
+    ``applies_to`` and ``links`` it gains. Paths go in through
+    :func:`widen_rule`; a statement takes the old one's place, its lines
+    copied as written. A reworded rule's ``ruled`` becomes ``ruled``, and its
+    ``amended`` gains the day, the reason and the decision; one that only
+    gains paths keeps both, since widening needs no ruling (DEC_ADR_032_D7).
+
+    The entry is what the user reads before they sign: per rule the words it
+    had, as a comment, then what is written, and what the rule held already.
+    ``derived`` names the rules derived from a map. Refused
+    (:class:`RulesetError`) where either text does not read, a key is not one
+    of these, a rule is not in the ruleset, derived or named twice, a new
+    statement has no decision, or nothing would change;
+    :class:`EditUnwritable`, holding the whole entry, where a rule cannot be
+    edited in place. Pure."""
+    ours = _mapping(text, "the ruleset")
+    theirs = _mapping(amendments, "the changes")
+    rules = _amendments(ours, theirs, derived)
+    source = _text_lines(amendments)
+    chunks = _chunks(source, _top_blocks(source), "rules", theirs, "the changes")
+    expected = copy.deepcopy(dict(ours))
+    held = {rule["id"]: rule for rule in _entries(expected, "rules") if "id" in rule}
+    amended = {"on": str(ruled["date"]), "note": str(ruled["reason"]),
+               "adr": theirs.get("decision")}
+    reworded: dict[str, list[str]] = {}
+    items: list[list[str]] = []
+    shown: dict[tuple[str, ...], str] = {}
+    for asked in rules:
+        rule = held[asked["id"]]
+        item = [f"  - id: {asked['id']}\n"]
+        if "statement" in asked and _same_words(asked["statement"], rule.get("statement")):
+            item.append("    # It has these words already.\n")
+        elif "statement" in asked:
+            words = _statement_lines(chunks[asked["id"]], asked["id"])
+            reworded[asked["id"]] = words
+            item += [*_old_words(rule.get("statement")), *_reindent(words, 4)]
+            rule["statement"] = asked["statement"]
+        for key in _WIDENED:
+            item += _gained(rule, key, asked.get(key, []), shown)
+        if asked["id"] in reworded:
+            item += ["    amended:\n", *_amendment_lines(amended, 6), *_ruled_lines(ruled, 4)]
+            rule["amended"] = [*(rule.get("amended") or []),
+                               *yaml.safe_load("".join(_amendment_lines(amended, 0)))]
+            rule["ruled"] = _ruled_value(ruled)
+        items.append(item)
+    if expected == ours:
+        raise RulesetError(["the file changes nothing: the ruleset holds all of it already"])
+    entry = "".join(["rules:\n", *(line for item in items for line in item)])
+    edited = text
+    try:
+        for asked in rules:
+            gains = [asked.get(key, []) for key in _WIDENED]
+            if any(gains):
+                edited = widen_rule(edited, asked["id"], *gains)
+        lines = _text_lines(edited)
+        for rule_id, words in reworded.items():
+            _reword(lines, ours, rule_id, words, amended, ruled)
+    except EditUnwritable as exc:
+        raise EditUnwritable(exc.problems, entry) from exc
+    edited = "".join(lines)
+    _exact(edited, expected, entry)
+    return RulesetEdit(edited, entry)
+
+
+def _amendments(ours: Mapping, theirs: Mapping, derived: Iterable[str]) -> list[Mapping]:
+    """The rules ``amend_rules`` changes, each checked first."""
+    stray = sorted(str(key) for key in theirs if key not in _AMENDMENT_KEYS)
+    if stray:
+        raise RulesetError([
+            f"the changes hold {', '.join(stray)}; the file holds only decision and rules"
+        ])
+    rules = _entries(theirs, "rules")
+    if not rules:
+        raise RulesetError(["the file of changes names no rule"])
+    decision = theirs.get("decision")
+    decided = isinstance(decision, str) and bool(decision.strip())
+    held = {rule.get("id") for rule in _entries(ours, "rules")}
+    from_a_map = set(derived)
+    seen: set[str] = set()
+    problems: list[str] = []
+    for rule in rules:
+        rule_id = rule.get("id")
+        if not isinstance(rule_id, str) or not rule_id.strip():
+            problems.append("an item of the changes has no id")
+            continue
+        if rule_id in seen:
+            problems.append(f"{rule_id} is named twice in the changes")
+        elif rule_id in from_a_map:
+            problems.append(f"{rule_id} is derived from a map in the ruleset; change the map")
+        elif rule_id not in held:
+            problems.append(f"the ruleset has no rule {rule_id}")
+        seen.add(rule_id)
+        other = sorted(str(key) for key in rule if key not in _AMENDED_RULE_KEYS)
+        if other:
+            problems.append(
+                f"{rule_id} names {', '.join(other)}; only its statement is changed, and "
+                f"only applies_to and links are added to"
+            )
+        elif len(rule) == 1:
+            problems.append(f"{rule_id} says nothing to change")
+        for key in _WIDENED:
+            paths = rule.get(key, [])
+            if not isinstance(paths, list) or not all(isinstance(p, str) and p for p in paths):
+                problems.append(f"{rule_id}: {key} must be a list of what is added to it")
+        if "statement" in rule:
+            statement = rule["statement"]
+            if not isinstance(statement, str) or not statement.strip():
+                problems.append(f"{rule_id}: statement must be the whole new text")
+            if not decided:
+                problems.append(
+                    f"{rule_id} gets new words, so the file names the decision behind them: "
+                    f"decision: <the need's id>"
+                )
+    if problems:
+        raise RulesetError(problems)
+    return rules
+
+
+def _same_words(new: str, old: Any) -> bool:
+    """Do two statements say the same, however their lines are broken?"""
+    return isinstance(old, str) and new.split() == old.split()
+
+
+def _statement_lines(chunk: tuple[int, list[str]], rule_id: str) -> list[str]:
+    """The lines an item of the file writes its ``statement`` with, from the
+    line's start: copied, so the ruleset keeps the breaks its author chose."""
+    indent, written = chunk
+    lines = [written[0].replace("- ", "  ", 1), *written[1:]]
+    at = _key_at(lines, 0, len(lines), indent + 2, "statement")
+    if at is None:
+        raise RulesetError([f"{rule_id}: write its statement on a line of its own"])
+    return _reindent(lines[at:_value_end(lines, at, len(lines), indent + 2)], -(indent + 2))
+
+
+def _old_words(statement: Any) -> list[str]:
+    """The statement a rule had, as the comment above its new one."""
+    pad = "    #   "
+    lines = ["    # The words until now:\n"]
+    for line in str(statement).strip().splitlines():
+        wrapped = textwrap.wrap(line, _REQUEST_WIDTH - len(pad), break_long_words=False)
+        lines += [f"{pad}{part}\n" for part in wrapped] or ["    #\n"]
+    return lines
+
+
+def _gained(
+    rule: dict, key: str, asked: Sequence[str], shown: dict[tuple[str, ...], str]
+) -> list[str]:
+    """What ``rule`` gains in ``key``, added to it and as the request's lines.
+
+    A list too long for one line is written out once: the next rule that gains
+    the same one refers to it, in words and as YAML's alias, so that fifteen
+    rules gaining twenty paths are still read in one sitting. ``shown`` holds
+    each list written out so far and the rule it stands at."""
+    holds = rule.get(key) or []
+    asked = list(dict.fromkeys(asked))
+    new = tuple(path for path in asked if path not in holds)
+    had = [path for path in asked if path in holds]
+    lines = [f"    # It has these already: {', '.join(had)}\n"] if had else []
+    if not new:
+        return lines
+    rule[key] = [*holds, *new]
+    inline = f"    {key}: [{', '.join(_quoted(path) for path in new)}]\n"
+    if len(inline) <= _REQUEST_WIDTH:
+        return [*lines, inline]
+    if new in shown:
+        name = f"list-{list(shown).index(new) + 1}"
+        return [*lines, f"    # the same {len(new)} paths as {shown[new]}\n",
+                f"    {key}: *{name}\n"]
+    shown[new] = rule["id"]
+    return [*lines, f"    {key}: &list-{len(shown)}\n",
+            *(f"      - {_quoted(path)}\n" for path in new)]
+
+
+def _amendment_lines(amended: Mapping, indent: int) -> list[str]:
+    pad = " " * indent
+    return [f"{pad}- on: {_quoted(amended['on'])}\n",
+            f"{pad}  note: {_quoted(amended['note'])}\n",
+            f"{pad}  adr: {_quoted(amended['adr'])}\n"]
+
+
+def _reword(
+    lines: list[str], data: Mapping, rule_id: str, words: list[str], amended: Mapping,
+    ruled: Mapping,
+) -> None:
+    """Write a rule's new statement, its amendment and its ruling into
+    ``lines``, each where the rule holds the old one, else at its end."""
+    start, end, indent = _rule_span(lines, data, rule_id)
+    at = _key_at(lines, start + 1, end, indent, "statement")
+    if at is None:
+        raise EditUnwritable([f"{rule_id}: its statement is not on a line of its own"], "")
+    lines[at:_value_end(lines, at, end, indent)] = _reindent(words, indent)
+    _list_item(lines, _rule_span(lines, data, rule_id), "amended",
+               lambda pad: _amendment_lines(amended, pad), "")
+    _set_ruled(lines, _rule_span(lines, data, rule_id), ruled)
+
+
+def _set_ruled(lines: list[str], span: tuple[int, int, int], ruled: Mapping) -> None:
+    """Put ``ruled`` where the entry holds an older ruling, else at its end."""
+    start, end, indent = span
+    held = _key_at(lines, start + 1, end, indent, "ruled")
+    if held is not None:
+        lines[held:_value_end(lines, held, end, indent)] = _ruled_lines(ruled, indent)
+    else:
+        at = _last_content(lines, start, end)
+        lines[at:at] = _ruled_lines(ruled, indent)
+
+
+def _list_item(
+    lines: list[str], span: tuple[int, int, int], key: str,
+    item: Callable[[int], list[str]], entry: str,
+) -> None:
+    """Append ``item``, written at the indent it is given, to the block list
+    ``key`` of the entry at ``span``, a list it lacks or holds empty begun."""
+    start, end, indent = span
+    key_line = _key_at(lines, start + 1, end, indent, key)
+    begun = [f"{' ' * indent}{key}:\n", *item(indent + 2)]
+    if key_line is None:
+        at = _last_content(lines, start, end)
+        lines[at:at] = begun
+    elif _inline_value(lines[key_line]) == "[]":
+        lines[key_line:key_line + 1] = begun
+    elif _inline_value(lines[key_line]):
+        raise EditUnwritable([f"{key} is written inline, so it is not edited in place"], entry)
+    else:
+        stop = _value_end(lines, key_line, end, indent)
+        listed, _starts = _item_starts(lines, key_line, stop)
+        lines[stop:stop] = item(indent + 2 if listed is None else listed)
 
 
 def _with_paths(rule: str, key: str, new: Sequence[str]) -> str:
@@ -3212,8 +3442,13 @@ def _block_narrowed(old: PluginMap, new: PluginMap) -> list[str]:
         elif _lost(globs, surfaces[name]):
             changes.append(f"capability surface {name} loses a glob")
     for kind, (_rule, noun) in REGISTRY_RULES.items():
-        if old.registry(kind).path is not None and new.registry(kind).path is None:
+        was = [registry.path for registry in old.registry(kind)]
+        now = [registry.path for registry in new.registry(kind)]
+        if was and not now:
             changes.append(f"the {noun} unnamed")
+        elif len(was) > 1 and _lost(was, now):
+            # The only file replaced by another is the registry moved.
+            changes.append(f"the {noun} loses {', '.join(_lost(was, now))}")
     return changes
 
 
@@ -3815,7 +4050,8 @@ class _Reader:
         if not isinstance(ids, list) or not all(isinstance(i, str) and i for i in ids):
             self.problem(f"{where}: ids must be a list of non-empty strings")
             ids = []
-        return Check(kind="listed", file=rel, entry=entry, ids=tuple(ids))
+        files = (PluginRegistry(rel, entry),) if rel and entry else ()
+        return Check(kind="listed", files=files, ids=tuple(ids))
 
     def one_path(self, where: str, key: str, raw: Any, what: str) -> str | None:
         """One project-relative path with no glob character."""
@@ -4095,7 +4331,7 @@ class _Reader:
                     f"is derived"
                 )
         for kind in REGISTRY_RULES:
-            if block.registry(kind).path is None:
+            if not block.registry(kind):
                 self.notes.append(_unnamed_registry(kind))
 
     # -- the plugins block (ADR-033 D1, increment 1, DEC_ADR_033_I1) -------------------
@@ -4322,33 +4558,58 @@ class _Reader:
             return None
         return raw
 
-    def plugin_registries(self, raw: Any) -> tuple[tuple[str, PluginRegistry], ...]:
+    def plugin_registries(
+        self, raw: Any
+    ) -> tuple[tuple[str, tuple[PluginRegistry, ...]], ...]:
+        """The two registries, each as its files. ``presence`` may be a list of
+        ``{path, entry}`` (DEC_ADR_045_D15), and one mapping is a list of one;
+        ``tiers`` is one mapping, whose two nulls name none."""
         raw = self.submapping(
             "plugins: registries", raw, frozenset(REGISTRY_KINDS), " with presence and tiers"
         )
         found = []
         for kind in REGISTRY_KINDS:
-            at = f"plugins: the {kind} registry"
-            item = self.submapping(
-                f"plugins: {kind} registry", raw.get(kind, {}), frozenset({"path", "entry"}),
-                " with path and entry",
-            )
-            path, entry = item.get("path"), item.get("entry")
-            if (path is None) != (entry is None):
-                self.problem(
-                    f"{at} names a path and no entry" if entry is None
-                    else f"{at} names an entry and no path"
-                )
-            rel = None
-            if path is not None:
-                rel = project_relative(path) if isinstance(path, str) else None
-                if rel in (None, ".") or _GLOB_CHARS & set(rel):
-                    self.problem(f"{at}: path {path!r} must name one file inside the project")
-                    rel = None
-            if entry is not None:
-                entry = self.expression(at, "entry", entry, "id")
-            found.append((kind, PluginRegistry(rel, entry)))
+            given = raw.get(kind, {})
+            if kind != PRESENCE_KEY or not isinstance(given, list):
+                one = self.registry_file(f"{kind} registry", given)
+                found.append((kind, () if one is None else (one,)))
+                continue
+            files: list[PluginRegistry] = []
+            for position, item in enumerate(given, start=1):
+                name = f"{kind} registry[{position}]"
+                if item == {} or item == {"path": None, "entry": None}:
+                    self.problem(f"plugins: the {name} names no file")
+                    continue
+                one = self.registry_file(name, item)
+                if one is not None and any(held.path == one.path for held in files):
+                    self.problem(f"plugins: the {kind} registry names {one.path} twice")
+                elif one is not None:
+                    files.append(one)
+            found.append((kind, tuple(files)))
         return tuple(found)
+
+    def registry_file(self, name: str, raw: Any) -> PluginRegistry | None:
+        """One registry file, ``{path, entry}``; ``None`` where it names none
+        or is refused."""
+        at = f"plugins: the {name}"
+        item = self.submapping(
+            f"plugins: {name}", raw, frozenset({"path", "entry"}), " with path and entry"
+        )
+        path, entry = item.get("path"), item.get("entry")
+        if (path is None) != (entry is None):
+            self.problem(
+                f"{at} names a path and no entry" if entry is None
+                else f"{at} names an entry and no path"
+            )
+        rel = None
+        if path is not None:
+            rel = project_relative(path) if isinstance(path, str) else None
+            if rel in (None, ".") or _GLOB_CHARS & set(rel):
+                self.problem(f"{at}: path {path!r} must name one file inside the project")
+                rel = None
+        if entry is not None:
+            entry = self.expression(at, "entry", entry, "id")
+        return PluginRegistry(rel, entry) if rel and entry else None
 
     def plugin_vocabulary(self, raw: Any) -> tuple[str, ...]:
         names = self.names("plugins", "capabilities", raw, "capability names")
@@ -5939,10 +6200,9 @@ def _check_summary(check: Check, code) -> str:
             f"recorded over the change, or host.sdk.version's major number rose"
         )
     if check.kind == "listed":
-        return (
-            f"listed: the ids {code(check.file or '')} names through "
-            f"{code(check.entry or '')} are exactly {codes(check.ids) or 'none'}"
-        )
+        named = _and([f"{code(f.path)} names through {code(f.entry)}" for f in check.files])
+        together = "together " if len(check.files) > 1 else ""
+        return f"listed: the ids {named} are {together}exactly {codes(check.ids) or 'none'}"
     conditions = ", ".join(c.id for c in check.not_applicable_when)
     na = f"; N/A when: {conditions}" if conditions else ""
     return (
@@ -6126,10 +6386,12 @@ class _Writer:
             lines.append(f"- {'; '.join(parts)}")
         lines.append("")
         for kind, (name, noun) in REGISTRY_RULES.items():
-            registry = block.registry(kind)
+            files = "; ".join(
+                f"{self.code(registry.path)}, entries found by {self.code(registry.entry)}"
+                for registry in block.registry(kind)
+            )
             lines.append(
-                f"- {noun.capitalize()}: {self.code(registry.path)}, entries found by "
-                f"{self.code(registry.entry or '')}" if registry.path is not None else
+                f"- {noun.capitalize()}: {files}" if files else
                 f"- {noun.capitalize()}: none named, so "
                 f"{self.code(f'{PLUGINS_SECTION}.{name}')} is not derived"
             )
@@ -6712,22 +6974,22 @@ def covers(rule: Guideline, rel: str) -> bool:
     return _within(rel, rule.applies_to, rule.exclude)
 
 
-def anchor(rule: Guideline) -> str | None:
-    """Where a tree kind's finding sits (DEC_ADR_033_I3): an ``exists``
+def anchors(rule: Guideline) -> tuple[str, ...]:
+    """Where a tree kind's findings sit (DEC_ADR_033_I3): an ``exists``
     check's ``root``, or a derived map-judging one's (``declared``,
-    DEC_ADR_033_I4; ``ranged``, ``approved``, DEC_ADR_033_I5), a ``listed``
-    check's ``file``; ``None`` for any other."""
+    DEC_ADR_033_I4; ``ranged``, ``approved``, DEC_ADR_033_I5), each of a
+    ``listed`` check's files; none for any other."""
     if rule.check.kind in ("exists", *DERIVED_TREE_KINDS):
-        return rule.check.root
+        return (rule.check.root,) if rule.check.root is not None else ()
     if rule.check.kind == "listed":
-        return rule.check.file
-    return None
+        return tuple(registry.path for registry in rule.check.files)
+    return ()
 
 
 def anchored(rule: Guideline, rel: str) -> bool:
-    """Can ``rule`` hold a finding at ``rel``: a file it covers, or its own
-    anchor whatever its ``applies_to`` (DEC_ADR_033_I3)?"""
-    return covers(rule, rel) or rel == anchor(rule)
+    """Can ``rule`` hold a finding at ``rel``: a file it covers, or one of its
+    own anchors whatever its ``applies_to`` (DEC_ADR_033_I3)?"""
+    return covers(rule, rel) or rel in anchors(rule)
 
 
 def exists_glob(root: str, glob: str) -> str:

@@ -1,0 +1,122 @@
+"""The two screens of the feature ``oracle-queues``, and the feature itself as the
+host is handed it (ADR-045 I5): the entry of its half in the engine.
+
+The first screen is every project's line with what waits above it; one
+project's screen is its line drawn further, and whether anything is asked
+there. Both are put together from the lines, from the cards every feature
+hands in, and say that nothing waits only as far as it is known. Pure
+functions over the reads, so no pattern is named.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+from . import slots
+from .contract.lines import Line, Lines, Project
+from .contract.shared import Action, Card
+from .linecards import cards, counts
+from .linehalts import call_of, first_ready, halt_after, said_of, to_come
+from .lines import line
+from .linewords import many
+from .reads import Project as Machine
+from .reads import Reads, Usage
+from .stopkinds import Case, Kind, judged_stops
+
+#: The feature's id, in the app and here.
+FEATURE = "oracle-queues"
+
+#: How many stops each way one project's screen draws, and how many projects that
+#: rest are drawn before they fold.
+PROJECT_AROUND = 20
+RESTING = 3
+
+
+def contribution() -> slots.Contribution:
+    """What the feature puts on the first screen. ``lineroutes`` adds its routes."""
+    return slots.Contribution(FEATURE, cards=cards, counts=counts)
+
+
+# -- the screens -------------------------------------------------------------------------------
+
+
+def front(reads: Reads, features: Sequence[slots.Contribution]) -> Lines:
+    """The first screen."""
+    lines = tuple(line(reads, project) for project in reads.projects)
+    waits = slots.waiting(features, reads)
+    resting = sum(1 for found in lines if found.rests)
+    return Lines(None if waits else _nothing(reads, lines), waits, lines,
+                 f"{resting} projects have nothing to do" if resting > RESTING else None,
+                 slots.counts(features, reads))
+
+
+def _nothing(reads: Reads, lines: Sequence[Line]) -> str:
+    """That nothing waits, said only as far as it is known, and never while a
+    line says that it is the user's call."""
+    if (any(stop.kind == "asks" for found in lines for stop in found.now)
+            or any(call_of(found, reads.usage) for found in reads.projects)):
+        return "Your calls are on their projects’ lines."
+    if any(found.unread is not None for found in lines):
+        return "No calls for you in what can be read."
+    return "No calls for you."
+
+
+def project(reads: Reads, key: str,
+            features: Sequence[slots.Contribution]) -> Project | None:
+    """One project's screen; ``None`` when no such project is registered."""
+    found = reads.project(key)
+    if found is None:
+        return None
+    judged = judged_stops(found, reads.usage, reads.at)
+    waits = slots.arranged(card for feature in features if feature.cards is not None
+                           for card in feature.cards(reads) if card.project == key)
+    actions = [Action(action, words, offered, None, None)
+               for action, words in (("pause", "Pause"), ("resume", "Resume"),
+                                     ("renew", "Try to reopen the conversation"))
+               if (offered := found.offer(action)) is not None]
+    return Project(line(reads, found, PROJECT_AROUND), _asked(found, reads.usage, judged, waits),
+                   _parts(judged), waits, tuple(actions))
+
+
+def _parts(judged: Sequence[tuple[Case, Kind]]) -> str | None:
+    """How far the running task is, where one runs and has a plan on record."""
+    running = [case.session for case, kind in judged
+               if kind.id == "running" and case.session is not None]
+    if len(running) != 1 or not running[0].parts:
+        return None
+    return f"{running[0].done} of {many(running[0].parts, 'part')} done"
+
+
+def _asked(project: Machine, usage: Usage, judged: Sequence[tuple[Case, Kind]],
+           waits: Sequence[Card]) -> str:
+    """Whether anything is asked of the user here, and what comes if they do
+    nothing (guideline 6)."""
+    if project.unread is not None:
+        return "Nothing can be done here until it can be read again."
+    kinds = [kind.id for case, kind in judged if not (kind.id == "stuck" and case.paused_loss)]
+    alone = len(project.starts) <= 1
+    held = [card for fold in waits for card in (fold, *fold.holds)]
+    carded, said = {card.session for card in held}, {card.kind for card in held}
+    asks = [case for case, kind in judged if kind.id == "asks"]
+    if any(case.session.id not in carded for case in asks):  # type: ignore[union-attr]
+        what = "one thing" if len(asks) == 1 else f"{len(asks)} things"
+        return f"{project.name} asks you {what}. " + (
+            "Nothing else starts here until you answer." if alone else "The other tasks go on.")
+    call = call_of(project, usage)
+    if call is not None and call.calls not in said:
+        return call.asked(project)
+    calls = sum(len(card.holds) or 1 for card in waits)
+    if calls:
+        # Each card says what is asked and what stands still meanwhile, so it is only counted.
+        return "One call for you here." if calls == 1 else f"{calls} calls for you here."
+    halt = said_of(project, usage)
+    if halt is not None:
+        return halt.asked(project)
+    later = halt_after(project, usage) if project.starts and to_come(project) else None
+    if later is not None:
+        return later.asked(project)
+    if "running" not in kinds and "reopening" in kinds:
+        return "No calls for you. The conversation reopens by itself."
+    if "running" in kinds and alone and project.starts and first_ready(project) is not None:
+        return ("No calls for you here. The next task starts by itself when this one is done.")
+    return "No calls for you here."

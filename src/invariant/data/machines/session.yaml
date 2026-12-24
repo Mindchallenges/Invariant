@@ -70,9 +70,15 @@ states:
     # the tree this merge lands. A project with a guidelines ruleset has
     # `guidelines.blocking_verdicts` on `reviewed` and here as well, attached by
     # `core/machines`.
+    #
+    # `questions.settled` stands here alone: a question may be open through a
+    # review, and it is the merge nobody takes back. So does
+    # `config.changes_signed` (ADR-045 I17), last, since it compares two whole
+    # configurations: no loosened locked setting lands without the user's word.
     entry_gates:
       [session.ff_merge_target, pipeline.complete, session.deliverables_complete,
-       session.patches_settled, session.tested_as_landed]
+       session.patches_settled, session.tested_as_landed, questions.settled,
+       config.changes_signed]
     next: [torn_down, pushed, abandoned]
   pushed:
     description: >

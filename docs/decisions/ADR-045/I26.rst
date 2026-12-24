@@ -1,0 +1,347 @@
+ADR-045: I26 and I27
+====================
+
+.. dec:: ADR-045 increment 26: inspections, leftovers, a new conversation, a task added words first, the week's budget, and the line that splits
+   :id: DEC_ADR_045_I26
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_045_D3, DEC_ADR_045_D24, DEC_ADR_045_I6, DEC_ADR_045_I18, DEC_ADR_045_I19, DEC_ADR_046_D21
+   :affects: COMP_ORACLE_REVIEWS, COMP_ORACLE_REVIEWACTIONS, COMP_ORACLE_STARTSESSION, COMP_ORACLE_USAGE, COMP_ORACLE_CHAIN, COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE, COMP_CMD_QUEUE, COMP_CMD_PIPELINE, COMP_CMD_ORACLE, COMP_CLI_SIGNED_ENTRIES
+
+   Designed before the code, as boards 24 to 30 draw it. Each point is a *design reading*.
+
+   - **The routes.** The features of the app are those there are; ``oracle-reviews`` is new.
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 40 24 36
+
+        * - Route
+          - Feature
+          - Sent, and answered
+        * - ``GET /inspections``
+          - ``oracle-reviews``
+          - ``Inspections``
+        * - ``GET /landing?id=``
+          - ``oracle-reviews``
+          - ``Landing``
+        * - ``GET /leftovers``
+          - ``oracle-sessions``
+          - ``Leftovers``
+        * - ``GET /conversation/new?project=``
+          - ``oracle-sessions``
+          - ``NewTalk``
+        * - ``POST /conversation/new/plan``
+          - ``oracle-sessions``
+          - ``Opening``: ``project``, ``name``, ``words``, ``model``, ``effort``; ``OpeningPlan``
+        * - ``POST /conversation/new/open``, ``GET /conversation/new/opened?id=``
+          - ``oracle-sessions``
+          - ``turn``; ``Opened``
+        * - ``GET /adding?project=``
+          - ``oracle-queues``
+          - ``Adding``
+        * - ``POST /adding/plan``
+          - ``oracle-queues``
+          - ``NewTask``: ``project``, ``words``, ``place`` (``next``, ``end``, ``after``), ``after`` (a
+            stop's key, or null), ``route``, ``model``, ``effort`` (each null as the project has it);
+            ``AddingPlan``
+        * - ``POST /adding/apply``, ``GET /adding/added?id=``
+          - ``oracle-queues``
+          - ``turn``; ``Added``
+        * - ``GET /budget``
+          - ``oracle-queues``
+          - ``Budget``
+
+   - **The types:**
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 16 84
+
+        * - Type
+          - Fields
+        * - ``Inspections``
+          - ``says``, ``unread`` (or null), ``worth`` (each ``landing``, ``project``, ``name``, ``tint``,
+            ``title``, ``at``, ``why``, ``more``), ``clear`` (each ``title``, ``says``, ``landings``),
+            ``notes``, ``kept`` ("Landings are kept here for 14 days.")
+        * - ``Landing``
+          - ``landing``, ``project``, ``name``, ``tint``, ``title``, ``says``, ``passes`` (what let it land:
+            a pass by the user, a forced step, or none), ``counts``, ``groups`` (``title``, ``findings``;
+            a finding is ``rule``, ``title``, ``stands``, ``found``, ``looked`` (what it looked at), ``by``,
+            ``back`` (the key ``/confirm`` takes to send it back, or null) and ``why_not``)
+        * - ``Leftovers``
+          - ``says``, ``conversations`` (each ``of``, ``project``, ``name``, ``tint``, ``title``, ``says``,
+            ``last``, ``action`` or null, ``why_not``), ``folders`` (``title``, ``says``), ``technical``
+        * - ``NewTalk``
+          - ``projects``, ``project``, ``models``, ``efforts``
+        * - ``OpeningPlan``
+          - ``turn``, ``refused``, ``name``, ``checked`` (sentences), ``locked``, ``says``, ``signing``,
+            ``technical``
+        * - ``Opened``
+          - ``change`` (of ``Change``), ``conversation`` (its key once it is there, or null), ``says``
+        * - ``Adding``
+          - ``projects``, ``project``, ``ahead``, ``tasks`` (each ``key``, ``title``: after which it may
+            stand), ``routes``, ``models``, ``efforts`` (each ``value``, ``says``, ``now``, ``locked``,
+            ``warning``), ``most`` (letters)
+        * - ``AddingPlan``
+          - ``turn`` (or null), ``refused``, ``marks`` (each ``from``, ``to``: the words that caused it),
+            ``locked``, ``says``, ``warning``, ``signing``
+        * - ``Added``
+          - ``change``, ``stop`` (or null), ``says`` ("“Send the invoice again” stands at the end, after 12
+            others."), ``off`` (the action that takes it off again)
+        * - ``Budget``
+          - ``says``, ``stands`` (``normal``, ``reached``, ``unread``), ``used``, ``limit``, ``resets``,
+            ``hours`` (the five-hour limit: ``used``, ``says``, or null), ``read`` (when and by whom),
+            ``action`` (Go ahead without it, or null), ``setting`` (of ``Opens``)
+
+   - **Inspections** are drawn from the ``Reviews`` port as today's page is, by ``oracle/inspections``.
+     "Send it back" is today's step (:need:`DEC_ADR_040_D9`): the note, the confirm, the follow-up first
+     on the line. It makes things stricter, so no passkey. A finding that failed offers none and says why.
+   - **Leftovers.** Closing one is today's step with its second look. A conversation that cannot be
+     closed from here says where.
+   - **A new conversation** runs through today's ``Starter``: planned, its facts shown ("One conversation is
+     already open in Billing."), opened, and found by its name in the next scans. Then "Open the
+     conversation" leads to it, before it has a task.
+   - **A model or an effort bigger than the project's** asks for the passkey here too, for the reason of
+     :ref:`ruling 35 <adr-045-ruling-35>`: otherwise the lock on "Main window" could be passed by opening
+     one by hand. ``oracle start-session`` gains ``--sign``, and the app runs it as a signed run. At the
+     Mac nothing changes (:ref:`ruling 27 <adr-045-ruling-27>`).
+   - **Adding a task** is one command, run as a signed run whether it is locked or not, so one screen
+     follows both: ``invariant queue add <label> --brief-file <file> [--at <n>] [--waits-on <Q>]
+     [--methodology <lane>] [--model <m>] [--effort <e>] [--sign --by <signer>] --if-unchanged <digest>``.
+
+     - *The words* go into a private file, as they are, line breaks too, at most the 2000 letters a first
+       prompt has. A list shows their first line. The label is their first sentence, cut, with a number
+       where the line has one like it.
+     - *Its place.* "Next" is the first place that is not taken; "after" one is the place behind it and a
+       wait on it.
+     - *Private text* is looked for with the scan of the command, before the plan answers, and the words
+       that caused it are marked in the field. Nothing is kept.
+
+   - **A task's own route.** An entry gains ``methodology``, the engine's word for it, beside ``model`` and
+     ``effort``; null is "as the project has it". A person reads "Route".
+
+     .. mermaid::
+
+        flowchart LR
+            ADD["queue add --methodology"] --> CHK{"fewer checkpoints than the project's?"}
+            CHK -- "no" --> E["the entry"]
+            CHK -- "yes: passkey, or a typed yes at the Mac" --> E
+            E --> L["the launch: does the signature still hold?"]
+            L -- "no: the project's own, and the card says why" --> P
+            L -- "yes: the first prompt names the route" --> P["pipeline start"]
+            P -- "no route named: the entry's" --> R["the run"]
+            P -- "another with fewer than the entry's" --> X["refused"]
+
+     - *When it is added* the lane must be one the project can load. Whether it has fewer checkpoints is
+       the order ``lane`` of :need:`DEC_ADR_045_I16`, against the project's own. Fewer asks for the passkey
+       from the oracle (:ref:`ruling 34 <adr-045-ruling-34>`) and, at the Mac, for a typed yes or
+       ``--sign``; without either the command refuses, since an agent types there too. The warning is the
+       setting's own: "Nothing checks the work before it lands."
+     - *One signature* covers the model, the effort and the route; the plan names the three and the words.
+     - *What starts with it.* The launch adds one line after the words: "Your user chose the route <lane>:
+       invariant pipeline start --methodology <lane>." A run that proves a bug first keeps its own lane.
+     - *Who holds the agent to it:* ``QueueDomain.lane_for(session, asked)``, asked by ``pipeline start``.
+       Named none, it is the entry's. Named one with no fewer checkpoints, that one, and the run says so.
+       Named one with fewer: refused, "Your user chose another route for this task, and this one leaves out
+       2 of its checkpoints." An entry without a route changes nothing of today.
+
+   - **The week's budget** is the last reading, its limit and the hold ``oracle/usage`` already works out,
+     through ``reads.usage``, which gains the figures it leaves out today. The meter is drawn from two
+     numbers. "The tasks of every line wait for you" is said only while it cannot be read.
+   - **The line that splits** (:ref:`ruling 36 <adr-045-ruling-36>`, board 28 B) is in the lines' folder:
+     ``entities/tracks.ts`` and ``ui/Tracks``.
+
+     - *The contract stays.* ``Line.now`` is a list since increment 5; two or more stops in it split the
+       line. A task that reopens or is stuck is on a track of its own like one that works.
+     - *Drawn* as one item of the list between past and next, with a list of its own in it. A track is 48
+       px high, its mark at the left and its title and state **beside** it, not under. ``tracks(n)`` gives
+       each track's height and the two curves by which it leaves the rail and joins it again; they are
+       paths of a drawing, so nothing stands in a ``style``. There is no cap: a batch has at most its
+       limit, and one more is one more row.
+     - *Its width* is the box's, less one stop at its left, so a phone shows the last finished stop and
+       every track whole. ``opensAt`` counts it by that width.
+     - *Keys:* Up and Down go through the tracks, Left and Right leave them for what is before and after. A
+       screen reader hears "3 tasks at once".
+     - *One project, top to bottom,* keeps them one under the other on the thick rail, as board 28 draws it.
+     - This takes the place of "next to each other" in :need:`DEC_ADR_045_D3` and :need:`DEC_ADR_045_D24`.
+
+   - **Parallel tracks, as far as** :need:`DEC_ADR_046` **is built.** Its increment 4 alone is, so several
+     tasks can be followed and none is started beside another. Built here: the split, a sentence that
+     counts them, a card that says "Only this task waits for you; the others go on." **Must wait:**
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 62 38
+
+        * - Of board 28
+          - Waits for, of ADR-046
+        * - the switch with its tasks, its limit, what will happen, "Back to one at a time"
+          - increment 8 (``oracle chain parallel``, its plan)
+        * - why a task waits: a file another one changes, kept for one above, no free place
+          - increments 3, 7 and 8
+        * - "looks which files it changes", a kind of stop of its own
+          - increment 7
+        * - "until the Mac is less busy"; "its tests wait for another test run"
+          - increment 5
+        * - "4 at once at most"; "All 4 tasks wait for you"
+          - increment 8
+
+     No button and no word of these is drawn before. They are one more increment, **28**, behind ADR-046's
+     last, in ``oracle/tracks`` and ``ui/ParallelSheet`` of ``oracle-queues``, with the passkey step of
+     increment 13. The parity list has nothing of it, so the swap does not wait for it.
+   - **Increment 19's screens** (boards 20, 29 and 30) are built in this wave over the routes of
+     :need:`DEC_ADR_045_I19`, which are there: ``devices``, ``rules`` and ``rule`` in ``plugins/settings/``. The
+     signers' screen is increment 13's. Differences:
+
+     - ``GET /phones`` is ``GET /devices`` and says "Trusted devices"; it answers the devices, this one
+       first, the alerts of this one, the standing permissions and one row for who can sign.
+     - A standing permission is taken back over the desk there is, ``POST /devices/permission/remove`` with
+       the listing's nonce: "Ask me again for this?", no passkey.
+     - The pages of a rule are drawn from what ``guidelines show`` knows, in the words of ruling 37: "House
+       rules", "Allowed to break it", "Give a pass". The plan of a change shows the exact lines.
+
+   - **Patterns.** The entry's route is data. ``lane_for`` is a function. ``Starter`` stays the port it is.
+
+.. dec:: ADR-045 increment 27: a table that names every old thing's new place, the list shown on the phone and answered there, then the swap in one change
+   :id: DEC_ADR_045_I27
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_045_D17, DEC_ADR_045_I4
+   :affects: COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL, COMP_ORACLE_WEBSERVICE, COMP_ORACLE_WEBACTIONS, COMP_ORACLE_PUSH, COMP_ORACLE_SIGNING, COMP_CMD_ORACLE
+
+   Designed before the code, within :need:`DEC_ADR_045_D17`. Each point is a *design reading*. It has two
+   parts, and the user's yes stands between them.
+
+   - **Part one: the proof.** Nothing is deleted. ``tests/oracle_parity.py`` is a table with an entry for
+     every thing today's page can do, and where the app does it:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 34 66
+
+        * - Collected from
+          - Each must name
+        * - every path ``oracle/web`` answers outside ``/api/v1``
+          - the route of the contract that takes its place, or the reason it stays
+        * - every step and chain action ``oracle/panel`` words, every ask and group of its cards
+          - the app's step, action or card
+        * - every screen the script of ``oracle/webpage`` opens and every address it calls
+          - the screen and the component
+        * - every audit event the page's modules write
+          - the same event, written by the new route in a test
+        * - every way sending, signing or an alert can be off
+          - the sentence the app says
+
+     They are read out of the code, so one nobody thought of fails ``tests/test_oracle_parity.py`` by its
+     name, and so does an entry that names something which is not there.
+   - **The fifteen, one by one.** ``test_item_01`` to ``test_item_15`` run the real web agent with the built
+     app and recorded machines. Each is one row of "The parity list, checked" (below the increments,
+     written by the parent), with what it proves, its tests, and the look on the phone:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 6 47 47
+
+        * - Item
+          - By test
+          - On the phone
+        * - 1
+          - link, code, a used and a late code, "not paired", the plain-HTTP warning, a removed device's
+            next request
+          - pair it anew from another device's link
+        * - 2
+          - the manifest's start, scope and icons; every screen has an address
+          - the home-screen icon opens the app, still paired; Back; the edges of the screen
+        * - 3
+          - age, stale after its intervals, a new ``boot``, a new ``build``, an older engine's card
+          - the Mac is put to sleep and woken
+        * - 4
+          - one recorded state for each kind of card, with its action run
+          - one real permission or input
+        * - 5
+          - ``Task`` for each kind of session of the scan's recorded rows
+          - one task read from top to bottom
+        * - 6
+          - each of the twelve steps confirmed, run, refused when the state moved; a failure's reason; a
+            result after a reload
+          - the tests run again; Open in Terminal
+        * - 7
+          - ADR-029's acceptance over the new routes; each state of a send; "always"
+          - send, Undo, a queued one, Stop, ``/compact``, a permission
+        * - 8
+          - every action of the table in ``chainview`` and ``deeds``; a circle and the wait to drop
+          - move one, take one off, pause, resume
+        * - 9
+          - opened with a model and a first message; it appears; it never appears
+          - open one and write to it
+        * - 10
+          - sign, decline with a note, another way, make, approve, refuse a passkey, who can sign
+          - one real sign-off; "Another way" once
+        * - 11
+          - a landing under the user's pass; a finding sent back and its follow-up on the line
+          - one landing opened
+        * - 12
+          - the closing, and the refusal when it is in use again
+          - close one
+        * - 13
+          - on, off, test; the worker's text; where each notice leads
+          - a test alert; a tap on a real one, with the app closed and open
+        * - 14
+          - listed with its device; taken back; one already gone
+          - take one back
+        * - 15
+          - the table's events, each with its fields
+          - (none: the audit is read at the Mac)
+
+     The phone's looks are in light and dark and are written down with their day.
+   - **The yes.** The parent asks it with ``invariant ask file``: the question "Shall the new Oracle take the
+     place of the old page?", the checked list as its text, pictures of the phone, "Yes, change over" with
+     what goes, and "Not yet" with room for what is missing. So it is answered in the app itself, and is
+     kept in this record as a ruling. An item that is not true is not asked about: it is built first.
+   - **Part two: the swap,** one change:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 30 70
+
+        * - What
+          - How
+        * - *The app's place*
+          - ``BASE_PATH`` is empty, ``oracle/appfiles`` serves the build at ``/``, ``oracle/appaddress``
+            writes addresses there. A build may not hold a file named as the server's own paths
+            (``api``, ``pair``, ``app``, the worker, the manifest, the icons); it stops where one does
+        * - *Goes*
+          - ``oracle/webpage``, ``oracle/panel``, ``oracle/todaycards`` if anything of it is left, the
+            wording of today's page in ``webactions``, ``?open=``, every path under ``/api/`` that is not
+            ``/api/v1/``, ``today`` in ``Opens``, the button to the old page, and their tests
+        * - *Moves first*
+          - the pages before pairing ("not paired", the form, a plain message), the manifest, the icons and
+            the worker to ``oracle/frontdoor``; anything else of ``panel`` somebody still asks is moved in
+            waves 1 to 3, so that the swap only deletes
+        * - *Stays*
+          - ``/pair``, ``/sw.js``, ``/manifest.webmanifest`` and the icons under their names; the cookie; the
+            certificate, so every passkey; the subscriptions; the audit's file and its events; ``deeds``,
+            ``chainview``, ``talk``, ``signing``, ``reviews``; the ids of the plug-ins, commands and settings;
+            ``oracle list`` and the terminal's dashboard with their own words
+        * - *The manifest*
+          - the same ``id``, ``start_url`` and ``scope``, ``/``, so the icon on the home screen opens the app
+            as it is, still paired. Its two colours are the new tokens'
+        * - *The worker*
+          - the same address, new text: it opens and moves to the notice's address, else ``/``. It skips
+            waiting, so a phone has it with its next visit. It keeps nothing
+        * - *Old addresses*
+          - ``/app`` and all below it lead to the same screen under ``/``, with their query (D17), since
+            notices and home screens hold them. Any other path is the app's own "not found". An old page
+            still open in a tab turns red, as when the Mac is away, and is the app after loading it again
+        * - *The SDK*
+          - ``1.0.0``. ``Opens`` lost a choice nobody sends any more, so the contract's major stays 1
+
+   - **The tests that go** are those that read today's page. What they prove of the engine (a refused
+     signature, a late nonce, a follow-up) stands in the feature's own test by then: ``tests/oracle_parity.py``
+     names, for each file that goes, where its cases are now, and part one fails while one is missing.
+     After the swap the table keeps its right-hand side, as a list of what the app must have.
+   - **Going back** is the commit before it (D17). It changes no stored file, so nothing has to be put back.
+   - **Afterwards** the parent rewrites oracle-panel.rst to what is there, and closes what the old page
+     took with it (:need:`BUG_170`, :need:`BUG_199`, :need:`BUG_209`), each looked at first.
+   - **Patterns.** None: a table, and code that goes.

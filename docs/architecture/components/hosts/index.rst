@@ -17,3 +17,4 @@ One page per module of ``hosts/``.
    terminal_tabs
    assets
    machine
+   whisper-cpp

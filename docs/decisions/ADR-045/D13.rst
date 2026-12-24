@@ -32,6 +32,9 @@ ADR-045: D13 to D20
    :part_of: DEC_ADR_045
    :affects: COMP_CORE_GUIDELINES, COMP_ORACLE_WEB, COMP_CLI_MAIN
 
+   *Amended by* :need:`DEC_ADR_045_I5`, :need:`DEC_ADR_045_I18`, :need:`DEC_ADR_045_I4B`: a line's reads
+   arrive as values from ``oracle/reads``, and ``oracle-settings`` needs no other plug-in.
+
    **The layers.** The ruleset's one map gains the app's paths; the four
    derived rules then hold in TypeScript as in Python, through
    ``adapters/node``'s import reader (:need:`DEC_ADR_032_D3`).
@@ -252,7 +255,9 @@ ADR-045: D13 to D20
      lists of rules and passkeys. Guideline 7 asks for a mockup of each before it
      is built. Increment 12 makes that round with the user; increments 13 to 15,
      19 and 26 wait for its approval. Until then "Add a task" is not drawn and the
-     allowance is a number without a link. The boards of a
+     allowance is a number without a link. The round also shows boards 7 and 8 once
+     more, with the warning of :ref:`ruling 34 <adr-045-ruling-34>`
+     (:need:`DEC_ADR_045_I18`). The boards of a
      question are approved (:ref:`ruling 24 <adr-045-ruling-24>`) and need no
      second round.
    - **The parity list,** checked item by item, on a phone, before the old

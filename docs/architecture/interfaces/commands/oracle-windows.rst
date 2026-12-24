@@ -56,6 +56,17 @@ invariant oracle: windows
        Terminal; refused or unanswered (30 s), it says so and how to allow it.
        JSON: {"host_id", "pid", "tty", "lines"}.
 
+   invariant oracle close-host --session ID [--json]
+       Close the window of a session that is still open (ADR-045 I7), by the
+       same path. The session stays, unfinished. A fresh scan says whether it
+       may go: exit 1, nothing done, while its window works or asks something,
+       is closed already or cannot be told, where Claude Code has no record of
+       its process, where another live session uses it, and where the chain
+       follows the session, since the chain would open it again (put the task
+       back, or say that it is done). It is asked for by the user alone:
+       `session.no_window_close` blocks the command in an agent's shell call,
+       in every profile. JSON: {"session", "lines"}.
+
    invariant oracle attach TARGET [--json]
        Open a Terminal window on the Mac attached to the tmux session a
        window invariant launched runs in (ADR-042 D4, increment 5). The step

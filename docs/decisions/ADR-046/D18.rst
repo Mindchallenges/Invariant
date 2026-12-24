@@ -282,6 +282,9 @@ Where it lives, and what is seen
    :amends: DEC_ADR_045_D8, DEC_ADR_045_D17
    :affects: COMP_CMD_ORACLE, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_PANEL
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045_I26`: the switch to side by side and the reasons
+   a task waits are an increment of their own there, 28, after increment 8 here.
+
    - **At the Mac,** ``oracle chain status`` says it whole:
 
      .. code-block:: text

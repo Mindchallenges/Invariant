@@ -1,0 +1,1105 @@
+{
+  "$defs": {
+    "BlockChange": {
+      "additionalProperties": false,
+      "description": "A change in a block of a draft.\n\n``at`` leads to the node: the number of a node in the block, then of one in that; empty for the block itself. ``gone`` stands for what the draft took away: ``node`` is it, and it is shown before the node ``at`` leads to, or after the last where there is none.",
+      "properties": {
+        "at": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "new",
+            "changed",
+            "gone"
+          ],
+          "type": "string"
+        },
+        "node": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NodeRead"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "at",
+        "kind",
+        "node"
+      ],
+      "type": "object"
+    },
+    "BlockRead": {
+      "additionalProperties": false,
+      "description": "One block of a page. ``place`` is what it can be reached by and ``section`` the place of the section it stands in, each or null.",
+      "properties": {
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/BlockChange"
+          },
+          "type": "array"
+        },
+        "mark": {
+          "type": "string"
+        },
+        "node": {
+          "$ref": "#/$defs/NodeRead"
+        },
+        "place": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "section": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "mark",
+        "place",
+        "section",
+        "node",
+        "changes"
+      ],
+      "type": "object"
+    },
+    "Book": {
+      "additionalProperties": false,
+      "description": "One project's documents: how many pages, what they are and what changed lately, or null. ``why`` says why they cannot be read, else null.",
+      "properties": {
+        "lately": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "pages": {
+          "type": "integer"
+        },
+        "project": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        },
+        "tint": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "why": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "project",
+        "name",
+        "tint",
+        "title",
+        "pages",
+        "says",
+        "lately",
+        "why"
+      ],
+      "type": "object"
+    },
+    "BookPages": {
+      "additionalProperties": false,
+      "description": "Every page of one project's documents, in reading order.",
+      "properties": {
+        "leaves": {
+          "items": {
+            "$ref": "#/$defs/Leaf"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "tint": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project",
+        "name",
+        "tint",
+        "title",
+        "leaves"
+      ],
+      "type": "object"
+    },
+    "Books": {
+      "additionalProperties": false,
+      "description": "The library's first screen.\n\n``searching`` stands in the search field, or says why nothing can be searched where ``searchable`` is false. ``more`` says how many pages more are new, or null.",
+      "properties": {
+        "asked": {
+          "type": "string"
+        },
+        "books": {
+          "items": {
+            "$ref": "#/$defs/Book"
+          },
+          "type": "array"
+        },
+        "fresh": {
+          "items": {
+            "$ref": "#/$defs/Fresh"
+          },
+          "type": "array"
+        },
+        "more": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "searchable": {
+          "type": "boolean"
+        },
+        "searching": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "asked",
+        "searching",
+        "searchable",
+        "fresh",
+        "more",
+        "books"
+      ],
+      "type": "object"
+    },
+    "Detail": {
+      "additionalProperties": false,
+      "description": "A name and its value, for what is technical.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "type": "object"
+    },
+    "Draft": {
+      "additionalProperties": false,
+      "description": "A task that changes this page. ``why`` says why its draft cannot be shown, or not the newest, else null; ``showing`` that this answer is the draft.",
+      "properties": {
+        "says": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
+        },
+        "showing": {
+          "type": "boolean"
+        },
+        "task": {
+          "type": "string"
+        },
+        "why": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "session",
+        "task",
+        "says",
+        "why",
+        "showing"
+      ],
+      "type": "object"
+    },
+    "Entry": {
+      "additionalProperties": false,
+      "description": "A line of a page's own table of contents; ``part`` is where it leads.",
+      "properties": {
+        "depth": {
+          "type": "integer"
+        },
+        "part": {
+          "type": "integer"
+        },
+        "place": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "depth",
+        "place",
+        "part"
+      ],
+      "type": "object"
+    },
+    "Folded": {
+      "additionalProperties": false,
+      "description": "A group shown as one box, since all the parts are too many to draw.",
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "group": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "group",
+        "count",
+        "says"
+      ],
+      "type": "object"
+    },
+    "Fresh": {
+      "additionalProperties": false,
+      "description": "A page that is not as it was at the last look: what changed on it, in a few words, and when, or null.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "page": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "tint": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "what": {
+          "type": "string"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "project",
+        "name",
+        "tint",
+        "page",
+        "title",
+        "what",
+        "when"
+      ],
+      "type": "object"
+    },
+    "Hit": {
+      "additionalProperties": false,
+      "description": "A page with what was typed, by its best place: the need or the section it is in, each or null. ``named``: it is what was typed, by its name.",
+      "properties": {
+        "heading": {
+          "type": "string"
+        },
+        "named": {
+          "type": "boolean"
+        },
+        "need": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "page": {
+          "type": "string"
+        },
+        "pieces": {
+          "items": {
+            "$ref": "#/$defs/Piece"
+          },
+          "type": "array"
+        },
+        "place": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "places": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "page",
+        "title",
+        "heading",
+        "need",
+        "place",
+        "places",
+        "named",
+        "pieces"
+      ],
+      "type": "object"
+    },
+    "HitRow": {
+      "additionalProperties": false,
+      "description": "A row of what was found: one page, or a book with several, which opens in place. ``says`` counts its places.",
+      "properties": {
+        "hits": {
+          "items": {
+            "$ref": "#/$defs/Hit"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        },
+        "tint": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project",
+        "name",
+        "tint",
+        "title",
+        "says",
+        "hits"
+      ],
+      "type": "object"
+    },
+    "Hits": {
+      "additionalProperties": false,
+      "description": "What was found, in one sentence and in rows. ``why`` says why nothing could be searched, else null.",
+      "properties": {
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/HitRow"
+          },
+          "type": "array"
+        },
+        "says": {
+          "type": "string"
+        },
+        "why": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "says",
+        "rows",
+        "why"
+      ],
+      "type": "object"
+    },
+    "Leaf": {
+      "additionalProperties": false,
+      "description": "A page in its book: how deep it lies, 0 for the front, and the caption it stands under, or null. ``loose``: no table of contents names it.",
+      "properties": {
+        "depth": {
+          "type": "integer"
+        },
+        "loose": {
+          "type": "boolean"
+        },
+        "page": {
+          "type": "string"
+        },
+        "part": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "page",
+        "title",
+        "depth",
+        "part",
+        "loose"
+      ],
+      "type": "object"
+    },
+    "Looked": {
+      "additionalProperties": false,
+      "description": "A page was open and in front for a while, in this edition.",
+      "properties": {
+        "edition": {
+          "type": "string"
+        },
+        "page": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project",
+        "page",
+        "edition"
+      ],
+      "type": "object"
+    },
+    "NeedLink": {
+      "additionalProperties": false,
+      "description": "A need another leads to: its title, and the page it is on, or null where these documents do not hold it.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "page"
+      ],
+      "type": "object"
+    },
+    "NeedLinks": {
+      "additionalProperties": false,
+      "description": "The needs one leads to by one kind of link, whose name is in words.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "to": {
+          "items": {
+            "$ref": "#/$defs/NeedLink"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "to"
+      ],
+      "type": "object"
+    },
+    "NeedRead": {
+      "additionalProperties": false,
+      "description": "What is said above a need's text: the word the project calls it by, its title, how it stands, or null, its own fields and where it leads.",
+      "properties": {
+        "fields": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "links": {
+          "items": {
+            "$ref": "#/$defs/NeedLinks"
+          },
+          "type": "array"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "word": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "word",
+        "title",
+        "status",
+        "fields",
+        "links"
+      ],
+      "type": "object"
+    },
+    "NodeRead": {
+      "additionalProperties": false,
+      "description": "One thing on a page: a text, or what it holds, never both.\n\n``kind`` is one of the reader's kinds and ``has`` what that kind may have, all of it text. A kind that is not known is shown by its text.",
+      "properties": {
+        "has": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/$defs/NodeRead"
+          },
+          "type": "array"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "kind",
+        "text",
+        "has",
+        "nodes"
+      ],
+      "type": "object"
+    },
+    "PageRead": {
+      "additionalProperties": false,
+      "description": "A page's head and one part of it: the one the place asked for is in, else the first.\n\n``over`` is the project and the part of the book, ``line`` how the page stands and when it changed. ``edition`` is to be sent with every further part. ``older`` says why this is not the newest, ``missing`` that something cannot be shown; ``view`` is the need whose drawing belongs to the page. Each of these is null where there is nothing to say.",
+      "properties": {
+        "after": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Leaf"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "asked": {
+          "type": "string"
+        },
+        "before": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Leaf"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "contents": {
+          "items": {
+            "$ref": "#/$defs/Entry"
+          },
+          "type": "array"
+        },
+        "draft": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Draft"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "edition": {
+          "type": "string"
+        },
+        "line": {
+          "type": "string"
+        },
+        "missing": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "older": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "over": {
+          "type": "string"
+        },
+        "page": {
+          "type": "string"
+        },
+        "parts": {
+          "type": "integer"
+        },
+        "project": {
+          "type": "string"
+        },
+        "shown": {
+          "$ref": "#/$defs/PartRead"
+        },
+        "tint": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "view": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "project",
+        "name",
+        "tint",
+        "page",
+        "over",
+        "title",
+        "line",
+        "asked",
+        "edition",
+        "contents",
+        "before",
+        "after",
+        "parts",
+        "shown",
+        "older",
+        "missing",
+        "view",
+        "draft"
+      ],
+      "type": "object"
+    },
+    "PartRead": {
+      "additionalProperties": false,
+      "description": "A run of a page's blocks, ``number`` counted from 0.\n\n``needs`` are the heads of the needs drawn in it, by id, those that are gone too. ``ending`` is what a draft took away after the page's last block.",
+      "properties": {
+        "blocks": {
+          "items": {
+            "$ref": "#/$defs/BlockRead"
+          },
+          "type": "array"
+        },
+        "ending": {
+          "items": {
+            "$ref": "#/$defs/NodeRead"
+          },
+          "type": "array"
+        },
+        "needs": {
+          "additionalProperties": {
+            "$ref": "#/$defs/NeedRead"
+          },
+          "type": "object"
+        },
+        "number": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "number",
+        "blocks",
+        "needs",
+        "ending"
+      ],
+      "type": "object"
+    },
+    "Piece": {
+      "additionalProperties": false,
+      "description": "A run of a page's own words, found or around what was found.",
+      "properties": {
+        "found": {
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "found"
+      ],
+      "type": "object"
+    },
+    "View": {
+      "additionalProperties": false,
+      "description": "What a need is linked with, to be drawn and to be listed.\n\n``groups`` are all of them; ``parts`` those to be listed, each with whether it is ``drawn`` too, and ``folded`` the groups to be opened instead. ``more`` says how many are drawn where not all are, or null.",
+      "properties": {
+        "folded": {
+          "items": {
+            "$ref": "#/$defs/Folded"
+          },
+          "type": "array"
+        },
+        "groups": {
+          "items": {
+            "$ref": "#/$defs/ViewGroup"
+          },
+          "type": "array"
+        },
+        "more": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parts": {
+          "items": {
+            "$ref": "#/$defs/ViewPart"
+          },
+          "type": "array"
+        },
+        "question": {
+          "enum": [
+            "what-a-decision-changes",
+            "what-shaped-a-part"
+          ],
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        },
+        "subject": {
+          "$ref": "#/$defs/ViewSubject"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "question",
+        "title",
+        "says",
+        "subject",
+        "groups",
+        "parts",
+        "folded",
+        "more"
+      ],
+      "type": "object"
+    },
+    "ViewGroup": {
+      "additionalProperties": false,
+      "description": "Parts that are described in one place; ``tint`` is 1 to 3.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "tint": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "tint"
+      ],
+      "type": "object"
+    },
+    "ViewPart": {
+      "additionalProperties": false,
+      "description": "One part, its sentence, how heavy it is, the parts next to it, and whether it has a box in the drawing or stands in the list alone.",
+      "properties": {
+        "drawn": {
+          "type": "boolean"
+        },
+        "group": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "near": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "page": {
+          "type": "string"
+        },
+        "place": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        },
+        "shape": {
+          "enum": [
+            "component",
+            "decision",
+            "requirement",
+            "screen",
+            "box"
+          ],
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "weight": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "shape",
+        "group",
+        "says",
+        "weight",
+        "page",
+        "place",
+        "near",
+        "drawn"
+      ],
+      "type": "object"
+    },
+    "ViewSubject": {
+      "additionalProperties": false,
+      "description": "The need a view is about.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "page": {
+          "type": "string"
+        },
+        "place": {
+          "type": "string"
+        },
+        "shape": {
+          "enum": [
+            "component",
+            "decision",
+            "requirement",
+            "screen",
+            "box"
+          ],
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "shape",
+        "page",
+        "place"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "x-owner": "oracle-documents",
+  "x-routes": [
+    {
+      "answer": {
+        "$ref": "#/$defs/Books"
+      },
+      "method": "GET",
+      "path": "/api/v1/documents",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/BookPages"
+      },
+      "method": "GET",
+      "path": "/api/v1/documents/book",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/PageRead"
+      },
+      "method": "GET",
+      "path": "/api/v1/documents/page",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/PartRead"
+      },
+      "method": "GET",
+      "path": "/api/v1/documents/part",
+      "request": null
+    },
+    {
+      "answer": {
+        "bytes": true
+      },
+      "method": "GET",
+      "path": "/api/v1/documents/picture",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Hits"
+      },
+      "method": "GET",
+      "path": "/api/v1/documents/search",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/View"
+      },
+      "method": "GET",
+      "path": "/api/v1/documents/view",
+      "request": null
+    },
+    {
+      "answer": null,
+      "method": "POST",
+      "path": "/api/v1/documents/looked",
+      "request": {
+        "$ref": "#/$defs/Looked"
+      }
+    }
+  ]
+}

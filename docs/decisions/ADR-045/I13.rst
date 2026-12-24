@@ -1,0 +1,453 @@
+ADR-045: I13 to I16
+===================
+
+.. dec:: ADR-045 increment 13: a sign-off's screen, one list of ways for two screens, who can sign, and the passkey step every feature uses
+   :id: DEC_ADR_045_I13
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_045_D14, DEC_ADR_045_D16, DEC_ADR_045_I18, DEC_ADR_045_I19, DEC_ADR_044_D2, DEC_ADR_044_D3, DEC_ADR_044_D8
+   :affects: COMP_ORACLE_SIGNING, COMP_ORACLE_PANEL, COMP_ORACLE_DEVICES, COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_DOMAINS_SIGNING, COMP_CORE_RULES, COMP_CORE_GUIDELINES, COMP_DATA_AGENTS
+
+   Designed before the code, as boards 19 and 20 draw it, in the words of :ref:`ruling 37
+   <adr-045-ruling-37>`. Each point is a *design reading*.
+
+   .. mermaid::
+
+      flowchart LR
+          CMD["a command that needs a yes"] --> DESK["the signing home: request, choices beside it"]
+          DESK --> SP["oracle/signing: checks every signature"]
+          SP --> SO["oracle/signoffs: routes and words"]
+          SO --> APP["plugins/signing"]
+          APP -- "sign, decline, another way" --> SO
+          SO --> SP
+          SP -- "signed, or declined with a way" --> CMD
+
+   - **The plug-in** ``oracle-signing`` has ``oracle/signoffs`` (routes, words, its card) and
+     ``src/plugins/signing/`` with the screens ``signoff`` (``?id=``) and ``signers``; no tab.
+     ``oracle/signing.SigningPage`` stays the host's and the only one that checks a signature.
+     ``signoffs`` names what it needs of it as a protocol, ``SignDesk``, and the CLI hands it in.
+   - **One schema file a plug-in.** The app's types are written per plug-in, so a plug-in with
+     several kinds of screen has several Python modules in ``oracle/contract`` and one
+     ``Feature`` that joins their routes.
+   - **The routes,** below ``/signing``. A request's id is 12 hex:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 40 30 30
+
+        * - Route
+          - Sent
+          - Answers
+        * - ``GET /signing/request?id=``
+          - (none)
+          - ``Signoff``
+        * - ``POST /signing/sign``
+          - ``Signature``: ``request`` and the assertion's four fields
+          - ``Signoff``
+        * - ``POST /signing/decline``
+          - ``Declining``: ``request``, ``note``, ``way`` (each of the last two or null)
+          - ``Signoff``
+        * - ``GET /signing/signers``
+          - (none)
+          - ``Signers``
+        * - ``POST /signing/signers/begin``
+          - (nothing)
+          - ``Making``: what the browser's ``create`` takes, and until when
+        * - ``POST /signing/signers/add``
+          - ``Made``: ``challenge_id``, ``name``, the attestation's two fields
+          - ``Signers``
+        * - ``POST /signing/signers/approve``
+          - ``Signature``, whose ``request`` is the waiting key's id
+          - ``Signers``
+        * - ``POST /signing/signers/refuse``
+          - ``Refusing``: ``pending``
+          - ``Signers``
+        * - ``POST /signing/signers/remove``
+          - ``Removing``: ``signer``
+          - ``Change``
+
+   - **The types.** ``Way``, ``Ways``, ``Follows``, ``Change``, ``Planned`` and their parts are in
+     ``contract/shared``; the settings' own move there with their names, so its schema stays as
+     it is.
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 16 84
+
+        * - Type
+          - Fields
+        * - ``Signoff``
+          - ``id``, ``project``, ``name``, ``tint`` (each null for the Mac), ``state`` (``open``,
+            ``signed``, ``declined``, ``ended``), ``title``, ``says`` (the first line), ``since``,
+            ``ends``, ``does``, ``follows`` (or null), ``recorded`` (or null), ``more`` (of
+            ``Detail``), ``who`` ("An agent working in Billing asks you to sign this as Ada."),
+            ``reason`` (its own words, or null), ``warning`` (or null), ``signs`` (of ``Detail``),
+            ``lines`` (the plan's, whole), ``signing`` (``can``, ``why_not``, ``line``), ``ask``
+            (what the passkey is asked, or null), ``others`` (``Ways`` or null), ``said`` (after
+            it: what was signed, or the note and the way), ``technical``
+        * - ``Follows``
+          - ``permanent``, ``says``, ``adds`` (a rule's own sentence, or null)
+        * - ``Way``
+          - ``id``, ``title``, ``when``, ``recommended``, ``at_mac``, ``does``, ``follows`` (null for
+            the fix), ``reach``, ``skips``, ``recorded``, ``undo``, ``good``, ``cost``, ``note`` (or
+            null), ``line`` (to copy, only where ``at_mac``), ``then`` (what the button leads to)
+        * - ``Ways``
+          - ``open`` (of ``Way``), ``withheld`` (each ``title``, ``why``)
+        * - ``Signers``
+          - ``says``, ``here`` (this device's: ``can``, ``why_not``, ``has``), ``waiting`` (each
+            ``pending``, ``name``, ``device``, ``at``, ``ask`` or null, ``line``), ``keys`` (each
+            ``signer``, ``name``, ``devices``, ``here``, ``added``, ``last``)
+
+   - **What is signed is shown.** "What you sign" is the plain table of the board; under it stands
+     the row "The exact lines you sign", which opens the plan's own lines, whole, as board 30
+     draws them. ``signs`` and ``does`` come from the request's way where it has one, else from a
+     table in ``signoffs`` by the plan's command. A command that table does not know shows its
+     lines opened and no table.
+   - **The ways** are drawn by the host's ``ui/parts/Ways`` and ``Follows``, since the task's screen
+     draws the same (:need:`DEC_ADR_045_I14`). The feature gives the button's words and what a tap
+     does.
+   - **Asking for another way** is the decline with ``way``, the id of one that request offers and
+     that is not at the Mac only; else 400. It needs no passkey, over plain HTTP too.
+   - **The card** is ``signature``, the first of all: "Billing asks for your sign-off: a one-time
+     pass for “Open/closed”.", with "Look at it". A passkey that waits for a yes this device can
+     give is one too: "A new device wants to sign as Ada.", opening ``signers``. A request of the
+     user's own run has none (:need:`DEC_ADR_045_I18`).
+   - **"It is not mine"** drops the waiting key at once, with an audit line ``signer-refused``. It
+     lets nothing in, so it asks for no passkey.
+   - **Which device a passkey is on** the Mac does not know today. ``oracle/devices`` keeps, with a
+     device, the ids of the keys it made or signed with. A key nobody has used since says only
+     when it was added. A key the user's devices share names them all.
+   - **Removing one** is :need:`DEC_ADR_045_I19`'s signed command; its route stands here, beside the
+     list it changes, and not among the devices'.
+   - **The passkey step is the host's,** as the passkey is: ``use-cases/change.ts`` (plan, apply,
+     asked, signed, done) and ``ui/parts/PasskeyStep``, taken out of the settings' folder. The
+     settings, a task, a new conversation, the house rules and the devices all use it. The port
+     ``Passkey`` gains ``create``.
+   - **A screen that is not there.** A plug-in can be left out, so ``slots.Contribution`` gains
+     ``screens``, the names of its own, and ``slots`` leaves out an action or a count that opens one
+     nobody has.
+   - **The words of a way** follow ruling 37, which is later than the texts of
+     :need:`DEC_ADR_044_D2`. They are the same in the terminal, in an agent's report and here:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 46 54
+
+        * - As that record has it
+          - As it is built
+        * - Fix the cause; Mark it as safe to write down; Make the rule only warn; Remove the rule
+          - as it is
+        * - Let it through once
+          - Give it a one-time pass
+        * - Allow this one line; Allow this file
+          - Give this line a standing pass; Give this file a standing pass
+        * - Make this check only warn
+          - Make this checkpoint only warn
+        * - Let everything through, this once
+          - Pass every checkpoint, this once
+        * - The session (does, fixes)
+          - The agent
+        * - an exception; a judgement; judged; named under Reviews; the project's rules
+          - a standing pass; a finding; inspected; named under Inspections; the house rules
+
+     The one-line summaries and the sentences of :need:`DEC_ADR_044_D3` are read through the same
+     table. A command in a line to copy keeps its spelling.
+   - **Patterns.** ``SignDesk`` is an Adapter's port (``patterns.rst#gof.adapter``). The table from a
+     command to its words names none: declared rows.
+
+.. dec:: ADR-045 increment 14: a task's screen from the reads, its steps and their results, and what stops it with the ways to answer
+   :id: DEC_ADR_045_I14
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_045_D3, DEC_ADR_045_D14, DEC_ADR_045_I5, DEC_ADR_045_I7, DEC_ADR_044_D9
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBACTIONS, COMP_ORACLE_GATES, COMP_ORACLE_RECOMMEND, COMP_ORACLE_NOTIFY, COMP_ORACLE_PUSH, COMP_ORACLE_WATCHER, COMP_ORACLE_CHAINSTEP
+
+   Designed before the code, as boards 21 and 22 draw it. Each point is a *design reading*.
+
+   - **The plug-in** ``oracle-sessions`` keeps its id; what a person reads says "task" and
+     "conversation". Its engine half is ``oracle/tasks`` (the route), ``taskscreen`` (what stands on
+     it), ``taskwords``, ``taskcards`` and, with the next two increments, ``conversations``,
+     ``leftovers`` and ``newtalk``. Its screens: ``task`` (``?key=``), ``conversation`` (``?of=``) and
+     ``leftovers``.
+   - **The sheet or the screen.** A stop with no conversation opens its sheet (board 3), as now. A
+     stop that has one opens the task's screen, which says everything the sheet says and more, so
+     nobody taps twice. ``Stop`` and ``StopSheet`` say which: ``opens`` is ``sheet`` or ``task``. The sheet of
+     a task that gets its conversation while it is open offers "Open the task".
+   - **The key** is the stop's. ``…|stop:session:<id>`` finds a task that has an entry as well, so a
+     notice can name one without knowing the line. A key nobody has: 404, "This task is not on the
+     line any more."
+   - **The facts** come from a new host module, ``oracle/sessionreads``: for a session of ``reads``, its
+     route and how far it is, its plan, what waits or failed, the step that is due, what may be
+     attached, the last events with their times, what stops it, its branch and folder. ``Reader`` hands
+     it out as ``reads.about(session)``. It words nothing, and takes from ``oracle/panel`` no line: what
+     that module works out of a row moves here, so today's page and the app read the same facts.
+   - **The route** is ``GET /task?key=``, which answers ``Task``:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 16 84
+
+        * - Type
+          - Fields
+        * - ``Task``
+          - ``key``, ``project``, ``name``, ``tint``, ``title``, ``route`` ("a new feature", or null),
+            ``says`` (whether anything is asked, and what comes if nothing is done), ``tone``,
+            ``going`` (sentences), ``stopped`` (of ``Stopped``, three at most) and ``stopped_more``,
+            ``signoff`` (what opens the open request, or null), ``step`` (of ``Step``, or null),
+            ``last`` (each ``by``, ``text``, ``at``), ``conversation`` (its key, or null) and ``closed``
+            (why there is none), ``far`` (of ``Far``, or null), ``more`` (of ``Step``), ``recent`` (each
+            ``says``, ``at``, ``job`` or null), ``facts``, ``technical``
+        * - ``Step``
+          - ``title``, ``says``, ``action`` (of ``Action``)
+        * - ``Far``
+          - ``says`` ("5 of 7 parts of its plan are done."), ``parts`` (each ``title``, ``says``,
+            ``here``)
+        * - ``Stopped``
+          - ``title`` (the rule's or the checkpoint's), ``rule``, ``found`` (or null: "What it found
+            cannot be read now."), ``follows``, ``ways``, ``technical``
+
+   - **Its steps** are today's twelve, through ``/confirm``, ``/act`` and ``/job`` as they are. Their app
+     words stand in ``oracle/stepwords``, a table from a step to its title, its sentence, its button and
+     what it is called when done: "Run the tests again", "Inspect it", "Land it", "Remove its folder and
+     branch", "Reopen the conversation", "Open in Terminal". ``RemoteActions`` is given the wording to
+     use, a Strategy with two entries until the swap and one after it, so a sheet says the same in both
+     places of one page and never mixes them.
+   - **What the chain allows** on it ("Pause after this task", "Close the conversation") is the lines'
+     to say: their contribution gains ``actions`` for a task with a conversation, and the screen asks
+     ``slots`` for what the others add, "Read its design" among them.
+   - **A result** is the host's action sheet: what it did, why it failed, the full output behind a row.
+     It is found again after a reload by the id the app keeps, and later from ``recent``, whose row
+     carries ``job`` while the Mac still knows it.
+   - **Cards.** The feature hands in ``permission``, ``input``, ``stuck``, ``finished``, ``docs``, and
+     ``problem`` for a task. A machine-wide ``problem`` (invariant is older than what is installed, a
+     project that cannot be read, the reading of conversations) is the host's own contribution,
+     ``oracle/hostcards``, and stays. So ``oracle/todaycards`` ends with increment 26.
+   - **What stops it** (:need:`DEC_ADR_044_D9`): ``Stopped`` is a case of the gate cache with its choices,
+     the ways drawn by the host's part. Its button is "Tell the agent to do this", and sends one
+     message through increment 15's send, which carries ``about`` (``rule``, ``way``) and what the user
+     added, never the sentence itself. The engine words it: "About “Open/closed”: I choose “Give this
+     file a standing pass”. Do it now. If it needs my signature, ask for my sign-off and wait. Take no
+     other way past this rule." It is refused where that rule no longer stops the task or no longer
+     offers that way: "This has changed. Look again." Then the conversation opens with it and its Undo.
+     Where nothing can be typed the way shows its line, or for the fix its sentence, to copy.
+   - **On a Mac** from 1024 px on the task stands at the left and its conversation at the right. Each
+     is read by itself.
+   - **What a tap on a notice opens.** ``Notification.opens`` is filled by whoever sends, through
+     ``oracle/appaddress``, the one place that knows how a screen's address is written:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 60 40
+
+        * - The notice
+          - Opens
+        * - a sign-off is asked for
+          - ``signoff``
+        * - a question of an agent
+          - ``question``
+        * - a permission or an input is waited for; a message was not confirmed
+          - ``conversation``
+        * - stuck, finished, a check or a hook failed, a conversation closed and not reopened
+          - ``task``
+        * - a task did not start, the chain stands still, tasks cut off
+          - ``project``
+        * - the week's budget cannot be read, or is used up
+          - ``budget``
+        * - a test notice, anything of the Mac itself
+          - the front
+
+     The worker brings the open app forward **and takes it there**, unless something is being typed or
+     signed; then the app says "Something else asks for you" with a link, and stays.
+   - **What opened today's page until here:**
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 62 38
+
+        * - Action
+          - Opens from now on
+        * - Open the task; the cards ``stuck``, ``finished``, ``docs``, ``problem``
+          - ``task``
+        * - Open the conversation; the cards ``permission`` and ``input``
+          - ``conversation``
+        * - the card ``signature``
+          - ``signoff``
+        * - Show the conversations
+          - ``task`` for one with a task, else ``leftovers`` (increment 26)
+        * - See what changed; See why it failed; the count of landings
+          - ``landing``, ``inspections`` (increment 26)
+        * - the counts of leftovers and of the budget; the rows of the settings that said "At the Mac"
+          - ``leftovers``, ``budget``; increment 19's screens (increment 26)
+
+     With the last of them ``today`` leaves ``Opens`` and the button to today's page leaves the header.
+   - **Patterns.** The wording is a Strategy (``patterns.rst#gof.strategy``). ``sessionreads``' values are
+     value objects (``patterns.rst#domain.value-object``).
+
+.. dec:: ADR-045 increment 15: a conversation read in pieces, one send for everything typed, and a head and a foot that fold while the user reads
+   :id: DEC_ADR_045_I15
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_029_D5, DEC_ADR_045_I24
+   :affects: COMP_ORACLE_TALK, COMP_ORACLE_TALKDRIFT, COMP_ORACLE_WEB, COMP_HOSTS_CLAUDE_CODE_TALK
+
+   Designed before the code, as board 23 draws it (its A), within ADR-029, whose rulings stay: one tap
+   with Undo, a sheet for every permission answer, plain text, nothing stored, closed when in doubt.
+   Each point is a *design reading*.
+
+   - **The routes,** in ``oracle/conversations``. ``of`` is the row's key as today's page has it, so a
+     conversation that has no task yet has one too:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 42 32 26
+
+        * - Route
+          - Sent
+          - Answers
+        * - ``GET /conversation?of=&after=&mark=``
+          - (none)
+          - ``Conversation``
+        * - ``GET /conversation/earlier?of=&before=``
+          - (none)
+          - ``Earlier``: ``turns``, ``earlier``
+        * - ``POST /conversation/send``
+          - ``Sending``: ``of``, ``turn``, ``text``, ``about`` (or null)
+          - ``Sent``
+        * - ``POST /conversation/stop``
+          - ``Stopping``: ``of``, ``turn``
+          - ``Sent``
+        * - ``POST /conversation/answer``
+          - ``Answering``: ``of``, ``turn``, ``answers`` (each ``choices``, ``other``)
+          - ``Sent``
+        * - ``GET /conversation/choice?of=&choice=``
+          - (none)
+          - ``Asked``: ``title``, ``says``, ``line``, ``adds`` (the rule, or null), ``kept`` (or null),
+            ``run``, ``turn``, ``expires``
+        * - ``POST /conversation/choice``
+          - ``Choosing``: ``of``, ``choice``, ``turn``
+          - ``Sent``
+        * - ``POST /conversation/undo``
+          - ``Undoing``: ``id``
+          - ``Sent``
+
+   - **The types:**
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 16 84
+
+        * - Type
+          - Fields
+        * - ``Conversation``
+          - ``of``, ``task`` (the stop's key, or null), ``project``, ``name``, ``tint``, ``title``,
+            ``says``, ``turns`` (of ``Turn``), ``joins`` (the key of the turn the first of them takes the
+            place of, or null: then they are all there is), ``mark``, ``earlier`` (or null), ``unread``
+            (why the reading stops there, or null), ``asks`` (of ``Prompt``, or null), ``may`` (``write``,
+            ``stop``, ``answer``, ``why_not``, ``hint``), ``sends`` (of ``Sent``), ``commands`` (each
+            ``command``, ``does``), ``turn`` (or null), ``boot``
+        * - ``Turn``
+          - ``key``, ``by`` (``you``, ``agent``, ``steps``), ``text``, ``at``, ``cut``, ``steps`` (the lines),
+            ``going`` (one runs now)
+        * - ``Prompt``
+          - ``kind`` (``question``, ``permission``), ``says``, ``line`` (or null), ``choices`` (each
+            ``number``, ``says``, ``more``), ``questions`` (as the host asks them, else empty)
+        * - ``Sent``
+          - ``id``, ``kind``, ``state`` (the Talker's own), ``says`` ("Queued: sent when the agent is
+            done"), ``tone``, ``until`` (when it can no longer be undone, or null), ``back`` ("Undo",
+            "Take it back", or null), ``again`` (it may be sent anew)
+
+   - **In pieces.** An entry of the seam gains ``key``, the host's own name for it. The page sends the last
+     key it has and its ``mark``, a digest of all it was served. Nothing new: no turn comes and ``joins``
+     says so. Else only the turns from that key on, that one again, since it may have grown. Where the key
+     is no longer among the newest forty, all forty come with ``joins`` null and the page starts over.
+     The Mac remembers nothing for it.
+   - **Further back.** ``SessionTalk`` gains ``earlier(host, before)``: at most forty entries before that
+     key, within the same bytes a read may take. The page asks when the reader nears the top. A read that
+     meets a shape it does not know ends there and says so.
+   - **Steps.** Tool calls next to each other are one turn, "6 steps on the Mac", which opens their lines
+     in place.
+   - **An agent's reply is laid out:** paragraphs, lists, headings, code, bold, a link as its text.
+     ``entities/said.ts`` reads the marks into a tree of the app's own elements and shows anything else as
+     it is written. It is text, never markup. The user's own turns stay as typed.
+   - **One send.** ``oracle/talk.Talker`` stays as it is behind five routes: nonce, fingerprint, hold, ring,
+     receipt and audit are ADR-029's. ``turn`` is its nonce, one per read of the conversation, so the
+     task's screen issues none. ``about`` is a choice from increment 14 or a note's id
+     (:need:`DEC_ADR_045_I24`); the engine words both.
+   - **The read** that ``oracle/web`` holds in ``conversation`` and ``confirm_permission`` moves to
+     ``oracle/talkreads``, as values. Today's page and the app's routes both ask it.
+   - **A permission.** The choices as the prompt has them, in the app's words: "Yes, this once", "Yes, and do
+     not ask again for this", "Yes, until this conversation closes", "No". Each opens the sheet with the
+     exact line; the board draws the second one's. An "always" is listed under Standing permissions.
+   - **A question of the host's own** is answered as today. Only one that was open before
+     :need:`DEC_ADR_045_I9`, or of a host without the hook, still comes that way.
+   - **The slash.** ``commands`` comes from the host, each with what it does. A "/" at the start of the field
+     lists those that match; one that opens a menu is refused at the tap, as ruled.
+   - **Folding on the phone** (:ref:`ruling 36 <adr-045-ruling-36>`), below 720 px alone.
+     ``entities/folding.ts`` is a pure function of what happened to what is open:
+
+     - *The head* is the way back, the project, the title and the first line; folded it is one row: the
+       title and "Under way" or "Your call". *The foot* is the field with its buttons, or the choices of
+       a permission or a question; folded it is one row: "Message the agent", the first words of what is
+       typed, or "Your call: it wants to use the terminal".
+     - Both stand open when the screen opens. The first scroll by the reader, 24 px or more, folds both.
+       A tap on a row opens that one alone, and it stays until the next scroll.
+     - **Never folded:** the foot while its field has the keyboard, and while a send can still be undone.
+     - **Nothing opens by itself.** What comes in while folded changes the row's words and is said once to
+       a screen reader. New turns below show "New messages".
+     - A row is a button that says what it opens. The rows stick to the edges and what is between keeps its
+       place when one opens or folds. Where the device asks for less motion it is at once.
+
+   - **What is typed** lives in ``use-cases/talking.ts``. No answer, fold or refused send touches it; leaving
+     the screen or a reload loses it, as ADR-029 has it. Hidden for a minute, the turns go and are read
+     again.
+   - **Send to the agent** in the documents (:need:`DEC_ADR_045_I24`) is ``POST /notes/tell``; the CLI hands
+     that feature a function over the Talker, and the button is drawn from here on.
+   - **ADR-029's acceptance** is met by its own tests over the new routes, ``tests/test_oracle_conversations.py``,
+     one for each state a send can have and each way writing can be off.
+   - **Patterns.** None new: the kinds of input stay the Strategy they are.
+
+.. dec:: ADR-045 increment 16: the catalogue of settings, what an entry says, how the orders compare, and who may ask it
+   :id: DEC_ADR_045_I16
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_CORE_MANIFEST, COMP_CORE_RULINGS, COMP_CORE_HOME
+
+   Designed before the code, within :need:`DEC_ADR_045_D5` and :need:`DEC_ADR_045_D8`.
+   Each point is a *design reading*.
+
+   - **An entry** of ``data/settings/catalogue.yaml`` holds ``key``, ``name``, ``says``
+     (one sentence: what it does, never how), ``group`` (one of the seven of board 5 and
+     the questions), ``on`` (``project`` or ``mac``), ``shape`` (``choice``, ``number``,
+     ``hours``, ``switch``, ``list``, ``mapping``, ``text``), the words of its choices,
+     ``unit``, what "nothing set" means in words, ``order``, ``lock``, ``first`` (its row
+     stands on the board, else behind "<n> more") and ``changed_by`` (the command that
+     moves its files, for a value ``config set`` refuses bare).
+   - **A family** is one entry whose key has a named part, ``enforcement.rules.<check>``,
+     ``commands.<name>``. Its name comes from what it is a member of: a check's own title,
+     where the check has one.
+   - **core/settings** loads and checks the catalogue once and answers four questions, each
+     a pure function: which entry a key has, whether a value is looser than another, whether
+     a change is locked, and how a value reads in words. It is given values; it reads no
+     project. The orders are a table from an order's name to its comparison, a Strategy
+     (``patterns.rst#gof.strategy``), and a lock is a Specification
+     (``patterns.rst#domain.specification``).
+   - **A warning** (:ref:`ruling 34 <adr-045-ruling-34>`). An entry may hold ``warns``:
+     one sentence, in plain words, of what can go wrong, for a choice, for "no limit" or for
+     the looser direction as a whole: "Nothing checks the work before it lands." It is there where a
+     change takes a check away from every task, lets work or text leave the Mac, lets the
+     Mac run another command or program, or lets more run with nobody there without a
+     limit. Most settings have none: a warning on everything is read on nothing. The sheet
+     says it above the passkey, on the change's plan and in the terminal's question alike.
+   - **Which kind of work has fewer checks** is read from the lanes themselves: one is
+     looser than another where a check that lane has is missing, read from the loaded
+     lanes of ``core/machines``. ``core/rulings`` only sees that a project's file replaces a
+     shipped lane, and compares no checks. Two lanes that each lack one of the other's are
+     looser both ways, so from "A new feature" every other choice asks, "A fix" too.
+   - **Two values that cannot be compared are looser** (D5), and so is a value of the wrong
+     shape. A value equal to the one before is no change.
+   - **What another module knows is asked of it:** a check's levels, the profiles and a
+     shadowed lane of ``core/rulings``; the model ladder of ``core/modelline``; the effort
+     levels where they are declared. None is written down a second time.
+   - **The test of completeness** walks the keys the manifest and the user file accept, out
+     of their own defaults and validators, and names each that has no entry, and each entry
+     whose key nobody accepts.

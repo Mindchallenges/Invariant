@@ -8,7 +8,9 @@ keeps the origin the shipped block's digest, and refuses a result that does
 not read back. ``GuidelinesDomain.merge_defaults`` passes the fill through.
 
 This repository's map is one plug-in per top-level command group (ruling 25),
-``cli/main.py`` the host, the composition root and the presence registry;
+``cli/main.py`` the host, the composition root and the presence registry, and
+beside them the features of the Oracle's app, with ``registry.ts`` for theirs
+(DEC_ADR_045_I4B, ``tests/test_oracle_app_on_the_map.py``);
 ``build_parser(without=...)`` is the composition root leaving groups out for
 the removal harness (``tests/test_plugin_removal.py``).
 """
@@ -300,7 +302,7 @@ def commands(parser: argparse.ArgumentParser) -> tuple[str, ...]:
 class TestBuildParserWithout:
     def test_every_group_is_built_by_default(self):
         names = commands(build_parser())
-        assert len(names) == 28 and names[:2] == ("init", "configure")
+        assert len(names) == 29 and names[:2] == ("init", "configure")
         assert names[-1] == "context"
 
     def test_the_named_groups_are_left_out_and_the_rest_kept_in_order(self):
@@ -332,6 +334,11 @@ def repo_ruleset() -> guidelines.Ruleset:
     return ruleset
 
 
+def command_plugins() -> list[guidelines.Plugin]:
+    """The map's command groups; the app's features have tests of their own."""
+    return [p for p in repo_ruleset().plugins.plugins if p.root.startswith("src/")]
+
+
 class TestThisRepositorysMap:
     def test_it_is_version_3_with_the_judgement_rule(self):
         raw = yaml.safe_load(REPO_RULESET.read_text(encoding="utf-8"))
@@ -340,10 +347,10 @@ class TestThisRepositorysMap:
         assert (rule.section, rule.severity, rule.owner) == ("plugins", "blocker", "user")
 
     def test_one_plug_in_per_top_level_command_group_in_parser_order(self):
-        assert tuple(p.id for p in repo_ruleset().plugins.plugins) == commands(build_parser())
+        assert tuple(p.id for p in command_plugins()) == commands(build_parser())
 
     def test_each_plug_in_names_its_commands_home_and_entry(self):
-        for plugin in repo_ruleset().plugins.plugins:
+        for plugin in command_plugins():
             home = f"src/invariant/cli/commands/{plugin.id}"
             assert plugin.root == home
             assert plugin.paths[0] == f"{home}/**"
@@ -355,7 +362,7 @@ class TestThisRepositorysMap:
 
     def test_the_modules_only_one_group_uses_are_its(self):
         owned = {
-            p.id: p.paths[1:] for p in repo_ruleset().plugins.plugins if len(p.paths) > 1
+            p.id: p.paths[1:] for p in command_plugins() if len(p.paths) > 1
         }
         assert owned == {"oracle": ("src/invariant/oracle/tui.py",)}
 
@@ -366,10 +373,9 @@ class TestThisRepositorysMap:
 
     def test_cli_main_is_the_host_composition_root_and_presence_registry(self):
         block = repo_ruleset().plugins
-        assert block.host.composition_root == ("src/invariant/cli/main.py",)
-        assert block.host.sdk_surface == ()
-        assert block.registry("presence").path == "src/invariant/cli/main.py"
-        assert block.registry("tiers").path is None
+        assert block.host.composition_root[0] == "src/invariant/cli/main.py"
+        assert block.registry("presence")[0].path == "src/invariant/cli/main.py"
+        assert block.registry("tiers") == ()
         assert not block.holders("src/invariant/cli/main.py")
 
     def test_the_removal_selector_names_the_harness(self):
@@ -420,12 +426,12 @@ class TestTheDeliverable:
 
 @pytest.fixture
 def seeded(tmp_path):
-    """This repository's ruleset and baseline over a copy of its package, so
-    every import of the composition root resolves as it does here."""
+    """This repository's ruleset, baseline and registries over a copy of its
+    package, so every import of the composition root resolves as it does here."""
     root = tmp_path / "proj"
     for rel in (
         "docs/guidelines/ruleset.yaml", "docs/guidelines/patterns.yaml",
-        "docs/guidelines/baseline.txt",
+        "docs/guidelines/baseline.txt", "oracle-app/src/plugins/registry.ts",
     ):
         write(root, rel, (REPO / rel).read_text(encoding="utf-8"))
     shutil.copytree(

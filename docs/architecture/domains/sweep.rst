@@ -23,6 +23,10 @@ last sweep.
            S->>A: selector_for(id, test_one template), none: kept red (ADR-041 inc 5)
            S->>P: commands.test_one alone: red again, or green (flaky)
        end
+       loop each further declared ecosystem (ADR-045 inc 3)
+           S->>P: its suite, by its own command and adapter
+           S->>S: core/sweep suite_diff: against the last sweep that ran it
+       end
        S->>S: core/rules removal_matrix: the plugins map's runs (ADR-033 inc 4)
        loop each filled removal run
            S->>P: commands.test_one with the filled selector: pass or fail
@@ -119,6 +123,10 @@ files under the floor are reported and not filed: there is no previous figure
 to have dropped from. Recovered keys are reported and never closed; closing a
 bug goes through its own lifecycle.
 
+A further ecosystem's suite is judged by the same rules, each against the last sweep that
+ran *its* suite, so one that could not be started neither breaks nor recovers. A red sweep
+stops nobody's change: it is filed.
+
 Freshness
 ---------
 
@@ -190,6 +198,13 @@ integration leg after a red or owed build, not run); ``failing`` is the
 adapter's failing test identities for an integration leg recorded ``fail``,
 else ``null``. Like ``command``, it never holds a resolved command. A record
 written before it reads as ``null``.
+
+``primary`` and ``suites`` (:need:`DEC_ADR_045_I3`) are additive as well. The flat fields
+are the primary's suite, and ``primary`` its ecosystem's name; ``suites`` holds, by
+ecosystem, a part for every further one: ``{command, outcome, why, executed, failed,
+passed, failing, flaky, files, hazards}``, ``outcome`` being ``ran`` or ``unrun`` with why.
+``SweepRecord.suite(ecosystem)`` answers for any of them, and a record without them is read
+as the primary's alone.
 
 No clock time, host, session, absolute path or full commit hash is in it, so
 it is privacy-clean by construction, and checked anyway: the engine scans the

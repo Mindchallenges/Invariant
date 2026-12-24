@@ -85,6 +85,28 @@ Rulings, defaults and signers
        approval belongs to an external one) and an approval already covering
        exactly the declared capabilities.
 
+   invariant guidelines amend <file> (--by <who> | --to <signer>) --reason <why> [--dry-run]
+       Built (ADR-045 D4, increment 1; DEC_ADR_045_I1). Give rules new words
+       and wider places in one request. <file> is YAML: `decision`, the need
+       that decided it, asked for where a statement changes, and `rules`, each
+       an `id` with one or more of `statement` (the whole new text),
+       `applies_to` and `links` (what is added). Nothing in it takes a path
+       out: that narrows, and is `except`'s or `retire`'s. A rule whose words
+       change gets `ruled` with today's date and one more `amended` entry; a
+       rule that only gains paths gets neither, and a file that changes no
+       words asks for nothing and is written at once. Every other byte of the
+       ruleset is kept, and the whole must read back as exactly that and
+       validate. The request shows each statement as it was, as a comment,
+       above the new one. Asking, waiting, signing, the log and --dry-run are
+       `add`'s. A rule reworded or widened is another obligation: a verdict
+       from before is asked again, so such a change lands before the work it
+       is to judge.
+
+       Refused, exit 2, nothing written, naming the fix: no such rule; one
+       derived from a map; an id twice; another key; no `decision` where a
+       statement changes; a file that changes nothing. A path the rule holds
+       already is named and skipped.
+
    invariant guidelines add <file> (--by <who> | --to <signer>) --reason <why> [--dry-run]
        Built (ADR-043 D3, increment 1; DEC_ADR_043_I1). Record the user's
        ruling that adds rules of the project's own. <file> (read against

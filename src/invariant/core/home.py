@@ -158,6 +158,13 @@ def load_user_config(env: Mapping[str, str] | None = None) -> UserConfig:
         return UserConfig(path=path)
     except OSError as exc:
         raise ManifestError(f"the user config {where} cannot be read: {exc}") from exc
+    return parse_user_config(text, path)
+
+
+def parse_user_config(text: str, path: Path) -> UserConfig:
+    """The user level ``text`` is, checked as the file's load checks it: what a
+    writer asks of a text before it puts it there (ADR-045 I17)."""
+    where = display_path(path)
     try:
         raw = yaml.safe_load(text)
     except yaml.YAMLError as exc:
@@ -174,6 +181,16 @@ def load_user_config(env: Mapping[str, str] | None = None) -> UserConfig:
         chain=_chain(raw, where),
         signing=_signing(raw, where),
     )
+
+
+def accepted_keys() -> frozenset[str]:
+    """Every dotted key of the user level that is a setting (ADR-045 I17).
+    ``defaults`` is none: it is a level, which holds a project's keys."""
+    blocks = {"chain": _CHAIN_KEYS, "signing": _SIGNING_KEYS}
+    return frozenset({
+        *(f"{block}.{key}" for block, keys in blocks.items() for key in keys),
+        *(key for key in _TOP_KEYS if key not in blocks and key != "defaults"),
+    })
 
 
 def _defaults(raw: Mapping[str, Any], where: str) -> dict[str, Any]:

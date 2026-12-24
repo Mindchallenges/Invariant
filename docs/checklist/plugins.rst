@@ -1,4 +1,4 @@
-.. invariant-managed: f68ba276a295
+.. invariant-managed: a8939e395b7f
 
 Plug-ins
 ========
@@ -29,8 +29,8 @@ Fix: reach the plug-in through a slot the host declares, or move the code into a
 
 - Severity: blocker
 - Phases: design, review, landing
-- Applies to: ``**/*.py``; except ``src/invariant/cli/main.py``
-- Check: boundary (imports): may not reference ``src/invariant/cli/commands/init/**``, ``src/invariant/cli/commands/configure/**``, ``src/invariant/cli/commands/doctor/**``, ``src/invariant/cli/commands/uninstall/**``, ``src/invariant/cli/commands/assets/**``, ``src/invariant/cli/commands/agents/**``, ``src/invariant/cli/commands/docs/**``, ``src/invariant/cli/commands/store/**``, ``src/invariant/cli/commands/config/**``, ``src/invariant/cli/commands/session/**``, ``src/invariant/cli/commands/pipeline/**``, ``src/invariant/cli/commands/queue/**``, ``src/invariant/cli/commands/item/**``, ``src/invariant/cli/commands/memory/**``, ``src/invariant/cli/commands/stats/**``, ``src/invariant/cli/commands/sweep/**``, ``src/invariant/cli/commands/guidelines/**``, ``src/invariant/cli/commands/step/**``, ``src/invariant/cli/commands/rules/**``, ``src/invariant/cli/commands/check/**``, ``src/invariant/cli/commands/privacy/**``, ``src/invariant/cli/commands/state/**``, ``src/invariant/cli/commands/oracle/**``, ``src/invariant/oracle/tui.py``, ``src/invariant/cli/commands/hooks/**``, ``src/invariant/cli/commands/hook/**``, ``src/invariant/cli/commands/override/**``, ``src/invariant/cli/commands/standdown/**``, ``src/invariant/cli/commands/context/**``
+- Applies to: ``**/*.cjs``, ``**/*.cts``, ``**/*.js``, ``**/*.jsx``, ``**/*.mjs``, ``**/*.mts``, ``**/*.py``, ``**/*.ts``, ``**/*.tsx``; except ``src/invariant/cli/main.py``, ``oracle-app/src/plugins/registry.ts``
+- Check: boundary (imports): may not reference ``src/invariant/cli/commands/init/**``, ``src/invariant/cli/commands/configure/**``, ``src/invariant/cli/commands/doctor/**``, ``src/invariant/cli/commands/uninstall/**``, ``src/invariant/cli/commands/assets/**``, ``src/invariant/cli/commands/agents/**``, ``src/invariant/cli/commands/docs/**``, ``src/invariant/cli/commands/store/**``, ``src/invariant/cli/commands/config/**``, ``src/invariant/cli/commands/session/**``, ``src/invariant/cli/commands/pipeline/**``, ``src/invariant/cli/commands/queue/**``, ``src/invariant/cli/commands/item/**``, ``src/invariant/cli/commands/memory/**``, ``src/invariant/cli/commands/stats/**``, ``src/invariant/cli/commands/sweep/**``, ``src/invariant/cli/commands/guidelines/**``, ``src/invariant/cli/commands/step/**``, ``src/invariant/cli/commands/rules/**``, ``src/invariant/cli/commands/check/**``, ``src/invariant/cli/commands/privacy/**``, ``src/invariant/cli/commands/state/**``, ``src/invariant/cli/commands/oracle/**``, ``src/invariant/oracle/tui.py``, ``src/invariant/cli/commands/ask/**``, ``src/invariant/cli/commands/hooks/**``, ``src/invariant/cli/commands/hook/**``, ``src/invariant/cli/commands/override/**``, ``src/invariant/cli/commands/standdown/**``, ``src/invariant/cli/commands/context/**``, ``oracle-app/src/plugins/queues/**``, ``src/invariant/oracle/lines.py``, ``src/invariant/oracle/linecards.py``, ``src/invariant/oracle/linehalts.py``, ``src/invariant/oracle/lineroutes.py``, ``src/invariant/oracle/linescreens.py``, ``src/invariant/oracle/linewords.py``, ``src/invariant/oracle/stopkinds.py``, ``src/invariant/oracle/stopsheet.py``, ``oracle-app/src/plugins/documents/**``, ``src/invariant/oracle/documents/**``, ``oracle-app/src/plugins/settings/**``, ``src/invariant/oracle/settings.py``, ``oracle-app/src/plugins/questions/**``, ``src/invariant/oracle/questions.py``
 - Fix: design
 - Derived from the plugins map (the host: every source file no plug-in holds): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -45,8 +45,8 @@ Fix: import the plug-in's entry point, and let it register what the host needs t
 
 - Severity: blocker
 - Phases: design, review, landing
-- Applies to: ``src/invariant/cli/main.py``
-- Check: boundary (imports): may not reference ``src/invariant/cli/commands/init/**``, ``src/invariant/cli/commands/configure/**``, ``src/invariant/cli/commands/doctor/**``, ``src/invariant/cli/commands/uninstall/**``, ``src/invariant/cli/commands/assets/**``, ``src/invariant/cli/commands/agents/**``, ``src/invariant/cli/commands/docs/**``, ``src/invariant/cli/commands/store/**``, ``src/invariant/cli/commands/config/**``, ``src/invariant/cli/commands/session/**``, ``src/invariant/cli/commands/pipeline/**``, ``src/invariant/cli/commands/queue/**``, ``src/invariant/cli/commands/item/**``, ``src/invariant/cli/commands/memory/**``, ``src/invariant/cli/commands/stats/**``, ``src/invariant/cli/commands/sweep/**``, ``src/invariant/cli/commands/guidelines/**``, ``src/invariant/cli/commands/step/**``, ``src/invariant/cli/commands/rules/**``, ``src/invariant/cli/commands/check/**``, ``src/invariant/cli/commands/privacy/**``, ``src/invariant/cli/commands/state/**``, ``src/invariant/cli/commands/oracle/**``, ``src/invariant/oracle/tui.py``, ``src/invariant/cli/commands/hooks/**``, ``src/invariant/cli/commands/hook/**``, ``src/invariant/cli/commands/override/**``, ``src/invariant/cli/commands/standdown/**``, ``src/invariant/cli/commands/context/**``, except ``src/invariant/cli/commands/init/__init__.py``, ``src/invariant/cli/commands/configure/__init__.py``, ``src/invariant/cli/commands/doctor/__init__.py``, ``src/invariant/cli/commands/uninstall/__init__.py``, ``src/invariant/cli/commands/assets/__init__.py``, ``src/invariant/cli/commands/agents/__init__.py``, ``src/invariant/cli/commands/docs/__init__.py``, ``src/invariant/cli/commands/store/__init__.py``, ``src/invariant/cli/commands/config/__init__.py``, ``src/invariant/cli/commands/session/__init__.py``, ``src/invariant/cli/commands/pipeline/__init__.py``, ``src/invariant/cli/commands/queue/__init__.py``, ``src/invariant/cli/commands/item/__init__.py``, ``src/invariant/cli/commands/memory/__init__.py``, ``src/invariant/cli/commands/stats/__init__.py``, ``src/invariant/cli/commands/sweep/__init__.py``, ``src/invariant/cli/commands/guidelines/__init__.py``, ``src/invariant/cli/commands/step/__init__.py``, ``src/invariant/cli/commands/rules/__init__.py``, ``src/invariant/cli/commands/check/__init__.py``, ``src/invariant/cli/commands/privacy/__init__.py``, ``src/invariant/cli/commands/state/__init__.py``, ``src/invariant/cli/commands/oracle/__init__.py``, ``src/invariant/cli/commands/hooks/__init__.py``, ``src/invariant/cli/commands/hook/__init__.py``, ``src/invariant/cli/commands/override/__init__.py``, ``src/invariant/cli/commands/standdown/__init__.py``, ``src/invariant/cli/commands/context/__init__.py``
+- Applies to: ``src/invariant/cli/main.py``, ``oracle-app/src/plugins/registry.ts``
+- Check: boundary (imports): may not reference ``src/invariant/cli/commands/init/**``, ``src/invariant/cli/commands/configure/**``, ``src/invariant/cli/commands/doctor/**``, ``src/invariant/cli/commands/uninstall/**``, ``src/invariant/cli/commands/assets/**``, ``src/invariant/cli/commands/agents/**``, ``src/invariant/cli/commands/docs/**``, ``src/invariant/cli/commands/store/**``, ``src/invariant/cli/commands/config/**``, ``src/invariant/cli/commands/session/**``, ``src/invariant/cli/commands/pipeline/**``, ``src/invariant/cli/commands/queue/**``, ``src/invariant/cli/commands/item/**``, ``src/invariant/cli/commands/memory/**``, ``src/invariant/cli/commands/stats/**``, ``src/invariant/cli/commands/sweep/**``, ``src/invariant/cli/commands/guidelines/**``, ``src/invariant/cli/commands/step/**``, ``src/invariant/cli/commands/rules/**``, ``src/invariant/cli/commands/check/**``, ``src/invariant/cli/commands/privacy/**``, ``src/invariant/cli/commands/state/**``, ``src/invariant/cli/commands/oracle/**``, ``src/invariant/oracle/tui.py``, ``src/invariant/cli/commands/ask/**``, ``src/invariant/cli/commands/hooks/**``, ``src/invariant/cli/commands/hook/**``, ``src/invariant/cli/commands/override/**``, ``src/invariant/cli/commands/standdown/**``, ``src/invariant/cli/commands/context/**``, ``oracle-app/src/plugins/queues/**``, ``src/invariant/oracle/lines.py``, ``src/invariant/oracle/linecards.py``, ``src/invariant/oracle/linehalts.py``, ``src/invariant/oracle/lineroutes.py``, ``src/invariant/oracle/linescreens.py``, ``src/invariant/oracle/linewords.py``, ``src/invariant/oracle/stopkinds.py``, ``src/invariant/oracle/stopsheet.py``, ``oracle-app/src/plugins/documents/**``, ``src/invariant/oracle/documents/**``, ``oracle-app/src/plugins/settings/**``, ``src/invariant/oracle/settings.py``, ``oracle-app/src/plugins/questions/**``, ``src/invariant/oracle/questions.py``, except ``src/invariant/cli/commands/init/__init__.py``, ``src/invariant/cli/commands/configure/__init__.py``, ``src/invariant/cli/commands/doctor/__init__.py``, ``src/invariant/cli/commands/uninstall/__init__.py``, ``src/invariant/cli/commands/assets/__init__.py``, ``src/invariant/cli/commands/agents/__init__.py``, ``src/invariant/cli/commands/docs/__init__.py``, ``src/invariant/cli/commands/store/__init__.py``, ``src/invariant/cli/commands/config/__init__.py``, ``src/invariant/cli/commands/session/__init__.py``, ``src/invariant/cli/commands/pipeline/__init__.py``, ``src/invariant/cli/commands/queue/__init__.py``, ``src/invariant/cli/commands/item/__init__.py``, ``src/invariant/cli/commands/memory/__init__.py``, ``src/invariant/cli/commands/stats/__init__.py``, ``src/invariant/cli/commands/sweep/__init__.py``, ``src/invariant/cli/commands/guidelines/__init__.py``, ``src/invariant/cli/commands/step/__init__.py``, ``src/invariant/cli/commands/rules/__init__.py``, ``src/invariant/cli/commands/check/__init__.py``, ``src/invariant/cli/commands/privacy/__init__.py``, ``src/invariant/cli/commands/state/__init__.py``, ``src/invariant/cli/commands/oracle/__init__.py``, ``src/invariant/cli/commands/ask/__init__.py``, ``src/invariant/cli/commands/hooks/__init__.py``, ``src/invariant/cli/commands/hook/__init__.py``, ``src/invariant/cli/commands/override/__init__.py``, ``src/invariant/cli/commands/standdown/__init__.py``, ``src/invariant/cli/commands/context/__init__.py``, ``oracle-app/src/plugins/queues/index.ts``, ``src/invariant/oracle/lineroutes.py``, ``oracle-app/src/plugins/documents/index.ts``, ``src/invariant/oracle/documents/feature.py``, ``oracle-app/src/plugins/settings/index.ts``, ``src/invariant/oracle/settings.py``, ``oracle-app/src/plugins/questions/index.ts``, ``src/invariant/oracle/questions.py``
 - Fix: design
 - Derived from the plugins map (the composition root): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -55,14 +55,14 @@ Fix: import the plug-in's entry point, and let it register what the host needs t
 plugins.init.imports-declared: invariant init imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant init imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant init imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/init/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/init/**``, ``src/invariant/cli/commands/configure/__init__.py``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/init/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``, ``src/invariant/cli/commands/configure/__init__.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant init): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -71,14 +71,14 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 plugins.configure.imports-declared: invariant configure imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant configure imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant configure imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/configure/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/configure/**``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/configure/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant configure): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -87,14 +87,14 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 plugins.doctor.imports-declared: invariant doctor imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant doctor imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant doctor imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/doctor/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/doctor/**``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/doctor/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant doctor): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -103,14 +103,14 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 plugins.uninstall.imports-declared: invariant uninstall imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant uninstall imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant uninstall imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/uninstall/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/uninstall/**``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/uninstall/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant uninstall): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -119,14 +119,14 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 plugins.assets.imports-declared: invariant assets imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant assets imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant assets imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/assets/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/assets/**``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/assets/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant assets): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -135,14 +135,14 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 plugins.agents.imports-declared: invariant agents imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant agents imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant agents imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/agents/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/agents/**``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/agents/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant agents): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -151,14 +151,14 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 plugins.docs.imports-declared: invariant docs imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant docs imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant docs imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/docs/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/docs/**``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/docs/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant docs): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -167,14 +167,14 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 plugins.store.imports-declared: invariant store imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant store imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant store imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/store/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/store/**``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/store/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant store): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -183,14 +183,14 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 plugins.config.imports-declared: invariant config imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant config imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant config imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/config/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/config/**``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/config/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant config): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -199,14 +199,14 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 plugins.session.imports-declared: invariant session imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant session imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant session imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/session/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/session/**``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/session/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant session): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -215,14 +215,14 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 plugins.pipeline.imports-declared: invariant pipeline imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant pipeline imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant pipeline imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/pipeline/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/pipeline/**``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/pipeline/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant pipeline): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -231,14 +231,14 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 plugins.queue.imports-declared: invariant queue imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant queue imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant queue imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/queue/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/queue/**``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/queue/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant queue): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -247,14 +247,14 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 plugins.item.imports-declared: invariant item imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant item imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant item imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/item/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/item/**``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/item/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant item): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -263,14 +263,14 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 plugins.memory.imports-declared: invariant memory imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant memory imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant memory imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/memory/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/memory/**``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/memory/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant memory): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -279,14 +279,14 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 plugins.stats.imports-declared: invariant stats imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant stats imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant stats imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/stats/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/stats/**``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/stats/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant stats): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -295,14 +295,14 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 plugins.sweep.imports-declared: invariant sweep imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant sweep imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant sweep imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/sweep/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/sweep/**``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/sweep/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant sweep): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -311,14 +311,14 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 plugins.guidelines.imports-declared: invariant guidelines imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant guidelines imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant guidelines imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/guidelines/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/guidelines/**``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/guidelines/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant guidelines): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -327,14 +327,14 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 plugins.step.imports-declared: invariant step imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant step imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant step imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/step/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/step/**``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/step/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant step): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -343,14 +343,14 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 plugins.rules.imports-declared: invariant rules imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant rules imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant rules imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/rules/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/rules/**``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/rules/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant rules): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -359,14 +359,14 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 plugins.check.imports-declared: invariant check imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant check imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant check imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/check/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/check/**``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/check/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant check): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -375,14 +375,14 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 plugins.privacy.imports-declared: invariant privacy imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant privacy imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant privacy imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/privacy/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/privacy/**``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/privacy/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant privacy): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -391,14 +391,14 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 plugins.state.imports-declared: invariant state imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant state imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant state imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/state/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/state/**``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/state/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant state): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -407,30 +407,46 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 plugins.oracle.imports-declared: invariant oracle imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant oracle imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant oracle imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/oracle/**``, ``src/invariant/oracle/tui.py``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/oracle/**``, ``src/invariant/oracle/tui.py``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/oracle/**``, ``src/invariant/oracle/tui.py``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant oracle): change the map, not this rule
+- Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
+- Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
+
+plugins.ask.imports-declared: invariant ask imports only what it declares
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+invariant ask imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
+
+Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
+
+- Severity: blocker
+- Phases: design, review, landing
+- Applies to: ``src/invariant/cli/commands/ask/**``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/ask/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
+- Fix: design
+- Derived from the plugins map (plug-in invariant ask): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
 
 plugins.hooks.imports-declared: invariant hooks imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant hooks imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant hooks imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/hooks/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/hooks/**``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/hooks/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant hooks): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -439,14 +455,14 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 plugins.hook.imports-declared: invariant hook imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant hook imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant hook imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/hook/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/hook/**``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/hook/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant hook): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
@@ -455,31 +471,15 @@ Fix: declare the requirement or the capability in its map entry, have what it ne
 plugins.override.imports-declared: invariant override imports only what it declares
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-invariant override imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
+invariant override imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in.
 
 Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
 
 - Severity: blocker
 - Phases: design, review, landing
 - Applies to: ``src/invariant/cli/commands/override/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/override/**``
+- Check: boundary (imports): may reference only ``src/invariant/cli/commands/override/**``, ``oracle-app/src/sdk/**``, ``oracle-app/tests/a-host.ts``, ``oracle-app/tests/a-screen.tsx``, ``oracle-app/tests/hand-clock.ts``, ``src/invariant/oracle/contract/**``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/home.py``, ``src/invariant/oracle/reads.py``, ``src/invariant/oracle/routes.py``, ``src/invariant/oracle/signedruns.py``, ``src/invariant/oracle/slots.py``, ``src/invariant/oracle/speech.py``, ``src/invariant/domains/docs.py``, ``src/invariant/domains/questions.py``, ``src/invariant/domains/settingplaces.py``, ``src/invariant/domains/settingread.py``, ``src/invariant/domains/settings.py``, ``src/invariant/core/accepted.py``, ``src/invariant/core/errors.py``, ``src/invariant/core/git.py``, ``src/invariant/core/manifest.py``, ``src/invariant/core/needs.py``, ``src/invariant/core/needviews.py``, ``src/invariant/core/pictures.py``, ``src/invariant/core/plainwords.py``, ``src/invariant/core/questions.py``, ``src/invariant/core/questionstore.py``, ``src/invariant/core/settings.py``, ``src/invariant/core/settings_orders.py``, ``src/invariant/core/settings_values.py``, ``src/invariant/core/settings_words.py``, ``src/invariant/core/signing.py``, ``src/invariant/core/spoken.py``, ``src/invariant/core/store.py``
 - Fix: design
 - Derived from the plugins map (plug-in invariant override): change the map, not this rule
-- Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
-- Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.
-
-plugins.standdown.imports-declared: invariant standdown imports only what it declares
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-invariant standdown imports only its own files, the host's SDK surface less the surfaces of capabilities it does not declare, the surfaces of the plug-ins it requires and of the capabilities it declares, and an external plug-in's package only when it requires that plug-in. The host's SDK surface names no file, so it imports no host code.
-
-Fix: declare the requirement or the capability in its map entry, have what it needs added to the SDK surface, or contribute through a slot instead of importing.
-
-- Severity: blocker
-- Phases: design, review, landing
-- Applies to: ``src/invariant/cli/commands/standdown/**``
-- Check: boundary (imports): may reference only ``src/invariant/cli/commands/standdown/**``
-- Fix: design
-- Derived from the plugins map (plug-in invariant standdown): change the map, not this rule
 - Owner: user (only the user excepts, loosens or rewords it; an agent proposes)
 - Rationale: A plug-in is added and removed as a unit only when nothing reaches past its entry point or around what it declares. Derived from the plugins map: change the map, not this rule.

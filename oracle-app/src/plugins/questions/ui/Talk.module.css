@@ -1,0 +1,32 @@
+.talk {
+  display: grid;
+  gap: var(--gap);
+  justify-self: stretch;
+  list-style: none;
+}
+
+.yours,
+.theirs {
+  border-radius: var(--radius-card);
+  font-size: var(--type-row-least);
+  line-height: 1.45;
+  max-width: 88%;
+  overflow-wrap: anywhere;
+  padding: var(--gap) var(--gap-wide);
+  white-space: pre-line;
+}
+
+.yours {
+  background: var(--color-rule);
+  justify-self: end;
+}
+
+.theirs {
+  background: var(--color-panel);
+  justify-self: start;
+}
+
+.name {
+  display: block;
+  font-size: var(--type-second-line-most);
+}

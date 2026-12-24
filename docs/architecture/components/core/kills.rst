@@ -16,6 +16,10 @@
    (``pgrep``, ``pidof``, ``ps``), each a table keyed by the program's name
    (``patterns.rst#gof.strategy``)
 
+   ``closes_a_session`` finds ``invariant oracle close-host --session`` in a
+   command, by whatever name invariant is run, for the rule
+   ``session.no_window_close`` (:need:`DEC_ADR_045_I7`)
+
    **Never does:** Run, list or signal a process; split a command itself
    or take off what stands in front of it (``core/shell`` does both); ask which system it is on; decide the level or word
    the refusal (the rule in ``core/rules`` does); claim to see what the text

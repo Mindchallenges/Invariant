@@ -243,7 +243,7 @@ class TestNoMatch:
         sid = json.loads(_status(capsys))["session"]["id"]
         domain = PipelineDomain(Manifest.locate(repo))
         raw = domain.store.read(domain.relpath(sid), {})
-        del raw["current"]["evidence"]["coverage_run"]["tree"]
+        del raw["current"]["evidence"]["coverage_runs"]["python"]["run"]["tree"]
         domain.store.write(domain.relpath(sid), raw)
         code, doc = receipt(capsys)
         assert code == 1
@@ -269,7 +269,7 @@ class TestTheRunSignsItsTree:
         (repo / "new.py").write_text("y = 1\n", encoding="utf-8")
         coverage(capsys)
         assert run("pipeline", "status", "--json") == 0
-        tree = json.loads(capsys.readouterr().out)["evidence"]["coverage_run"]["tree"]
+        tree = json.loads(capsys.readouterr().out)["evidence"]["coverage_runs"]["python"]["run"]["tree"]
         commit, digest = git.tree_signature(repo)
         assert tree == {
             "root": str(repo),
@@ -283,7 +283,7 @@ class TestTheRunSignsItsTree:
         monkeypatch.setattr(git, "tree_signature", lambda cwd: None)
         coverage(capsys)
         assert run("pipeline", "status", "--json") == 0
-        assert json.loads(capsys.readouterr().out)["evidence"]["coverage_run"]["tree"] is None
+        assert json.loads(capsys.readouterr().out)["evidence"]["coverage_runs"]["python"]["run"]["tree"] is None
 
 
 def _moves(root, change) -> bool:

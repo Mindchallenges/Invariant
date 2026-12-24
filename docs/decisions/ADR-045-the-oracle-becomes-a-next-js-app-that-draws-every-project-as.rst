@@ -10,13 +10,14 @@ ADR-045 — The oracle becomes a Next.js app that draws every project as a line,
    :affects: COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_SIGNING, COMP_ORACLE_WEBACTIONS, COMP_CORE_MANIFEST, COMP_CORE_RULINGS, COMP_CORE_RULES, COMP_CORE_GUIDELINES, COMP_DOMAINS_DOCS, COMP_ADAPTERS_NODE, COMP_CMD_SETUP, COMP_CMD_ORACLE
 
    - **Status:** Accepted (2026-12-23, :ref:`ruling 29 <adr-045-ruling-29>`).
-     Rulings 1 to 31 are the user's, 1 to 30 given on 2026-12-22 and 2026-12-23 in
+     Rulings 1 to 40 are the user's, 1 to 30 given on 2026-12-22 and 2026-12-23 in
      rounds of questions in session 25609251, each picked from concrete options, the
      mockup and its question boards approved among them. The decisions below fill
      in what the rulings left open; each is a *design reading* the user may
      overrule, except where it repeats a ruling. No question is open. Nothing is
-     built by the session that writes this record: its 27 increments are queued
-     and built in 13 sessions (:ref:`ruling 31 <adr-045-ruling-31>`).
+     built by the session that writes this record: its 27 increments are built in
+     four sessions (:ref:`ruling 32 <adr-045-ruling-32>` as :ref:`ruling 39
+     <adr-045-ruling-39>` changed it).
    - **Date:** 2026-12-22
    - **Backlog:** IDEA_097 (high, T3).
    - **Amends:** :need:`DEC_ADR_008_D5`, :need:`DEC_ADR_009_D10` and
@@ -92,16 +93,56 @@ Decisions
    ADR-045/D13
    ADR-045/D23
    ADR-045/increments
+   ADR-045/plans
+   ADR-045/plans-e-f
+
+- :need:`I1 <DEC_ADR_045_I1>`: ADR-045 increment 1: guidelines amend takes a file of new words and wider paths, one signature for all of it; the presence registry may be several files
+- :need:`I2 <DEC_ADR_045_I2>`: ADR-045 increment 2: the node adapter reads Istanbul's JSON summary, Vitest's and Jest's counts, and the findings of tsc and ESLint
+- :need:`I3 <DEC_ADR_045_I3>`: ADR-045 increment 3: every ecosystem's suite is swept and kept, and a gate asks the ecosystem that owns the file
+- :need:`I4 <DEC_ADR_045_I4>`: ADR-045 increment 4: the shell, its folders, the build's record, the envelope of every answer, and how a feature hands in its routes and its screens
+- :need:`I4B <DEC_ADR_045_I4B>`: ADR-045 increment 4, the map: the app's four features are plug-ins of this project's ruleset, and the surface they import is written out file by file
+- :need:`I5 <DEC_ADR_045_I5>`: ADR-045 increment 5: the machine's reads as values, a table that says what each stop is, one ordered list of what waits, and the file that keeps when a task ended
+- :need:`I6 <DEC_ADR_045_I6>`: ADR-045 increment 6: a line is a list the browser scrolls, the geometry is arithmetic, and what was loaded stays put
+- :need:`I7 <DEC_ADR_045_I7>`: ADR-045 increment 7: a stop's sheet, one table from an action to its command, the confirm under /api/v1, and the queue verbs that were missing
+- :need:`I8 <DEC_ADR_045_I8>`: ADR-045 increment 8: invariant ask, its file, the store, the steps a question goes through, its two checks, and how the answer finds the agent
+- :need:`I9 <DEC_ADR_045_I9>`: ADR-045 increment 9: a question's routes and types, its screen, and what ends the host's own question tool
+- :need:`I10 <DEC_ADR_045_I10>`: ADR-045 increment 10: a photo is drawn anew in the browser, checked again by its bytes, and a drawing keeps the picture under it
+- :need:`I11 <DEC_ADR_045_I11>`: ADR-045 increment 11: read aloud by the phone, recorded as plain sound, written down on the Mac by whisper.cpp behind the Transcriber port
+- :need:`I13 <DEC_ADR_045_I13>`: ADR-045 increment 13: a sign-off's screen, one list of ways for two screens, who can sign, and the passkey step every feature uses
+- :need:`I14 <DEC_ADR_045_I14>`: ADR-045 increment 14: a task's screen from the reads, its steps and their results, and what stops it with the ways to answer
+- :need:`I15 <DEC_ADR_045_I15>`: ADR-045 increment 15: a conversation read in pieces, one send for everything typed, and a head and a foot that fold while the user reads
+- :need:`I16 <DEC_ADR_045_I16>`: ADR-045 increment 16: the catalogue of settings, what an entry says, how the orders compare, and who may ask it
+- :need:`I17 <DEC_ADR_045_I17>`: ADR-045 increment 17: a change is planned as a value, asked of whoever may allow it, written line by line and committed; the landing walks two whole configurations
+- :need:`I18 <DEC_ADR_045_I18>`: ADR-045 increment 18: the settings' routes, the four boards, the passkey as a part of the host, alerts on this phone, and a task's own model and effort
+- :need:`I19 <DEC_ADR_045_I19>`: ADR-045 increment 19: coding rules, phones and passkeys, each through its own command and one signed run
+- :need:`I20 <DEC_ADR_045_I20>`: ADR-045 increment 20: the reader's driver, the tree a page becomes, what is kept of a build, and when one runs
+- :need:`I21 <DEC_ADR_045_I21>`: ADR-045 increment 21: the documents' routes and types, a long page in parts, Mermaid in a frame of its own file, PlantUML drawn twice
+- :need:`I22 <DEC_ADR_045_I22>`: ADR-045 increment 22: one index over all projects, a comparison that goes into a need, and what the user last saw
+- :need:`I23 <DEC_ADR_045_I23>`: ADR-045 increment 23: two questions asked of the needs, boxes placed by arithmetic of our own, and the same parts as a list beside them
+- :need:`I24 <DEC_ADR_045_I24>`: ADR-045 increment 24: a note is a record first, filed by one command that can be repeated, tried until it is in, and marked where it was made
+- :need:`I26 <DEC_ADR_045_I26>`: ADR-045 increment 26: inspections, leftovers, a new conversation, a task added words first, the week's budget, and the line that splits
+- :need:`I27 <DEC_ADR_045_I27>`: ADR-045 increment 27: a table that names every old thing's new place, the list shown on the phone and answered there, then the swap in one change
+
+.. toctree::
+   :maxdepth: 1
+
+   ADR-045/I1
+   ADR-045/I5
+   ADR-045/I8
+   ADR-045/I13
+   ADR-045/I17
+   ADR-045/I21
+   ADR-045/I26
 
 .. _adr-045-increments:
 
 Increments
 ----------
 
-Built in 13 sessions (:ref:`ruling 31 <adr-045-ruling-31>`), documents first, scoped
-tests, each session landing on its own. "Phone" means the increment owes a look on
-the user's phone, light and dark. All are queued by :ref:`ruling 29
-<adr-045-ruling-29>`; none is built.
+Built documents first, with scoped tests: what is marked **Built.** in one session
+(:ref:`ruling 32 <adr-045-ruling-32>`), the rest in three more, one after the other
+(:ref:`ruling 39 <adr-045-ruling-39>`, :ref:`what each takes <adr-045-three-sessions>`). "Phone" means it owes a look on the
+user's phone, light and dark. All were queued by :ref:`ruling 29 <adr-045-ruling-29>`.
 
 .. list-table::
    :header-rows: 1
@@ -112,25 +153,26 @@ the user's phone, light and dark. All are queued by :ref:`ruling 29
      - Done when
      - Needs
    * - 1
-     - ``guidelines amend``; the two statements and the wider ``applies_to``,
+     - **Built.** ``guidelines amend``; the two statements and the wider ``applies_to``,
        signed by the user (D4); ``registries.presence`` as a list (D15)
      - unsigned or declined it writes nothing; signed, both rules read as
        proposed, the checklist is rendered, and a verdict on the old words is
        asked again; a plug-in missing from its registry is found
      - (none)
    * - 2
-     - The node adapter reads coverage and test counts (BUG_018), and build and
+     - **Built.** The node adapter reads coverage and test counts (BUG_018), and build and
        lint findings (D15)
      - a sample TypeScript project meets and misses the floor, and each failure
        names file and figure
      - (none)
    * - 3
-     - Whole-suite evidence for every ecosystem (IDEA_036, D15)
-     - a sweep runs both suites; a red one in the second fails
-       ``test.all_pass`` for its files
+     - **Built.** Whole-suite evidence for every ecosystem (IDEA_036, D15)
+     - a sweep runs and keeps both suites, a red one in the second is filed;
+       a red run of the second fails ``test.all_pass`` for its files, whatever
+       ran after it
      - 2
    * - 4
-     - The shell: ``oracle-app/``, its layers, SDK and plug-in registry, the
+     - **Built.** The shell: ``oracle-app/``, its layers, SDK and plug-in registry, the
        contract, ``/api/v1/meta``, serving, the policy, the tokens, the header
        and its three tabs, each saying what the old page still does (D1, D2,
        D14)
@@ -141,7 +183,7 @@ the user's phone, light and dark. All are queued by :ref:`ruling 29
        Phone
      - 1, 2
    * - 5
-     - What is true: ``oracle/lines``, ``/api/v1/lines``, the history file (D3)
+     - **Built.** What is true: ``oracle/lines``, ``/api/v1/lines``, the history file (D3)
      - for each stop of D3's table a recorded machine state gives exactly that
        stop; a followed start with no window is never "running" but "reopening by itself"
        while a try is due and "stuck, it waits for you" with its reason once none
@@ -150,7 +192,7 @@ the user's phone, light and dark. All are queued by :ref:`ruling 29
        a failed one is "can never start"; a project held by windows says so
      - 4
    * - 6
-     - The lines drawn: first the description of D24 moved into oracle-panel.rst,
+     - **Built.** The lines drawn: first the description of D24 moved into oracle-panel.rst,
        then all queues, scrolled back, one project (boards 1, 2, 4), without "Add a
        task" and with the allowance as plain text (D17)
      - increment 1's words are signed and the panel page holds the line's design
@@ -159,13 +201,13 @@ the user's phone, light and dark. All are queued by :ref:`ruling 29
        Phone
      - 5
    * - 7
-     - A stop's sheet and its actions (board 3; IDEA_083's yield and done with
+     - **Built.** A stop's sheet and its actions (board 3; IDEA_083's yield and done with
        it); what is not drawn yet opens today's page
      - every action of D3's table runs through the confirm and is refused when
        the state moved; none is offered that its command would refuse. Phone
      - 6
    * - 8
-     - A question as a record: ``core/questions``, ``domains/questions``,
+     - **Built.** A question as a record: ``core/questions``, ``domains/questions``,
        ``invariant ask``, what an incomplete one is refused for, delivery to a
        waiting, idle or reopened session, the landing check, the agents'
        templates (D18, D19, D21)
@@ -175,7 +217,7 @@ the user's phone, light and dark. All are queued by :ref:`ruling 29
        alone; an answer no person gave is refused
      - 4
    * - 9
-     - A question in the oracle: its card first of what waits, the question
+     - **Built.** A question in the oracle: its card first of what waits, the question
        whole with its pictures, texts and pages, a choice, own words, asking
        back, putting off, "answered at the Mac"; from here on the host's bare
        question tool is refused (D18, D20, D22)
@@ -184,12 +226,12 @@ the user's phone, light and dark. All are queued by :ref:`ruling 29
        open; nothing answers by itself. Phone
      - 6, 8
    * - 10
-     - A photo, or a drawing over a picture the agent sent (D22)
+     - **Built.** A photo, or a drawing over a picture the agent sent (D22)
      - the agent opens what was sent; a photo carries no place or camera data; an
        oversized or disguised file is refused. Phone
      - 9
    * - 11
-     - Speaking: the question read aloud, a spoken answer written down, read back
+     - **Built.** Speaking: the question read aloud, a spoken answer written down, read back
        and confirmed; the alert that offers it (D23)
      - what was heard counts only after a yes; "no", silence and noise are no yes;
        no sound leaves the Mac and the phone; the offer comes only at a
@@ -197,7 +239,7 @@ the user's phone, light and dark. All are queued by :ref:`ruling 29
        voice. Phone
      - 9
    * - 12
-     - The second round of the mockup, with the user (D17), adding a task and the
+     - **Built.** The second round of the mockup, with the user (D17), adding a task and the
        week's allowance among it; no code
      - the user approved boards for every screen D17 names, copied into
        oracle-panel.rst
@@ -215,56 +257,59 @@ the user's phone, light and dark. All are queued by :ref:`ruling 29
        detail runs. Phone
      - 13; ADR-044 inc 5
    * - 15
-     - The conversation, sending, Stop, slash commands, questions, permissions
+     - The conversation, sending, Stop, slash commands, questions, permissions. Its engine is
+       built (``oracle/conversations``), its screen is not
      - ADR-029's acceptance, item by item, in the app. Phone
      - 14
    * - 16
-     - The catalogue: ``core/settings``, every key named, ordered and locked;
+     - **Built.** The catalogue: ``core/settings``, every key named, ordered and locked;
        ``config show`` in plain words; ``/api/v1/settings`` (D5, D8)
      - no key without an entry; each order's looser and tighter side proven;
        the page and ``config show`` say the same value and source
      - 4
    * - 17
-     - ``config set``, signed when locked, for one project and for all; the
+     - **Built.** ``config set``, signed when locked, for one project and for all; the
        landing check, the hook, the Mac's own file (D6, D7)
      - a tightening writes and commits with no signature; a loosening from the
        oracle writes nothing until signed; at a terminal the typed confirmation is
        asked and kept, and lands; one with neither fails the landing, whoever
        wrote it; five projects take one signature, and no log names
        another project; a dirty file writes nothing and spends nothing
-     - 16; ADR-044 inc 6
+     - 16 (:need:`DEC_ADR_045_I17` takes what it needs of ADR-044's increment 6)
    * - 18
-     - The settings screens (boards 5 to 8), alerts on this phone
+     - The settings screens (boards 5 to 8), alerts on this phone. Built but for a waiting
+       task's model and effort and the routes of the alerts
      - every setting shows and changes; a locked one cannot be saved without
-       the passkey; "all projects" says which one failed. Phone
-     - 13, 17
+       the passkey; "all projects" says which one failed; a dangerous change says so
+       on both boards; a waiting task's model and effort change (ruling 33). Phone
+     - 7, 17 (not 13: :need:`DEC_ADR_045_I18`)
    * - 19
      - Coding rules, pairing and passkeys from the page: loosen, retire, except,
        amend, add; pair and remove a phone; revoke a passkey
      - each writes only what was signed; a removed phone is out at once; the
        last passkey cannot be revoked from the page. Phone
-     - 18
+     - 12, 18
    * - 20
-     - The reader: the driver, landed builds, the tree, the books,
+     - **Built.** The reader: the driver, landed builds, the tree, the books,
        ``/api/v1/documents`` (D9, D10)
      - every registered project is read or says why not; a page built to attack
        (scripts, handlers, frames, styles) shows its text and runs nothing; the
        projects' own files are untouched
      - 4
    * - 21
-     - Reading (boards 9 and 11): the books, a page, Mermaid in its frame,
+     - **Built.** Reading (boards 9 and 11): the books, a page, Mermaid in its frame,
        PlantUML in both palettes (D11)
      - a page reads well on a phone, light and dark; a hostile diagram reaches
        neither the page nor the network. Phone
      - 20
    * - 22
-     - Search over all projects (board 10); what is new; drafts with their
+     - **Built.** Search over all projects (board 10); what is new; drafts with their
        changes marked (board 13)
      - a word is found in every project that has it; only changed blocks are
        marked; a draft that does not build says so. Phone
      - 21
    * - 23
-     - Structure diagrams with Cytoscape.js (D11): what a decision changes, what
+     - **Built.** Structure diagrams with Cytoscape.js (D11): what a decision changes, what
        shaped a part; one page of this repository moved from its drawing to
        links
      - the parts shown are exactly the needs' links; every view is also a list.
@@ -275,7 +320,7 @@ the user's phone, light and dark. All are queued by :ref:`ruling 29
      - a note reaches the backlog of a free project and waits for a busy one,
        never lost; it reaches a running session; both ways between task and
        page. Phone
-     - 7, 15, 21
+     - 7, 21; 15 for the running session alone
    * - 25
      - The Sphinx theme (D13). **Built.** by :need:`DEC_ADR_047_D5`
      - this repository's documents build strictly with it, light and dark, with
@@ -292,3 +337,9 @@ the user's phone, light and dark. All are queued by :ref:`ruling 29
      - all fifteen items true and shown to the user; their yes; nothing of the
        old page is left
      - every one above; the user
+   * - 28
+     - Parallel tracks switched from the app, and why a task waits (board 28,
+       :need:`DEC_ADR_045_I26`); not part of the swap
+     - ADR-046's plan is what the sheet shows; nothing starts before the passkey;
+       each reason a task waits is said on its stop. Phone
+     - 26; ADR-046 inc 8

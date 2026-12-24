@@ -5,6 +5,9 @@ reach every session's processes, not only those of the session that runs them
 (BUG_202, ADR-042 D13). :func:`machine_wide` reads one shell call and answers
 the first such kill in it, or ``None``; the rule
 ``session.no_machine_wide_kill`` in ``core/rules`` words the refusal.
+:func:`closes_a_session` reads the same call for the one command that ends a
+session's window by the session's name, which its user alone asks for
+(ADR-045 I7); ``session.no_window_close`` words that one.
 
 **What counts.** ``pkill`` and ``killall`` picking by a pattern, a name, a
 user or a terminal; ``kill`` given what ``pgrep``, ``pidof`` or a
@@ -34,6 +37,7 @@ from __future__ import annotations
 import signal
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 
 from . import shell
 
@@ -85,6 +89,35 @@ def _first(script: str, depth: int) -> WideKill | None:
                 return found
         stages.append(simple)
     return None
+
+
+def closes_a_session(command: str) -> str | None:
+    """The first ``invariant oracle close-host --session`` in ``command``, as
+    written, or ``None``. Every program is asked, those inside its substitutions
+    and the scripts it hands to a shell included (``shell.program_lines``)."""
+    return next((shell.written((program.name, *program.args))
+                 for line in shell.program_lines(command) for program in line
+                 if _closes(program)), None)
+
+
+#: What runs invariant by another name, with ``invariant`` or its module among
+#: the words after it. ``python3.14`` is read as ``python``.
+_LAUNCHERS = frozenset({"python", "uv", "uvx", "pipx"})
+_INVARIANT = frozenset({"invariant", "invariant.cli", "invariant.cli.main"})
+
+
+def _closes(program: shell.Program) -> bool:
+    words = (program.name, *program.args)
+    if program.name.rstrip("0123456789.") in _LAUNCHERS:
+        at = next((n for n, word in enumerate(words)
+                   if PurePosixPath(word).name in _INVARIANT), len(words))
+        words = words[at:]
+    elif program.name != "invariant":
+        return False
+    at = next((n for n in range(len(words) - 1)
+               if words[n:n + 2] == ("oracle", "close-host")), None)
+    # The option may be cut short: ``--se`` already names no other.
+    return at is not None and any(word.startswith("--se") for word in words[at + 2:])
 
 
 # -- signals ----------------------------------------------------------------

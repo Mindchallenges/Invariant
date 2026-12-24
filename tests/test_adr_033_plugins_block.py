@@ -237,8 +237,8 @@ class TestTheToyLoads:
         assert block.tier_bundles[1].grants == ("example-feature.use",)
         assert [p.id for p in block.build_profiles] == ["lite", "full"]
         assert block.removal_selector == "tests/removal_test.py::test_{mode}[{plugin}]"
-        assert block.registry("presence").entry == r"^(?P<id>[a-z0-9-]+)$"
-        assert block.registry("tiers").path is None
+        assert [r.entry for r in block.registry("presence")] == [r"^(?P<id>[a-z0-9-]+)$"]
+        assert block.registry("tiers") == ()
         assert block.namespaces[0].kind == "settings"
 
     def test_each_entry_is_read(self):
@@ -855,8 +855,9 @@ class TestAdapterTestGlobs:
              ["latest.py", "pkg/contest.py", "testing_utils.py"]),
             ("dart", ["test/a_test.dart", "integration_test/a.dart", "test_driver/a.dart"],
              ["lib/src/latest.dart"]),
-            ("node", ["a.test.ts", "x/a.spec.jsx", "__tests__/a.js", "x/__tests__/b.tsx"],
-             ["latest.ts", "x/spec.ts"]),
+            ("node", ["a.test.ts", "x/a.spec.jsx", "__tests__/a.js", "x/__tests__/b.tsx",
+                      "a.test.mjs", "x/a.spec.cts"],
+             ["latest.ts", "x/spec.ts", "latest.mjs"]),
             ("swift_xcode", ["AppTests/A.swift", "x/AppTests.swift", "ATests.swift"],
              ["TestHarness.swift"]),
         ],

@@ -1,0 +1,18 @@
+.box {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  font-size: var(--type-row-most);
+  gap: var(--gap);
+  justify-self: stretch;
+  line-height: 1.375;
+  min-height: var(--target-min);
+}
+
+.mark {
+  align-items: center;
+  color: var(--color-dim);
+  display: flex;
+  font-size: var(--type-second-line-most);
+  margin-inline-start: auto;
+}

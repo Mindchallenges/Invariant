@@ -30,5 +30,12 @@
    the request and the note, so a caller tells a decline from every other
    refusal
 
+   ``Part``, one project's share of a signed change
+   (``patterns.rst#domain.value-object``): its identity, its file before and
+   after and sixteen random digits, whose fingerprint alone is in the plan, so a
+   record in one project's log tells no reader which other projects it was for;
+   ``own_part`` proves a logged record is about the project that asks
+   (:need:`DEC_ADR_045_I17`)
+
    **Never does:** read or write a file; ask anyone anything; implement a
    cryptographic primitive (``hashlib`` and ``cryptography`` do)

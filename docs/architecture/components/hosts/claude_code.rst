@@ -105,3 +105,8 @@ purpose — ``render_lines`` answers a question somebody asked and lists every
 entry, ``summary_lines`` is injected into every turn and is capped at two lines —
 but they count from the same ``progress()``, which is what makes them unable to
 disagree.
+
+``build_context`` also names each question the session has asked its user that is open, or
+answered and not read, with the command to run (:need:`DEC_ADR_045_I8`). The lines are the
+CLI's (``Context.question_lines``). ``question_tool`` names ``AskUserQuestion`` as Claude Code's
+own way to ask, which ``questions.filed`` refuses where a paired device can show a filed one.

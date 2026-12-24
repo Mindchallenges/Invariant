@@ -1,0 +1,34 @@
+.inside {
+  display: grid;
+  gap: var(--gap-wide);
+  grid-template-columns: minmax(0, 1fr);
+  outline: none;
+  overflow-wrap: anywhere;
+}
+
+.project {
+  font-weight: var(--weight-800);
+}
+
+.stands {
+  font-size: var(--type-row-least);
+  font-weight: var(--weight-700);
+  line-height: 1.375;
+}
+
+.means {
+  font-size: var(--type-row-most);
+  line-height: 1.47;
+}
+
+.acts {
+  display: grid;
+  gap: var(--gap);
+}
+
+.facts {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+  line-height: 1.45;
+  list-style: none;
+}

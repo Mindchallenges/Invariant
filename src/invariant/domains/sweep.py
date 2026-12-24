@@ -13,6 +13,13 @@ tracked change (ruling 11). And it never writes outside the stores the
 manifest declares (``paths.sweeps``, ``items.path``), never commits anything
 it did not write, and never pushes.
 
+Where the project declares several ecosystems, each one's suite is run in
+declared order (DEC_ADR_045_I3), the primary's as above and every further one
+through the same seam with its own command, adapter and result folder. What it
+found is compared, settled and filed by itself. A further suite that could not
+be started is recorded as such, with the reason, and never costs the sweep the
+rest of its record.
+
 Where the guidelines ruleset's plugins map names a plug-in, the sweep also
 runs the removal matrix (ADR-033 D16, D19; DEC_ADR_033_I4): each run
 ``core/rules.removal_matrix`` names, alone, after the suite, recorded in the
@@ -46,6 +53,8 @@ from ..core.privacy import PrivacyScanner
 from ..core.rules import removal_matrix, sweep_below_floor
 from ..core.store import JsonStore
 from .pipeline import (
+    SuiteNotMeasured,
+    ecosystem_of,
     fresh_bundle,
     joined_selectors,
     last_line,
@@ -126,9 +135,7 @@ class SweepDomain:
         #: ADR-041 D11), so the domain looks up no concrete adapter for a
         #: target itself. A caller injecting none gets the registry's lookup.
         self.adapter_for = adapter_for or _registry_lookup(manifest)
-        # The sweep holds the PRIMARY ecosystem's suite: its flat commands and
-        # its adapter (ADR-013 D6). A further ecosystem's whole suite is not
-        # swept yet, and the ADR says so rather than this line implying it.
+        #: The primary ecosystem's adapter; :meth:`_adapter_of` answers for any.
         self.adapter = adapter or self.adapter_for(manifest.primary_ecosystem)
         self.today = today or core.utc_today()
         self.root = Path(manifest.root)
@@ -142,7 +149,9 @@ class SweepDomain:
     # -- reads ---------------------------------------------------------
 
     def records(self, ref: str = "HEAD") -> tuple[list[core.SweepRecord], list[str]]:
-        read = core.read_records(self.root, ref, self.directory)
+        read = core.read_records(
+            self.root, ref, self.directory, self.manifest.primary_ecosystem
+        )
         if read is None:
             raise UsageError(f"git could not read {ref!r} here, so no sweep record can be read")
         return read
@@ -259,66 +268,84 @@ class SweepDomain:
         previous = core.latest(records, branch)
         notes = [f"unreadable sweep record skipped: {p}" for p in unreadable]
 
+        primary, *further = self.manifest.declared_ecosystems
         key = "coverage" if "coverage.meets_floor" in self.manifest.scheduled_gates() else "test"
-        outcome, stdout, stderr, measured, bundle = self._run_suite(key)
-        failing = self.adapter.failing_test_ids(stdout, stderr, bundle, root=self.root)
-        files, outside = self._relative(measured)
+        swept = [self._run_suite(primary, key)]
+        swept += [self._run_further(ecosystem, key, notes) for ecosystem in further]
         floor = float(self.manifest.get("methodology.gates.coverage_min", 0) or 0)
-
-        below_now = self._below(files) if key == "coverage" else {}
-        below_before = (
-            self._below(previous.files)
-            if previous is not None and previous.command == "coverage"
-            else None
-        )
         matrix = self._run_matrix(notes)
         builds, why = self._run_targets(notes)
-        found = core.diff(
+
+        # The matrices are compared with the primary's findings, since they run
+        # once a sweep whatever the ecosystems, and every further suite with the
+        # last sweep that ran it.
+        first = swept[0]
+        found = [core.diff(
             previous,
-            passed=outcome.passed,
-            failing=failing,
-            below_now=below_now,
-            below_before=below_before,
+            passed=first.suite.passed,
+            failing=first.suite.failing,
+            below_now=first.below,
+            below_before=self._below_before(
+                None if previous is None else previous.suite(primary), first.suite
+            ),
             removal_reds=core.removal_reds(matrix),
             leg_reds=core.leg_reds(builds),
             unjudged=core.leg_unjudged(builds),
-        )
-        red_again = None
-        if core.needs_reruns(found):
-            red_again = {}
-            for test_id in found.new_test_ids:
-                answer = self._red_alone(test_id)
-                if answer is None:
-                    notes.append(f"{test_id} could not be re-run alone; kept as red")
-                else:
-                    red_again[test_id] = answer
-        settled = core.settle(found, red_again)
-        kinds = {key.partition(":")[0] for key in found.unbaselined}
-        notes += dict.fromkeys(note for kind, note in _UNBASELINED.items() if kind in kinds)
+            primary=primary,
+        )]
+        for each in swept[1:]:
+            last_run = core.last_run_of(records, branch, each.ecosystem)
+            before = None if last_run is None else last_run.suite(each.ecosystem)
+            found.append(core.suite_diff(
+                before,
+                each.suite,
+                below_now=each.below,
+                below_before=self._below_before(before, each.suite),
+                red_key=each.red_key,
+            ))
+        settled = [self._settle(each, diff, notes) for each, diff in zip(swept, found)]
+        self._note_untold(swept, found, notes)
 
-        open_items = [] if found.baseline else self._open_items()
-        to_file, claimed = core.dedup(settled.to_file, open_items)
-        _, known = core.dedup(found.still_broken, open_items)
-        known_keys = {k["key"] for k in known}
-        still = claimed + known + [
-            {"key": k, "item": None, "status": None, "regression": False}
-            for k in found.still_broken
-            if k not in known_keys
-        ]
+        open_items = [] if previous is None else self._open_items()
+        to_file: list[list[str]] = []
+        still: list[dict] = []
+        for diff, done in zip(found, settled):
+            keys, claimed = core.dedup(done.to_file, open_items)
+            _, known = core.dedup(diff.still_broken, open_items)
+            known_keys = {k["key"] for k in known}
+            to_file.append(keys)
+            still += claimed + known + [
+                {"key": k, "item": None, "status": None, "regression": False}
+                for k in diff.still_broken
+                if k not in known_keys
+            ]
 
         # Every hash below is written short, the previous one included: a
         # record committed before BUG_090 holds a full one, and copying it
         # forward would put forty hex digits back in the record and the items.
         last = core.short_hash(previous.head) if previous else None
         rng = f"{last or ''}..{head}"
-        context = _Context(
-            self.today.isoformat(), key, outcome, rng, floor, below_now, why, builds or []
-        )
-        filed, item_paths = self._file(to_file, context, settled, dry_run)
+        filed: list[dict] = []
+        item_paths: list[str] = []
+        for each, keys, done in zip(swept, to_file, settled):
+            context = _Context(
+                self.today.isoformat(),
+                self.manifest.command_key(each.suite.command, each.ecosystem),
+                each.suite, rng, floor, each.below, each.red_key, why, builds or [],
+            )
+            new, paths = self._file(keys, context, done, dry_run)
+            filed += new
+            item_paths += [path for path in paths if path not in item_paths]
 
-        recorded_failing = (
-            None if failing is None else [t for t in failing if t not in settled.flaky]
-        )
+        parts = {
+            each.ecosystem: replace(
+                each.suite,
+                failing=_without(each.suite.failing, done.flaky),
+                flaky=list(done.flaky),
+            )
+            for each, done in zip(swept, settled)
+        }
+        own = parts.pop(primary)
         record = core.SweepRecord(
             seq=(previous.seq + 1) if previous else 1,
             ran_on=self.today.isoformat(),
@@ -326,35 +353,37 @@ class SweepDomain:
             head=head,
             previous=last,
             command=key,
-            executed=outcome.total,
-            failed=outcome.failed,
-            passed=outcome.passed,
-            failing=recorded_failing,
-            flaky=list(settled.flaky),
-            files=files,
+            executed=own.executed,
+            failed=own.failed,
+            passed=bool(own.passed),
+            failing=own.failing,
+            flaky=own.flaky,
+            files=own.files,
             floor=floor,
-            hazards=[h.id for h in outcome.hazards],
+            hazards=own.hazards,
             filed=[{"key": f["key"], "item": f["item"]} for f in filed],
             still_broken=[{"key": s["key"], "item": s["item"], "status": s["status"]} for s in still],
-            recovered=list(found.recovered),
+            recovered=_all_of(found, "recovered"),
             removal=matrix,
             builds=builds,
+            primary=primary,
+            suites=parts or None,
         )
         record_path = f"{self.directory}/{record.name}"
         report = SweepReport(
             record=record,
             record_path=record_path,
-            baseline=found.baseline,
+            baseline=previous is None,
             dry_run=dry_run,
-            current=list(found.current),
+            current=_all_of(found, "current"),
             filed=filed,
             still_broken=still,
-            recovered=list(found.recovered),
-            unbaselined=list(found.unbaselined),
-            flaky=list(settled.flaky),
-            over_cap=settled.over_cap,
+            recovered=_all_of(found, "recovered"),
+            unbaselined=_all_of(found, "unbaselined"),
+            flaky=_all_of(settled, "flaky"),
+            over_cap=any(done.over_cap for done in settled),
             unreadable=list(unreadable),
-            outside_project=outside,
+            outside_project=sum(each.outside for each in swept),
             notes=notes,
         )
         if not dry_run:
@@ -377,32 +406,147 @@ class SweepDomain:
         with turn.taken(run) as held:
             yield held.running(self.runner)
 
-    def _run_suite(self, key: str):
-        """One run of the configured command, through the shared seam (D4 step 2)."""
-        bundle = self._bundle(key)
-        command = self.manifest.command_for(key, result_bundle=str(bundle))
-        if key == "coverage":
-            with self._in_turn(self.adapter) as runner:
-                run = measure_coverage(
-                    self.manifest, self.adapter, command, bundle, self.root, runner=runner
-                )
-            return run.outcome, run.stdout, run.stderr, run.measured, bundle
-        with self._in_turn(self.adapter) as runner:
-            proc = runner(command, self.root)
-        outcome = self.adapter.command_reading(command).applied(self.adapter.annotate(
-            self.adapter.read_run(proc.stdout, proc.stderr, proc.returncode, bundle=bundle),
-            self.root,
-        ))
-        if outcome.total == 0:
-            raise UsageError(
-                "the sweep's test run executed no tests, so it describes nothing.\n"
-                f"  exit: {proc.returncode}\n"
-                "  Usually a build or launch failure. Nothing was recorded and "
-                "nothing was filed."
-            )
-        return outcome, proc.stdout, proc.stderr, {}, bundle
+    def _suite_bundle(self, kind: str, ecosystem: str) -> Path:
+        """A suite's result folder: a further ecosystem's is its own."""
+        further = ecosystem != self.manifest.primary_ecosystem
+        return self._bundle(f"{kind}-{ecosystem}" if further else kind)
 
-    def _red_alone(self, test_id: str) -> bool | None:
+    def _run_suite(self, ecosystem: str, key: str) -> _Swept:
+        """One run of an ecosystem's configured command, through the shared seam
+        (D4 step 2), or a refusal where it ended with nothing to record."""
+        adapter = self._adapter_of(ecosystem)
+        bundle = self._suite_bundle(key, ecosystem)
+        command = self.manifest.command_for(key, ecosystem, result_bundle=str(bundle))
+        measured: dict[str, float] = {}
+        if key == "coverage":
+            with self._in_turn(adapter) as runner:
+                run = measure_coverage(
+                    self.manifest, adapter, command, bundle, self.root, runner=runner,
+                    ecosystem=ecosystem,
+                )
+            outcome, stdout, stderr, measured = run.outcome, run.stdout, run.stderr, run.measured
+        else:
+            with self._in_turn(adapter) as runner:
+                proc = runner(command, self.root)
+            stdout, stderr = proc.stdout, proc.stderr
+            outcome = adapter.command_reading(command).applied(adapter.annotate(
+                adapter.read_run(stdout, stderr, proc.returncode, bundle=bundle),
+                self.root,
+            ))
+            if outcome.total == 0:
+                raise SuiteNotMeasured(
+                    "the sweep's test run executed no tests, so it describes nothing.\n"
+                    f"  exit: {proc.returncode}\n"
+                    "  Usually a build or launch failure. Nothing was recorded and "
+                    "nothing was filed.",
+                    exit_code=proc.returncode,
+                    outcome=outcome,
+                )
+        files, outside = self._relative(measured)
+        suite = core.SuiteRun(
+            command=key,
+            executed=outcome.total,
+            failed=outcome.failed,
+            passed=outcome.passed,
+            failing=adapter.failing_test_ids(stdout, stderr, bundle, root=self.root),
+            files=files,
+            hazards=[h.id for h in outcome.hazards],
+        )
+        return _Swept(
+            ecosystem, suite, self._red_key(ecosystem), self._below(files), outside,
+            exit_code=outcome.exit_code,
+        )
+
+    def _run_further(self, ecosystem: str, key: str, notes: list[str]) -> _Swept:
+        """A further ecosystem's suite, whatever becomes of it (DEC_ADR_045_I3).
+
+        One that could not be started is ``unrun`` with the reason; one that
+        ended with nothing to record is red. Neither stops the sweep. What is
+        kept says no more than that: a refusal's own words carry a resolved
+        command, and so a path no committed record may hold.
+        """
+        adapter = self._adapter_of(ecosystem)
+        if key == "coverage" and not adapter.coverage_applicable:
+            key = "test"
+
+        def became(suite: core.SuiteRun) -> _Swept:
+            return _Swept(ecosystem, suite, self._red_key(ecosystem))
+
+        def unrun(why: str) -> _Swept:
+            notes.append(f"{ecosystem}'s suite was not run: {why}")
+            return became(core.SuiteRun(command=key, outcome=core.UNRUN, why=why))
+
+        named = self.manifest.command_key(key, ecosystem)
+        if not self.manifest.command_template(key, ecosystem):
+            return unrun(f"{named} is not set")
+        try:
+            swept = self._run_suite(ecosystem, key)
+        except SuiteNotMeasured as exc:
+            if exc.exit_code == _NOT_FOUND:
+                return unrun(_NOT_INSTALLED)
+            read = exc.outcome
+            measured_nothing = read.total or read.passed
+            return became(core.SuiteRun(
+                command=key,
+                why=f"it ended with exit {exc.exit_code} and "
+                + ("its coverage could not be read" if measured_nothing else "ran no test"),
+                executed=read.total,
+                failed=read.failed,
+                passed=False,
+                hazards=[h.id for h in read.hazards],
+            ))
+        except (ManifestError, UsageError):
+            return unrun(f"{named} could not be resolved here")
+        except OSError:
+            return unrun(f"{named} could not be started")
+        return unrun(_NOT_INSTALLED) if swept.exit_code == _NOT_FOUND else swept
+
+    def _red_key(self, ecosystem: str) -> str:
+        """The key of a red whose tests have no names, the ecosystem's own."""
+        if ecosystem == self.manifest.primary_ecosystem:
+            return core.SUITE_RED
+        return core.suite_red_key(ecosystem)
+
+    def _below_before(
+        self, before: core.SuiteRun | None, now: core.SuiteRun
+    ) -> dict[str, float] | None:
+        """The held files under the floor when this suite last ran, by today's
+        policy; ``None`` where there is no figure to compare. A coverage run
+        that measured nothing says nothing about a file either, so what was
+        below is not read as recovered."""
+        if before is None or not before.measured or (now.measured and not now.files):
+            return None
+        return self._below(before.files)
+
+    def _settle(self, swept: _Swept, found: core.Diff, notes: list[str]) -> core.Settled:
+        """A suite's new reds, each run again alone by its own adapter."""
+        red_again = None
+        if core.needs_reruns(found):
+            red_again = {}
+            for test_id in found.new_test_ids:
+                answer = self._red_alone(swept.ecosystem, test_id)
+                if answer is None:
+                    notes.append(f"{test_id} could not be re-run alone; kept as red")
+                else:
+                    red_again[test_id] = answer
+        return core.settle(found, red_again, swept.red_key)
+
+    @staticmethod
+    def _note_untold(swept: list[_Swept], found: list[core.Diff], notes: list[str]) -> None:
+        """Say which findings are told and not filed, for want of a sweep to
+        compare them with. A whole first sweep says so itself."""
+        kinds = {key.partition(":")[0] for diff in found for key in diff.unbaselined}
+        notes += dict.fromkeys(note for kind, note in _UNBASELINED.items() if kind in kinds)
+        if found[0].baseline:
+            return
+        notes += [
+            f"{each.ecosystem}'s suite was swept for the first time, so its "
+            f"{len(diff.current)} finding(s) are told and not filed: {', '.join(diff.current)}"
+            for each, diff in zip(swept[1:], found[1:])
+            if diff.baseline and diff.current
+        ]
+
+    def _red_alone(self, ecosystem: str, test_id: str) -> bool | None:
         """Whether a new red is red again when run alone; ``None`` if it cannot be run.
 
         The selector is the adapter's to build from the ``test_one`` template
@@ -412,18 +556,32 @@ class SweepDomain:
         matched nothing, so it is read as red. Nor is one carrying a hazard,
         on its output or its command (ADR-041 D6).
         """
-        selector = self.adapter.selector_for(test_id, self.manifest.command_template("test_one"))
+        selector = self._adapter_of(ecosystem).selector_for(
+            test_id, self.manifest.command_template("test_one", ecosystem)
+        )
         if selector is None:
             return None
-        bundle = self._bundle("rerun")
+        read = self._run_alone("rerun", ecosystem, selector)
+        return None if read is None else not read.trustworthy
+
+    def _run_alone(self, kind: str, ecosystem: str, selector: str):
+        """One run of the ecosystem's ``test_one`` over ``selector``, read by its
+        adapter from the output and the resolved command (ADR-041 D6); ``None``
+        where the command cannot be formed."""
+        adapter = self._adapter_of(ecosystem)
+        bundle = self._suite_bundle(kind, ecosystem)
         try:
             command = self.manifest.command_for(
-                "test_one", result_bundle=str(bundle),
-                selector=joined_selectors(self.adapter, [selector]),
+                "test_one", ecosystem, result_bundle=str(bundle),
+                selector=joined_selectors(adapter, [selector]),
             )
         except (ManifestError, UsageError):
             return None
-        return not self._read_alone(command, bundle).trustworthy
+        with self._in_turn(adapter) as runner:
+            proc = runner(command, self.root)
+        return adapter.command_reading(command).applied(
+            adapter.read_run(proc.stdout, proc.stderr, proc.returncode, bundle=bundle)
+        )
 
     def _run_matrix(self, notes: list[str]) -> list[dict] | None:
         """The removal matrix, each filled run alone (DEC_ADR_033_I4).
@@ -458,26 +616,15 @@ class SweepDomain:
 
     def _removal_alone(self, selector: str) -> bool | None:
         """Whether one filled removal run passes, spawned as ``invariant
-        pipeline test --selector`` spawns it, with no hazard on its output or
-        its command and tests executed; ``None`` if it cannot be run."""
-        bundle = self._bundle("removal")
+        pipeline test --selector`` spawns it, by the ecosystem that owns the
+        selector, with no hazard on its output or its command and tests
+        executed; ``None`` if it cannot be run."""
         try:
-            command = self.manifest.command_for(
-                "test_one", result_bundle=str(bundle),
-                selector=joined_selectors(self.adapter, [selector]),
-            )
-        except (ManifestError, UsageError):
+            ecosystem = ecosystem_of(self.manifest, [selector])
+        except UsageError:
             return None
-        return self._read_alone(command, bundle).trustworthy
-
-    def _read_alone(self, command: str, bundle: Path):
-        """One run of ``test_one`` alone, read by the adapter from its output
-        and its resolved command (ADR-041 D6)."""
-        with self._in_turn(self.adapter) as runner:
-            proc = runner(command, self.root)
-        return self.adapter.command_reading(command).applied(
-            self.adapter.read_run(proc.stdout, proc.stderr, proc.returncode, bundle=bundle)
-        )
+        read = self._run_alone("removal", ecosystem, selector)
+        return None if read is None else read.trustworthy
 
     def _run_targets(self, notes: list[str]) -> tuple[list[dict] | None, dict[str, str]]:
         """The target matrix (ADR-041 D3, D4): each declared target's build, then
@@ -547,9 +694,8 @@ class SweepDomain:
         )
 
     def _adapter_of(self, ecosystem: str):
-        """The adapter that reads a target's legs: the sweep's own for the
-        primary, a further ecosystem's from the injected ``adapter_for``,
-        asked once per sweep."""
+        """An ecosystem's adapter: the sweep's own for the primary, a further
+        one's from the injected ``adapter_for``, asked once per sweep."""
         if ecosystem not in self._adapters:
             self._adapters[ecosystem] = self.adapter_for(ecosystem)
         return self._adapters[ecosystem]
@@ -659,6 +805,41 @@ class SweepDomain:
             report.commit_error = output or "git commit failed"
 
 
+#: The shell's exit status for a program it could not find, which npm passes
+#: on for a package that is not installed.
+_NOT_FOUND = 127
+_NOT_INSTALLED = "its tools are not installed on this machine"
+
+
+@dataclass(frozen=True)
+class _Swept:
+    """One ecosystem's suite as this sweep ran it, before its reds are settled.
+
+    A value object (``patterns.rst#domain.value-object``): what the record will
+    hold of it, and what the comparison needs beside that.
+    """
+
+    ecosystem: str
+    suite: core.SuiteRun
+    #: The key of a red whose tests have no names (``core.suite_red_key``).
+    red_key: str
+    #: Its held files under the floor.
+    below: dict = field(default_factory=dict)
+    #: How many of its coverage rows lay outside the project.
+    outside: int = 0
+    exit_code: int | None = None
+
+
+def _without(failing: list[str] | None, flaky: list[str]) -> list[str] | None:
+    """The failing tests less those found flaky; ``None`` stays unknown."""
+    return None if failing is None else [test for test in failing if test not in flaky]
+
+
+def _all_of(parts: list, name: str) -> list[str]:
+    """One list of every ecosystem's, in declared order."""
+    return [key for part in parts for key in getattr(part, name)]
+
+
 def _registry_lookup(manifest) -> Callable[[str], Any]:
     """The adapter registry's lookup, told the docs project's source
     directory: what a caller injecting no ``adapter_for`` gets."""
@@ -670,11 +851,14 @@ class _Context:
     """What every filed item's body names about the run that found it."""
 
     ran_on: str
+    #: The manifest key of the command that ran, its ecosystem's own.
     command: str
-    outcome: object
+    suite: core.SuiteRun
     range: str
     floor: float
     below: dict
+    #: The key its red stands under where the failing tests have no names.
+    red_key: str = core.SUITE_RED
     #: Why each target leg that did not pass read as it did, by leg key.
     legs: dict = field(default_factory=dict)
     #: The target matrix's entries, which name a red integration leg's tests.
@@ -752,18 +936,18 @@ def _describe(key: str, ctx: _Context, settled: core.Settled) -> tuple[str, str]
     Each kind of key has its own describer, chosen by the key's prefix
     (:data:`_DESCRIBERS`), so a new kind of finding is a new entry there.
     """
-    outcome = ctx.outcome
+    suite = ctx.suite
     run = (
-        f"The {ctx.ran_on} sweep ran `commands.{ctx.command}`: "
-        f"{outcome.total if outcome.total is not None else '?'} executed, "
-        f"{outcome.failed if outcome.failed is not None else '?'} failing."
+        f"The {ctx.ran_on} sweep ran `{ctx.command}`: "
+        f"{suite.executed if suite.executed is not None else '?'} executed, "
+        f"{suite.failed if suite.failed is not None else '?'} failing."
     )
     tail = (
         f"\n\nCommit range since the last sweep: `{ctx.range}`. Filed by "
         "`invariant sweep run`; this key is not filed again while this item is open."
     )
-    if outcome.hazards:
-        tail += "\n\nHazards on the run: " + ", ".join(h.id for h in outcome.hazards) + "."
+    if suite.hazards:
+        tail += "\n\nHazards on the run: " + ", ".join(suite.hazards) + "."
     kind, _, named = key.partition(":")
     describer = _DESCRIBERS.get(kind, _describe_suite)
     return describer(named, _Telling(ctx, settled, run, tail))
@@ -809,12 +993,12 @@ def _describe_test(test_id: str, t: _Telling) -> tuple[str, str]:
 
 
 def _describe_floor(path: str, t: _Telling) -> tuple[str, str]:
-    ctx, outcome = t.ctx, t.ctx.outcome
+    ctx, suite = t.ctx, t.ctx.suite
     pct = ctx.below.get(path, 0.0)
     failing = (
-        f" The run that measured it had {outcome.failed} failing test(s), and "
+        f" The run that measured it had {suite.failed} failing test(s), and "
         "a test that aborts early lowers coverage it did not cause."
-        if outcome.failed
+        if suite.failed
         else ""
     )
     return (
@@ -824,21 +1008,25 @@ def _describe_floor(path: str, t: _Telling) -> tuple[str, str]:
     )
 
 
-def _describe_suite(_named: str, t: _Telling) -> tuple[str, str]:
+def _describe_suite(named: str, t: _Telling) -> tuple[str, str]:
+    # A further ecosystem's key ends in its name: ``suite:red:<ecosystem>``.
+    whose = named.partition(":")[2]
     if t.settled.over_cap:
         new = t.settled.reds
         return (
-            f"Sweep: {new} tests went red in one run",
+            f"Sweep: {new} {f'{whose} ' if whose else ''}tests went red in one run",
             f"{t.run} {new} tests failed that were not red at the last sweep, more "
             f"than the {core.RERUN_CAP} the sweep re-runs one by one, so this one "
             "item stands for all of them: the run looks systemic (a broken build, "
             "a fixture, an environment leak) rather than many independent defects."
             + t.tail,
         )
+    why = f" As recorded, {t.ctx.suite.why}." if t.ctx.suite.why else ""
     return (
-        "Sweep: the suite is red and its failing tests cannot be named",
-        f"{t.run} The adapter could not name the failing tests, so the run is filed "
-        "once, as `suite:red`." + t.tail,
+        f"Sweep: the {f'{whose} ' if whose else ''}suite is red and its failing tests "
+        + "cannot be named",
+        f"{t.run}{why} The adapter could not name the failing tests, so the run is filed "
+        f"once, as `{t.ctx.red_key}`." + t.tail,
     )
 
 

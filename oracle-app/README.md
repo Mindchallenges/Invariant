@@ -1,0 +1,111 @@
+# The oracle's app
+
+What the oracle shows in a browser, as a static export of Next.js. The design is
+ADR-045. How the app looks, what stands on each screen and what it asks the Mac
+is on the pages below `docs/architecture/interfaces/oracle-app/` (`look`,
+`screens`, `api`, and a page for each screen that has one of its own).
+
+The built files are kept in the Python package (`src/invariant/data/oracle_app/`)
+and served from there, so nobody needs Node to install or run invariant. Node is
+needed only to change this folder. After a change, build and commit both: a
+Python test compares the digest in `build.json` with the sources. Built files are
+never merged by hand, they are built again.
+
+## Commands
+
+From any folder; paths and selectors are the repository's:
+
+    node oracle-app/scripts/run.mjs build
+    node oracle-app/scripts/run.mjs test [oracle-app/src/app/app.test.tsx]
+    node oracle-app/scripts/run.mjs lint
+    node oracle-app/scripts/run.mjs coverage [selector]
+    node oracle-app/scripts/run.mjs generate
+    node oracle-app/scripts/digest.mjs --print      (--inputs lists what goes into it)
+
+Each but the digest first installs the packages where they are missing or older
+than the lock file, with no script of theirs run, and writes the generated files:
+the contract's types, the tokens as a style sheet, the build's name, and a copy of
+the typeface. All but that copy are kept in the repository, so commit them too; each
+says in its head what it was made from, and a Python test holds it to that. One
+command runs at a time: a second one says that it waits, and does. The same
+commands are `npm run ...` in this folder.
+
+## Where things go
+
+| Folder | Layer |
+| --- | --- |
+| `src/entities/`, `src/plugins/*/entities/` | Entities: values |
+| `src/use-cases/`, `src/plugins/*/use-cases/` | Use Cases, naming the ports they need |
+| `src/adapters/`, `src/plugins/*/adapters/` | Interface Adapters: the client, the clock, the browser |
+| `src/ui/`, `src/app/`, `src/plugins/*/ui/` and its `index.ts` | Frameworks & Drivers; `src/app/` puts it together |
+| `src/sdk/` | what a plug-in may import: `entities`, `use-cases`, `adapters`, and the whole of it for `ui/` and the entry |
+| `contract/` | the schemas, written by `python -m invariant.oracle.contract` |
+
+ESLint holds these (`scripts/lint/layers.mjs`). A colour, a size or a font comes
+from `design/oracle/tokens.json` and is written nowhere else; a test holds that.
+No page may carry a style, a handler or another origin in its markup: the build
+stops where one does.
+
+## Drawings
+
+Mermaid runs in a frame of its own, one file under `drawing/` that the build puts
+together from the library, `scripts/frame/` and the typeface (`scripts/frame.mjs`).
+It has no network and an origin of its own, and answers with two numbers. The page
+uses it through `DrawingFrame` alone. `tests/drawings.test.ts` draws every drawing
+of this repository's documents; those with a mistake in their text are listed in
+`tests/drawings-with-mistakes.json`, and that list only gets shorter.
+
+## A plug-in
+
+A folder under `src/plugins/` whose `index.ts` is a `definePlugin`, and a line in
+`src/plugins/registry.ts`, which `scripts/registry.mjs` writes:
+
+    node oracle-app/scripts/registry.mjs oracle-queues oracle-documents oracle-settings
+
+An id is the folder's name after `oracle-`; their order is the order of the tabs.
+
+A screen says in `tab` which tab is lit on it: the `screen` of that tab, or null.
+It may be another plug-in's; where that one is left out, none is lit. The screen of
+a tab leaves it out.
+
+### What the host lends
+
+Look here before writing one of your own. Each has one owner in the host, and two
+plug-ins that need the same get it from here.
+
+| From | What |
+| --- | --- |
+| `sdk/entities` | `Answer`, `Problem`, `Route` and `addressOf` (a route's address, for a picture), `agoOf`, how fresh a poll is |
+| `sdk/use-cases` | the ports (`Reader`, `Files` for a file's bytes, `Sender`, `Clock`, `Kept`, `Here`, `Passkey`, ...), `createPoll`, `createSigning`, `createWatched` |
+| `sdk/adapters` | `createKept`: what somebody typed, which outlives a reload of the tab and nothing more. `createStored`: for good, and never what was typed. `lookOfPage` and `onNewLook`: the tokens as values, for a canvas |
+| `sdk`, reading | `usePolled` for a read of its own; `useRunning` for whatever has `start`, `stop` and `wake`. Both look again when somebody is back at the page. `useHost`, `useSender`, `usePasskey`, `useActions`, `useBusy` |
+| `sdk`, moving | `ScreenLink` by a screen's name and query, `useHost().navigation` for a button, `useQuery` and `useHere` within the screen, `useHasScreen` for what another feature may not have brought, `TODAY` for today's page. No plug-in writes an address of the app or imports `next/link` |
+| `sdk`, over the page | `Sheet` (`over` is the small line above its title), `FullScreen`, `useDialog` for neither |
+| `sdk`, to fill in | `Choices` with `Choice` (cards, or `rows`), `Box`, `Select`, `Field` (`figures` for a number, `ref` to give it the keyboard), `Button` (`main`, `submit`, `pressed`), `LinkButton` |
+| `sdk`, to read | `Card`, `Age`, `Ago`, `Technical`, `Warning`, `DrawingFrame`, `Heard` (read out, not drawn), `DocumentBlocks` (what others put beside a document) |
+| `sdk`, words and looks | `wordsOfProblem`, `classes`, `tintOf` (a project's colour) |
+
+A style sheet may name every token, and from `src/ui/base.css` the gaps and
+`--sheet-side`. What stands on a sheet has `--sheet-inset` for its ground.
+
+The settings' tests read answers of the real engine, in
+`src/plugins/settings/tests/recorded.json`. A Python test says when the engine
+says something else by now; they are then recorded again, from the repository:
+
+    PYTHONPATH=src:tests python -m settings_recorded
+
+A plug-in's tests draw a screen with `showScreen` (`tests/a-screen.tsx`), over the
+host of `tests/a-host.ts`. What they share stands in the plug-in's `tests/`.
+
+## Without a plug-in
+
+    node oracle-app/scripts/run.mjs without oracle-queues
+    node oracle-app/scripts/run.mjs without --all
+    node oracle-app/scripts/run.mjs without --all --tests
+
+It copies the app into `out/without/app/`, deletes the plug-in's folder and its
+line in the registry there, then type-checks and exports the copy into
+`out/without/built/`; with `--tests` the tests that are left run too. It ends with
+0 and one last line, `{"pages": [...], "plugins": [...]}`, naming what was built.
+The app and the built files in the package are not touched. One at a time: every
+run, and every build, clears that folder.

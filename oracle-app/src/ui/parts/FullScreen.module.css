@@ -1,0 +1,39 @@
+.whole {
+  background: var(--color-bg);
+  border: 0;
+  color: var(--color-ink);
+  height: 100%;
+  max-height: none;
+  max-width: none;
+  padding: calc(var(--gap) + env(safe-area-inset-top)) calc(var(--gap) + env(safe-area-inset-right))
+    calc(var(--gap) + env(safe-area-inset-bottom)) calc(var(--gap) + env(safe-area-inset-left));
+  width: 100%;
+}
+
+.whole[open] {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+/* The cross stands at the right and comes first for the keyboard, as in a sheet. */
+.head {
+  align-items: flex-start;
+  display: flex;
+  flex-direction: row-reverse;
+  gap: var(--gap);
+  justify-content: space-between;
+}
+
+.head > button {
+  background: var(--color-panel);
+}
+
+.tools {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  min-width: 0;
+}

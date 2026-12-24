@@ -119,6 +119,7 @@ class TestRecord:
             "prompts": None,
             "prompted": None,
             "received": None,
+            "heard": None,
         }
 
     def test_keys_this_build_does_not_know_survive_a_round_trip(self):

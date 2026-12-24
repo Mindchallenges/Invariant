@@ -69,9 +69,24 @@ What the engine's modules call, each arrow with what it carries:
            CLTURN["landingturn (ADR-046 D16): whose turn it is to land, and the line"]
            CSHARE["sharing (ADR-046 D13, D15): who holds a file, who lands after whom, the moves of a patch"]
            CROOM["room (ADR-046 D19): a reading of this machine, busy or not"]
+           CSUITES["suites (ADR-045 I3): whose a file and a run are"]
+           CSET["settings: find, compare, locked, warning, in_words (ADR-045 I16)"]
+           CSETPARTS["settings_catalogue, _orders, _words, _values (ADR-045 I16, I17)"]
+           CSETWALK["settings_walk, settings_signed (ADR-045 I17)"]
+           CSETPROOF["settings_landing, settings_edit, settings_lines (ADR-045 I17)"]
+           CACCEPTED["accepted: the Mac's own file, last accepted (ADR-045 I17)"]
+           CINPLACE["inplace, textfile: one key of a text (ADR-045 I17)"]
+           CQUESTION["questions: the record, its states (ADR-045 I8)"]
+           CQDRAFT["questiondraft: when a question is whole (ADR-045 I8)"]
+           CQSTORE["questionstore: where questions are kept (ADR-045 I8)"]
+           CPLAIN["plainwords (ADR-045 I8)"]
+           CPICT["pictures (ADR-045 I10)"]
+           CSPOKEN["spoken (ADR-045 I11)"]
+           CVIEWS["needviews (ADR-045 I23)"]
        end
        AGENTS["data: agents/*.md"]
        CONFDATA["data: conformance/*/"]
+       SCAT["data: settings/catalogue.yaml"]
        DOCSD["domains: docs"]
        METH["data: methodologies/*.yaml"]
        PROF["data: profiles/*.yaml"]
@@ -109,7 +124,7 @@ What the engine's modules call, each arrow with what it carries:
        CSIGNSTORE -- "invariant_home: <home>/signing/" --> CHOME
        RULES -- "guidelines.user_rules_ruled: read_record, verify_record, each signed ruling the change adds (ADR-037 inc 2)" --> CSIGNING
        CQUEUE -- "SignedRecord, SigningRefused: signature_problem, an entry's record at the launch (ADR-037 D26)" --> CSIGNING
-       CMODELLINE -- "forbidden_entry: ADR-030 D3's one match places a model on a rung" --> RULES
+       RULES -- "forbidden_entry: ADR-030 D3's one match of a model with configured text" --> CMODELLINE
        RULES -- "guidelines.user_rules_ruled: LOG_NAME, RulingLog.records; config.rulings_by_user: LOG_NAME, the log refused (ADR-037 inc 2)" --> CSIGNSTORE
        RULES -- "guidelines.user_rules_ruled: load_user_config, signers_of, only when a signed ruling is new (ADR-037 inc 2)" --> CHOME
        RULES -- "build.passes: arming, build_answer (ADR-041 inc 1)" --> CBUILDS
@@ -230,8 +245,38 @@ What the engine's modules call, each arrow with what it carries:
        MANIFEST -. "validate: judge, imported at call time" .-> CRULINGS
        CRULINGS -- "Level, _load_profile, profile_names, location, configured" --> MANIFEST
        CRULINGS -- "user_config_path" --> CHOME
-       CRULINGS -- "STORE_MANIFEST, _write_atomic" --> CSTORES
+       CRULINGS -- "STORE_MANIFEST" --> CSTORES
+       CRULINGS -- "edited, Put; read_exact, write_exact: a ruling written in place (ADR-045 I17)" --> CINPLACE
+       CRULINGS -. "LOG_NAME: setting_log, imported at call time (ADR-045 I17)" .-> CSIGNSTORE
+       RULES -- "coverage_by_ecosystem, last_tests, by_owner, asked: whose evidence judges a file (ADR-045 I3)" --> CSUITES
+       RULES -- "questions.settled: settled, standing (ADR-045 I8)" --> CQUESTION
+       RULES -- "questions.settled: question_store (ADR-045 I8)" --> CQSTORE
+       CSET --> CSETPARTS
+       CSETPARTS -- "the entries" --> SCAT
+       CSETPARTS -- "weaker, profile_weaker: how strong a level is" --> CRULINGS
+       CSETPARTS -- "ModelLine: the model ladder; forbidden_entry" --> CMODELLINE
+       CSETPARTS -- "DATA_DIR, DEFAULTS, profile_names" --> MANIFEST
+       CSETPARTS -- "TIERS" --> CAGENTS
+       CSETWALK -- "compare, locked" --> CSET
+       CSETWALK -- "SignedRecord, own_part, verify_record" --> CSIGNING
+       CACCEPTED -- "compare, warning" --> CSET
+       CQDRAFT -- "the record it builds" --> CQUESTION
+       CQDRAFT -- "technical: what is not plain words" --> CPLAIN
+       CQDRAFT -- "look: what a picture is" --> CPICT
+       CQSTORE -- "Question" --> CQUESTION
+       CQSTORE -- "invariant_home" --> CHOME
+       CQSTORE -- "JsonStore: one lock a question" --> STORE
+       CVIEWS -- "NeedType: a role, never a type's name" --> CNEEDS
        RULES -- "config.rulings_by_user: is_config_file, changed_rulings; changed_ruled over the ruleset and catalogue (ADR-032 inc 2); is_user_config, changed_signing (ADR-037 inc 2)" --> CRULINGS
+       RULES -- "config.changes_signed, config.rulings_by_user: Landing, judged; refused (ADR-045 I17)" --> CSETPROOF
+       RULES -- "FILE: the list no edit writes" --> CACCEPTED
+       CSETPROOF -- "locked, signed_for, confirmed_for" --> CSETWALK
+       CSETPROOF -- "find, in_words" --> CSET
+       CSETPROOF -- "typed: a value as the command takes it" --> CSETPARTS
+       CSETPROOF -- "own_level, own_raw, setting_log, loosenings" --> CRULINGS
+       CSETPROOF -- "over, from_raw: both sides resolved" --> MANIFEST
+       CSETPROOF -- "signers_of, parse_user_config" --> CHOME
+       CSETPROOF -- "Commit, main_checkout, file_at" --> GIT
 
 ``core/``
 ---------

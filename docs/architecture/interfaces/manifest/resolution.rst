@@ -166,7 +166,10 @@ that is not a list of non-empty lines of text, or names a rung twice
 Edit or Write that changes the block in any way is refused by
 ``config.rulings_by_user`` (:need:`DEC_ADR_037_I2`), as is any edit of the
 signed-ruling log, and ``guidelines.user_rules_ruled`` verifies each signed
-ruling a change adds with the keys this block holds.
+ruling a change adds with the keys this block holds. So is an edit that
+loosens a locked setting in any file a level is read from, this one's own keys
+and its ``defaults`` included, and any edit of ``accepted.json`` or of the log
+beside the settings (:need:`DEC_ADR_045_I17`).
 
 The user level holds no project-specific keys except ``repos:`` (D3), so a
 project's policy is never set by one operator's home directory alone. Refused

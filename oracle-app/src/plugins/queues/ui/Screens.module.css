@@ -1,0 +1,81 @@
+/* What is read stays where it is by `useHeldPage`, in every browser alike. */
+.front {
+  display: grid;
+  gap: calc(var(--gap) * 2);
+  grid-template-columns: minmax(0, 1fr);
+  outline: none;
+  overflow-anchor: none;
+}
+
+.asked {
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.counts {
+  color: var(--color-dim);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--type-second-line-most);
+  gap: 0 calc(var(--gap) * 2.5);
+  line-height: 1.45;
+  list-style: none;
+}
+
+.count {
+  align-items: center;
+  display: flex;
+  min-height: var(--target-min);
+}
+
+/* 760 px at most. */
+.one {
+  display: grid;
+  gap: var(--gap-wide);
+  grid-template-columns: minmax(0, 1fr);
+  max-width: calc(var(--page-width) * 19 / 18);
+  outline: none;
+  overflow-anchor: none;
+}
+
+.back {
+  align-items: center;
+  color: inherit;
+  display: inline-flex;
+  font-size: var(--type-second-line-most);
+  font-weight: var(--weight-700);
+  justify-self: start;
+  min-height: var(--target-min);
+  text-underline-offset: calc(var(--gap-tight) * 0.73);
+}
+
+.name {
+  font-size: calc(var(--type-line-name) * 9 / 7);
+  font-weight: var(--weight-800);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.stands,
+.figures {
+  font-size: var(--type-row-least);
+  line-height: 1.5;
+}
+
+.figures {
+  color: var(--color-dim);
+}
+
+.warn {
+  color: var(--color-warn);
+}
+
+.bad {
+  color: var(--color-bad);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+}

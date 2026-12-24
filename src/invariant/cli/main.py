@@ -432,6 +432,7 @@ class Context:
             self.manifest, self.store, watermarks=self.watermarks,
             host_alive=_lease_host_alive if self.manifest.store is not None else None,
             lock_timeout=self.record_lock_timeout,
+            setting_facts=_setting_facts, mac_settings=_mac_settings_watched,
         )
 
     @property
@@ -515,6 +516,13 @@ class Context:
         from ..domains.memorystore import MemoryStore
 
         return MemoryStore.from_manifest(self.manifest)
+
+    def question_lines(self, session) -> list[str]:
+        """A line for each question ``session`` asked its user that is open, or
+        answered and not read (ADR-045 I8)."""
+        from .question_desk import standing_lines
+
+        return standing_lines(str(self.manifest.state_root), session.id)
 
     def current_session(self, strict: bool = True, target=None):
         if self.session_id:
@@ -845,7 +853,24 @@ class Context:
             host_agent_plan=host_agent_plan(self.manifest),
             host_attribution_trailers=host_attribution_trailers(self.manifest),
             forbidden_models=host_forbidden_models(self.manifest),
+            question_tool=host_question_tool(self.manifest),
+            setting_facts=_setting_facts,
+            mac_settings=_mac_settings_watched,
         )
+
+
+def _setting_facts(manifest):
+    """What ``config.changes_signed`` compares models and lists by (ADR-045 I17)."""
+    from .setting_wiring import facts_of
+
+    return facts_of(manifest)
+
+
+def _mac_settings_watched():
+    """What is looser in the user's own file than they allowed (ADR-045 I17)."""
+    from .setting_wiring import mac_settings
+
+    return mac_settings().watched(_today().isoformat())
 
 
 # -- init / doctor / config -------------------------------------------
@@ -896,8 +921,20 @@ def cmd_configure(args) -> int:
     D8): the `configure` plug-in runs it and writes the plan; this emits."""
     from .commands import configure
 
-    payload, text = configure.configure_command(args, Path.cwd(), _configure_prompter(args))
+    payload, text = configure.configure_command(
+        args, Path.cwd(), _configure_prompter(args), _configure_locks())
     return emit(args, payload, text)
+
+
+def _configure_locks():
+    """What `configure` needs to ask before it loosens a locked setting
+    (ADR-045 I17). A seam: the suites of the questionnaire's other rules
+    answer locked keys without anybody's word."""
+    from . import setting_wiring as wiring
+    from .setting_allowing import Locks, allow
+
+    locks = Locks(wiring.facts_of, wiring.mac_settings().keep)
+    return lambda draft, plan, prompter: allow(draft, plan, prompter, locks)
 
 
 def _init_prompter(args):
@@ -3829,7 +3866,23 @@ def _oracle_web_checks(warned: set[str]) -> list[tuple[str, bool, str]]:
         rows.append(("oracle talk", True, detail))
         if warn:
             warned.add("oracle talk")
-    return rows
+    return [*rows, *_oracle_app_checks()]
+
+
+def _oracle_app_checks() -> list[tuple[str, bool, str]]:
+    """``doctor``'s rows for what the new app can do beyond being read (ADR-045):
+    each registered feature's own, and writing a spoken answer down, an extra.
+    None fails, since the app says itself what it cannot do; but a feature that
+    is there and cannot be looked at is broken, and its row says so."""
+    rows = []
+    for name, feature in _ORACLE_FEATURES.items():
+        if feature.checks is None:
+            continue
+        try:
+            rows += feature.checks()
+        except Exception as exc:  # noqa: BLE001 - said here, and the other rows are read
+            rows.append((name, False, f"cannot be looked at: {type(exc).__name__}: {exc}"))
+    return [*rows, ("oracle speech", True, _oracle_speech().status_text())]
 
 
 def _config_home_row(manifest) -> tuple[str, str, bool] | None:
@@ -4461,25 +4514,48 @@ def cmd_agents_install(args) -> int:
 
 
 def cmd_config_show(args) -> int:
+    from ..core import settings
+    from .commands import config as config_plugin
+    from .setting_wiring import standing_of
+
     ctx = Context()
     manifest = ctx.manifest
-    rows = list(manifest.iter_provenance())
-    if args.provenance:
-        width = max(len(k) for k, _, _ in rows)
-        text = "\n".join(f"  {k:<{width}}  {v!r:<28} [{src}]" for k, v, src in rows)
-    else:
-        text = "\n".join(f"  {k} = {v!r}" for k, v, _ in rows)
-    line = data_store_line(manifest)
-    if line is not None:
-        text += f"\n{line}"
     link = manifest.data_store
-    payload = {
-        "config": manifest.data,
-        "provenance": manifest.provenance,
-        "data_store": None if link is None else str(link.root),
-        "unavailable_records": dict(manifest.unavailable_records),
-    }
-    return emit(args, payload, text)
+    return config_plugin.show_command(
+        args, manifest, lambda: standing_of(manifest), emit, {
+            "config": manifest.data,
+            "provenance": manifest.provenance,
+            "data_store": None if link is None else str(link.root),
+            "unavailable_records": dict(manifest.unavailable_records),
+        }, data_store_line(manifest),
+        known=lambda key: settings.catalogue().find(key) is not None, usage=UsageError)
+
+
+def cmd_config_set(args) -> int:
+    """Change one setting (ADR-045 I17): the `config` plug-in plans, asks and
+    writes; this hands it the projects, the terminal and the passkey's way."""
+    from ..core import settings
+    from ..core.settings_values import read
+    from ..domains.settings import Granted, NotAllowed, Settings, Wanted, today
+    from . import setting_wiring as wiring
+    from .commands import config as config_plugin
+
+    def places(args, mac):
+        return wiring.places_for(
+            args, mac, committer=CheckoutCommitter, registered=lambda: _project_index().list(),
+            admit=None if mac or args.project or args.all_projects or args.level == "user"
+            else _store_policy_writes(Context()))
+
+    return config_plugin.set_command(args, config_plugin.Ports(
+        places=places, use=Settings(), find=settings.find,
+        read=lambda found, text: read(found, text, wiring.facts_of(None)), wanted=Wanted,
+        granted=lambda by, reason: Granted(by, today(), reason), refused=NotAllowed,
+        usage=UsageError,
+        terminal=lambda args: not getattr(args, "json", False) and _stdin_is_terminal(),
+        ask=lambda question: input(question),
+        signed=lambda to, reason: wiring.by_signature(
+            to, reason, announce=_signing_announce, clock=_signing_clock, sleep=_signing_sleep),
+        emit=emit, colours=lambda: sys.stdout.isatty() and "NO_COLOR" not in os.environ))
 
 
 def data_store_line(manifest: Manifest) -> str | None:
@@ -4553,8 +4629,10 @@ def _linked_lines(linked) -> list[str]:
 
 def cmd_store_init(args) -> int:
     from ..core.stores import init_store
+    from .setting_wiring import wrote_in_mac_file
 
     created = init_store(_store_repo(), Path(args.path) if args.path else None)
+    wrote_in_mac_file("repos")
     lines = [f"created store {created.store}"]
     if created.note:
         lines.append(f"  {created.note}")
@@ -4578,15 +4656,18 @@ def cmd_store_init(args) -> int:
 
 def cmd_store_link(args) -> int:
     from ..core.stores import link_repo, update_link
+    from .setting_wiring import wrote_in_mac_file
 
     repo = _store_repo(data_store=True)
     if args.update:
         linked = update_link(repo)
+        wrote_in_mac_file("repos")
         lines = [f"re-keyed the link onto the origin {linked.key} -> {linked.store}"]
     elif not args.path:
         raise UsageError("store link needs the store's path, or --update")
     else:
         linked = link_repo(repo, Path(args.path))
+        wrote_in_mac_file("repos")
         lines = _linked_lines(linked)
         if not linked.added:
             lines.insert(0, "already linked; the entry, ID and index are current")
@@ -4838,6 +4919,7 @@ def cmd_store_clone(args) -> int:
     from ..core import storesync
     from ..core.home import invariant_home, load_user_config
     from ..core.stores import STORES_DIR, register_repos
+    from .setting_wiring import wrote_in_mac_file
 
     remote = args.remote.strip()
     if args.path:
@@ -4905,6 +4987,7 @@ def cmd_store_clone(args) -> int:
             return 1
         staging.rename(target)
         added = register_repos(found.repos, target)
+        wrote_in_mac_file("repos")
         lines += _ensure_store_hooks(target)
     finally:
         if staging.exists():
@@ -5695,6 +5778,7 @@ def cmd_session_resume(args) -> int:
                 ),
                 *_pull_lines(pull),
                 *_command_lines(changed),
+                *(f"  {line}" for line in ctx.question_lines(updated)),
                 *finish,
             ]
         ),
@@ -6099,6 +6183,7 @@ def _open_claude_window(name: str, prompt: str | None, cwd, token: str | None = 
     plan = launch.plan_launch(claude, name, prompt, cwd, token, model=model,
                               forbidden=forbidden, effort=effort, resume=resume,
                               **host.plan_options())
+    _note_first_message(prompt)
     return plan, _launch_successor(launch, plan, after)
 
 
@@ -6518,13 +6603,15 @@ def _hand_over_limits(manifest, session_id: str) -> dict:
     from ..core.home import load_user_config
     from ..oracle import chainstep
     from ..oracle.usage import weekly_max
+    from .setting_wiring import unallowed
 
     index = _project_index()
     config = load_user_config()
     limits = chainstep.limits(index.home, str(manifest.state_root), time.time(),
                               reading=_oracle_plan_usage(index)(), cap=weekly_max(config))
     own = any(start.get("session") == session_id for start in limits["current"])
-    return {"paused": limits["paused"], "usage": limits["usage"],
+    held = chainstep.unallowed_hold(unallowed)
+    return {"paused": limits["paused"], "usage": held.reason if held else limits["usage"],
             "started_today": limits["started_today"],
             "machine_live": max(0, limits["machine_live"] - (1 if own else 0)),
             "machine_cap": chainstep.machine_cap(config)}
@@ -7579,7 +7666,22 @@ def cmd_pipeline_coverage(args) -> int:
     selectors = [s for s in (args.selector or []) if s]
     if not selectors:
         _ask_before_a_full_run(ctx, session, "coverage")
-    result = ctx.pipelines.run_coverage(session.id, cwd=ctx.cwd, selectors=selectors)
+    results = ctx.pipelines.run_coverage_suites(
+        session.id, cwd=ctx.cwd, selectors=selectors, ecosystem=args.ecosystem
+    )
+    return _emit_suites(args, ctx, results, _coverage_lines)
+
+
+def _emit_suites(args, ctx, records, told) -> int:
+    """What each suite just run showed: one as it always was, and each under
+    its ecosystem's name where the project declares several (DEC_ADR_045_I3)."""
+    if len(ctx.manifest.declared_ecosystems) == 1:
+        return emit(args, records[0], told(records[0]))
+    text = "\n".join(f"{record['ecosystem']}: {told(record)}" for record in records)
+    return emit(args, {"runs": records}, text)
+
+
+def _coverage_lines(result) -> str:
     lines = [
         # Echo what was actually run. Discovery substitutes values nobody typed
         # — a simulator id most of all — and a wrong one produces a plausible
@@ -7590,7 +7692,7 @@ def cmd_pipeline_coverage(args) -> int:
     ]
     for path, pct in sorted(result["coverage"].items())[:10]:
         lines.append(f"  {path}  {pct:g}%")
-    return emit(args, result, "\n".join(lines))
+    return "\n".join(lines)
 
 
 def cmd_pipeline_receipt(args) -> int:
@@ -7608,14 +7710,21 @@ def cmd_pipeline_receipt(args) -> int:
                 f"receipt: MATCH — the coverage run recorded at "
                 f"{str(doc.get('commit'))[:12]} measured this tree"
             ),
-            f"  ran: {doc.get('command')} ({doc.get('scope')})",
-            f"  suite: {describe_run(doc)}",
-            f"  coverage.meets_floor: {doc['floor']['message'] or 'passed'}",
-            f"  coverage for {len(doc.get('coverage') or {})} file(s):",
         ]
-        lines += [
-            f"    {path}  {pct:g}%" for path, pct in sorted((doc.get("coverage") or {}).items())
-        ]
+        # With several ecosystems declared, each run on record is vouched for.
+        several = len(ctx.manifest.declared_ecosystems) > 1
+        floor = f"  coverage.meets_floor: {doc['floor']['message'] or 'passed'}"
+        for ecosystem, run in doc["runs"].items():
+            coverage = run.get("coverage") or {}
+            lines += [f"  {ecosystem}"] if several else []
+            lines += [
+                f"  ran: {run.get('command')} ({run.get('scope')})",
+                f"  suite: {describe_run(run)}",
+                *([] if several else [floor]),
+                f"  coverage for {len(coverage)} file(s):",
+            ]
+            lines += [f"    {path}  {pct:g}%" for path, pct in sorted(coverage.items())]
+        lines += [floor] if several else []
     else:
         lines = ["receipt: NO MATCH — run the full gates"]
         lines += [f"  - {reason}" for reason in doc["reasons"]]
@@ -7902,19 +8011,20 @@ def cmd_pipeline_test(args) -> int:
     session = ctx.require_session()
     if not [s for s in (args.selector or []) if s]:
         _ask_before_a_full_run(ctx, session, "test")
-    record = ctx.pipelines.run_tests(
-        session.id, phase=args.phase, selectors=args.selector, cwd=ctx.cwd
+    records = ctx.pipelines.run_test_suites(
+        session.id, phase=args.phase, selectors=args.selector, cwd=ctx.cwd,
+        ecosystem=args.ecosystem,
     )
+    return _emit_suites(args, ctx, records, _test_lines)
+
+
+def _test_lines(record) -> str:
     status = "passed" if record["passed"] else "FAILED"
     note = f"\n  note: {record['note']}" if record["note"] else ""
     hazards = (
         "\n  hazards: " + ", ".join(record["hazards"]) if record["hazards"] else ""
     )
-    return emit(
-        args,
-        record,
-        f"{status}  {describe_run(record)}{note}{hazards}",
-    )
+    return f"{status}  {describe_run(record)}{note}{hazards}"
 
 
 # -- items -------------------------------------------------------------
@@ -8313,25 +8423,32 @@ def cmd_queue_list(args) -> int:
 
 
 
-def cmd_queue_remove(args) -> int:
-    """Take an entry off the queue. ``--if-queued-at N`` refuses, writing nothing,
-    unless it is still queued at position N: the phone's confirmed remove
-    (ADR-027 increment 3). ``--retry-of Qn`` names the entry by the failed one
-    it retries, found under the lock (ruling 23, D77)."""
-    ctx = Context()
-    domain = _queue_domain(ctx)
-    if args.retry_of is not None:
-        if args.if_queued_at is not None:
-            raise UsageError("--if-queued-at goes with an entry's id, not --retry-of")
-        removed = domain.remove_retry(args.retry_of)
-    else:
-        removed = domain.remove(args.entry, expect_at=args.if_queued_at)
-    _page_notes(domain)
-    queue = domain.list()
-    document = {"removed": removed.to_dict(), **_queue_document(domain, queue)}
-    return emit(
-        args, document, "\n".join([f"removed {removed.id}: {removed.ref}", *_queue_lines(queue)])
-    )
+def _queue_ports(args):
+    """What the ``queue`` plug-in's verbs are handed (ADR-045 I7): this project's
+    queue, and how every queue command prints."""
+    from ..core.signing import SigningRefused
+    from .commands import queue as queue_plugin
+    from .signed_entries import refusal
+
+    domain = _queue_domain(Context())
+
+    def after() -> dict:
+        _page_notes(domain)
+        return _queue_document(domain, domain.list())
+
+    return queue_plugin.Ports(
+        domain, adder=lambda: _queue_adder(argparse.Namespace(id=None)), emit=emit,
+        after=after, lines=lambda: _queue_lines(domain.list()),
+        unsigned=lambda exc: refusal(args, exc), refused=(SigningRefused,),
+        usage=UsageError)
+
+
+def cmd_queue_verb(args) -> int:
+    """``queue unwait``, ``queue retry`` and ``queue remove``: the ``queue`` plug-in's
+    (ADR-045 I7)."""
+    from .commands import queue as queue_plugin
+
+    return queue_plugin.queue_command(args, _queue_ports)
 
 
 def cmd_queue_accept(args) -> int:
@@ -8354,12 +8471,13 @@ def cmd_queue_done(args) -> int:
 
     No failed mark, no triage, no retry. A started entry the oracle's chain
     follows also leaves its ledger, its session released; its window is left
-    open. Refused (exit 2) for an entry already done or failed.
+    open. Refused (exit 2) for an entry already done or failed, and with
+    ``--if-unchanged`` once the queue is another (ADR-045 I7).
     """
     domain = (_registered_queue(args.project) if args.project
               else _queue_domain(Context()))
     was = domain.list().find(args.entry).state
-    entry = domain.done(args.entry, args.reason)
+    entry = domain.done(args.entry, args.reason, unchanged=args.if_unchanged)
     _page_notes(domain)
     dropped = _chain_drop_done(domain.manifest, entry) if was == "started" else None
     queue = domain.list()
@@ -8409,7 +8527,7 @@ def _chain_drop_done(manifest, entry) -> dict | None:
         project = index.match(str(manifest.state_root))
     except UsageError:
         return None
-    step = ChainStep(index.home, _chain_hands(index), None)
+    step = ChainStep(index.home, _chain_hands(index), None, ended=_oracle_history(index).note)
     return step.drop_done(project.key, entry.id, entry.reason or "")
 
 
@@ -8809,6 +8927,7 @@ def _sweep_lines(report) -> list[str]:
         f"sweep {rec.seq} on {rec.branch} at {rec.head[:12]} ({rec.ran_on}), "
         + f"commands.{rec.command}: {executed} executed, {failed} failing"
     ]
+    lines += _further_suites(rec)
     if report.dry_run:
         lines.append("dry run: nothing written, filed or committed")
     if report.baseline:
@@ -8862,6 +8981,25 @@ def _sweep_lines(report) -> list[str]:
         lines.append(f"committed {report.record_path} as {str(report.commit)[:12]}")
     elif not report.dry_run:
         lines.append(f"NOT committed: {report.commit_error}")
+    return lines
+
+
+def _further_suites(record) -> list[str]:
+    """A line for each further ecosystem's suite in a record: its figures, or
+    why it was not run (DEC_ADR_045_I3)."""
+    lines = []
+    for ecosystem, suite in (record.suites or {}).items():
+        if not suite.ran:
+            lines.append(f"  {ecosystem}: not run, {suite.why}")
+            continue
+        executed = suite.executed if suite.executed is not None else "?"
+        failed = suite.failed if suite.failed is not None else "?"
+        why = f" ({suite.why})" if suite.why else ""
+        lines.append(
+            f"  {ecosystem}: commands.{ecosystem}.{suite.command}: {executed} executed, "
+            f"{failed} failing, {'green' if suite.passed else 'red'}, "
+            f"{len(suite.files)} file(s) measured{why}"
+        )
     return lines
 
 
@@ -8923,6 +9061,7 @@ def cmd_sweep_show(args) -> int:
         f"  failing: {failing}",
         f"  flaky: {', '.join(record.flaky) or 'none'}",
         f"  files measured: {len(record.files)} (floor {record.floor:g}%)",
+        *_further_suites(record),
         f"  filed: {', '.join(f['key'] + ' ' + str(f['item']) for f in record.filed) or 'none'}",
         f"  still broken: {', '.join(s['key'] for s in record.still_broken) or 'none'}",
         f"  recovered: {', '.join(record.recovered) or 'none'}",
@@ -9074,6 +9213,24 @@ def host_forbidden_models(manifest) -> tuple[str, ...]:
     if manifest.get("host.kind") == "claude_code":
         return forbidden_models(manifest)
     return tuple(str(entry) for entry in manifest.get("host.forbidden_models") or ())
+
+
+def host_question_tool(manifest):
+    """The host's own question tool, for ``questions.filed`` (DEC_ADR_045_I8), with
+    whether a paired device could open a filed question instead; ``None`` for a
+    host that names none. That is asked only of a call of the tool."""
+    from ..core.rules import question_tool_of
+    from ..hosts.claude_code import ClaudeCodeHost
+
+    def shown() -> bool:
+        from ..oracle.devices import DeviceStore
+        from ..oracle.home import oracle_home
+        from .question_desk import shown_on_the_page
+
+        return shown_on_the_page(DeviceStore(oracle_home()).devices)
+
+    host = ClaudeCodeHost if manifest.get("host.kind") == "claude_code" else None
+    return question_tool_of(host, shown)
 
 
 def host_model_line(manifest) -> tuple[tuple[str, ...], str | None]:
@@ -9590,7 +9747,7 @@ def _ruling_shown(edit) -> list[str]:
     the entry it writes in full."""
     return [
         f"guidelines {edit.what}: in {edit.relpath}",
-        "  the entry written:",
+        f"  {edit.shows}:",
         *(f"    {line}" for line in edit.entry.splitlines()),
     ]
 
@@ -9688,17 +9845,31 @@ def cmd_guidelines_retire(args) -> int:
         "Retire this rule?", command="guidelines retire")
 
 
-def cmd_guidelines_add(args) -> int:
-    """Add rules of the project's own from a file, with the user's ruling,
-    confirmed at a terminal or signed on the oracle page (ADR-043 D3,
-    DEC_ADR_043_I1). The file's path is in no part of the plan."""
+def _read_rulings_file(path: str, holds: str) -> str:
+    """The text of the file a ruling command was given; ``holds`` says what
+    such a file holds, for the refusal. The path is in no part of the plan."""
     from ..domains.guidelines import EditRefused
 
     try:
-        additions = Path(args.file).read_text(encoding="utf-8")
+        return Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
-        raise EditRefused(f"cannot read {args.file}: {exc}",
-                          "name a YAML file holding the rules (and sections) to add") from exc
+        raise EditRefused(f"cannot read {path}: {exc}",
+                          f"name a YAML file holding {holds}") from exc
+
+
+def _planned(args, edit) -> int:
+    """What ``--dry-run`` prints: the plan as it would be shown to the signer."""
+    return emit(args, {"file": edit.relpath, "entry": edit.entry, "written": False,
+                       "dry_run": True, "signed": None},
+                "\n".join([*_ruling_shown(edit),
+                           "dry run: nothing was written, and no signature was asked"]))
+
+
+def cmd_guidelines_add(args) -> int:
+    """Add rules of the project's own from a file, with the user's ruling,
+    confirmed at a terminal or signed on the oracle page (ADR-043 D3,
+    DEC_ADR_043_I1)."""
+    additions = _read_rulings_file(args.file, "the rules (and sections) to add")
     ctx = Context(session_id=args.id)
     domain = _guidelines_domain(ctx)
 
@@ -9707,13 +9878,39 @@ def cmd_guidelines_add(args) -> int:
                                signed=signed)
 
     if args.dry_run:
-        named = (args.by or args.signer or "").strip() or "<who>"
-        edit = plan(named, None)
-        return emit(args, {"file": edit.relpath, "entry": edit.entry, "written": False,
-                           "dry_run": True, "signed": None},
-                    "\n".join([*_ruling_shown(edit),
-                               "dry run: nothing was written, and no signature was asked"]))
+        return _planned(args, plan(_named(args), None))
     return _write_ruling_edit(args, ctx, plan, "Add these rules?", command="guidelines add")
+
+
+def _named(args) -> str:
+    """Who a plan that is only shown would be ruled by, as far as it is said."""
+    return (args.by or args.signer or "").strip() or "<who>"
+
+
+def cmd_guidelines_amend(args) -> int:
+    """Change rules' words and add to where they look, from a file, in one
+    request (DEC_ADR_045_D4, DEC_ADR_045_I1). New words are confirmed at a
+    terminal or signed; a file that only adds places asks for nothing."""
+    changes = _read_rulings_file(args.file, "the decision and the rules to change")
+    ctx = Context(session_id=args.id)
+    domain = _guidelines_domain(ctx)
+
+    def plan(by, signed):
+        return domain.plan_amend(changes, by=by, reason=args.reason, today=_today(),
+                                 signed=signed)
+
+    edit = plan(_named(args), None)
+    if args.dry_run:
+        return _planned(args, edit)
+    if edit.asks:
+        return _write_ruling_edit(args, ctx, plan, "Change these rules as shown?",
+                                  command="guidelines amend")
+    domain.write_edit(edit)
+    return emit(args, {"file": edit.relpath, "entry": edit.entry, "written": True,
+                       "signed": None},
+                "\n".join([*_ruling_shown(edit), (
+                    f"written: {edit.relpath}. No words change, so no ruling was asked. Run "
+                    f"'invariant guidelines render', review and commit it.")]))
 
 
 def cmd_guidelines_plugins_essential(args) -> int:
@@ -9755,10 +9952,12 @@ def _signer_writer(signer) -> None:
     add by hand."""
     from ..core.home import add_signer
     from ..core.signing import SigningRefused
+    from .setting_wiring import wrote_in_mac_file
 
     written = add_signer(signer)
     if not written.written:
         raise SigningRefused(f"{written.reason}. Add it by hand:\n{written.by_hand}")
+    wrote_in_mac_file("signing.signers", by=signer.name)
 
 
 def cmd_guidelines_signer_add(args) -> int:
@@ -9833,6 +10032,7 @@ def cmd_guidelines_signer_revoke(args) -> int:
     from ..core.home import load_user_config, revoke_signer, revoked_of, signers_of
     from ..core.signing import SigningRefused
     from ..domains.signing import revocable
+    from .setting_wiring import wrote_in_mac_file
 
     if getattr(args, "json", False) or not _stdin_is_terminal():
         print(_REVOKE_NOT_AT_A_TERMINAL)
@@ -9874,6 +10074,7 @@ def cmd_guidelines_signer_revoke(args) -> int:
     if not written.written:
         print(f"refused: {written.reason}. Add this by hand:\n{written.by_hand}")
         return 2
+    wrote_in_mac_file("signing.signers", "signing.revoked", by=signer.name)
     print(f"written: key {signer.key_id} of {signer.name} revoked; it verifies nothing "
           f"from now on.")
     return EXIT_OK
@@ -10583,8 +10784,9 @@ def _oracle_cache():
     """
     from ..hosts.claude_code_launch import ClaudeCodeProbe
     from ..oracle.scan import ScanCache
+    from .question_desk import waiting_counts
 
-    return ScanCache(probe=ClaudeCodeProbe(), windows=_oracle_windows())
+    return ScanCache(probe=ClaudeCodeProbe(), windows=_oracle_windows(), asked=waiting_counts)
 
 
 def _real_oracle_windows():
@@ -10879,18 +11081,26 @@ def cmd_oracle_close_host(args) -> int:
     Claude is still running (ADR-042 D2, ruling 9); the bound is the project
     the command runs in, which the page runs it in, or the default outside
     one. The tab is closed only once Claude has gone and only its shell is
-    left.
+    left. ``--session`` names a session that is still open instead, and closes
+    its window by the same path (ADR-045 I7, ``closehost.close_session``).
     """
     from ..oracle.chain import ChainSettings
+    from ..oracle.chainstep import read_ledger
     from ..oracle.closehost import (
         CloseRequest,
         attention_refusal,
         binding_refusal,
         close_host,
+        close_session,
     )
     from ..oracle.recommend import assess
     from ..oracle.scan import scan_all
 
+    window = (args.host_id, args.pid, args.start)
+    if (args.session is None and None in window) or (
+            args.session is not None and (*window, args.tty) != (None,) * 4):
+        raise UsageError("name the window with its id, --pid and --start, or a session with "
+                         "--session; not both")
     read: list[dict] = []
 
     def fresh() -> dict:
@@ -10907,6 +11117,13 @@ def cmd_oracle_close_host(args) -> int:
 
     force_after = ChainSettings.from_manifest(
         Manifest.locate(Path.cwd(), required=False)).kill_after
+    if args.session is not None:
+        followed = {start.get("session")
+                    for state in read_ledger(_project_index().home)["projects"].values()
+                    for start in state["current"]}
+        lines = close_session(fresh(), args.session, _oracle_host_seams(), followed=followed,
+                              force_after=force_after)
+        return emit(args, {"session": args.session, "lines": lines}, "\n".join(lines))
     request = CloseRequest(args.host_id, args.pid, args.start, args.tty)
     lines = close_host(request, _oracle_host_seams(), bound, vouched, force_after=force_after)
     payload = {"host_id": args.host_id, "pid": args.pid, "tty": args.tty, "lines": lines}
@@ -11103,6 +11320,7 @@ def cmd_oracle_next(args) -> int:
     from ..oracle import chain, chainstep, startsession, usage
     from ..oracle.recommend import assess
     from ..oracle.scan import scan_all
+    from .setting_wiring import unallowed
 
     index = _project_index()
     entry = _chain_entry(index, args.project)
@@ -11119,6 +11337,7 @@ def cmd_oracle_next(args) -> int:
     live = [s for s in live if s.session_id not in ledger["released"]]
     windows = startsession.open_windows(project, ledger["kept"])
     cap = chainstep.machine_cap(config)
+    held_by_setting = chainstep.unallowed_hold(unallowed)
     verdict = chain.decide(
         queue=queue,
         ready=ready,
@@ -11130,7 +11349,7 @@ def cmd_oracle_next(args) -> int:
         started_today=ledger["started_today"],
         machine_live=ledger["machine_live"],
         machine_cap=cap,
-        usage_hold=ledger["usage"],
+        usage_hold=held_by_setting.reason if held_by_setting else ledger["usage"],
         unreproduced=inputs.unreproduced,
         items=inputs.items,
     )
@@ -11254,9 +11473,32 @@ def _chain_typer():
     into with tmux, any other tty through Terminal (DEC_ADR_042_I4).
 
     A seam, like ``_oracle_host_seams``: the suite replaces it where a test
-    types, so no test types into a terminal.
+    types, so no test types into a terminal. Every line of the oracle's own
+    goes this way, and is noted first as none of a person's (ADR-045 I8).
     """
-    return _real_chain_typer()
+    return _oracle_typed().noting(_real_chain_typer())
+
+
+def _oracle_typed():
+    """The lines the oracle typed by itself (``oracle/typed``), by Claude Code's
+    own fingerprint of a prompt."""
+    from ..hosts.claude_code_talk import prompt_digest
+    from ..oracle.home import oracle_home
+    from ..oracle.typed import TypedLines
+
+    return TypedLines(oracle_home(), prompt_digest)
+
+
+def _note_first_message(prompt: str | None) -> None:
+    """A new window's first message is typed by no person, so it answers no
+    question asked before it. One that cannot be noted is said, and the
+    window opens."""
+    if not prompt:
+        return
+    try:
+        _oracle_typed().note(prompt)
+    except InvariantError as exc:
+        print(f"invariant: the window's first message was not noted: {exc}", file=sys.stderr)
 
 
 def _real_chain_resumer(index):
@@ -11364,6 +11606,13 @@ def _chain_hands(index):
     return _real_chain_hands(index)
 
 
+def _oracle_history(index):
+    """When each chained start ended, kept beyond the ledger's hundred (ADR-045 I5)."""
+    from ..oracle.history import History
+
+    return History(index.home)
+
+
 def _oracle_chain_step(index, notifier):
     """The watcher's chain step, with the usage seam and the weekly cap from the
     user config, and the machine cap, which holds an idle chain's start as it
@@ -11371,10 +11620,12 @@ def _oracle_chain_step(index, notifier):
     from ..core.home import load_user_config
     from ..oracle.chainstep import ChainStep, machine_cap
     from ..oracle.usage import weekly_max
+    from .setting_wiring import unallowed
 
     config = load_user_config()
     return ChainStep(index.home, _chain_hands(index), notifier,
-                     usage=_oracle_plan_usage(index), weekly_max=weekly_max(config), machine_cap=machine_cap(config))
+                     usage=_oracle_plan_usage(index), weekly_max=weekly_max(config), machine_cap=machine_cap(config),
+                     unallowed=unallowed, ended=_oracle_history(index).note)
 
 
 def _real_oracle_reaper(index):
@@ -11397,6 +11648,47 @@ def _oracle_reaper(index):
     own, so none lists or ends a real tmux session.
     """
     return _real_oracle_reaper(index)
+
+
+def _question_steps(index, paired=None, store=None):
+    """The use case of a question as this machine has it (ADR-045 I8):
+    ``cli/question_desk`` with Claude Code's fingerprint of a prompt, the audit
+    log and each registered project's settings. ``paired`` is the web agent's."""
+    from ..hosts.claude_code_talk import prompt_digest
+    from ..oracle.webactions import AuditLog
+    from . import question_desk as desk
+
+    return desk.steps(
+        words=desk.HeardInWindow(prompt_digest, _oracle_typed().has),
+        settings=desk.ProjectSettings(lambda project: _question_root(index, project)),
+        audit=lambda line: AuditLog(index.home).record(dict(line)), paired=paired, store=store)
+
+
+def _question_root(index, project: str) -> str:
+    """Where the project with a key has its configuration: as it is registered,
+    else where this command runs, if that is it."""
+    entry = next((e for e in index.list() if e.key == project), None)
+    if entry is not None:
+        return entry.root
+    here = Manifest.locate(Path.cwd())
+    if str(here.state_root) != project:
+        raise UsageError(f"{project} is no project this Mac knows")
+    return str(here.root)
+
+
+def _oracle_question_step(index, notifier):
+    """The watcher's step for the questions (``oracle/questionstep``): it types
+    through the chain's own typer, so each line is noted first."""
+    from ..oracle.chainstep import type_line
+    from ..oracle.devices import DeviceStore
+    from ..oracle.questionstep import QuestionStep
+    from .question_desk import shown_on_the_page
+
+    return QuestionStep(
+        _question_steps(index), notifier,
+        type=lambda tty, line: type_line(index.home, _chain_typer(), tty, line),
+        shown=lambda: shown_on_the_page(DeviceStore(index.home).devices),
+        speaks=lambda: _oracle_transcriber().ready() is None)
 
 
 def _oracle_plan_usage(index):
@@ -11873,6 +12165,7 @@ def _oracle_tick_lines(result) -> list[str]:
     ]
     lines += [_chain_line(a) for a in result.chain]
     lines += [f"  REAP  {a['project']}  {a['action']}: {a['detail']}" for a in result.reaped]
+    lines += [f"  ASK  {a['project']}  {a['detail']}" for a in result.questions]
     lines.append(
         f"tick: {_plural(result.rows, 'row')}, {_plural(len(result.alerts), 'new alert')}, "
         f"{result.elapsed:.2f}s; snapshot {result.snapshot_path}"
@@ -11918,6 +12211,7 @@ def cmd_oracle_watch(args) -> int:
         gate_wait=gates.timeout if args.once else 0.0,
         chain=None if args.no_chain else _oracle_chain_step(index, notifier),
         reaper=_oracle_reaper(index),
+        questions=_oracle_question_step(index, notifier),
     )
     if args.once:
         result = watcher.tick()
@@ -11926,7 +12220,7 @@ def cmd_oracle_watch(args) -> int:
     def report(result) -> None:
         if getattr(args, "json", False):
             print(json.dumps(result.to_dict(), sort_keys=True, default=str), flush=True)
-        elif result.alerts or result.chain or result.reaped:
+        elif result.alerts or result.chain or result.reaped or result.questions:
             print("\n".join(_oracle_tick_lines(result)), flush=True)
 
     try:
@@ -12520,6 +12814,240 @@ def _oracle_remote(index, scan, reviews):
                          reviews=reviews)
 
 
+class _LastRead:
+    """The scan as the app's reads take it, with the document it gave last: what
+    a feature reads beside the reads is so of the same moment, and costs no
+    second scan (ADR-045 I5)."""
+
+    def __init__(self, scan) -> None:
+        self._scan = scan
+        self._last: dict | None = None
+
+    def __call__(self) -> dict:
+        self._last = self._scan()
+        return self._last
+
+    def last(self) -> dict:
+        return self._last if self._last is not None else self()
+
+
+@dataclass(frozen=True)
+class _OracleParts:
+    """What the features of the new app are made of, once for the process: the
+    web agent makes its pages again when the network moves, and a question's
+    turn, a recording and a build outlive that."""
+
+    index: Any
+    document: _LastRead
+    reader: Any
+    reviews: Any
+    talk: Any
+    sender: Any
+    signing: Any
+    devices: Any
+    #: Every contribution, filled once all are made: the first screen asks each.
+    features: list = field(default_factory=list)
+
+
+def _questions_feature(parts: _OracleParts):
+    from ..core.questionstore import question_store
+    from ..oracle import questions
+    from ..oracle.speech import Listener
+
+    store = question_store()
+    steps = _question_steps(
+        parts.index, store=store,
+        paired=lambda device: any(d.id == device for d in parts.devices.devices()))
+    return questions.contribution(questions.QuestionPage(
+        steps, file=store.file, reads=parts.reader.read, listener=Listener(_oracle_transcriber())))
+
+
+def _lines_feature(parts: _OracleParts):
+    from ..oracle import lineroutes
+
+    return lineroutes.contribution(parts.reader.read, lambda: parts.features)
+
+
+def _documents_feature(parts: _OracleParts):
+    from ..oracle.documents.feature import Library
+    from ..oracle.slots import Contribution
+
+    builds = _oracle_builds(parts.index, parts.reader)
+    library = Library(parts.index.home, builds, lambda: _library_projects(parts.index),
+                      _library_tasks(parts.reader))
+    return Contribution("oracle-documents", routes=library.group(), background=builds)
+
+
+def _documents_checks() -> list[tuple[str, bool, str]]:
+    """``doctor``'s row about the Library: whether this Python's SQLite can search."""
+    from ..oracle.documents.feature import possible
+
+    return [("oracle library search", True,
+             "the documents can be searched" if possible() else
+             "off: this Python's SQLite was built without its text search (FTS5), so the "
+             "documents can be read and not searched")]
+
+
+def _sessions_feature(parts: _OracleParts):
+    from ..oracle.conversations import ConversationPage
+    from ..oracle.slots import Contribution
+
+    page = ConversationPage(parts.document, parts.reader.read, parts.talk, parts.sender)
+    return Contribution("oracle-sessions", routes=page.routes())
+
+
+def _settings_feature(parts: _OracleParts):
+    from ..core.rules import load_ruleset
+    from ..oracle import settings
+    from ..oracle.slots import Contribution
+    from ..oracle.webactions import AuditLog
+    from .setting_wiring import settings_page
+
+    def door(row: str, _device: str, project) -> str | None:
+        """What stands beside a row that is no setting: a count, or nothing."""
+        if row == "devices":
+            return str(len(parts.devices.devices()))
+        if row != "rules":
+            return None
+        try:
+            ruleset, _failed = load_ruleset(Context(project.root).rule_context())
+        except (InvariantError, OSError):
+            return None
+        return "0" if ruleset is None else str(len(ruleset.rules))
+
+    page = settings_page(
+        settings, registered=parts.index.list, committer=CheckoutCommitter, signing=parts.signing,
+        audit=lambda line: AuditLog(parts.index.home).record(dict(line)), clock=time.time,
+        door=door)
+    return Contribution("oracle-settings", routes=page.routes())
+
+
+def _today_feature(parts: _OracleParts):
+    from ..oracle.todaycards import TodayCards
+
+    return TodayCards(
+        parts.document.last, lambda: parts.signing.view(None)["requests"],
+        lambda: parts.reviews.read(parts.document.last())).contribution()
+
+
+@dataclass(frozen=True)
+class _OracleFeature:
+    """A feature as it is registered: what makes its half here, and ``doctor``'s
+    rows about it, where it has any."""
+
+    made: Callable[[_OracleParts], Any]
+    checks: Callable[[], list[tuple[str, bool, str]]] | None = None
+
+
+#: Each feature of the new app under its id (ADR-045 I5), and all that leads to
+#: its modules: without its line nothing here asks for them (DEC_ADR_045_I4B).
+#: The order is that of a task's one card, where two features speak of it.
+_ORACLE_FEATURES = {
+    "oracle-questions": _OracleFeature(_questions_feature),
+    "oracle-queues": _OracleFeature(_lines_feature),
+    "today": _OracleFeature(_today_feature),
+    "oracle-documents": _OracleFeature(_documents_feature, checks=_documents_checks),
+    "oracle-settings": _OracleFeature(_settings_feature),
+    "oracle-sessions": _OracleFeature(_sessions_feature),
+}
+
+
+def _feature_failed(name: str, what: str, exc: Exception) -> None:
+    """Say it in the web agent's log. A part of the new app costs neither today's
+    page nor another part anything."""
+    print(f"invariant: {name} {what}: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+
+
+def _oracle_features(parts: _OracleParts) -> list:
+    """Every registered feature, made. One that cannot be is said and left out."""
+    for name, feature in _ORACLE_FEATURES.items():
+        try:
+            parts.features.append(feature.made(parts))
+        except Exception as exc:  # noqa: BLE001 - said, and the others are made
+            _feature_failed(name, "is not served", exc)
+    return parts.features
+
+
+@contextlib.contextmanager
+def _working(features):
+    """What the features do in the background, begun when the page is served and
+    ended after it. One that cannot begin or end is said, and the rest goes on."""
+    begun = []
+    for feature in features:
+        if feature.background is None:
+            continue
+        try:
+            feature.background.start()
+            begun.append(feature)
+        except Exception as exc:  # noqa: BLE001 - said, and the page is served
+            _feature_failed(feature.id, "does nothing in the background", exc)
+    try:
+        yield
+    finally:
+        for feature in reversed(begun):
+            try:
+                feature.background.close()
+            except Exception as exc:  # noqa: BLE001 - said, and the others are ended
+                _feature_failed(feature.id, "did not end what it does in the background", exc)
+
+
+def _library_projects(index) -> list:
+    """Every registered project as the library shows it, in the order and with the
+    colour of its line; one whose configuration is gone says so itself."""
+    from ..oracle.documents.feature import Registered
+    from ..oracle.reads import TINTS
+
+    return [Registered(entry.key, entry.name, n % TINTS, Path(entry.root))
+            for n, entry in enumerate(index.list())]
+
+
+def _library_tasks(reader):
+    """The tasks under way in a project, whose drafts may be read; ``None`` where
+    the project cannot be read, so that no draft is thrown away for it."""
+    from ..oracle.documents.feature import LiveTask
+
+    def tasks(key: str) -> list | None:
+        reads = reader.read()
+        project = reads.project(key)
+        if project is None or project.unread is not None:
+            return None
+        return [LiveTask(session.id, session.title, Path(facts.folder))
+                for session in project.sessions
+                if (facts := reads.about(session)) is not None and facts.folder]
+
+    return tasks
+
+
+def _real_oracle_builds(index, reader):
+    from ..oracle.documents.feature import Builds, LowPriority
+
+    return Builds(index.home, lambda: [p.project for p in _library_projects(index)],
+                  LowPriority(), tasks=_library_tasks(reader))
+
+
+def _oracle_builds(index, reader):
+    """What builds every registered project's documents while the page is served
+    (ADR-045 I20). A seam, like ``_oracle_cache``: the suite's never starts, so
+    no test runs git or Sphinx on a thread of its own."""
+    return _real_oracle_builds(index, reader)
+
+
+def _oracle_reader(index, document, reviews):
+    """The machine as the new app's features read it (ADR-045 I5)."""
+    from ..oracle.reads import Reader
+    from .setting_wiring import mac_settings
+
+    def landings(read) -> set[str]:
+        try:
+            return {landing["id"] for landing in reviews.read(read)["landings"]}
+        except InvariantError:
+            return set()                                # a stop then only lacks "See what changed"
+
+    return Reader(document, _oracle_chain_reader(index).read, ended=_oracle_history(index).of,
+                  landings=landings, clock=time.time,
+                  loosened=lambda: [one.key for one in mac_settings().problems()])
+
+
 def cmd_oracle_web(args) -> int:
     """Serve the dashboard on this Mac's Tailscale address, in the foreground.
 
@@ -12530,7 +13058,7 @@ def cmd_oracle_web(args) -> int:
     """
     import threading
 
-    from ..oracle import push
+    from ..oracle import actionroutes, appfiles, push
     from ..oracle.dashboard import load
     from ..oracle.devices import DeviceStore
     from ..oracle.panel import WORDS as panel_words
@@ -12574,6 +13102,18 @@ def cmd_oracle_web(args) -> int:
     # else the reason the page gives for offering none.
     book = push.PushBook(index.home) if push.unavailable() is None else None
     signing = _oracle_signing_page(AuditLog(index.home).record)
+    # The new app (ADR-045): its built files, read once, None where there are none,
+    # and the features' halves, which answer the app and add nothing to today's page.
+    files = appfiles.shipped()
+    document = _LastRead(scan)
+    reader = _oracle_reader(index, document, reviews)
+    features = _oracle_features(_OracleParts(
+        index=index, document=document, reader=reader, reviews=reviews, talk=talk, sender=sender,
+        signing=signing, devices=devices))
+    # What was read is dropped once something was changed, whichever feature changed it.
+    groups = actionroutes.dropping(
+        (actionroutes.group(remote, reader.drop),
+         *(feature.routes for feature in features if feature.routes is not None)), reader.drop)
 
     def listener(bound: list[str], served=None):
         insecure = None
@@ -12583,12 +13123,14 @@ def cmd_oracle_web(args) -> int:
         app = WebApp(devices, lambda: load(index.home, time.time(), scan), bound,
                      remote=remote, served=served, insecure=insecure, push=book,
                      push_why=None if book is not None else "extra", talk=talk,
-                     sender=sender, rules=rules, signing=signing, reviews=reviews)
+                     sender=sender, rules=rules, signing=signing, reviews=reviews,
+                     app=files, groups=groups)
         return _oracle_web_server()(app, bound, port, served=served)
 
     if args.wait:
-        return _serve_always(listener, index.home, port, certificates, cache.build, remote,
-                             drift.report)
+        with _working(features):
+            return _serve_always(listener, index.home, port, certificates, cache.build, remote,
+                                 drift.report)
     served = None if addresses == [LOOPBACK] else _served_once(certificates)
     server = listener(addresses, served)
     urls = server.start()
@@ -12607,10 +13149,65 @@ def cmd_oracle_web(args) -> int:
     )
     print("\n".join(lines), flush=True)
     try:
-        server.serve()
+        with _working(features):
+            server.serve()
     finally:
         server.close()
     return EXIT_OK
+
+
+def _real_oracle_speech():
+    import platform
+
+    from ..hosts.homebrew import Homebrew
+    from .speech_install import Speech, program_for, speech_folder, timed
+
+    folder, machine = speech_folder(), platform.machine()
+    return Speech(folder, program=program_for(machine, folder, brew=Homebrew().install),
+                  trial=lambda: timed(_oracle_transcriber().write_down))
+
+
+def _oracle_speech():
+    """What writes a spoken answer down on this Mac, and how it is installed
+    (ADR-045 I11). A seam: the suite's has no program and fetches nothing."""
+    return _real_oracle_speech()
+
+
+def _oracle_transcriber():
+    """whisper.cpp behind the page's port, by where its program and its model are
+    at each use: either may come or go while the page is served."""
+    from ..hosts.whisper_cpp import WhisperCpp
+
+    speech = _oracle_speech()
+    return WhisperCpp(program=speech.program_path, model=speech.model_path)
+
+
+def cmd_oracle_speech_install(args) -> int:
+    """Fetch and keep what writes a spoken answer down, after a yes at a terminal."""
+    import platform
+
+    from . import prompts
+    from .speech_install import model_for
+
+    said = _oracle_speech().install(
+        args.model or model_for(platform.machine()),
+        prompts.TerminalPrompter() if prompts.interactive(args) else None)
+    return emit(args, {"said": said, **_oracle_speech().status()}, said)
+
+
+def cmd_oracle_speech_status(args) -> int:
+    """Whether a spoken answer can be written down on this Mac."""
+    speech = _oracle_speech()
+    return emit(args, speech.status(), speech.status_text())
+
+
+def cmd_oracle_speech_remove(args) -> int:
+    """Delete what ``speech install`` kept, after a yes at a terminal."""
+    from . import prompts
+
+    said = _oracle_speech().remove(
+        prompts.TerminalPrompter() if prompts.interactive(args) else None)
+    return emit(args, {"said": said, **_oracle_speech().status()}, said)
 
 
 def _oracle_signing_page(audit=None):
@@ -12831,6 +13428,58 @@ def cmd_oracle_web_rules_remove(args) -> int:
     said = ("was already gone from the Mac's settings; its entry is dropped"
             if done.outcome == GONE else f"removed from {rule.settings}")
     return emit(args, {"outcome": done.outcome, "rule": rule.to_dict()}, f"{rule.rule} {said}")
+
+
+# -- the questions of agents -------------------------------------------
+
+
+def _ask_ports(session_id: str | None):
+    """What the ``ask`` plug-in's verbs are handed (ADR-045 I8). The project and
+    the session are looked up by the verbs that need one, so that a question
+    is waited for and shown from anywhere."""
+    from ..core.questiondraft import entries
+    from ..core.questions import ANSWERED_WHERE, Asker
+    from ..core.questionstore import question_store
+    from ..domains.docpages import page_text
+    from ..domains.docs import docs_project
+    from ..oracle.devices import DeviceStore
+    from . import question_desk as desk
+    from .commands.ask import Ports
+
+    index, store = _project_index(), question_store()
+    steps = _question_steps(index, store=store)
+    shown = desk.shown_on_the_page(DeviceStore(index.home).devices)
+    path_of = desk.path_in(store)
+
+    def asker() -> Asker:
+        ctx = Context(session_id=session_id)
+        session, key = ctx.require_session(), str(ctx.manifest.state_root)
+        entry = next((e for e in index.list() if e.key == key), None)
+        name = entry.name if entry is not None else str(
+            ctx.manifest.get("project.name") or Path(ctx.manifest.root).name)
+        return Asker(key, name, session.id, session.name or "",
+                     session.host_session_id or ctx.host_session_id or "")
+
+    def page(name: str, section: str | None) -> bytes:
+        try:
+            return page_text(docs_project(Context().manifest), name, section)
+        except InvariantError as exc:
+            raise ValueError(str(exc)) from exc
+
+    return Ports(
+        steps=steps, asker=asker, get=store.get, every=lambda: store.shelf().questions,
+        entries=entries,
+        form=lambda one: desk.window_form(one, shown=shown, path_of=path_of,
+                                          where=steps.settings(one.project).where),
+        whole=lambda one: desk.window_form(one, shown=False, path_of=path_of, where=""),
+        page=page, path_of=path_of, where=ANSWERED_WHERE, emit=emit)
+
+
+def cmd_ask(args) -> int:
+    """``invariant ask``: the ``ask`` plug-in's (ADR-045 I8)."""
+    from .commands.ask import ask_command
+
+    return ask_command(args, _ask_ports(args.id))
 
 
 # -- host bridge -------------------------------------------------------
@@ -13558,9 +14207,16 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     q.set_defaults(func=cmd_store_migrate)
 
     p = sub.add_parser("config").add_subparsers(dest="sub", required=True)
-    q = p.add_parser("show")
-    q.add_argument("--provenance", action="store_true")
-    q.set_defaults(func=cmd_config_show)
+    if "config" not in without:
+        from .commands import config as config_plugin
+
+        q = p.add_parser("show", help="how every setting stands, or one of them told whole")
+        config_plugin.add_show_arguments(q)
+        q.set_defaults(func=cmd_config_show)
+        q = p.add_parser("set", parents=[session_arg],
+                         help="change one setting, here, in other projects or on this Mac")
+        config_plugin.add_set_arguments(q)
+        q.set_defaults(func=cmd_config_set)
 
     # session
     session = sub.add_parser("session").add_subparsers(dest="sub", required=True)
@@ -13916,6 +14572,9 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     # Repeatable, as on `pipeline test`, and for the same reason (BUG_031).
     # Runs commands.coverage_one: a scoped figure, recorded as scoped (ADR-010).
     q.add_argument("--selector", action="append")
+    q.add_argument(
+        "--ecosystem", help="run this declared ecosystem's coverage alone; without it, every one's"
+    )
     q.set_defaults(func=cmd_pipeline_coverage)
 
     q = pipeline.add_parser(
@@ -13954,6 +14613,9 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     # healthy green for a scope nobody asked for (BUG_031). `item new --field`
     # a few lines below has carried the idiom all along.
     q.add_argument("--selector", action="append")
+    q.add_argument(
+        "--ecosystem", help="run this declared ecosystem's suite alone; without it, every one's"
+    )
     q.set_defaults(func=cmd_pipeline_test)
 
     q = pipeline.add_parser(
@@ -14085,14 +14747,10 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     q.set_defaults(func=cmd_queue_list)
     guard = ("refuse, writing nothing, unless the entry is still queued at this position, "
              "counting from 1 (the phone's confirmed edit)")
-    q = queue.add_parser("remove", help="take an entry off the queue")
-    which = q.add_mutually_exclusive_group(required=True)
-    which.add_argument("entry", nargs="?", default=None, help="the entry's id, Q<n>")
-    which.add_argument("--retry-of", default=None, metavar="Q<n>",
-                       help="the queued or started retry of this failed entry "
-                            "(ADR-027 ruling 23)")
-    q.add_argument("--if-queued-at", type=int, default=None, metavar="N", help=guard)
-    q.set_defaults(func=cmd_queue_remove)
+    if "queue" not in without:
+        from .commands import queue as queue_plugin
+
+        queue_plugin.add_arguments(queue, cmd_queue_verb)
     q = queue.add_parser(
         "accept", help="turn a queued proposal into an ordinary entry where it stands, so "
                        "the chain runs it in its turn (ADR-043 ruling 6)")
@@ -14104,6 +14762,9 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
                      "failure, no triage, no retry (ADR-027 ruling 23)")
     q.add_argument("entry", help="the entry's id, Q<n>")
     q.add_argument("--reason", required=True, help="the user's ruling, one line")
+    q.add_argument("--if-unchanged", default=None, metavar="DIGEST",
+                   help="refuse, writing nothing, unless the queue is still the one this "
+                        "digest names (the phone's confirmed edit)")
     q.add_argument("--project", default=None,
                    help="another registered project's queue, by its key, root or name")
     q.set_defaults(func=cmd_queue_done)
@@ -14427,6 +15088,23 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
                    help="print the plan and write nothing; no signature is asked")
     q.set_defaults(func=cmd_guidelines_add)
     q = guide.add_parser(
+        "amend",
+        help="change rules' words and add to where they look, from a file, in one request; "
+        "new words are confirmed at a terminal or signed (ADR-045 D4)",
+        parents=[session_arg],
+    )
+    q.add_argument("file", help="a YAML file: decision, and rules, each an id with the whole "
+                   "new statement and the applies_to and links it gains")
+    q.add_argument("--by", help="at a terminal, your own name as the one giving the "
+                   "ruling; refused on the signing route (ADR-040 D4)")
+    q.add_argument("--to", dest="signer", metavar="SIGNER",
+                   help="on the signing route, the registered signer asked to sign "
+                   "(default: the only one); refused at a terminal (ADR-040 D4)")
+    q.add_argument("--reason", required=True, help="why")
+    q.add_argument("--dry-run", action="store_true",
+                   help="print the plan and write nothing; no signature is asked")
+    q.set_defaults(func=cmd_guidelines_amend)
+    q = guide.add_parser(
         "plugins",
         help="the user's rulings on the plugins map, each confirmed at a terminal (ADR-033)",
     )
@@ -14671,9 +15349,13 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
         help="end a leftover Claude window, then close its Terminal tab; checks every fact "
              "again first",
     )
-    q.add_argument("host_id", help="the Claude session id of the window")
-    q.add_argument("--pid", type=int, required=True, help="its process id, as confirmed")
-    q.add_argument("--start", required=True,
+    q.add_argument("host_id", nargs="?", default=None,
+                   help="the Claude session id of the window")
+    q.add_argument("--session", default=None, metavar="ID",
+                   help="close the window of this live session instead; it stays, unfinished "
+                        "(asked for by the user alone)")
+    q.add_argument("--pid", type=int, default=None, help="its process id, as confirmed")
+    q.add_argument("--start", default=None,
                    help="its process start token, as confirmed; a reused pid differs")
     q.add_argument("--tty", default=None,
                    help="the terminal it runs on, as confirmed (ttysNNN); omit for none")
@@ -14813,6 +15495,29 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
         "remove", help="take one phone rule out of the Claude settings it is in")
     q.add_argument("id", help="its id, from 'oracle web rules'")
     q.set_defaults(func=cmd_oracle_web_rules_remove)
+
+    speech = oracle.add_parser(
+        "speech", help="what writes a spoken answer down on this Mac, an optional extra "
+                       "(ADR-045 increment 11)"
+    ).add_subparsers(dest="speech_action", required=True)
+    q = speech.add_parser(
+        "install", help="fetch the program and one model, after asking at a terminal")
+    q.add_argument("--model", choices=("turbo", "small"), default=None,
+                   help="the large model, or the small one, which is faster and hears a little "
+                        "less well (default: what suits this Mac's chip)")
+    q.set_defaults(func=cmd_oracle_speech_install)
+    speech.add_parser("status", help="whether it is installed, and where").set_defaults(
+        func=cmd_oracle_speech_status)
+    speech.add_parser(
+        "remove", help="delete what was installed, after asking at a terminal").set_defaults(
+        func=cmd_oracle_speech_remove)
+
+    p = sub.add_parser(
+        "ask", help="ask your user a question, whole, and wait for the answer (ADR-045)")
+    if "ask" not in without:
+        from .commands import ask as ask_plugin
+
+        ask_plugin.add_arguments(p, cmd_ask, [session_arg])
 
     hooks = sub.add_parser("hooks").add_subparsers(dest="sub", required=True)
     q = hooks.add_parser("install")

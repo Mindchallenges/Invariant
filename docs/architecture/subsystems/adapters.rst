@@ -20,8 +20,10 @@ The adapters, each arrow with what it carries:
            SWIFT[swift_xcode]
            PY[python]
            NODE[node]
+           NODEPARTS["node_imports, node_coverage, node_findings, node_inert"]
            DART["dart / flutter (ADR-019)"]
            SPHINX["sphinx (ADR-015 D1)"]
+           NODE -- "reads a tool's text through them" --> NODEPARTS
        end
 
 An adapter supplies ecosystem knowledge the manifest should not have to spell
@@ -33,9 +35,10 @@ commands from the manifest and parses nothing.
 
 Stacking means the same thing on both halves of the engine. Classification
 asks every declared adapter, and the first with an opinion answers. A run
-goes to ONE ecosystem: the primary for a whole-suite run, or the ecosystem
-whose adapter claims a scoped run's selectors (``owns_selector``). That
-ecosystem's command runs it and that adapter reads it. The flat ``commands.*``
+belongs to ONE ecosystem: a scoped run to the one whose adapter claims its
+selectors (``owns_selector``), and a whole-suite run is one run for each. That
+ecosystem's command runs it and that adapter reads it, and a gate asks the one
+that owns the file it judges (``owns_path``, :need:`DEC_ADR_045_I3`). The flat ``commands.*``
 are the primary's, and each further ecosystem has its own block (ADR-013).
 
 Which adapters mask and read imports, and how:

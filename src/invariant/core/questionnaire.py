@@ -1153,18 +1153,12 @@ class Draft:
             other._levels[index][2] = without(other._levels[index][2], key)
         return other
 
-    def manifest(self) -> Manifest:
-        """The draft resolved and validated, as a load would."""
+    def manifest(self, env: Mapping[str, str] | None = None) -> Manifest:
+        """The draft resolved and validated, as a load would; under ``env``
+        where one is given, so ``{}`` leaves the environment's escapes out."""
         *lower, (_target, label, top) = self._levels
-        return Manifest.from_raw(
-            top,
-            root=self.base.root,
-            path=self.base.path,
-            below=[(lbl, raw) for _t, lbl, raw in lower if raw or _t != "user"],
-            store=self.base.store,
-            label=label,
-            located=self.base.located,
-        )
+        return self.base.over(
+            [*((lbl, raw) for _t, lbl, raw in lower if raw or _t != "user"), (label, top)], env)
 
 
 # -- the write plan (D5) -------------------------------------------------------------

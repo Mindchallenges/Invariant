@@ -3,8 +3,8 @@
 What the size gate, the assessment, the item store and the page moves ask of
 a page: how long it is, where its sections and its needs begin and end,
 whether it holds one need alone, how pieces are packed into pages, and the
-signpost an old page becomes. The text is reStructuredText; a Markdown page
-is only ever measured.
+signpost an old page becomes. The text is reStructuredText; of a Markdown
+page it is asked only how long it is and for one section by name.
 
 Pure: everything takes text and returns what it found. Lines are 0-based and
 ends are exclusive, as in a Python slice.
@@ -17,7 +17,7 @@ from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
-from .docformat import RstReader, rst_directives
+from .docformat import MarkdownReader, RstReader, rst_directives
 
 #: The suffixes of a page, in either format a project's documents have.
 SUFFIXES = (".rst", ".md")
@@ -25,6 +25,7 @@ SUFFIXES = (".rst", ".md")
 LIMIT_SETTING = "docs.pages.max_lines"
 DEFAULT_LIMIT = 500
 
+_HASHES = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]|$)")
 _ADORNED = re.compile(r"^([!-/:-@\[-`{-~])\1*[ \t]*$")
 _LABEL = re.compile(r"^\.\. _(`[^`]+`|[^:`]+):[ \t]*$")
 _FIELD = re.compile(r"^:[A-Za-z][\w -]*:")
@@ -79,6 +80,31 @@ def sections(text: str) -> tuple[Section, ...]:
         end = next((h[2] for h in after if h[1] <= depth), len(lines))
         found.append(Section(title, depth, start, body, own_end, end))
     return tuple(found)
+
+
+def section_text(text: str, title: str, *, markdown: bool = False) -> str | None:
+    """The first section called ``title``, with those under it, as it stands;
+    ``None`` where the page has none."""
+    lines = text.splitlines()
+    spans = _markdown_spans(text) if markdown else (
+        (section.title, section.start, section.end) for section in sections(text))
+    found = next(((start, end) for name, start, end in spans if name == title), None)
+    return None if found is None else "\n".join(lines[found[0]:found[1]]).rstrip() + "\n"
+
+
+def _markdown_spans(text: str) -> list[tuple[str, int, int]]:
+    """Each heading of a Markdown page with its first line and where the next
+    one that is not under it begins."""
+    lines = text.splitlines()
+    heads = []
+    for heading in MarkdownReader().headings(text):
+        at = heading.line - 1
+        hashes = _HASHES.match(lines[at])
+        heads.append((heading.text, at, len(hashes[1]) if hashes is not None
+                      else 1 if lines[at + 1].lstrip().startswith("=") else 2))
+    return [(name, at, next((later for _name, later, other in heads[index + 1:]
+                             if other <= depth), len(lines)))
+            for index, (name, at, depth) in enumerate(heads)]
 
 
 # -- needs and labels -----------------------------------------------------------

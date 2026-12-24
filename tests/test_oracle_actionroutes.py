@@ -1,0 +1,422 @@
+"""The actions a stop's sheet adds: from an action to its command and its words,
+in which state each is offered, and a confirm and a job as the app reads them
+(ADR-045 I7). The chain's read is the recorded shape of ``test_oracle_reads``,
+with the queue's ``digest`` beside it."""
+
+from __future__ import annotations
+
+import re
+from http import HTTPStatus
+
+import pytest
+from test_oracle_reads import BILLING, NOW, billing, entry, idle, row, start, state
+
+from invariant.core.plainwords import plain
+from invariant.oracle import (
+    actionroutes,
+    chainview,
+    closehost,
+    deeds,
+    deedwords,
+    stopsheet,
+)
+from invariant.oracle.contract.actions import Act, Confirm, Job
+from invariant.oracle.contract.check import check
+from invariant.oracle.contract.core import schema_of, to_json
+from invariant.oracle.deeds import Deed, derive, offered
+from invariant.oracle.routes import Call, Data, Refused, Router
+from invariant.oracle.webactions import Answer
+
+RUNNING = entry("Q1", state="started", session="s1")
+QUIET = row("s9", turn="idle")
+HOST = QUIET["hosts"][0]
+
+
+def read(entries=(), current=(), **more) -> dict:
+    return state(entries, current, digest="d1g", **more)
+
+
+def offers(given, action) -> list:
+    return [o["arg"] for o in offered(given) if o["action"] == action]
+
+
+def argv(given, action, arg, note="") -> str:
+    plan = derive(given, action, arg, note)
+    assert not isinstance(plan, str), plan
+    return " ".join(plan.argv)
+
+
+TRIALS = [entry("Q5", ref="BUG_9", state="failed"), entry("Q6", unmet=[("Q5", "never")]),
+          entry("Q7", unmet=[("Q5", "never"), ("IDEA_3", "pending")]),
+          entry("Q8", unmet=[("Q6", "pending")]), entry("Q9")]
+
+
+class TestStartItNext:
+    def test_it_goes_to_the_first_queued_place(self):
+        given = read([entry("Q1", state="done"), entry("Q2"), entry("Q3"), entry("Q4")])
+        assert offers(given, "first") == ["Q3", "Q4"]
+        assert argv(given, "first", "Q4") == (
+            "invariant queue move Q4 --to 2 --if-queued-at 4")
+
+
+class TestWhatIsBehindAnother:
+    def test_all_behind_one_that_failed_come_off_together(self):
+        given = read(TRIALS)
+        assert offers(given, "remove_behind") == ["Q5"]
+        assert argv(given, "remove_behind", "Q5") == (
+            "invariant queue remove Q6 Q7 Q8 --if-unchanged d1g")
+
+    def test_not_while_one_waits_on_them_that_would_stay(self):
+        given = read([entry("Q5"), entry("Q6", unmet=[("Q5", "pending")]),
+                      entry("Q7", unmet=[("Q5", "pending")]), entry("Q8", unmet=[("Q6", "pending")])])
+        assert offers(given, "remove_behind") == []
+
+    def test_a_single_one_is_no_fold(self):
+        given = read(TRIALS[:2])
+        assert offers(given, "remove_behind") == [] == offers(given, "unwait_behind")
+
+    def test_only_those_that_name_it_stop_waiting_for_it(self):
+        assert argv(read(TRIALS), "unwait_behind", "Q5") == (
+            "invariant queue unwait Q6 Q7 --on Q5 --if-unchanged d1g")
+
+
+class TestStopWaiting:
+    @pytest.mark.parametrize("which, command", [
+        ("Q6", "invariant queue unwait Q6 --if-unchanged d1g"),
+        ("Q7", "invariant queue unwait Q7 --on Q5 --if-unchanged d1g"),
+        ("Q8", "invariant queue unwait Q8 --if-unchanged d1g")])
+    def test_what_can_never_come_is_dropped_and_the_rest_kept(self, which, command):
+        assert argv(read(TRIALS), "unwait", which) == command
+
+    def test_where_all_may_still_come_all_are_dropped(self):
+        given = read([entry("Q1"), entry("Q2", unmet=[("Q1", "pending"), ("IDEA_3", "pending")])])
+        assert offers(given, "unwait") == ["Q2"]
+        assert argv(given, "unwait", "Q2") == "invariant queue unwait Q2 --if-unchanged d1g"
+
+    def test_in_a_circle_the_wait_that_closes_it_is_dropped(self):
+        given = read([entry("Q2", unmet=[("Q3", "pending"), ("IDEA_3", "pending")]),
+                      entry("Q3", unmet=[("Q2", "pending")])], loops=[{"entries": ["Q2", "Q3"]}])
+        assert argv(given, "unwait", "Q2") == (
+            "invariant queue unwait Q2 --on Q3 --if-unchanged d1g")
+
+    def test_several_of_many_cannot_be_named_in_one_command(self):
+        given = read([entry("Q2", unmet=[("Q8", "never"), ("Q9", "never"),
+                                         ("IDEA_3", "pending")])])
+        assert offers(given, "unwait") == []
+
+
+class TestTryingAgain:
+    def test_a_failed_one(self):
+        assert offers(read(TRIALS), "retry") == ["Q5"]
+        assert argv(read(TRIALS), "retry", "Q5") == "invariant queue retry Q5 --if-unchanged d1g"
+
+    @pytest.mark.parametrize("its_state, again", [
+        ("queued", False), ("started", False), ("done", False), ("failed", True)])
+    def test_not_while_a_retry_is_there_or_landed(self, its_state, again):
+        given = read([entry("Q5", state="failed"), entry("Q6", state=its_state, retry_of="Q5")])
+        assert ("Q5" in offers(given, "retry")) is again
+
+    @pytest.mark.parametrize("more, others", [
+        ({"closed": True}, []), ({}, [entry("Q6", ref="BUG_1")]),
+        ({}, [entry("Q6", ref="BUG_1", state="started")])])
+    def test_not_what_is_over_or_in_hand_by_itself(self, more, others):
+        given = read([entry("Q5", state="failed", **more), *others])
+        assert offers(given, "retry") == []
+
+    def test_a_model_that_asks_for_a_signature_is_told_before(self):
+        given = read([entry("Q5", state="failed", model="large", signed={"by": "Ada"})])
+        plan = derive(given, "retry", "Q5")
+        assert "sign-off" in plan.sentence
+        assert "sign-off" not in derive(read(TRIALS), "retry", "Q5").sentence
+
+
+class TestPuttingItBack:
+    def test_only_while_its_session_has_done_nothing(self):
+        given = read([RUNNING], [start(work_free=True)])
+        assert offers(given, "yield") == ["Q1"]
+        assert argv(given, "yield", "Q1") == (
+            f"invariant oracle chain yield {BILLING} --entry Q1")
+        assert offers(read([RUNNING], [start()]), "yield") == []
+        assert offers(read([RUNNING], [start(session=None, work_free=True)]), "yield") == []
+
+
+class TestDoneAlready:
+    def test_on_what_is_still_to_do_with_its_reason(self):
+        given = read([*TRIALS, RUNNING, entry("Q2", state="done"), entry("Q3", mode="propose")])
+        assert offers(given, "done") == ["Q6", "Q7", "Q8", "Q9", "Q1"]
+        assert derive(given, "done", "Q9", " It is in. ").argv == (
+            "invariant", "queue", "done", "Q9", "--reason=It is in.", "--if-unchanged", "d1g")
+
+    @pytest.mark.parametrize("note", ["", "  \n "])
+    def test_not_without_one(self, note):
+        assert derive(read(TRIALS), "done", "Q9", note) == "Say first why it is done."
+
+    def test_nor_with_a_long_one(self):
+        assert derive(read(TRIALS), "done", "Q9", "x" * 281) == "Say it in fewer words."
+        assert derive(read(TRIALS), "done", "Q9", "x" * 280).run == "It is done"
+
+
+class TestClosingAWindow:
+    def test_one_that_holds_the_queue_or_is_quiet(self):
+        given = read([entry("Q1")], idle=idle(window={"name": "x", "session": "s9"}))
+        assert deeds.closable(given, [QUIET]) == ["s9"]
+        assert offers({**given, "closable": ["s9"]}, "close") == ["s9"]
+        assert argv({**given, "closable": ["s9"]}, "close", "s9") == (
+            "invariant oracle close-host --session s9")
+        quiet = {**QUIET, "signals": [{"kind": "stalled", "cause": "unknown"}]}
+        assert deeds.closable(read(), [quiet]) == ["s9"]
+
+    @pytest.mark.parametrize("more", [
+        {"turn_state": "busy"}, {"turn_state": "waiting"}, {"turn_state": "background"},
+        {"hosts": []}, {"signals": [{"kind": "waiting", "cause": "permission"}]},
+        {"hosts": [{**HOST, "alive": None}]},
+        {"hosts": [{**HOST, "pid_source": "attention", "process_start": None}]}])
+    def test_not_while_it_works_or_asks(self, more):
+        given = read(idle=idle(window={"name": "x", "session": "s9"}))
+        assert deeds.closable(given, [{**QUIET, **more}]) == []
+
+    def test_not_one_another_session_uses_too(self):
+        given = read(idle=idle(window={"name": "x", "session": "s9"}))
+        other = row("s1", hosts=[{**HOST, "current": False}])
+        assert deeds.closable(given, [QUIET, other]) == []
+
+    def test_one_the_chain_follows_and_one_nobody_waits_for_stay(self):
+        assert deeds.closable(read(), [QUIET]) == []
+        given = read(current=[start(session="s9")],
+                     idle=idle(window={"name": "x", "session": "s9"}))
+        assert deeds.closable(given, [QUIET]) == []
+
+
+class TestTheTable:
+    def given(self) -> dict:
+        return {**read([*TRIALS, RUNNING], [start(work_free=True)]), "closable": ["s9"]}
+
+    def test_every_action_is_offered_somewhere_with_plain_words(self):
+        given = self.given()
+        seen = {o["action"]: o for o in offered(given)}
+        assert set(seen) == set(deeds.DEEDS) == {
+            "first", "unwait", "unwait_behind", "remove_behind", "retry", "yield", "done", "close"}
+        for action, offer in seen.items():
+            assert offer["key"] == f"{BILLING}|chain:{action}:{offer['arg']}"
+            plan = derive(given, action, offer["arg"], "Because.")
+            assert plan.title.endswith("?") and plan.sentence.endswith(".")
+            for said in (plan.title, plan.sentence, plan.run, *plan.ends):
+                assert said and plain(said)
+
+    def test_a_task_goes_by_its_title(self):
+        plan = derive(self.given(), "first", "Q9", titles={"Q9": "Print the letters"})
+        assert plan.title == "Make “Print the letters” next to depart?"
+        assert derive(self.given(), "first", "Q9").title == "Make this task next to depart?"
+        odd = derive(self.given(), "first", "Q9", titles={"Q9": "Print {all} of them"})
+        assert odd.title == "Make “Print {all} of them” next to depart?"
+
+    def test_what_closes_a_window_says_so(self):
+        (ends,) = derive(self.given(), "close", "s9").ends
+        assert ends == "The conversation, and what is written in it but not sent."
+        assert derive(self.given(), "retry", "Q5").ends == ()
+
+    @pytest.mark.parametrize("action, arg", [
+        ("first", "Q99"), ("retry", "Q9"), ("yield", "Q9"), ("close", "s1"),
+        ("remove_behind", "Q9"), ("unwait", "Q9"), ("move_up", "Q9")])
+    def test_what_is_not_offered_is_refused_in_one_plain_sentence(self, action, arg):
+        why = derive(self.given(), action, arg)
+        assert isinstance(why, str) and why.endswith(".") and plain(why)
+
+    def test_nothing_of_a_project_that_cannot_be_read(self):
+        assert offered(read(error="torn")) == []
+
+    def test_a_queue_whose_state_is_not_named_offers_only_what_needs_none(self):
+        given = {**self.given(), "digest": None}
+        assert {o["action"] for o in offered(given)} == {"first", "yield", "close"}
+
+    def test_a_stops_sheet_draws_what_is_offered_here(self):
+        machine = billing(TRIALS)
+        given = machine.chains["projects"][BILLING]
+        given["offered"] = offered({**given, "digest": "d1g"})
+
+        def drawn(key):
+            shown = stopsheet.sheet(machine.read(), f"{BILLING}|stop:{key}", lambda subject: ())
+            return [a.id for a in shown.actions]
+        assert drawn("behind:Q5") == ["retry", "unwait_behind", "remove_behind"]
+        assert drawn("Q7") == ["retry", "unwait", "done"]
+        assert drawn("Q5") == ["retry"]
+
+    def test_each_entry_is_whole(self):
+        assert all(isinstance(d, Deed) and d.id == k for k, d in deeds.DEEDS.items())
+
+
+def held(value, kind):
+    check(to_json(value), schema_of(kind))
+    return value
+
+
+WORDS = {"title": "Take it off?", "sentence": "It never starts.", "button": "Take it off",
+         "command": "invariant queue remove Q7", "place": "In Billing › main checkout",
+         "cwd": "/work/billing", "env": ["A=b"], "deletes": ["A branch"], "names": ["one"],
+         "checked": []}
+
+
+class TestTheConfirmAsTheAppReadsIt:
+    def body(self, **more) -> dict:
+        return {"row": "k", "nonce": "n", "refused": None, "expires_in": 120, "words": WORDS,
+                "lines": [], **more}
+
+    def test_one_that_may_run(self):
+        shown = held(actionroutes.confirm("k", self.body(), NOW), Confirm)
+        assert (shown.title, shown.run, shown.nonce, shown.expires) == (
+            "Take it off?", "Take it off", "n", NOW + 120)
+        assert (shown.refused, shown.ends) == (None, ("A branch",))
+        assert [(d.name, d.value) for d in shown.technical] == [
+            ("Command", "invariant queue remove Q7"), ("Folder", "/work/billing"),
+            ("With", "A=b"), ("Names", "one")]
+
+    @pytest.mark.parametrize("why, said, technical", [
+        ("Queued work waits on it.", "Queued work waits on it.", []),
+        ("Q7 is not queued any more; nothing was changed",
+         "It cannot be done as things stand now. Nothing was done.",
+         [("Why", "Q7 is not queued any more; nothing was changed")])])
+    def test_one_that_may_not_says_why_in_plain_words(self, why, said, technical):
+        shown = held(actionroutes.confirm(
+            "k", self.body(nonce=None, words=None, expires_in=None, refused=why), NOW), Confirm)
+        assert (shown.run, shown.nonce, shown.expires, shown.refused) == (None, None, None, said)
+        assert shown.title == "This cannot be done now"
+        assert [(d.name, d.value) for d in shown.technical] == technical
+
+
+def test_a_title_stays_as_it_was_written():
+    """Only our own sentences have the app's marks."""
+    title = "Read the bank's \"new\" file"
+    own = actionroutes.confirm("/b|chain:move_up:Q1", {
+        "nonce": "n", "words": WORDS, "expires_in": 1, "subject": "Billing", "task": title}, NOW)
+    assert own.title == f"Move “{title}” up?"
+    words = {**WORDS, "title": f"Try “{title}” again?", "sentence": f"It's “{title}”."}
+    other = actionroutes.confirm("/b|chain:retry:Q1", {
+        "nonce": "n", "words": words, "expires_in": 1, "subject": "Billing", "task": title}, NOW)
+    assert (other.title, other.sentence) == (f"Try “{title}” again?", f"It’s “{title}”.")
+
+
+class TestTheJobAsTheAppReadsIt:
+    def body(self, **more) -> dict:
+        words = {"headline": "Done in 2 s", "line": "Take it off", "tone": "ok", "why": "",
+                 "outcome": "", **more.pop("words", {})}
+        return {"id": "j1", "state": "done", "ok": True, "output": "ok\n", "words": words, **more}
+
+    def test_each_state(self):
+        done = held(actionroutes.job(self.body()), Job)
+        assert (done.ok, done.why, done.headline, done.output) == (True, None, "Done in 2 s",
+                                                                   "ok\n")
+        running = held(actionroutes.job(self.body(state="running", ok=None)), Job)
+        assert (running.state, running.ok, running.headline, running.why) == (
+            "running", None, "Under way…", None)
+        failed = held(actionroutes.job(self.body(ok=False, words={"why": "Failed, exit 3."})), Job)
+        assert (failed.ok, failed.headline) == (False, "It did not work")
+
+    @pytest.mark.parametrize("why, said", [
+        ("invariant said: the queue changed since this was confirmed; nothing was changed",
+         "The line changed since you looked. Nothing was done."),
+        ("Failed, exit 1. refused: not signed. Nothing was written.",
+         "Its sign-off did not come in time. Nothing was done."),
+        ("Failed, exit 1. declined on the oracle page: too dear. Nothing was written.",
+         "You declined its sign-off. Nothing was done."),
+        ("invariant said: Q5 is started, not failed", deedwords.NOT_DONE), ("", deedwords.NOT_DONE)])
+    def test_a_failure_is_said_in_the_apps_words(self, why, said):
+        assert actionroutes.job(self.body(ok=False, words={"why": why})).why == said
+
+    @pytest.mark.parametrize("line, said", [
+        (closehost.OUTCOMES["closed_tab"], deedwords.CLOSED),
+        (closehost.OUTCOMES["self_closing"], deedwords.CLOSED),
+        (closehost.OUTCOMES["not_allowed"], deedwords.LEFT_OPEN),
+        (closehost.LEFT_OPEN.format(why="Terminal could not be asked (x)"), deedwords.LEFT_OPEN)])
+    def test_what_a_close_did_stands_in_its_line(self, line, said):
+        assert actionroutes.job(self.body(words={"outcome": line})).line == said
+
+    @pytest.mark.parametrize("more", [{"state": "running", "ok": None}, {"ok": False}])
+    def test_until_it_is_done_it_is_called_by_its_action(self, more):
+        assert actionroutes.job(self.body(action="first", **more)).line == "Make it next"
+        assert actionroutes.job(self.body(action="move_up", **more)).line == "Move it up"
+        assert actionroutes.job(self.body(action=None, **more)).line == "Take it off"
+
+    def test_once_it_is_done_it_says_what_happened(self):
+        assert actionroutes.job(self.body(action="first")).line == "It is next to depart now."
+        assert actionroutes.job(self.body(action="close")).line == deedwords.CLOSED
+        assert actionroutes.job(self.body(action=None)).line == "Take it off"
+
+    def test_every_action_says_what_happened_and_not_its_buttons_words(self):
+        actions = {**deedwords.SHEETS, **deeds.DEEDS}
+        assert set(deedwords.DONE) == set(actions)
+        for action, said in deedwords.DONE.items():
+            assert said.endswith(".") and plain(said)
+            assert said.rstrip(".").lower() != actions[action].run.lower()
+
+
+class TestWhatIsReadAfterAChange:
+    """The app looks at the line as soon as an action is over, and must not be told
+    what was so before it."""
+
+    def groups(self, state="done"):
+        self.dropped = []
+        body = {"id": "j1", "state": state, "ok": state == "done" or None, "output": "",
+                "words": {"headline": "Done", "line": "", "why": "", "outcome": ""}}
+
+        class Remote:
+            def job(self, device, job_id):
+                return body
+
+            def act(self, device, key, nonce):
+                return Answer(HTTPStatus.CONFLICT, {"error": "It moved."})
+
+        return actionroutes.group(Remote(), lambda: self.dropped.append("job"))
+
+    def call(self, group, method, path, request=None):
+        endpoint, parts = Router([group]).find(method, path)
+        return endpoint.answer(Call(None, parts, {}, request, b"", lambda: NOW))
+
+    @pytest.mark.parametrize("state, dropped", [("done", ["job"]), ("running", [])])
+    def test_a_job_that_has_ended(self, state, dropped):
+        self.call(self.groups(state), "GET", "/job")
+        assert self.dropped == dropped
+
+    def test_whatever_is_sent_in_any_group_and_nothing_that_only_reads(self):
+        (group,) = actionroutes.dropping([self.groups("running")],
+                                         lambda: self.dropped.append("sent"))
+        assert isinstance(self.call(group, "GET", "/job"), Data) and self.dropped == []
+        # Refused too: it was, because the line is another by now.
+        assert isinstance(self.call(group, "POST", "/act", Act("k", "n")), Refused)
+        assert self.dropped == ["sent"]
+
+
+#: What ruling 37 replaced: no sentence of an action says one of these.
+_GONE = re.compile(r"\b(?:queues?|queued|sessions?|claude|windows?|chain|proposals?|signature|"
+                   r"invariant|allowance)\b", re.IGNORECASE)
+
+
+class TestTheAppsOwnWords:
+    def test_no_sentence_says_what_the_user_renamed(self):
+        said = [text for d in deeds.DEEDS.values()
+                for text in (d.title, d.sentence, d.run, d.refused, d.note or "", *d.ends)]
+        said += [text for s in deedwords.SHEETS.values() for text in (s.title, s.sentence, s.run)]
+        said += [*deedwords.OUTCOMES.values(), *deedwords.DONE.values(), deedwords.LEFT_OPEN, deedwords.NOT_DONE,
+                 deedwords.UNDER_WAY, deedwords.FAILED, *(s for _, s in deedwords.WHYS),
+                 deeds.NOTE_TOO_LONG, actionroutes.NOT_NOW, actionroutes.REFUSED,
+                 actionroutes.NO_JOB]
+        assert [text for text in said if _GONE.search(text)] == []
+        assert all(plain(text) for text in said)
+
+    def test_every_action_of_the_chain_has_a_sheet_in_them(self):
+        assert set(deedwords.SHEETS) == set(chainview._ARGV) | {chainview.GREENLIGHT}
+
+    def test_a_sheet_names_the_task_and_the_project(self):
+        asked = deedwords.sheet("move_up", "Billing", "Print {project}")
+        assert asked.title == "Move “Print {project}” up?"
+        assert "Billing’s line" in asked.sentence
+        assert deedwords.sheet("pause", "Billing", None).title == "Pause Billing?"
+        assert deedwords.sheet("retry", "Billing", None) is None
+
+
+@pytest.mark.parametrize("body, said", [
+    ({"error": "This is running already."}, "This is running already."),
+    ({"error": "Q7 moved; nothing ran"}, "It cannot be done as things stand now. Nothing was done."),
+    ({}, "It cannot be done as things stand now. Nothing was done.")])
+def test_a_refusal_is_one_plain_sentence(body, said):
+    assert actionroutes.refusal(body) == said
+

@@ -14,6 +14,9 @@
    version, first and last met), bounded and aged, and its report for
    ``oracle/web.json``
 
+   ``earlier`` and ``commands`` are handed on as well, and an older piece that
+   cannot be read is noted like the newest (:need:`DEC_ADR_045_I15`)
+
    **Never does:** Import ``hosts/``; note a session's text or an
    exception's message; change what a read answers; write a file
 

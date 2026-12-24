@@ -76,6 +76,13 @@
    ``oracle.reviews.days`` (default 14, a whole number of at least 1), the
    Recent reviews window (:need:`DEC_ADR_040_I3`)
 
+   ``oracle.questions`` and its seven keys, checked at load
+   (:need:`DEC_ADR_045_I8`); ``with_level``, the same project with one level's
+   text in place of what that level holds, validated as a load is, and ``over``,
+   the same over other levels; ``floored``, each check no level may lower, with
+   why in one plain sentence; ``accepted_keys``, every key a project's level may
+   hold (:need:`DEC_ADR_045_I17`)
+
    **Never does:** Read state; run commands; interpret a ``host.tier_map``
    value, or hold a list of model names or effort levels
 

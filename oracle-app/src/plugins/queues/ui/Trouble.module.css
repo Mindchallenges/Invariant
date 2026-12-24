@@ -1,0 +1,5 @@
+.trouble {
+  color: var(--color-bad);
+  font-size: var(--type-row-least);
+  line-height: 1.4;
+}

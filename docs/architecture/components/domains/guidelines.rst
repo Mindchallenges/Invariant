@@ -219,3 +219,7 @@ the pinned bytes count. See the state model, "Domain: pipeline".
 removes each part an earlier render left that nobody edited, and the folder once it is empty; one
 edited by hand is kept and named. Every path, a removed one included, is asked of the docs lock
 first. It decides no text and no address.
+
+**New words and wider places** (:need:`DEC_ADR_045_I1`): ``plan_amend`` plans what ``guidelines amend``
+writes from one file, and says whether it asks the user: a rule's new words do, places added to where a
+rule looks do not.

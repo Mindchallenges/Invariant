@@ -64,8 +64,7 @@
    and the host's ``library agents current`` row give, over a host install plan
    handed in as a callable (``RuleContext.host_agent_plan``); the
    forbidden-model check (:need:`DEC_ADR_030_D3`, :need:`DEC_ADR_030_D4`):
-   ``forbidden_entry``, the one case-insensitive substring comparison of a
-   model against configured text, and ``RuleContext.forbidden_agents``,
+   ``RuleContext.forbidden_agents``, compared by ``core/modelline.forbidden_entry``,
    derived from the audit record before ``_without_audit`` removes it,
    against ``RuleContext.forbidden_models``, the list the CLI hands in; the
    role gates and ``test.new_test_fails`` fail on it, and ``evaluate``
@@ -220,9 +219,30 @@
    is refused on exactly as P1 refuses them; ``VerdictPlan`` carries the
    tree's digest and its ``pin_judgements``.
 
+   With several ecosystems declared, ``test.all_pass`` and
+   ``coverage.meets_floor`` ask the one that owns each touched file
+   (``touched_sources``, over ``core/suites`` and ``Adapter.owns_path``), and
+   ``sweep.fresh`` names one the last sweep did not run
+   (:need:`DEC_ADR_045_I3`). ``questions.filed`` and ``questions.settled`` keep
+   an agent to a filed question (:need:`DEC_ADR_045_I8`), the first from
+   ``question_tool``, the host's own tool and whether a page can show a question,
+   which the CLI hands in; ``session.no_window_close`` keeps an agent from closing
+   an open session's window (:need:`DEC_ADR_045_I7`).
+
+   ``config.changes_signed`` (:need:`DEC_ADR_045_I17`), last on the session
+   machine's ``merged`` entry and ``block`` in every profile, is a thin function
+   here: it finds the commits the change is compared with, hands them over as a
+   ``Landing`` and gives back the ``Answer`` of ``core/settings_landing`` as its
+   verdict. ``config.rulings_by_user`` asks ``core/settings_edit`` the same way
+   about a text an edit would leave. Two facts come from outside in
+   ``RuleContext`` and are passed on: ``setting_facts``, what models and lists are
+   compared by, and ``mac_settings``, what is looser in the user's own file than
+   they allowed.
+
    **Never does:** Decide policy — levels come from the manifest; write a
    generated file (``domains/guidelines`` does); evaluate a guideline itself
-   (``core/findings`` does); take a docs-lock unit (``domains/session`` grants
+   (``core/findings`` does); decide whether a loosened setting was allowed
+   (``core/settings_landing`` and ``core/settings_edit`` do); take a docs-lock unit (``domains/session`` grants
    one before the rule reads)
 
 The two ``domains → core/rules`` arrows are how a state machine's gates get

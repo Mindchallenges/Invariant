@@ -389,6 +389,15 @@ class TestTheHealthCheck:
         assert len(hands.calls) == 1
         assert _state(home)["health"]["s5"]["code"] == "typed"
 
+    def test_one_that_waits_on_its_question_is_left_alone_and_its_hours_begin_anew(self, home):
+        """ADR-045 I8: it was asked to wait, so its silence is no news."""
+        hands, asks = Hands(), {**_live(), "asks": 1}
+        step, _ = _step(home, hands)
+        assert step.step(_doc([asks]), NOON + 9 * HOUR) == [] and hands.calls == []
+        assert step.step(_doc([_live()]), NOON + 9 * HOUR + 60) == []
+        step.step(_doc([_live()]), NOON + 13 * HOUR + 1)
+        assert [call[0] for call in hands.calls] == ["type"]
+
     def test_a_working_answer_records_and_stops_nothing(self, home):
         hands, notifier = Hands(), RecordingNotifier()
         step, _ = _step(home, hands, notifier=notifier)

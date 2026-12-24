@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Protocol
 
 from ..core.signing import (
@@ -32,6 +32,7 @@ from ..core.signing import (
     Assertion,
     Confirmation,
     Decline,
+    Part,
     Registration,
     SignedRecord,
     Signer,
@@ -47,7 +48,10 @@ class SigningDesk(Protocol):
     def find(self, digest: str, who: str) -> SigningRequest | None: ...
 
     def file(self, confirmation: Confirmation, *, who: str, keys: Sequence[str], rp_id: str,
-             now: int) -> SigningRequest: ...
+             now: int, parts: Sequence[Part] = (), run: str | None = None
+             ) -> SigningRequest: ...
+
+    def open_requests(self, now: int) -> list[SigningRequest]: ...
 
     def signature(self, request_id: str) -> tuple[Assertion, int] | None: ...
 
@@ -126,6 +130,16 @@ class Declined:
     note: str | None = None
 
 
+@dataclass(frozen=True)
+class Held:
+    """The signature is there and holds, and what it allows cannot be written
+    now (ADR-045 I17). It is not spent: the same command run again uses it."""
+
+    request: SigningRequest
+    #: Why not, in a sentence.
+    why: str
+
+
 class RulingSigning:
     """Ruling 1's flow, over its ports (ADR-037 D1)."""
 
@@ -158,12 +172,33 @@ class RulingSigning:
         """Who signs (ADR-037 D7): the signer ``by`` names, else the only one."""
         return pick_signer(self.signers, by, flag=self.flag)
 
+    def asked_before(self, parts: tuple[Part, ...]) -> tuple[Part, ...]:
+        """``parts`` with the digits an open request asked about them with.
+
+        The digits are random and the plan's digest covers them, so a change
+        asked for again is found only with the ones it was asked with first."""
+        def bare(some: Sequence[Part]) -> list[Part]:
+            return [replace(part, digits="") for part in some]
+
+        for request in reversed(self.desk.open_requests(int(self.clock()))):
+            if request.parts and bare(request.parts) == bare(parts):
+                return request.parts
+        return parts
+
     def confirm(self, confirmation: Confirmation, *, by: str | None,
-                log: SignedLog) -> Signed | Waiting | Declined:
+                log: SignedLog | None = None, parts: Sequence[Part] = (),
+                run: str | None = None, ready: Callable[[], str | None] | None = None,
+                ) -> Signed | Waiting | Declined | Held:
         """The request for ``confirmation`` found or filed, announced when new,
         and waited for until it is signed, declined (ADR-037 D29) or the wait
         ends. A found request the user declined answers at once until it
-        expires; then a new one is filed."""
+        expires; then a new one is filed.
+
+        ``ready`` is asked once a signature is there and holds, before it is
+        spent: a reason why nothing can be written now ends in :class:`Held`.
+        A request of the oracle page's own ``run`` is not announced, since its
+        user is looking at it. Without a ``log`` the record is only answered:
+        the caller keeps it, one part of it for each project."""
         who, keys = self.signer_keys(by)
         now = int(self.clock())
         request = self.desk.find(confirmation.digest(), who)
@@ -174,18 +209,29 @@ class RulingSigning:
                 return Declined(request, declined.note)
         if request is None or (request.expires < now and self.desk.signature(request.id) is None):
             request = self.desk.file(confirmation, who=who, keys=[k.key_id for k in keys],
-                                     rp_id=keys[0].rp_id, now=now)
-            try:
-                self.announce(request)
-            except Exception as exc:  # noqa: BLE001 - the page still shows it; the wait goes on
-                note = f"the request could not be announced: {exc}"
+                                     rp_id=keys[0].rp_id, now=now,
+                                     **({"parts": parts} if parts else {}),
+                                     **({"run": run} if run is not None else {}))
+            if run is None:
+                try:
+                    self.announce(request)
+                except Exception as exc:  # noqa: BLE001 - the page still shows it; the wait goes on
+                    note = f"the request could not be announced: {exc}"
         if self.waiting is not None and self.desk.signature(request.id) is None:
             self.waiting(request)
         deadline = self.clock() + self.wait_seconds
         while True:
             stored = self.desk.signature(request.id)
             if stored is not None:
-                return Signed(self._accept(request, keys, *stored, log=log))
+                self._verify(request, keys, *stored)
+                why = ready() if ready is not None else None
+                if why is not None:
+                    return Held(request, why)
+                record = request.record(stored[0])
+                self.desk.spend(request, record.id)
+                if log is not None:
+                    log.append(record)
+                return Signed(record)
             declined = self.desk.declined(request.id)
             if declined is not None:
                 return Declined(request, declined.note)
@@ -193,8 +239,9 @@ class RulingSigning:
                 return Waiting(request, note)
             self.sleep(self.poll_seconds)
 
-    def _accept(self, request: SigningRequest, keys: list[Signer], assertion: Assertion,
-                at: int, *, log: SignedLog) -> SignedRecord:
+    @staticmethod
+    def _verify(request: SigningRequest, keys: list[Signer], assertion: Assertion,
+                at: int) -> None:
         key = next((k for k in keys if k.key_id == assertion.key_id
                     and k.key_id in request.keys), None)
         if key is None:
@@ -206,10 +253,6 @@ class RulingSigning:
                 f"request {request.id} was signed after the request expired")
         verify_assertion(assertion, key.public_key, rp_id=key.rp_id,
                          challenge=request.challenge())
-        record = request.record(assertion)
-        self.desk.spend(request, record.id)
-        log.append(record)
-        return record
 
 
 @dataclass(frozen=True)

@@ -1,0 +1,34 @@
+/* A line around nothing, and a thick one in the colour of what is picked: hollow
+   or filled, so it is not told by its colour alone. */
+.tick {
+  appearance: none;
+  background: var(--color-bg);
+  border: calc(var(--gap-tight) / 2.75) solid var(--color-dim);
+  border-radius: 50%;
+  flex: none;
+  height: calc(var(--target-min) * 0.55);
+  margin: 0;
+  width: calc(var(--target-min) * 0.55);
+}
+
+.tick:checked {
+  border-color: var(--color-pick);
+  border-width: calc(var(--target-min) / 6);
+}
+
+.tick[type="checkbox"] {
+  border-radius: var(--gap-tight);
+  display: grid;
+}
+
+.tick[type="checkbox"]:checked {
+  background: var(--color-main);
+  border-width: calc(var(--gap-tight) / 2.75);
+}
+
+/* The check, in the main button's own ink. */
+.tick[type="checkbox"]:checked::before {
+  background: var(--color-main-ink);
+  clip-path: polygon(16% 48%, 28% 36%, 43% 52%, 73% 18%, 86% 30%, 44% 78%);
+  content: "";
+}

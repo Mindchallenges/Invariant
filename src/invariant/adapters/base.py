@@ -505,6 +505,29 @@ class Adapter:
         """
         return self.is_test_file(Path(selector)) is True
 
+    #: The files, by name, that set this ecosystem's tools up: what they say
+    #: decides what its suite runs and measures.
+    setup_files: ClassVar[tuple[str, ...]] = ()
+
+    def owns_path(self, path: Path) -> bool:
+        """Is this file this ecosystem's? (DEC_ADR_045_I3)
+
+        ``path`` is spelled from the project's root. Asked where a project
+        declares several ecosystems, so that a gate reads a file's evidence
+        from the suite that tests it: a source file by its suffix, a test file
+        by the adapter's own convention, and one of :attr:`setup_files`. Not
+        from :meth:`source_files`, for :meth:`owns_selector`'s reason: an
+        adapter that knows no suffix keeps every path there, and owns none
+        here. ``False`` claims nothing, and the caller gives the file to the
+        primary.
+        """
+        path = Path(path)
+        return (
+            path.suffix in self.source_suffixes
+            or self.is_test_file(path) is True
+            or _named_by(path.name, self.setup_files)
+        )
+
     def join_selectors(self, selectors: Sequence[str]) -> str | None:
         """How this ecosystem spells SEVERAL selectors in one `{selector}` slot.
 

@@ -1,0 +1,813 @@
+{
+  "$defs": {
+    "Applying": {
+      "additionalProperties": false,
+      "description": "The yes to a plan.",
+      "properties": {
+        "turn": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "turn"
+      ],
+      "type": "object"
+    },
+    "Change": {
+      "additionalProperties": false,
+      "description": "A change that was begun, and how it stands.\n\n``working`` until its request is filed or it is over, ``asks`` with ``ask`` while the passkey is waited for, ``done`` once at least one project was changed, ``not_done`` where none was: it was declined, too late, or could not be written, and ``says`` why. ``says`` is one sentence in every state, \"Changed to 85 %.\" when done. ``holds`` is \"In Billing, from the next task on.\" when done, else null. ``steps`` are there once it is over.",
+      "properties": {
+        "ask": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SettingAsk"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "holds": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "says": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "working",
+            "asks",
+            "done",
+            "not_done"
+          ],
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/ChangedStep"
+          },
+          "type": "array"
+        },
+        "turn": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "turn",
+        "state",
+        "ask",
+        "says",
+        "holds",
+        "steps"
+      ],
+      "type": "object"
+    },
+    "ChangedStep": {
+      "additionalProperties": false,
+      "description": "What became of one project's part. ``why`` is the reason where it was not changed, else null.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "why": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "ok",
+        "why"
+      ],
+      "type": "object"
+    },
+    "Declining": {
+      "additionalProperties": false,
+      "description": "\"Go back\" from the passkey. The change ends before this is answered, so the next one can begin at once.",
+      "properties": {
+        "turn": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "turn"
+      ],
+      "type": "object"
+    },
+    "Detail": {
+      "additionalProperties": false,
+      "description": "A name and its value, for what is technical.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "type": "object"
+    },
+    "Opens": {
+      "additionalProperties": false,
+      "description": "What a tap shows: a screen of the app, a screen of today's page, or a stop.\n\n``to`` is the screen's name, or the stop's key; ``query`` is what the screen is told beside it.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "screen",
+            "today",
+            "stop"
+          ],
+          "type": "string"
+        },
+        "query": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "to": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "to",
+        "query"
+      ],
+      "type": "object"
+    },
+    "Planned": {
+      "additionalProperties": false,
+      "description": "What a change would do. Nothing is written yet.\n\n``refused`` says why nothing can be saved: the value does not fit, it stands like that already, or no project can be written now. Then ``turn`` is null. Else ``turn`` begins the change. ``where`` is \"In Billing\", \"In both projects\", \"In all five projects\" or \"On this Mac\". ``was`` and ``becomes`` are in words, ``was`` \"Not the same everywhere\" where the projects differ, ``becomes`` null where the value cannot be read.\n\n``says`` is why it asks for the passkey, null where ``locked`` is false, and so is ``signing``. ``warning`` is what can go wrong, or null.",
+      "properties": {
+        "becomes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "refused": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "says": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SigningOffer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/PlannedStep"
+          },
+          "type": "array"
+        },
+        "turn": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "warning": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "was": {
+          "type": "string"
+        },
+        "where": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "turn",
+        "refused",
+        "where",
+        "was",
+        "becomes",
+        "locked",
+        "says",
+        "warning",
+        "steps",
+        "signing"
+      ],
+      "type": "object"
+    },
+    "PlannedStep": {
+      "additionalProperties": false,
+      "description": "One project's part, by its name. ``refused`` says why it is left out, or null.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "refused": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "refused"
+      ],
+      "type": "object"
+    },
+    "Planning": {
+      "additionalProperties": false,
+      "description": "What a change would be. ``value`` is a choice's, or what is typed, read as the command reads it; null is nothing set. ``everywhere`` means every project, each at its own level.",
+      "properties": {
+        "everywhere": {
+          "type": "boolean"
+        },
+        "key": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "project",
+        "key",
+        "value",
+        "everywhere"
+      ],
+      "type": "object"
+    },
+    "Setting": {
+      "additionalProperties": false,
+      "description": "One setting, whole, as its sheet shows it.\n\n``name`` is the project's, or \"On this Mac\" for one of the Mac's own. ``value`` is how it stands in words, ``typed`` the same as its field takes it, or null for nothing set.\n\n``by`` is what it is changed with. ``choices``: one of ``choices``. ``several``: any of ``choices``, sent with commas between them, and as an empty text for none; only where every entry it has is one of them. ``number``, ``hours`` (\"8-20\"), ``entries`` (with commas), ``mapping`` (as YAML) and ``text``: a field, beside which ``choices`` holds at most the one that stands for nothing set. ``nothing``: it is only shown, and ``fixed`` says why. ``unit`` is what stands behind a number, \"days\", or null.\n\n``source`` says where the value comes from, \"Set in this project.\" and ``allowed`` whose word it rests on, \"Signed by Ada on 12 December.\", or null. ``everywhere`` is the box that changes it in all projects, or null where there is one project, or the setting is the Mac's own.\n\nA row that stands on no setting has a key that begins with ``door.``: its ``value`` is empty where there is no count, its ``source`` is empty, and ``technical`` holds the lines to run at the Mac.",
+      "properties": {
+        "allowed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "by": {
+          "enum": [
+            "choices",
+            "several",
+            "number",
+            "hours",
+            "entries",
+            "mapping",
+            "text",
+            "nothing"
+          ],
+          "type": "string"
+        },
+        "choices": {
+          "items": {
+            "$ref": "#/$defs/SettingChoice"
+          },
+          "type": "array"
+        },
+        "everywhere": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "fixed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "key": {
+          "type": "string"
+        },
+        "lock": {
+          "enum": [
+            "free",
+            "looser",
+            "always",
+            "none"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        },
+        "technical": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
+        "title": {
+          "type": "string"
+        },
+        "typed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project",
+        "name",
+        "key",
+        "title",
+        "says",
+        "value",
+        "typed",
+        "by",
+        "choices",
+        "unit",
+        "source",
+        "allowed",
+        "fixed",
+        "everywhere",
+        "lock",
+        "technical"
+      ],
+      "type": "object"
+    },
+    "SettingAsk": {
+      "additionalProperties": false,
+      "description": "What the passkey is asked, all but ``rp_id`` as base64url text.\n\n``request`` is the request that is signed and ``keys`` the keys that may sign it. It stays the same for as long as its change asks, so one that was read a while ago is still good.",
+      "properties": {
+        "challenge": {
+          "type": "string"
+        },
+        "keys": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "request": {
+          "type": "string"
+        },
+        "rp_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "request",
+        "challenge",
+        "keys",
+        "rp_id"
+      ],
+      "type": "object"
+    },
+    "SettingChoice": {
+      "additionalProperties": false,
+      "description": "One value that can be picked.\n\n``value`` is what a :class:`Planning` sends for it, and null for nothing set (\"No limit\", \"The usual model\"). ``now`` says that it holds today and ``locked`` that picking it would ask for the passkey. In a list, where several hold at once, ``locked`` is about adding this one or taking it away, whichever a tap would do.",
+      "properties": {
+        "locked": {
+          "type": "boolean"
+        },
+        "now": {
+          "type": "boolean"
+        },
+        "says": {
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "value",
+        "says",
+        "now",
+        "locked"
+      ],
+      "type": "object"
+    },
+    "SettingRow": {
+      "additionalProperties": false,
+      "description": "One row of a group.\n\n``key`` is the setting's key, a family's with its part, or ``door.<name>`` for a row that stands on no setting. ``value`` is how it stands, in words, or null where there is nothing to say. ``others`` is \"The other projects: 85 %\" where all of them share another value (\"The other project:\" where there is one), else null, and always null for a setting of the Mac's own, which ``mac`` marks. ``first`` is false for a row behind \"<n> more\". ``opens`` is where a tap leads, or null for the setting's own sheet.",
+      "properties": {
+        "first": {
+          "type": "boolean"
+        },
+        "key": {
+          "type": "string"
+        },
+        "lock": {
+          "enum": [
+            "free",
+            "looser",
+            "always",
+            "none"
+          ],
+          "type": "string"
+        },
+        "mac": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "opens": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Opens"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "others": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "key",
+        "name",
+        "value",
+        "others",
+        "lock",
+        "mac",
+        "first",
+        "opens"
+      ],
+      "type": "object"
+    },
+    "SettingSignature": {
+      "additionalProperties": false,
+      "description": "What the passkey gave, and the request it is for.",
+      "properties": {
+        "authenticator_data": {
+          "type": "string"
+        },
+        "client_data_json": {
+          "type": "string"
+        },
+        "key_id": {
+          "type": "string"
+        },
+        "request": {
+          "type": "string"
+        },
+        "signature": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "request",
+        "key_id",
+        "authenticator_data",
+        "client_data_json",
+        "signature"
+      ],
+      "type": "object"
+    },
+    "Settings": {
+      "additionalProperties": false,
+      "description": "One project's settings and the buttons of all projects.\n\n``asked`` is the first sentence of the screen and ``lock`` the one that explains the lock. ``project`` is the key of the one shown, null where there is no project. ``unread`` says why it cannot be read, and then there are no groups.",
+      "properties": {
+        "asked": {
+          "type": "string"
+        },
+        "groups": {
+          "items": {
+            "$ref": "#/$defs/SettingsGroup"
+          },
+          "type": "array"
+        },
+        "lock": {
+          "type": "string"
+        },
+        "project": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "projects": {
+          "items": {
+            "$ref": "#/$defs/SettingsProject"
+          },
+          "type": "array"
+        },
+        "unread": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "asked",
+        "projects",
+        "project",
+        "lock",
+        "unread",
+        "groups"
+      ],
+      "type": "object"
+    },
+    "SettingsGroup": {
+      "additionalProperties": false,
+      "description": "A group with its rows, in the catalogue's order. ``more`` is the button for the rows that are not first, \"56 more\", or null where all are. A group without rows is not sent.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "more": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rows": {
+          "items": {
+            "$ref": "#/$defs/SettingRow"
+          },
+          "type": "array"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "more",
+        "rows"
+      ],
+      "type": "object"
+    },
+    "SettingsProject": {
+      "additionalProperties": false,
+      "description": "One project's button. ``tint`` is its colour's number and ``unread`` why its settings cannot be read, or null.",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "tint": {
+          "type": "integer"
+        },
+        "unread": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "key",
+        "name",
+        "tint",
+        "unread"
+      ],
+      "type": "object"
+    },
+    "SigningOffer": {
+      "additionalProperties": false,
+      "description": "Whether the change can be signed on this page now, and why not, or null. ``line`` is the command that makes the same change at the Mac.",
+      "properties": {
+        "can": {
+          "type": "boolean"
+        },
+        "line": {
+          "type": "string"
+        },
+        "why_not": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "can",
+        "why_not",
+        "line"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "x-owner": "oracle-settings",
+  "x-routes": [
+    {
+      "answer": {
+        "$ref": "#/$defs/Settings"
+      },
+      "method": "GET",
+      "path": "/api/v1/settings",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Setting"
+      },
+      "method": "GET",
+      "path": "/api/v1/setting",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Planned"
+      },
+      "method": "POST",
+      "path": "/api/v1/settings/plan",
+      "request": {
+        "$ref": "#/$defs/Planning"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Change"
+      },
+      "method": "POST",
+      "path": "/api/v1/settings/apply",
+      "request": {
+        "$ref": "#/$defs/Applying"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Change"
+      },
+      "method": "GET",
+      "path": "/api/v1/settings/change",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Change"
+      },
+      "method": "POST",
+      "path": "/api/v1/settings/sign",
+      "request": {
+        "$ref": "#/$defs/SettingSignature"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Change"
+      },
+      "method": "POST",
+      "path": "/api/v1/settings/decline",
+      "request": {
+        "$ref": "#/$defs/Declining"
+      }
+    }
+  ]
+}

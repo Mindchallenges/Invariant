@@ -20,6 +20,11 @@
    and an always's rule handed to ``phonerules`` (:need:`DEC_ADR_029_D50`
    to :need:`DEC_ADR_029_D53`)
 
+   ``SessionTalk`` has ``earlier`` and ``commands``; ``capped`` is the one place an
+   entry's text is cut, for both pages; and a queued send whose window's process
+   has ended is refused rather than kept for ever, where the CLI hands in
+   ``alive`` (:need:`DEC_ADR_045_I15`)
+
    **Never does:** Import ``hosts/``; write a session's text anywhere; put it
    in the ``assess`` document
 

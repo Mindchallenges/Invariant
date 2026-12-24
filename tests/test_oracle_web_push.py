@@ -38,6 +38,7 @@ from test_oracle_web import (
     _served,
     run_cli,
 )
+from web_seams import builds_seam, speech_seam  # noqa: F401
 
 from invariant.cli import main as cli_main
 from invariant.cli.main import main
@@ -566,6 +567,33 @@ class TestTheServiceWorker:
   await Promise.all(second.waits);
   say({opened: opened, focused: focused});""")
         assert result == {"opened": ["/"], "focused": [1]}
+
+    def test_a_tap_on_a_notice_that_opens_something_opens_that(self):
+        """ADR-045 I9: a question's notice opens the question, in its own window
+        unless one shows it already; no address of another place is opened."""
+        result = _worker(r"""
+  const pushes = [{opens: "/app/question/?id=a1"}, {opens: "//elsewhere.example"},
+                  {opens: "/\\elsewhere.example"}, {opens: "https://elsewhere.example"}];
+  for (const data of pushes) {
+    const e = event({json: () => data});
+    handlers.push(e);
+    await Promise.all(e.waits);
+  }
+  const urls = shown.map((s) => s.options.data.url);
+  windows = [{url: "https://mac.example/app/", focus: async () => { focused.push("front"); }}];
+  const tap = async () => {
+    const e = event(null);
+    e.notification.data = {url: urls[0]};
+    handlers.notificationclick(e);
+    await Promise.all(e.waits);
+  };
+  await tap();
+  windows.push({url: "https://mac.example" + urls[0],
+                focus: async () => { focused.push("question"); }});
+  await tap();
+  say({urls: urls, opened: opened, focused: focused});""")
+        assert result == {"urls": ["/app/question/?id=a1", "/", "/", "/"],
+                          "opened": ["/app/question/?id=a1"], "focused": ["question"]}
 
 
 # -- the CLI ----------------------------------------------------------------------------

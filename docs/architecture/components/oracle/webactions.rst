@@ -24,5 +24,9 @@
    Open in Terminal's step is derived by ``attach`` from the fresh read
    alone, and its job is keyed by its row
 
+   An action of ``oracle/deeds`` runs through the same confirm, nonce, reserve and
+   audit as the chain's: it may take the user's note, bound into the nonce with
+   its step, and a job says which action it runs (:need:`DEC_ADR_045_I7`)
+
    **Never does:** Run an ``argv``, ``cwd`` or environment a client sent; add a
    refusal of its own; answer a prompt

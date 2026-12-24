@@ -6896,7 +6896,9 @@ class TestBug103AStackedProjectHoldsANonPrimaryCodeChangeToTheFloor:
                 "worktree": str(wt),
                 "base": "master",
             },
-            pipeline={"evidence": {"coverage": {str(path): 30.0}}},
+            pipeline={"evidence": {
+                "coverage": {str(path): 30.0}, "coverage_run": {"ecosystem": second},
+            }},
         )
         verdict = only(evaluate(["coverage.meets_floor"], ctx)).verdict
         assert "altered no code" not in (verdict.detail or ""), verdict.detail
@@ -6945,7 +6947,9 @@ class TestAPythonCommentOnlyChangeIsNotHeldToTheFloor:
                 "worktree": str(wt),
                 "base": "master",
             },
-            pipeline={"evidence": {"coverage": {str(path): 30.0}}},
+            pipeline={"evidence": {
+                "coverage": {str(path): 30.0}, "coverage_run": {"ecosystem": "python"},
+            }},
         )
         return only(evaluate(["coverage.meets_floor"], ctx)).verdict
 

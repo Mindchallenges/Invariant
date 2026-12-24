@@ -1,0 +1,35 @@
+.given {
+  background: var(--color-panel);
+  border-radius: var(--radius-card);
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  padding: var(--gap-wide);
+}
+
+.heading {
+  font-size: var(--type-line-name);
+  font-weight: var(--weight-800);
+}
+
+.heading:focus {
+  outline: none;
+}
+
+.unsent {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+}
+
+.dim {
+  color: var(--color-dim);
+  font-size: var(--type-row-least);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+}

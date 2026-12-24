@@ -376,6 +376,13 @@ invariant doctor
        Tailscale not answering) or once fewer than 14 days remain before the
        certificate expires (ADR-008 D21, D23).
 
+       Two rows say what the app can do beyond being read, and never fail
+       (ADR-045): `oracle library search`, whether this Python's SQLite can
+       search texts, and `oracle speech`, whether what writes a spoken answer
+       down is installed, and where. The first is the library's own: without that
+       feature there is no such row. A feature that is there and cannot be looked at
+       has a failing row under its id, with why.
+
        The "hook shims actually run" row executes every installed shim, so it
        proves the shim resolves the CLI, the engine imports, the rules evaluate
        and a parseable verdict comes back without the degraded marker. Running a

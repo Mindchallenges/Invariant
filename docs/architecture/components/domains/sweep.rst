@@ -15,7 +15,11 @@
    ``sweep_range``, never a key an open item holds; writes one record under
    ``paths.sweeps``, scans it, and commits it with the items it filed, under a
    lock, never pushing. The first sweep on a branch is a baseline and files
-   nothing; ``--dry-run`` writes nothing. Where the ruleset's plugins map
+   nothing; ``--dry-run`` writes nothing. Each further declared ecosystem's
+   suite runs after the primary's, with its own command, adapter and result
+   folder, and is compared with the last sweep that ran it; one that could
+   not be started is kept as such, with the reason
+   (:need:`DEC_ADR_045_I3`). Where the ruleset's plugins map
    names a plug-in, it runs the removal matrix after the suite
    (:need:`DEC_ADR_033_I4`): each run ``core/rules.removal_matrix`` names,
    alone, through the same seam and ``commands.test_one`` as ``pipeline

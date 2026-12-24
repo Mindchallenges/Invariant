@@ -1,0 +1,246 @@
+"""A conversation with an agent in the app: its eight routes (ADR-045 I15).
+
+The second door to what ADR-029 built. What a conversation says, what may be
+sent to it and what a sending is bound to is ``oracle/talkreads``', the same
+for today's page; the nonce, the fingerprint, the hold with its Undo, the
+waiting for a turn's end, the typing, the receipt and the audit line are
+``oracle/talk.Talker``'s, untouched. Here a key becomes a conversation in the
+app's values and words (``talkwords``), and what the app sends is handed to
+the talker. The web agent has checked the token, the origin and the body.
+
+**Nothing of a conversation is kept.** A read answers what the reader still
+needs (``talkreads.since``); what is further back is read when it is asked
+for. Neither is written anywhere, nor packed: a compressed answer's length
+tells what in it is alike, and these hold a nonce and what others wrote.
+
+**What a message is about** is named and never worded by the app: a rule and
+the way past it, or a note. ``about`` turns that into the sentence, or finds
+that it does not hold any more, and then nothing is sent.
+
+:class:`ConversationPage` is a Facade (``patterns.rst#gof.facade``) over the
+reads, the talk seam and the talker, for the routes.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Callable, Mapping, Sequence
+from http import HTTPStatus
+from typing import TYPE_CHECKING, Any
+
+from . import talkwords as words
+from .contract import sessions as contract
+from .reads import NO_NAME
+from .routes import Answer, Call, Data, Endpoint, Refused, RouteGroup
+from .sessionreads import opened_as
+from .talk import (
+    BODY_CAP,
+    KIND_INTERRUPT,
+    KIND_MESSAGE,
+    KIND_PERMISSION,
+    KIND_QUESTION,
+    NONCE_TTL,
+    ROLE_TOOL,
+    Reply,
+    SessionTalk,
+    Talker,
+    TalkHost,
+    pending_view,
+)
+from .talkreads import (
+    Piece,
+    Window,
+    bind,
+    confirm,
+    find,
+    mark_of,
+    pieces,
+    read,
+    since,
+    within,
+)
+
+if TYPE_CHECKING:
+    from .reads import Reads, Session
+
+#: What a session of the reads asks when its question was filed with invariant.
+FILED = "filed"
+
+#: The sentence of what a message is about in the conversation of a window, or
+#: ``None`` where that does not hold any more.
+Abouts = Callable[[Window, contract.About], "str | None"]
+
+
+def _none(window: Window, about: contract.About) -> str | None:
+    """No feature words what a message is about: none is sent with it."""
+    return None
+
+
+class ConversationPage:
+    """The conversations of this Mac for the app.
+
+    ``document`` is the scan's assessed document, whose rows say what window a
+    key names and how it stands, and ``reads`` the same machine as the app's
+    other screens see it, for a title, a colour and a filed question. ``talk``
+    is the host's seam and ``talker`` the one today's page sends through, so
+    that the two share each conversation's order and its limits.
+    """
+
+    def __init__(self, document: Callable[[], Mapping[str, Any]], reads: Callable[[], Reads],
+                 talk: SessionTalk, talker: Talker, *, about: Abouts = _none) -> None:
+        self._document = document
+        self._reads = reads
+        self._talk = talk
+        self._talker = talker
+        self._about = about
+
+    def endpoints(self) -> tuple[Endpoint, ...]:
+        """The routes, for the feature's one group."""
+        return (
+            Endpoint(contract.GET_CONVERSATION, self._show),
+            Endpoint(contract.GET_EARLIER, self._earlier),
+            Endpoint(contract.POST_SEND, self._send, cap=BODY_CAP),
+            Endpoint(contract.POST_STOP, self._stop),
+            Endpoint(contract.POST_ANSWER, self._answer, cap=BODY_CAP),
+            Endpoint(contract.GET_CHOICE, self._ask),
+            Endpoint(contract.POST_CHOICE, self._choose),
+            Endpoint(contract.POST_UNDO, self._undo),
+        )
+
+    def routes(self) -> RouteGroup:
+        return RouteGroup(contract.FEATURE.id, self.endpoints())
+
+    # -- whose it is -----------------------------------------------------------------
+
+    def _window(self, call: Call) -> Window | Refused:
+        """The conversation the query names, in the machine as it is now."""
+        return self._named(call, call.query.get("of", ""))
+
+    def _named(self, call: Call, of: str) -> Window | Refused:
+        try:
+            window = find(self._document(), of)
+        except Exception:  # noqa: BLE001 - said to the page, which asks again
+            return Refused(HTTPStatus.SERVICE_UNAVAILABLE, words.MAC_UNREAD)
+        if window is not None:
+            return window
+        return Refused(HTTPStatus.NOT_FOUND,
+                       words.closed_with(self._talker.sends(call.device.id, of)))
+
+    def _known(self, window: Window) -> tuple[str, int, Session | None]:
+        """Its title, its project's colour and its session, as every screen has them."""
+        project = self._reads().project(window.project)
+        session = project.session(window.session) if project is not None else None
+        return (session.title if session is not None else opened_as(window.row) or NO_NAME,
+                project.tint if project is not None else 0, session)
+
+    # -- reading -----------------------------------------------------------------------
+
+    def _show(self, call: Call) -> Answer:
+        window = self._window(call)
+        if isinstance(window, Refused):
+            return window
+        title, tint, session = self._known(window)
+        found = read(window, self._talk, self._talker)
+        shown = within(pieces(found.conversation))
+        new, joins = since(shown.pieces, call.query.get("after"), call.query.get("mark"))
+        may, prompt = found.offered, found.asked
+        busy = bool(may["running"]) and window.fp is not None and not window.fp.asking
+        return Data(contract.Conversation(
+            of=window.key,
+            task=f"{window.project}|stop:session:{window.session}" if window.session else None,
+            project=window.project, name=window.name, tint=tint, title=title,
+            says=words.stands(window, may, session is not None and session.asks == FILED),
+            turns=_turns(new, busy), joins=joins, mark=mark_of(shown.pieces),
+            earlier=shown.earlier, unread=words.UNREAD if shown.unread else None,
+            asks=words.prompt(pending_view(prompt),
+                              str(getattr(getattr(prompt, "question", None), "wants", "") or "")),
+            may=words.allowed(window, may),
+            sends=tuple(self._sent(send)
+                        for send in self._talker.sends(call.device.id, window.key)),
+            commands=self._commands(window) if may["send"] else (),
+            turn=bind(window, found, self._talker, call.device, title),
+            boot=self._talker.boot))
+
+    def _commands(self, window: Window) -> tuple[contract.Command, ...]:
+        fp = window.fp
+        listed = self._talk.commands(TalkHost(fp.host, fp.tty, fp.pid)) if fp is not None else ()
+        return tuple(contract.Command(command, does) for command, does in listed)
+
+    def _earlier(self, call: Call) -> Answer:
+        window = self._window(call)
+        if isinstance(window, Refused):
+            return window
+        if window.fp is None:
+            return Refused(HTTPStatus.CONFLICT, words.CLOSED)
+        try:
+            found = self._talk.earlier(TalkHost(window.fp.host), call.query.get("before", ""))
+        except Exception:  # noqa: BLE001 - fail closed: it ends here, and says so
+            return Data(contract.Earlier((), None, words.UNREAD))
+        if found is None:
+            return Refused(HTTPStatus.CONFLICT, words.MOVED)
+        shown = within(pieces(found))
+        return Data(contract.Earlier(_turns(shown.pieces, False), shown.earlier,
+                                     words.UNREAD if shown.unread else None))
+
+    # -- sending -------------------------------------------------------------------------
+
+    def _send(self, call: Call) -> Answer:
+        sending: contract.Sending = call.request
+        text = sending.text
+        if sending.about is not None:
+            window = self._named(call, sending.of)
+            if isinstance(window, Refused):
+                return window
+            said = self._about(window, sending.about)
+            if said is None:
+                return Refused(HTTPStatus.CONFLICT, words.MOVED)
+            text = f"{said}\n\n{text}" if text.strip() else said
+        return self._posted(call, sending.of, sending.turn, KIND_MESSAGE, text=text)
+
+    def _stop(self, call: Call) -> Answer:
+        return self._posted(call, call.request.of, call.request.turn, KIND_INTERRUPT)
+
+    def _answer(self, call: Call) -> Answer:
+        """The host counts choices from nought, a person from one."""
+        given = [{"choices": [number - 1 for number in reply.choices], "other": reply.other}
+                 for reply in call.request.answers]
+        return self._posted(call, call.request.of, call.request.turn, KIND_QUESTION, answers=given)
+
+    def _ask(self, call: Call) -> Answer:
+        window = self._window(call)
+        if isinstance(window, Refused):
+            return window
+        number = call.query.get("choice", "")
+        choice = int(number) - 1 if re.fullmatch(r"[0-9]{1,3}", number) else None
+        title, _, _ = self._known(window)
+        reply = confirm(window, choice, self._talk, self._talker, call.device, title)
+        if reply.status != HTTPStatus.OK:
+            return Refused(reply.status, words.not_offered(reply.body["reason"]))
+        return Data(words.asked(window, title, reply.body, call.clock() + NONCE_TTL))
+
+    def _choose(self, call: Call) -> Answer:
+        return self._posted(call, call.request.of, call.request.turn, KIND_PERMISSION,
+                            choice=call.request.choice - 1)
+
+    def _undo(self, call: Call) -> Answer:
+        return self._replied(self._talker.cancel(call.device, call.request.id))
+
+    def _posted(self, call: Call, of: str, turn: str, kind: str, text: str | None = None,
+                **more: Any) -> Answer:
+        return self._replied(self._talker.post(call.device, of, turn, kind, text, **more))
+
+    def _replied(self, reply: Reply) -> Answer:
+        """The talker's reply: how the sending stands, or why there is none."""
+        if "send" not in reply.body:
+            return Refused(reply.status, words.refused(reply.body["reason"]))
+        return Data(self._sent(reply.body["send"]))
+
+    def _sent(self, send: Mapping[str, Any]) -> contract.Sent:
+        return words.sent(send, self._talker.inputs[send["kind"]].undo)
+
+
+def _turns(shown: Sequence[Piece], busy: bool) -> tuple[contract.Turn, ...]:
+    """The pieces as turns. Only the last can be under way, and only while the
+    agent is busy: a call that waits for a permission is not."""
+    return tuple(words.turn(piece, busy and n == len(shown) - 1 and piece.role == ROLE_TOOL
+                            and piece.open) for n, piece in enumerate(shown))

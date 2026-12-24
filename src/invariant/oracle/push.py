@@ -217,8 +217,11 @@ def _cut(text: str, limit: int) -> str:
 
 
 def payload(notification: Notification) -> bytes:
-    """What a phone is sent: the banner's own text, cut to fit, and whether it sounds."""
+    """What a phone is sent: the banner's own text, cut to fit, whether it sounds,
+    and where a tap leads when that is not the front."""
+    opens = {} if notification.opens == "/" else {"opens": notification.opens}
     return json.dumps({
+        **opens,
         "title": _cut(notification.title, MAX_TITLE),
         "subtitle": _cut(notification.subtitle, MAX_SUBTITLE),
         "message": _cut(notification.message, MAX_MESSAGE),

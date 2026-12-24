@@ -120,8 +120,8 @@ def receipt_recorded(repo) -> bool:
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         assert main(["pipeline", "status", "--json"]) == 0
-    run_ = json.loads(out.getvalue())["evidence"].get("coverage_run") or {}
-    return bool(run_.get("tree"))
+    runs = json.loads(out.getvalue())["evidence"].get("coverage_runs") or {}
+    return bool(runs.get("python", {}).get("run", {}).get("tree"))
 
 
 #: Every ``*.py`` file in the tree is reported fully covered, so the floor is

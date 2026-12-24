@@ -137,6 +137,9 @@ ADR-045: D23 to D24
    :part_of: DEC_ADR_045
    :affects: COMP_ORACLE_WEB, COMP_CORE_PRIVACY, COMP_ORACLE_WEBACTIONS, COMP_ORACLE_HOME
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045_I8`: ``core/questiondraft`` imports
+   ``core/plainwords`` and ``core/pictures``; the privacy scan is handed to the use case.
+
    .. list-table::
       :header-rows: 1
       :widths: 24 38 38
@@ -179,7 +182,8 @@ ADR-045: D23 to D24
    - **Receipts.** The page shows each step: kept, read by the agent. "Kept" is
      said only once it is on disk.
    - **The audit** gains ``question-filed``, ``-refused``, ``-answered``,
-     ``-asked-back``, ``-replied``, ``-put-off``, ``-taken-back`` and ``-read``:
+     ``-asked-back``, ``-replied``, ``-put-off``, ``-taken-back``, ``-read`` and
+     ``-offered`` (:need:`DEC_ADR_045_I11`):
      the id, the project, the channel and the device, which choice by number, the
      length and fingerprint of words. Never the words, a caption or a picture. An
      answer whose line cannot be written is not taken
@@ -205,6 +209,13 @@ ADR-045: D23 to D24
    :status: accepted
    :part_of: DEC_ADR_045
    :affects: COMP_ORACLE_PANEL, COMP_ORACLE_CHAINVIEW
+
+   *Amended 2026-12-23 by* :ref:`ruling 36 <adr-045-ruling-36>`: several running stops do not
+   stand next to each other; the line splits (:need:`DEC_ADR_045_I26`).
+
+   **Signed on 2026-12-23,** so the design of record is now :doc:`a project's line
+   </architecture/interfaces/oracle-app/line>`, in the words of :ref:`ruling 37
+   <adr-045-ruling-37>`. What follows is kept as it was decided.
 
    The approved boards 1, 2 and 4 show a project's tasks one by one. The two
    guidelines in force forbid that on the page, and the exception the user ruled

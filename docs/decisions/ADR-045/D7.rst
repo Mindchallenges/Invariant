@@ -89,8 +89,9 @@ ADR-045: D7 to D12
    file (:need:`DEC_ADR_046_D21`).
 
    "Looser" gives the direction that asks for the passkey in the oracle, and for the typed confirmation at the Mac. The hours are locked by :ref:`ruling 26 <adr-045-ruling-26>`, and
-   ``oracle.chain.failover`` by ruling 5, as the note there says. The board leaves "Usual kind of
-   work", the quiet and health times and alerts free, and so does this table.
+   ``oracle.chain.failover`` by ruling 5, as the note there says. The board leaves the
+   quiet and health times and alerts free, and so does this table. It left "Usual kind of
+   work" free too; :ref:`ruling 34 <adr-045-ruling-34>` locks it where checks are lost.
 
    .. list-table::
       :header-rows: 1
@@ -163,7 +164,7 @@ ADR-045: D7 to D12
         - lower
       * - ``methodology.gates.coverage_scope``
         - looser
-        - all, affected, touched
+        - all, touched ("affected" is not built, so it is not offered)
       * - ``methodology.gates.coverage_exclude``, ``.non_source``,
           ``.coverage_advisory_paths``
         - looser
@@ -183,9 +184,13 @@ ADR-045: D7 to D12
       * - ``methodology.gates.schedule.held_paths``
         - looser
         - removing a path
-      * - ``methodology.gates.build_timeout``, ``methodology.pipeline``
+      * - ``methodology.gates.build_timeout``
         - free
         -
+      * - ``methodology.pipeline``
+        - looser
+        - a kind of work without a check the one before has
+          (:ref:`ruling 34 <adr-045-ruling-34>`)
       * - ``methodology.extra_machines``
         - looser
         - adding a file: it may replace a built-in lane and its checks

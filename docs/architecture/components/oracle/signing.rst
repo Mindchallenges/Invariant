@@ -24,6 +24,10 @@
    Since increment 8 (:need:`DEC_ADR_037_D30`): a ruling's request declined
    with an optional note, no passkey, audited as ``signing-declined``
 
+   A request whose run the page itself began is left out of what waits, only
+   while the web agent knows that run (``looked_at``): its user is looking at it
+   already (:need:`DEC_ADR_045_I18`)
+
    **Never does:** write a ruling (the command does); write a signer other
    than by an approval that verified; revoke a key (``guidelines signer
    revoke`` does, at a terminal); offer signing over plain HTTP; import

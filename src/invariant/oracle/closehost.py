@@ -41,6 +41,14 @@ The mark is read for any window on a tty, not only one Terminal owns: a
 window in a tmux session ends with its launch file and carries the same mark
 (ADR-042 increment 4), so no app is asked to close it.
 
+**A session's own window** (ADR-045 I7, ``close-host --session <id>``) is
+closed by the same path. A leftover is closed because no session wants it; a
+session's window is one somebody may want, so it is named by its session and
+:func:`window_of` says from a fresh scan whether it may go: it is open, its
+turn is over, it asks nothing, and Claude Code's own record names its process.
+One the chain follows is refused, since the chain would open it again. The
+session stays as it is, unfinished.
+
 The last line is one of a fixed set of sentences, and :func:`outcome_word`
 names which by its code, so the actions audit log can record what happened
 without recording any output.
@@ -57,12 +65,21 @@ import os
 import re
 import signal
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from ..core.errors import InvariantError
-from .scan import PID_ATTENTION_PS, ROW_HOST, ROW_SESSION, HostProcess, ProcessFacts
+from .scan import (
+    PID_ATTENTION_PS,
+    PID_BOTH,
+    PID_RECORD,
+    ROW_HOST,
+    ROW_SESSION,
+    HostProcess,
+    ProcessFacts,
+)
+from .signals import TURN_IDLE, WAITING
 
 #: Seconds to wait for Claude to exit after SIGTERM.
 GRACE_SECONDS = 10.0
@@ -115,6 +132,18 @@ _WHY_LEFT = {
     "busy": "something else is running in its tab ({detail})",
     "tab_not_closable": "Terminal would not close one tab of several from a script ({detail})",
     "failed": "Terminal could not be asked ({detail})",
+}
+
+#: Why a session's window is not closed (:func:`window_of`), as :func:`_refuse` ends it.
+_NOT_CLOSED = {
+    "unknown": "no live session {session} is known on this Mac",
+    "followed": ("a task runs in the window of session {session}, and it would be opened "
+                 "again; put the task back on the queue, or say that it is done"),
+    "closed": "its window is closed already",
+    "untold": "it cannot be told whether its window is still open",
+    "asks": "it asks something now; answer it in its window",
+    "works": "it works now",
+    "unverified": "Claude Code has no record of its process",
 }
 
 #: The prefix of every refusal: nothing was signalled or closed.
@@ -184,8 +213,50 @@ def _signal_one(pid: int, sig: signal.Signals) -> None:
     os.kill(pid, sig)
 
 
-def binding_refusal(document: Mapping[str, Any], host_id: str) -> str | None:
-    """Why ``host_id`` may not be closed: a live session somewhere lists it.
+def window_of(row: Mapping[str, Any]) -> CloseRequest | str:
+    """The open window of the session a scan's ``row`` is of, or which of
+    :data:`_NOT_CLOSED` keeps it (ADR-045 I7)."""
+    host = next((h for h in row.get("hosts") or () if h.get("current")), None)
+    if host is None or host.get("alive") is False:
+        return "closed"
+    if host.get("alive") is not True:
+        return "untold"
+    if any(s.get("kind") == WAITING for s in row.get("signals") or ()):
+        return "asks"
+    if row.get("turn_state") != TURN_IDLE:
+        return "works"
+    pid, start = host.get("pid"), host.get("process_start")
+    if host.get("pid_source") not in (PID_RECORD, PID_BOTH) or not pid or not start:
+        return "unverified"
+    return CloseRequest(host["host_session_id"], pid, start, host.get("tty"))
+
+
+def close_session(document: Mapping[str, Any], session: str, seams: HostSeams,
+                  followed: Collection[str] = (),
+                  force_after: float | None = None) -> list[str]:
+    """End the Claude of live session ``session``, then close its tab: the lines to
+    print (ADR-045 I7).
+
+    ``document`` is a fresh :func:`~invariant.oracle.recommend.assess` of every
+    registered project, ``followed`` the sessions the chain follows. Everything
+    :func:`close_host` checks is checked, and another live session that lists
+    the window refuses it.
+    """
+    rows = [row for project in document.get("projects", []) for row in project.get("rows", [])
+            if row.get("kind") == ROW_SESSION and row.get("session_id") == session]
+    window = ("followed" if session in followed else window_of(rows[0]) if len(rows) == 1
+              else "unknown")
+    if isinstance(window, str):
+        raise _refuse(_NOT_CLOSED[window].format(session=session))
+    return close_host(window, seams,
+                      lambda: binding_refusal(document, window.host_id, besides=session),
+                      force_after=force_after)
+
+
+def binding_refusal(document: Mapping[str, Any], host_id: str,
+                    besides: str | None = None) -> str | None:
+    """Why ``host_id`` may not be closed: a live session somewhere lists it,
+    other than the one ``besides`` names, whose window it is.
 
     ``document`` is a fresh :func:`~invariant.oracle.recommend.assess` of
     every registered project. Its session rows are the live sessions, and
@@ -194,7 +265,8 @@ def binding_refusal(document: Mapping[str, Any], host_id: str) -> str | None:
     """
     for project in document.get("projects", []):
         for row in project.get("rows", []):
-            if row.get("kind") != ROW_SESSION:
+            if row.get("kind") != ROW_SESSION or (
+                    besides is not None and row.get("session_id") == besides):
                 continue
             if any(h.get("host_session_id") == host_id for h in row.get("hosts") or []):
                 name = row.get("project_name") or (project.get("project") or {}).get("name")

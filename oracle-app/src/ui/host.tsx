@@ -1,0 +1,136 @@
+"use client";
+
+import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
+import type { Answer } from "../entities/answer";
+import { UNREAD, type PollState } from "../entities/poll";
+import type { ActionState, Actions } from "../use-cases/action";
+import type { Busy } from "../use-cases/busy";
+import type { Places } from "../use-cases/places";
+import { type Poll, createPoll } from "../use-cases/poll";
+import type { Address, Cancel, Clock, Files, Here, Navigation, Passkey, Reader, Sender } from "../use-cases/ports";
+import type { DocumentBlock } from "../sdk/plugin";
+
+/** What the host lends a screen that reads. */
+export interface HostPorts {
+  readonly reader: Reader;
+  readonly files: Files;
+  readonly clock: Clock;
+  readonly navigation: Navigation;
+  readonly busy: Busy;
+}
+
+/** What the plug-ins this app was built with contribute, for a screen of any of them. */
+export interface Installed {
+  /** The paths of their screens. */
+  readonly screens: readonly string[];
+  readonly documentBlocks: readonly DocumentBlock[];
+}
+
+/** All of it. The composition root fills it in; a screen gets each by its own hook. */
+export interface Host extends HostPorts {
+  readonly sender: Sender;
+  readonly passkey: Passkey;
+  readonly address: Address;
+  readonly here: Here;
+  readonly actions: Actions;
+  /** The places for drawings' frames, shared by the whole page. */
+  readonly drawings: Places;
+  readonly installed: Installed;
+  /** Calls back when somebody looks at the page again, or the network is back. */
+  readonly onReturn: (back: () => void) => Cancel;
+}
+
+const Lent = createContext<Host | null>(null);
+
+export const HostProvider = Lent.Provider;
+
+function useLent(): Host {
+  const host = useContext(Lent);
+  if (host === null) throw new Error("no host around this screen");
+  return host;
+}
+
+export const useHost = (): HostPorts => useLent();
+
+/** For a screen that changes something by itself. An action goes through `useActions`. */
+export const useSender = (): Sender => useLent().sender;
+
+export const usePasskey = (): Passkey => useLent().passkey;
+
+/** To ask for an action. The host shows what it would do, and how it went. */
+export const useActions = (): Actions => useLent().actions;
+
+export const useDrawings = (): Places => useLent().drawings;
+
+export const useInstalled = (): Installed => useLent().installed;
+
+/** Whether a screen is there. The feature that has it may have been left out. */
+export const useHasScreen = (screen: string): boolean => useInstalled().screens.includes(screen);
+
+/** To move about the screen that is open. What it shows then is in `useQuery`. */
+export const useHere = (): Here => useLent().here;
+
+/** The address's query; null until the page runs in a browser. */
+export function useQuery(): Readonly<Record<string, string>> | null {
+  const { address } = useLent();
+  return useSyncExternalStore(address.watch, address.query, () => null);
+}
+
+const NONE: ActionState = { step: "none" };
+
+/** How the action that was asked for stands. */
+export function useActionState(): ActionState {
+  const { actions } = useLent();
+  return useSyncExternalStore(actions.watch, actions.state, () => NONE);
+}
+
+/** Keeps the app from loading itself again for as long as `on` is true. */
+export function useBusy(on: boolean): void {
+  const { busy } = useHost();
+  useEffect(() => (on ? busy.hold() : undefined), [busy, on]);
+}
+
+/** The state of a poll, drawn again on every change. */
+export function usePoll<T>(poll: Poll<T>): PollState<T> {
+  return useSyncExternalStore(poll.watch, poll.state, () => UNREAD);
+}
+
+/** What reads by itself, or follows something, from its start to its stop. */
+export interface Runs {
+  start(): void;
+  stop(): void;
+  /** Look now: somebody is back who has not seen the page for a while. */
+  wake(): unknown;
+}
+
+/** Runs it for as long as the screen is there, and wakes it when the page is looked at again. */
+export function useRunning(runs: Runs): void {
+  const { onReturn } = useLent();
+  useEffect(() => {
+    runs.start();
+    const leave = onReturn(() => void runs.wake());
+    return () => {
+      leave();
+      runs.stop();
+    };
+  }, [runs, onReturn]);
+}
+
+/** Reads again and again for as long as the screen is there. What is read is settled at its first drawing. */
+export function usePolled<T>(read: () => Promise<Answer<T>>): PollState<T> {
+  const { clock } = useLent();
+  const [poll] = useState(() => createPoll(read, clock));
+  useRunning(poll);
+  return usePoll(poll);
+}
+
+/** The time, by default once a second; 0 until the page runs in a browser. */
+export function useNow(clock: Clock, every = 1000): number {
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    const tick = () => setNow(clock.now());
+    tick();
+    return clock.every(every, tick);
+  }, [clock, every]);
+  return now;
+}

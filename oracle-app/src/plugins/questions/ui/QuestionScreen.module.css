@@ -1,0 +1,48 @@
+/* At most 1000 px, as boards 14 has it, said as a part of the page's width. */
+.screen {
+  display: grid;
+  gap: var(--gap-wide);
+  grid-template-columns: minmax(0, 1fr);
+  max-width: calc(var(--page-width) / 0.72);
+}
+
+.title {
+  font-size: var(--type-title);
+  font-weight: var(--weight-800);
+  line-height: 1.15;
+  margin-bottom: var(--gap-tight);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.who {
+  color: var(--color-ink);
+}
+
+.dim {
+  color: var(--color-dim);
+  font-size: var(--type-row-least);
+}
+
+.bad {
+  color: var(--color-bad);
+  font-weight: var(--weight-700);
+}
+
+.row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+}
+
+.theirs {
+  font-size: var(--type-row-most);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.list {
+  padding-left: var(--gap-wide);
+}

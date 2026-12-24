@@ -1,0 +1,29 @@
+.search {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Never below 16 px: an iPhone zooms the page into a smaller field. */
+.field {
+  appearance: none;
+  background: transparent;
+  border: medium solid var(--color-edge);
+  border-radius: var(--radius-button);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--type-row-most);
+  min-height: var(--button-height);
+  padding: 0 var(--gap-wide);
+  width: 100%;
+}
+
+.field::placeholder {
+  color: var(--color-dim);
+  opacity: 1;
+}
+
+.says {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+}

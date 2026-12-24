@@ -649,7 +649,18 @@ DEFAULTS: dict[str, Any] = {
     },
         # The oracle page's Recent reviews feed (ADR-040 D8, increment 3):
         # how many days back it shows this project's landings.
-        "reviews": {"days": 14}},
+        "reviews": {"days": 14},
+        # What becomes of a question an agent asks (ADR-045 D18, D19, D22,
+        # D23). `where` is where it is shown first: `both`, `oracle`, or
+        # `window_first`, which brings it to the oracle after
+        # `window_minutes`. `incomplete` refuses one that leaves out what the
+        # user needs to decide, or marks it. `keep_days` is how long a closed
+        # one is kept. `voice_when` offers it aloud at a standstill or as soon
+        # as it is filed, `voice_after` minutes after it was asked (null:
+        # never), inside `voice_hours` (null: at any hour).
+        "questions": {"where": "both", "window_minutes": 10, "incomplete": "refuse",
+                      "keep_days": 30, "voice_when": "standstill", "voice_after": 15,
+                      "voice_hours": [8, 21]}},
     # The project's coding guidelines (ADR-012 D3, D13). `ruleset` is the
     # path of the one YAML ruleset; null means no guidelines, and every
     # `guidelines.*` rule is N/A. The documented location is inside the docs
@@ -705,7 +716,15 @@ _HOST_KEYS = ("kind", "tier_map", "window_model", "forbidden_models", "window_ef
 
 #: The `oracle` keys this build reads, and those of `oracle.chain`
 #: (ADR-027 D4, D5; increment 1) and `oracle.reviews` (ADR-040 increment 3).
-_ORACLE_KEYS = ("chain", "reviews")
+_ORACLE_KEYS = ("chain", "reviews", "questions")
+#: The `oracle.questions` keys (ADR-045 I17), and what the ones with words take.
+_QUESTIONS_KEYS = ("where", "window_minutes", "incomplete", "keep_days", "voice_when",
+                   "voice_after", "voice_hours")
+QUESTION_CHOICES: dict[str, tuple[str, ...]] = {
+    "where": ("both", "oracle", "window_first"),
+    "incomplete": ("refuse", "mark"),
+    "voice_when": ("standstill", "waiting"),
+}
 _REVIEWS_KEYS = ("days",)
 _CHAIN_KEYS = ("queue", "backlog", "hours", "daily_cap", "prompt", "bind_wait",
                "kill_after", "failover", "stall_after", "mirror", "mirror_states", "delivered_states",
@@ -832,6 +851,12 @@ MANDATE_RULES = (
 #: every state, because the change it judges is one that leaves the project
 #: migrating, where the mandate rules' own floor no longer holds.
 MANDATE_KEPT = "docs.mandate_kept"
+#: The rule refusing a landing that loosens a locked setting without the user's
+#: word (ADR-045 D7, I17). Its floor holds in every project: a project that
+#: could lower it could pass over every yes the user keeps to themselves.
+CHANGES_SIGNED = "config.changes_signed"
+_STRICT_FORM = "Your documents are held to the strict form, so this stays on."
+_KEPT_YES = "This keeps your own yes from being passed over, so it stays on."
 ONBOARDING_MODES = ("off", "incremental", "all_at_once")
 #: The `docs.adopt` keys and modes (ADR-016 D7, D9); null is no adoption.
 _ADOPT_KEYS = ("mode", "source")
@@ -1228,6 +1253,40 @@ class Manifest:
         manifest._place_store_records()
         return manifest
 
+    def with_level(
+        self, label: str, raw: Mapping[str, Any], env: Mapping[str, str] | None = None
+    ) -> Manifest:
+        """The same project with ``raw`` in the place of what the level
+        ``label`` sets (ADR-045 I17), validated as a load is.
+
+        ``label`` is a level's own, as :attr:`levels` has it; the user's may be
+        one the project has nothing of yet. The environment's escapes are left
+        out unless ``env`` is given: two configurations are compared here, and
+        an escape would stand in front of both.
+        """
+        levels = [(name, raw if name == label else held) for name, held in self.levels]
+        if label not in dict(self.levels):
+            if not label.startswith("user:"):
+                raise ManifestError(
+                    f"this project has no level {label!r}; it has "
+                    f"{', '.join(name for name, _held in self.levels)}")
+            levels.insert(0, (label, raw))
+        return self.over(levels, {} if env is None else env)
+
+    def over(
+        self, levels: Sequence[tuple[str, Mapping[str, Any]]],
+        env: Mapping[str, str] | None = None,
+    ) -> Manifest:
+        """The same project resolved over other ``levels``, lowest first: its
+        root, its store and the store it keeps records in stay what they are."""
+        *below, (label, raw) = levels
+        return type(self).from_raw(
+            raw, root=self.root, path=self.path, env=env, below=below, store=self.store,
+            store_root=self.store_root if self.store is None and self.data_store is None else None,
+            label=label, located=self.located, data_store=self.data_store,
+            unavailable_records=self.unavailable_records,
+        )
+
     def _naming_lower_levels(
         self, exc: ManifestError, below: Sequence[tuple[str, Mapping[str, Any]]]
     ) -> ManifestError:
@@ -1293,7 +1352,7 @@ class Manifest:
                 node[leaf] = joined
 
     def _apply_env(self, env: Mapping[str, str]) -> None:
-        floored = self._floored()
+        floored = self.floored()
         if profile := env.get("INVARIANT_PROFILE"):
             rules = {
                 rule_id: level
@@ -1353,16 +1412,19 @@ class Manifest:
         enforcement = self.data["enforcement"]
         return str(enforcement["profile"]), dict(enforcement["rules"]), dict(self.provenance)
 
-    def _floored(self) -> tuple[str, ...]:
-        """The rules no level may set below `block` here (ADR-018 ruling 19).
+    def floored(self) -> dict[str, str]:
+        """The rules no level may set below `block` here (ADR-018 ruling 19),
+        each with why, in one sentence for whoever would change it.
 
-        The mandate's rules in an enforced project, and `docs.mandate_kept`
-        in every project: the change it refuses leaves the project migrating.
+        The mandate's rules in an enforced project; `docs.mandate_kept` in
+        every project, since the change it refuses leaves the project
+        migrating; and `config.changes_signed` in every project (ADR-045 I17).
         """
         docs = self.data.get("docs")
         needs = docs.get("needs") if isinstance(docs, Mapping) else None
         state = needs.get("state") if isinstance(needs, Mapping) else None
-        return (*MANDATE_RULES, MANDATE_KEPT) if state == "enforced" else (MANDATE_KEPT,)
+        mandate = (*MANDATE_RULES, MANDATE_KEPT) if state == "enforced" else (MANDATE_KEPT,)
+        return {**dict.fromkeys(mandate, _STRICT_FORM), CHANGES_SIGNED: _KEPT_YES}
 
     def _validate_floor(self) -> None:
         """Refuse a level below `block` on a floored rule, naming ruling 1.
@@ -1371,13 +1433,16 @@ class Manifest:
         temporary, recorded ones stand, and the refusal names them.
         """
         rules = self.data["enforcement"]["rules"]
-        for rule_id in self._floored():
+        for rule_id in self.floored():
             level = Level.parse(rules.get(rule_id, "block"))
             if level is Level.BLOCK:
                 continue
             source = self.provenance.get(f"enforcement.rules.{rule_id}", "default")
             why = (
-                "the docs mandate is not optional (ADR-018 ruling 1): in an "
+                "it keeps the user's own yes from being passed over, so it cannot be set "
+                "below block (ADR-045 I17)"
+                if rule_id == CHANGES_SIGNED
+                else "the docs mandate is not optional (ADR-018 ruling 1): in an "
                 "enforced project its rules cannot be set below block (ruling 19)"
                 if rule_id != MANDATE_KEPT
                 else "moving docs.needs.state back from enforced passes only "
@@ -2614,6 +2679,7 @@ class Manifest:
                 f"give [start, end], two different whole hours from 0 to 24 "
                 f"(local time; start later than end wraps past midnight)"
             )
+        self._validate_questions(section.get("questions"))
         reviews = section.get("reviews")
         if not isinstance(reviews, Mapping):
             raise ManifestError(f"oracle.reviews must be a mapping, got {reviews!r}")
@@ -2639,6 +2705,32 @@ class Manifest:
                       else value if isinstance(value, list) else [value])
         inside = (project_relative(value, [self.root]) for value in named)
         return tuple(dict.fromkeys(rel for rel in inside if rel not in (None, ".")))
+    @staticmethod
+    def _validate_questions(asked: Any) -> None:
+        """Refuse an `oracle.questions` value this build cannot act on (ADR-045
+        I17), naming it."""
+        if not isinstance(asked, Mapping):
+            raise ManifestError(f"oracle.questions must be a mapping, got {asked!r}")
+        _refuse_unknown("oracle.questions", asked, _QUESTIONS_KEYS)
+        for key, known in QUESTION_CHOICES.items():
+            if asked.get(key) not in known:
+                raise ManifestError(
+                    f"oracle.questions.{key} is {asked.get(key)!r}; use one of {', '.join(known)}")
+        for key, what in (("window_minutes", "minutes"), ("keep_days", "days")):
+            if not _is_count(asked.get(key), minimum=1):
+                raise ManifestError(
+                    f"oracle.questions.{key} is {asked.get(key)!r}; give the {what}, a whole "
+                    f"number of at least 1")
+        after = asked.get("voice_after")
+        if after is not None and not _is_count(after, minimum=1):
+            raise ManifestError(
+                f"oracle.questions.voice_after is {after!r}; give the minutes, a whole number of "
+                f"at least 1, or null to never be asked aloud")
+        hours = asked.get("voice_hours")
+        if hours is not None and not _is_hours(hours):
+            raise ManifestError(
+                f"oracle.questions.voice_hours is {hours!r}; leave it null for any time, or give "
+                f"[start, end], two different whole hours from 0 to 24")
 
     def scheduled_gates(self) -> frozenset[str]:
         """The gates a sweep cadence has moved off the per-change path.
@@ -2941,6 +3033,38 @@ BUILD_GATE = "build.passes"
 
 #: The command names a `commands` block may hold, flat or per ecosystem.
 COMMAND_NAMES = tuple(DEFAULTS["commands"])
+
+
+def accepted_keys() -> frozenset[str]:
+    """Every dotted key a level of a project may hold (ADR-045 I17).
+
+    A key that holds a value, so a block is not one unless it is empty until a
+    project fills it. Those with a default are the defaults' own; the others
+    are asked of whoever reads them.
+    """
+    from .rules import all_rules
+    from .stores import POINTER_KEYS, STORE_KEYS
+    from .storescan import STORE_PRIVACY_KEYS
+    from .storesync import SYNC_DEFAULTS
+
+    found = {
+        *_leaves(DEFAULTS), *POINTER_KEYS, "steps", "targets", "enforcement.rulings",
+        *(f"records.{record}" for record in RECORD_LOCATIONS),
+        *(f"enforcement.rules.{spec.id}" for spec in all_rules()),
+        *(f"sync.{key}" for key in SYNC_DEFAULTS),
+        *(f"privacy.store.{key}" for key in STORE_PRIVACY_KEYS),
+        *(f"store.{key}" for key in STORE_KEYS),
+    }
+    return frozenset(key for key in found
+                     if not any(other.startswith(key + ".") for other in found))
+
+
+def _leaves(node: Mapping[str, Any], prefix: str = "") -> Iterator[str]:
+    for key, value in node.items():
+        if isinstance(value, Mapping) and value:
+            yield from _leaves(value, f"{prefix}{key}.")
+        else:
+            yield f"{prefix}{key}"
 
 
 def _validate_owed_exit(where: str, owed: Any) -> None:

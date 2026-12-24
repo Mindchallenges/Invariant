@@ -254,6 +254,29 @@ One test file without the project's parallel options is free to run as it is.
 "not run, another heavy run is going" after nine minutes means what it says:
 run the same command again. `invariant oracle chain status` shows which run is
 going and who waits.
+### `[BLOCK] questions.settled` at the merge
+
+The session asked you something and the answer is open, or its agent has not read
+it. `invariant ask list` shows which. Answer it on the oracle's page or in the agent's
+window; the agent then runs `invariant ask wait <id>`. A question that is no longer
+needed is taken back by its agent: `invariant ask withdraw <id> --reason "<why>"`.
+
+### `invariant ask file` refuses my agent's question
+
+It names everything that is missing: something it speaks of and does not attach, one
+choice alone, no recommendation, or a path, a command or an id in its words, which
+you could not open on a phone. The agent completes the file and files it again.
+
+### `[BLOCK] session.no_window_close`
+
+An agent tried to close the window of a session that is still open. Whose work is
+given up is yours to say: close it from the page, or run `invariant oracle close-host
+--session <id>` in a terminal of your own.
+
+### `invariant config set` says it needs my word
+
+The change makes something looser. At your terminal add `--by <your name> --reason
+"<why>"`. Anywhere else name your signer with `--to`, and sign it on the oracle page.
 
 ### `[BLOCK] privacy.clean` — findings in a document or commit message
 

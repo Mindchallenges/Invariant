@@ -39,8 +39,10 @@ one of its globs is held exactly as before, and its evidence must be a FULL
 run: ``coverage.meets_floor`` fails on a scoped coverage run for it, and a
 scheduled ``test.all_pass`` fails on a scoped green. A run record says which it
 was — ``selectors`` and ``scope`` on every ``test_runs`` entry and on
-``coverage_run`` — and a record from before the field existed is not taken as
-proof of a full run.
+the ``run`` of each ecosystem's ``coverage_runs`` entry — and a record from before
+the field existed is not taken as proof of a full run. In a project with several
+ecosystems the full run a held path owes is its owner's, not every one's
+(:need:`DEC_ADR_045_I3`).
 
 The advisory files go through the one split ``coverage_advisory_paths`` uses
 (``core.rules._split_advisory``), each carrying its reason, so the two ways of
@@ -280,18 +282,39 @@ own ``is_test_file``, the convention coverage classification already uses.
 Python strips a node id's ``::`` suffix first. A selector no adapter claims,
 such as ``-k engine`` or an Xcode ``-only-testing:`` id, goes to the primary, so
 an ecosystem whose selectors are not paths routes correctly only as the
-primary. Selectors spanning two ecosystems are refused for BUG_031's reason:
-``test.all_pass`` reads the last run, and one run per ecosystem would let a
-partial run stand for the whole requested scope.
+primary. Selectors spanning two ecosystems are refused for BUG_031's reason: one
+command would run a part of what was asked and stand for all of it.
 
-What stays with the primary: ``pipeline test`` and ``pipeline coverage`` with no
-``--selector``, and ``invariant sweep run``, run and read the primary's whole suite
-only. No gate demands a further ecosystem's whole suite yet; IDEA_036 holds
-that. ``sweep.no_full_run`` at the hook asks each declared ecosystem about its
-own ``commands.test`` / ``commands.coverage`` templates with its own adapter, so
-``npm test`` is a full run in a ``[python, node]`` project just as ``pytest`` is. A
-node coverage run is reachable and is refused as having measured nothing,
-because the node adapter cannot read coverage yet (BUG_018).
+- **With no selector every declared ecosystem runs** (:need:`DEC_ADR_045_I3`):
+  ``pipeline test`` and ``pipeline coverage`` run each one's whole suite in declared
+  order, one record each, and go on after a red one; ``--ecosystem <name>`` runs one.
+  One whose command is missing is refused by that key before anything runs; one that has
+  nothing to cover (ADR-015's Sphinx) is left out of ``pipeline coverage``.
+- **A gate asks the ecosystem that owns the file.** ``Adapter.owns_path`` says whose a path
+  is: a source file by its suffix, a test file, and the files that set the ecosystem's tools
+  up. The first declared one that says yes has it, else the primary. ``test.all_pass`` judges
+  the last run of each ecosystem that ran or owns a touched file, and one that owns one and
+  has no run fails it, naming the ecosystem and the command. ``coverage.meets_floor`` takes
+  each file's figure from its owner's run.
+- **The sweep runs them all,** the primary's as before, then each further one's, and keeps a
+  part of its record for each (:doc:`/architecture/domains/sweep`).
+
+.. mermaid::
+
+   flowchart LR
+       F["A touched file"] --> O{"Which ecosystem owns it?"}
+       O -- "Python" --> P["Python's last run, its coverage"]
+       O -- "node" --> N["node's last run, its coverage"]
+       P --> G["test.all_pass and coverage.meets_floor: every one asked must pass"]
+       N --> G
+       S["The daily sweep"] --> R["One record: a part per ecosystem"]
+       R -. "the figure behind a file" .-> G
+
+``sweep.no_full_run`` at the hook asks each declared ecosystem about its own
+``commands.test`` / ``commands.coverage`` templates with its own adapter, so
+``npm test`` is a full run in a ``[python, node]`` project just as ``pytest`` is. Node's
+coverage is read from Istanbul's JSON summary, which Vitest and Jest both write
+(:need:`DEC_ADR_045_I2`). In a project with one ecosystem none of this changes anything.
 
 Validation refuses a block that would never be read: one naming the primary,
 one naming an ecosystem the project does not declare, a non-mapping value for

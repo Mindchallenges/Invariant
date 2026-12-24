@@ -11,7 +11,7 @@ the composition root registers the parser and emits.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -274,12 +274,16 @@ def scripted_flags(
     return level, given
 
 
-def configure_command(args, cwd: Path, terminal: Prompter | None) -> tuple[dict, str]:
+def configure_command(
+    args, cwd: Path, terminal: Prompter | None,
+    allow: Callable[[Any, Any, Prompter | None], Any] | None = None,
+) -> tuple[dict, str]:
     """`invariant configure` (D7, D8): ``(payload, text)``. ``terminal`` is
     who answers, or ``None`` for a run that may not ask. Refused as a usage
     error outside a project, for a section or level the project does not
     have, and for any scripted answer that does not validate, with nothing
-    written."""
+    written. ``allow`` answers the plan once the user allowed what is locked in
+    it (ADR-045 I17), and is told when it is written."""
     manifest = Manifest.locate(cwd, required=False)
     if not manifest.located:
         raise UsageError(f"{cwd} is not in an initialised project; run 'invariant init' first")
@@ -343,7 +347,11 @@ def configure_command(args, cwd: Path, terminal: Prompter | None) -> tuple[dict,
             else nothing
         )
         return payload, "\n\n".join(part for part in ["\n".join(said), text] if part)
-    actions, held = apply(manifest, result.plan)
+    allowed = None if allow is None else allow(
+        result.asked.draft, result.plan, prompter if asking else None)
+    actions, held = apply(manifest, result.plan if allowed is None else allowed.plan)
+    if allowed is not None and not held:
+        allowed.written()
     payload.update(actions=actions, settings_by_hand=held)
     parts = ["\n".join(said)]
     if actions:

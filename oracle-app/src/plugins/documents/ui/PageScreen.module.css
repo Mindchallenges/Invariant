@@ -1,0 +1,149 @@
+/* Chapters beside the page where there is room; the page alone on a phone. */
+.whole {
+  align-items: flex-start;
+  display: flex;
+  gap: var(--margin-side);
+  /* What is read is held in place by `usePlaces`, the same in every browser: two
+     that do it would do it twice. */
+  overflow-anchor: none;
+}
+
+.beside {
+  display: grid;
+  flex: 0 1 calc(var(--page-width) / 2.6);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  max-height: 100dvh;
+  min-width: 0;
+  position: sticky;
+  top: 0;
+}
+
+.scrolls {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.page {
+  display: grid;
+  flex: 1 1 0;
+  gap: var(--gap-wide);
+  grid-template-columns: minmax(0, 1fr);
+  max-width: var(--page-width);
+  min-width: 0;
+}
+
+.ways {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--gap-wide);
+}
+
+.way {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: inline-block;
+  font: inherit;
+  font-size: var(--type-second-line-most);
+  font-weight: var(--weight-700);
+  line-height: 1.3;
+  min-height: var(--target-min);
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 25%;
+}
+
+a.way {
+  align-content: center;
+}
+
+.head {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.over,
+.line {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+  line-height: 1.5;
+}
+
+.title {
+  font-size: var(--type-page-title);
+  font-weight: var(--weight-800);
+  line-height: 1.12;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.title:focus {
+  outline: none;
+}
+
+.banner {
+  align-items: center;
+  background: var(--color-panel);
+  border-radius: var(--radius-card);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--type-row-least);
+  gap: 0 var(--gap-wide);
+  justify-content: space-between;
+  line-height: 1.4;
+  padding: var(--gap) var(--gap-wide);
+}
+
+/* Over the text, so that it is seen wherever somebody reads. */
+.newer {
+  bottom: calc(var(--gap) + env(safe-area-inset-bottom));
+  position: sticky;
+}
+
+.around {
+  border-top: thin solid var(--color-rule);
+  display: grid;
+  gap: 0 var(--gap-wide);
+  grid-template-columns: repeat(auto-fit, minmax(min(calc(var(--page-width) / 2.4), 100%), 1fr));
+}
+
+.next {
+  color: inherit;
+  display: grid;
+  font-size: var(--type-row-most);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  padding: var(--gap) 0;
+  text-decoration: none;
+}
+
+.small {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+}
+
+.contents {
+  display: grid;
+  list-style: none;
+  padding-inline-start: var(--gap);
+}
+
+.entry {
+  align-content: center;
+  color: inherit;
+  display: block;
+  font-size: var(--type-second-line-most);
+  line-height: 1.35;
+  min-height: var(--target-min);
+  overflow-wrap: anywhere;
+  padding: calc(var(--gap-tight) / 2) var(--gap);
+  text-decoration: none;
+}
+
+.inner {
+  padding-inline-start: calc(var(--gap) * 2);
+}

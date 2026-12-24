@@ -79,6 +79,7 @@ from .signals import (
     TEARDOWN_PENDING,
     TURN_BACKGROUND,
     WAITING,
+    WAITING_FILED,
     YOUR_TURN,
     Signal,
     Thresholds,
@@ -178,6 +179,8 @@ def recommend(
     def has(kind: str, cause: str | None = None) -> bool:
         return any(cause is None or s.cause == cause for s in by_kind.get(kind, []))
 
+    if has(WAITING) and all(s.cause == WAITING_FILED for s in by_kind[WAITING]):
+        return Recommendation("answer its question in the oracle, or type the answer in its window")
     if has(WAITING):
         return Recommendation("answer it in its own terminal; the oracle never does")
     if row.kind == ROW_ERROR:

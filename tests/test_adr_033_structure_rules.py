@@ -142,7 +142,8 @@ class TestWrittenKinds:
             "kind": "listed", "file": "reg.txt", "entry": r"(?P<id>\w+)", "ids": ["a", "b"],
         }), registered=REGISTERED)
         check = ruleset.by_id("demo.rule").check
-        assert (check.file, check.entry, check.ids) == ("reg.txt", r"(?P<id>\w+)", ("a", "b"))
+        assert [(f.path, f.entry) for f in check.files] == [("reg.txt", r"(?P<id>\w+)")]
+        assert check.ids == ("a", "b")
         assert guidelines.baselined(ruleset.by_id("demo.rule"))
 
     def test_an_empty_ids_list_is_allowed(self):
@@ -262,7 +263,7 @@ class TestTheDerivation:
 
     def test_the_presence_registry_lists_every_plugin(self):
         rule = load().by_id(PRESENCE)
-        assert (rule.check.kind, rule.check.file) == ("listed", REGISTRY)
+        assert (rule.check.kind, [f.path for f in rule.check.files]) == ("listed", [REGISTRY])
         assert rule.check.ids == ("alpha", "beta", "ext")
         assert rule.applies_to == (REGISTRY, "src/features/alpha/**", "src/features/beta/**")
 

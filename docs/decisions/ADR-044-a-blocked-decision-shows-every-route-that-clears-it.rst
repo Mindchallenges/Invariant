@@ -214,6 +214,10 @@ are separate reviews with separate risks. Six increments, each a session of
 its own, docs first, scoped tests only (:need:`DEC_ADR_010_D10`), queued as
 ``auto`` by :ref:`ruling 8 <adr-044-ruling-8>`. None is built.
 
+*Note of 2026-12-23:* increments 1, 2, 4 and 5 are built in ADR-045's stage E
+(:doc:`who builds what </decisions/ADR-045/plans-e-f>`), and of 6 the signed lowering
+of a check, through ``config set``. 3 and the rest of 6 keep their own entries.
+
 .. list-table::
    :header-rows: 1
    :widths: 5 47 48

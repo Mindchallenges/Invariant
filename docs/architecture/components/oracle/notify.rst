@@ -10,6 +10,10 @@
    own, delivered once one delivered, with each channel's ``Outcome``
    (:need:`DEC_ADR_027_D38`); ``NobodyToNotify``; ``RecordingNotifier`` for tests
 
+   A ``Notification`` says where a tap on it leads (``opens``), an address on
+   the page's own origin; a channel that opens nothing passes over it
+   (:need:`DEC_ADR_045_I9`)
+
    **Never does:** Import ``hosts/``; decide what deserves a notification
 
 ``oracle/notify``

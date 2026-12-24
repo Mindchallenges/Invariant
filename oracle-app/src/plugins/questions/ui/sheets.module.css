@@ -1,0 +1,44 @@
+/* What the sheets of a question share. */
+.dim {
+  color: var(--color-dim);
+  font-size: var(--type-row-least);
+  line-height: 1.45;
+}
+
+.bad {
+  color: var(--color-bad);
+  font-weight: var(--weight-700);
+}
+
+.said {
+  display: grid;
+  font-size: var(--type-row-least);
+  gap: var(--gap-tight);
+  justify-self: stretch;
+  line-height: 1.45;
+}
+
+.said:empty {
+  display: none;
+}
+
+/* One under the other and as wide as the sheet, as the boards have them. */
+.steps {
+  display: grid;
+  gap: var(--gap);
+  justify-self: stretch;
+}
+
+/* On a sheet a bubble has the ground of what stands there. */
+.talk {
+  --color-panel: var(--sheet-inset);
+}
+
+.talk:focus {
+  outline: none;
+}
+
+.large {
+  font-size: var(--type-reading);
+  overflow-wrap: anywhere;
+}

@@ -1,4 +1,5 @@
-"""Which models a queue entry needs the user's signature for (ADR-037 D22).
+"""A model compared with configured text (ADR-030 D3), and which models a
+queue entry needs the user's signature for (ADR-037 D22).
 
 IDEA_087, rulings 18, 21 and 22. The user draws a line in their user config's
 ``signing`` block: a minimum model on a ladder of models, lowest first, each
@@ -8,22 +9,39 @@ written only once the user signs it.
 
 :class:`ModelLine` is that line as a value. It holds configured text and no
 model name of its own (ADR-030 ruling 5): a model is placed on a rung by
-ADR-030 D3's one comparison, ``core/rules.forbidden_entry``, a
+ADR-030 D3's one comparison, :func:`forbidden_entry`, a
 case-insensitive substring, and a model on no rung needs a signature. Here an
 unknown model fails closed (ruling 22), where the gates read it as no fact.
 Reading the user config and the host's defaults is the CLI's; asking for the
-signature is ``domains/queue``'s.
+signature is ``domains/queue``'s. The settings, the gates and the hosts compare
+a model here too, so this module imports none of the engine's others.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-
-from .rules import forbidden_entry
+from typing import Any
 
 #: The key the user moves the line with, named in every judgement's words.
 MINIMUM_KEY = "signing.minimum_model"
+
+
+def forbidden_entry(value: Any, entries: Iterable[Any]) -> str | None:
+    """The first of ``entries`` found in ``value``, ignoring case; else ``None``.
+
+    The one comparison behind every forbidden-model check (DEC_ADR_030_D3):
+    plain text against configured text, so ``core`` knows no model family and
+    holds no model name. A value or an entry that is not non-empty text
+    matches nothing.
+    """
+    if not isinstance(value, str) or not value:
+        return None
+    folded = value.casefold()
+    for entry in entries:
+        if isinstance(entry, str) and entry and entry.casefold() in folded:
+            return entry
+    return None
 
 
 @dataclass(frozen=True)

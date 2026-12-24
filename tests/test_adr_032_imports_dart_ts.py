@@ -265,6 +265,31 @@ def ts_app(tmp_path: Path) -> Path:
     return tmp_path
 
 
+class TestModuleSuffixes:
+    """The files Node runs as one kind of module, whatever the package says
+    (ADR-045 increment 3): a script of a project is its source like any other."""
+
+    @pytest.mark.parametrize("script", ["build.mjs", "build.mts"])
+    def test_a_modules_imports_are_read(self, ts_app, script):
+        put(ts_app, "scripts/lib/places.mjs", "export const app = 'a';\n")
+        put(ts_app, f"scripts/{script}",
+            "import { join } from 'node:path';\n"
+            "import { app } from './lib/places.mjs';\n"
+            "export const run = async () => (await import('../src/domain/user.ts')).User;\n")
+        assert ts_targets(ts_app, f"scripts/{script}") == [
+            "scripts/lib/places.mjs", "src/domain/user.ts"]
+
+    @pytest.mark.parametrize("script", ["build.cjs", "build.cts"])
+    def test_a_script_that_requires_is_read_too(self, ts_app, script):
+        put(ts_app, "scripts/places.cjs", "module.exports = {};\n")
+        put(ts_app, f"scripts/{script}", "const places = require('./places.cjs');\n")
+        assert ts_targets(ts_app, f"scripts/{script}") == ["scripts/places.cjs"]
+
+    def test_one_that_resolves_to_nothing_is_not_answered(self, ts_app):
+        put(ts_app, "scripts/build.mjs", "import './gone.mjs';\n")
+        assert ts_targets(ts_app, "scripts/build.mjs") is None
+
+
 class TestTypeScriptForms:
     def test_a_reference_carries_target_line_and_text(self, ts_app):
         put(ts_app, "src/usecases/login.ts",
@@ -346,6 +371,15 @@ class TestTypeScriptForms:
         assert ts_targets(ts_app, "src/ui/view.tsx") == [
             "src/domain/user.ts", "src/adapters/db.ts",
         ]
+
+    @pytest.mark.parametrize("before", ["", "at={String(n)} ", "at={list[0]} ", "at={n} "])
+    def test_an_attribute_may_hold_an_element_whatever_stood_before_it(self, ts_app, before):
+        put(ts_app, "src/ui/view.tsx", (
+            "import { User } from '../domain/user';\n"
+            f"export const V = () => <Row {before}title={{<b lang=\"en\">it's</b>}} />;\n"
+            f"export const W = () => <p>{{f(1)}}{{<i>it's</i>}}</p>;\n"
+        ))
+        assert ts_targets(ts_app, "src/ui/view.tsx") == ["src/domain/user.ts"]
 
     def test_a_shebang_and_a_hash_private_name(self, ts_app):
         put(ts_app, "src/usecases/login.js", (

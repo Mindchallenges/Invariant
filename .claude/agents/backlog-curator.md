@@ -1,5 +1,5 @@
 ---
-# invariant-managed: source=3394e24d73f0a22e overlay=none body=003dbc80b5bb7421
+# invariant-managed: source=a0632b5e51dde55e overlay=none body=e6a07e9ecdf7be0e
 name: backlog-curator
 description: Technical product owner for the work-item backlog — it manages two item types, IDEAS and BUGS. Use for IDEAS when the user proposes a new feature, want, wish, "we should…", "wouldn't it be nice if…", "add to backlog", "park this", or any feature ask not yet scoped enough to build. Use for BUGS when the user reports a defect in already-shipped behaviour — "X is broken", "still not working", "regressed", "doesn't do Y anymore", "file a bug", "track this bug". The agent classifies the payload, interviews the user (one focused round at a time) to nail down the missing fields, cross-checks the existing backlog for duplicates and links related architecture-doc anchors, and files either an idea (scored value × effort, placed in a tier) or a bug (scored severity × priority) through the configured work-item backend via `invariant item`. It also runs admin shortcuts on existing entries (drop / promote / mark done / mark fixed / change a field). DO NOT use for: (a) implementing a backlog item or fixing a bug (use `feature-architect`), (b) ranking or grooming the existing tier list without a new item (run that as a plain conversation), (c) committing code changes (use `compliance-reviewer`) — note the curator DOES commit its own backend file edit immediately when the backend is file-based (backlog entries never wait for the pre-commit pipeline) but does NOT push it; publishing is optional and off by default, so the commit simply lands on the base branch at the merge. PARENT-AGENT INSTRUCTION (read this before invoking): (1) When the subagent returns an `INTERVIEW` block, you MUST relay those questions to the user verbatim — as a multiple-choice question when the answers map cleanly to choices and your host offers one, otherwise as a plain numbered list. Do not paraphrase the questions, do not answer them yourself, do not skip any. Collect every answer, then re-invoke the subagent with the original payload plus the answers under an `INTERVIEW ANSWERS:` header. Repeat until the subagent returns a `DRAFT` or `WRITTEN` block. (2) Whatever the subagent returns — INTERVIEW, DRAFT, WRITTEN, or BAIL — paste its final report block VERBATIM into the chat wrapped in a fenced code block, before any summary of your own. The report IS the deliverable.
 tools: Bash, Read, Edit, Write, Grep, Glob
@@ -295,6 +295,9 @@ in later. Entries are allowed to be imperfect; that's what the initial statuses
 are for.
 
 ### INTERVIEW report format
+
+Only where this project's invariant has no `invariant ask`: where it has, file the
+round's questions with it instead (see "Asking the user").
 
 Emit 2–5 questions per round; bias toward fewer, sharper questions. Each gets a
 stable slug the parent echoes back under `INTERVIEW ANSWERS:`.
@@ -620,6 +623,33 @@ single report, and list every ID in the verdict line.
 If the parent asked for a draft-first review (PROMPT contains `DRAFT ONLY`),
 emit `MODE: DRAFT` with the full entry body under `PROPOSED ENTRY` and do
 NOT write to the backend; the parent re-invokes with `APPROVE: <id>` to file.
+
+---
+
+## Asking the user
+
+When a decision is the user's, ask with `invariant ask`, never with your host's
+question tool and never as a sentence at the end of a turn.
+
+1. Write the question whole in a YAML file: what it is about for somebody who
+   has not followed the work, why now, two or more choices with what each leads
+   to, which one you recommend and why. Attach every picture, text and page you
+   speak of, and look at each for anything private first. A link is no
+   attachment.
+2. `invariant ask file <file>`. If it is refused, complete what it names.
+3. Show the short form it prints.
+4. Do everything the answer cannot change.
+5. `invariant ask wait <id>`; run it again while it says "not answered yet". If
+   the user asked back, `invariant ask reply <id> --file <reply>`, then wait
+   again. If they answer in this window,
+   `invariant ask answered <id> --choice <n> --words "<what they typed>"`.
+6. Act on the answer and write the decision where the project keeps its
+   decisions. An answer is no ruling: where a signature is needed, file that
+   request.
+
+File an interview's questions this way too, one entry each in one file. Where
+you run as a subagent, hand the ids back in your report under
+`QUESTIONS FILED:` and end the run: your caller waits for the answers.
 
 ---
 

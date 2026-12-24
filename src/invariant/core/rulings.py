@@ -30,8 +30,10 @@ import yaml
 
 from .errors import ManifestError
 from .home import user_config_path
+from .inplace import NotInPlace, Put, edited
 from .manifest import Level, _load_profile, _refuse_unknown, profile_names
 from .stores import STORE_MANIFEST
+from .textfile import read_exact, write_exact
 
 #: The ruling key the chosen profile is recorded under (ruling 6).
 PROFILE_KEY = "profile"
@@ -39,8 +41,14 @@ PROFILE_KEY = "profile"
 MACHINE_PREFIX = "machine."
 #: The profile a loosening is measured against (ruling 1).
 BASELINE = "standard"
-#: What a ruling records, and nothing else (D6).
+#: What a ruling records (D6).
 FIELDS = ("by", "date", "reason")
+#: What it may record besides: the signature it rests on (ADR-045 I17).
+SIGNED = "signed"
+#: The prefix of the key a person's typed yes to a locked setting is kept
+#: under, with the ``value`` it allows (ADR-045 D7, I17).
+SETTING_PREFIX = "setting."
+VALUE = "value"
 #: Who a carried-over ruling names, and why when the entry has no comment (D8).
 CARRIED_OVER = "carried over"
 CARRIED_REASON = "lowered before rulings were recorded, carried over at the upgrade"
@@ -134,6 +142,17 @@ def profile_loosens(name: str) -> bool:
     return _profile_loosens(_load_profile(name), _load_profile(BASELINE), ())
 
 
+def profile_weaker(name: str, than: str) -> bool:
+    """Does the profile ``name`` set any rule more softly than ``than`` does?
+
+    A rule one of them leaves out only warns there, as ``Manifest.rule_level``
+    has it. Two profiles can each be weaker than the other.
+    """
+    ours, theirs = _load_profile(name), _load_profile(than)
+    return any(weaker(ours.get(rule_id, Level.WARN), theirs.get(rule_id, Level.WARN))
+               for rule_id in {*ours, *theirs})
+
+
 def shadows(manifest) -> list[tuple[str, str]]:
     """Each shipped machine an ``extra_machines`` entry shadows: (id, entry).
 
@@ -170,7 +189,7 @@ def loosenings(manifest) -> list[Loosening]:
     profile, rules, provenance = manifest.configured()
     baseline = _load_profile(BASELINE)
     chosen = _load_profile(profile)
-    floored = set(manifest._floored())
+    floored = set(manifest.floored())
     found: list[Loosening] = []
     if _profile_loosens(chosen, baseline, floored):
         found.append(
@@ -199,6 +218,13 @@ def recorded(manifest) -> dict[str, dict[str, Any]]:
     """The rulings the configuration carries, by key; empty with none."""
     value = (manifest.data.get("enforcement") or {}).get("rulings")
     return dict(value) if isinstance(value, Mapping) else {}
+
+
+def confirmed(rulings: Mapping[str, Any], key: str) -> Mapping[str, Any] | None:
+    """The typed yes kept for the setting ``key``, or ``None``. Whether it
+    allows the value that stands there is for whoever compares the two."""
+    found = rulings.get(SETTING_PREFIX + key)
+    return found if isinstance(found, Mapping) else None
 
 
 def in_force(manifest) -> bool:
@@ -243,7 +269,10 @@ def judge(manifest) -> None:
         _check_ruling(str(key), ruling)
     found = loosenings(manifest)
     keys = {loosening.key for loosening in found}
-    stale = [str(key) for key in rulings if str(key) not in keys]
+    # A setting's confirmation allows its value and no other. One left behind
+    # by a later change allows nothing, and refuses no load (ADR-045 I17).
+    stale = [str(key) for key in rulings
+             if str(key) not in keys and not str(key).startswith(SETTING_PREFIX)]
     if stale:
         raise ManifestError(
             "; ".join(_stale_reason(key) for key in stale)
@@ -270,7 +299,12 @@ def _check_ruling(key: str, ruling: Any) -> None:
         raise ManifestError(
             f"{where} must be a mapping of {', '.join(FIELDS)}, got {ruling!r}"
         )
-    _refuse_unknown(where, ruling, FIELDS)
+    setting = key.startswith(SETTING_PREFIX)
+    _refuse_unknown(where, ruling, (*FIELDS, VALUE if setting else SIGNED))
+    if setting and VALUE not in ruling:
+        raise ManifestError(f"{where} has no value: it says which value was allowed")
+    if SIGNED in ruling and (not isinstance(ruling[SIGNED], str) or not ruling[SIGNED].strip()):
+        raise ManifestError(f"{where}.signed must be the id of a signed record")
     for name in FIELDS:
         value = ruling.get(name)
         if name == "date" and isinstance(value, datetime.date):
@@ -338,6 +372,18 @@ class Target:
     label: str
 
 
+def setting_log(manifest) -> Path:
+    """Where a project keeps the signed records of its settings (ADR-045 I17):
+    beside its ruleset, else beside its own level. The writer, the landing and
+    the hook all ask here."""
+    from .signingstore import LOG_NAME
+
+    ruleset = manifest.get("guidelines.ruleset")
+    if ruleset:
+        return (Path(manifest.root) / str(ruleset)).parent / LOG_NAME
+    return own_level(manifest).path.parent / LOG_NAME
+
+
 def own_level(manifest) -> Target:
     """Where ``rules loosen`` and ``rules carry-over`` write.
 
@@ -362,6 +408,20 @@ def own_level(manifest) -> Target:
             "the manifest in the repository."
         )
     return Target(Path(location.tree) / location.relpath, (), f"repo:{location.relpath}")
+
+
+def own_raw(text: str, prefix: Sequence[str]) -> dict[str, Any]:
+    """What a project's own level sets, in a text of the file :func:`own_level`
+    names; ``prefix`` is the way to the level in it."""
+    try:
+        node: Any = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        raise ManifestError(f"the settings file is not valid YAML: {exc}") from exc
+    if node is not None and not isinstance(node, Mapping):
+        raise ManifestError("the settings file must contain a mapping")
+    for step in prefix:
+        node = node.get(step) if isinstance(node, Mapping) else None
+    return dict(node) if isinstance(node, Mapping) else {}
 
 
 def _source_file(manifest, label: str) -> tuple[Path, tuple[str, ...]] | None:
@@ -501,7 +561,7 @@ def _rule_edit(manifest, key: str, to: str | None) -> list:
     if to is None:
         raise RulingRefused(f"--to must name the level {key} is loosened to")
     level = Level.parse(to)
-    if key in manifest._floored():
+    if key in manifest.floored():
         raise RulingRefused(
             f"{key} cannot be set below block here, and no ruling lowers it "
             f"(ADR-018 ruling 19, ADR-021 ruling 1). To pass one change, use "
@@ -557,15 +617,13 @@ def plan_carry_over(manifest, today: datetime.date) -> tuple[Plan | None, list[t
 def _plan(target: Target, edits: Sequence[tuple[tuple[str, ...], str, Any]]) -> Plan:
     full = tuple(((*target.prefix, *keys), key, value) for keys, key, value in edits)
     try:
-        before = target.path.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        before = ""
+        before = read_exact(target.path) or ""
     except (OSError, UnicodeDecodeError) as exc:
         raise ManifestError(f"{target.path} cannot be read: {exc}") from exc
     by_hand = _by_hand(full)
     try:
         after = edit_text(before, full)
-    except _Unwritable as exc:
+    except NotInPlace as exc:
         return Plan(target, full, before, None, by_hand, str(exc))
     return Plan(target, full, before, after, by_hand)
 
@@ -573,17 +631,13 @@ def _plan(target: Target, edits: Sequence[tuple[tuple[str, ...], str, Any]]) -> 
 def write(plan: Plan, reload) -> None:
     """Write ``plan`` and load the configuration again through ``reload``;
     a load that refuses puts the file back as it was and raises."""
-    from .stores import _write_atomic
-
     if plan.after is None:
         raise ManifestError(f"{plan.target.path} cannot be edited in place: {plan.reason}")
     # The plan was read before the terminal's question, so a file changed
     # while it was asked would lose that change to ``after`` and, on a
     # refusal, to ``before``. Refuse rather than write over it.
     try:
-        current = plan.target.path.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        current = ""
+        current = read_exact(plan.target.path) or ""
     except (OSError, UnicodeDecodeError) as exc:
         raise ManifestError(f"{plan.target.path} cannot be read: {exc}") from exc
     if current != plan.before:
@@ -591,13 +645,13 @@ def write(plan: Plan, reload) -> None:
             f"{plan.target.path} changed since the entries were shown, so nothing "
             f"was written; run the command again"
         )
-    _write_atomic(plan.target.path, plan.after)
+    write_exact(plan.target.path, plan.after)
     try:
         with collecting():
             reload()
     except BaseException:
         # Any failure, not only a refusal, puts the file back as it was.
-        _write_atomic(plan.target.path, plan.before)
+        write_exact(plan.target.path, plan.before)
         raise
 
 
@@ -745,10 +799,6 @@ def _item_key(item: Any, position: int) -> str:
 # -- editing a level in place --------------------------------------------------------
 
 
-class _Unwritable(Exception):
-    """The file cannot be edited in place; the block is added by hand."""
-
-
 _TRAILING = re.compile(r"\s#\s?(.*)$")
 
 
@@ -801,87 +851,13 @@ def _locate(lines: list[str], keys: Sequence[str]) -> int | None:
     return index
 
 
-def _inline(line: str) -> str:
-    """What follows the key's colon on its own line, its comment dropped."""
-    rest = line.split(":", 1)[1] if ":" in line else ""
-    return _TRAILING.sub("", " " + rest).strip()
-
-
-def _open(lines: list[str], keys: Sequence[str]) -> tuple[int, int, int]:
-    """The block of the mapping at ``keys``, created where it is missing:
-    (first line, end, the indent of its keys)."""
-    lo, hi, indent = 0, len(lines), 0
-    for key in keys:
-        index = _find(lines, lo, hi, indent, key)
-        if index is None:
-            lines.insert(hi, " " * indent + _dump_key(key) + ":")
-            index = hi
-        inline = _inline(lines[index])
-        if inline in ("{}", "null", "~"):
-            lines[index] = lines[index].split(":", 1)[0] + ":"
-        elif inline:
-            raise _Unwritable(f"{'.'.join(keys)} is written inline, so it is not edited in place")
-        end = _end(lines, index, indent)
-        lo, hi, indent = index + 1, end, _child_indent(lines, index, end, indent)
-    return lo, hi, indent
-
-
-def _set(lines: list[str], keys: Sequence[str], key: str, value: Any) -> None:
-    lo, hi, indent = _open(lines, keys)
-    rendered = [" " * indent + line for line in _dump({key: value}).splitlines()]
-    index = _find(lines, lo, hi, indent, key)
-    if index is None:
-        lines[hi:hi] = rendered
-        return
-    if not isinstance(value, Mapping):
-        trailing = _TRAILING.search(lines[index])
-        if trailing and len(rendered) == 1:
-            rendered[0] += "  # " + trailing.group(1).strip()
-    lines[index:_end(lines, index, indent)] = rendered
-
-
 def edit_text(text: str, edits: Sequence[tuple[tuple[str, ...], str, Any]]) -> str:
-    """``text`` with each edit set, every other line as it was.
-
-    Refused (``_Unwritable``) when the result would not read back as exactly
-    the old YAML with the edits set: a flow-style mapping, a document that is
-    not a mapping, or anything the line edit misjudged.
-    """
-    try:
-        old = yaml.safe_load(text) if text.strip() else {}
-    except yaml.YAMLError as exc:
-        raise _Unwritable(f"the file is not valid YAML: {exc}") from exc
-    if old is None:
-        old = {}
-    if not isinstance(old, Mapping):
-        raise _Unwritable("the file does not hold a mapping")
-    expected = copy.deepcopy(dict(old))
-    lines = text.splitlines()
-    for keys, key, value in edits:
-        node = expected
-        for part in keys:
-            child = node.get(part)
-            if not isinstance(child, dict):
-                child = {}
-                node[part] = child
-            node = child
-        node[key] = copy.deepcopy(value)
-        _set(lines, keys, key, value)
-    after = "\n".join(lines) + "\n"
-    try:
-        reread = yaml.safe_load(after)
-    except yaml.YAMLError as exc:
-        raise _Unwritable(f"the edit would not read as YAML: {exc}") from exc
-    if reread != expected:
-        raise _Unwritable("the edit would not read back as exactly the settings meant")
-    return after
+    """``text`` with each edit set, every other line as it was, through the one
+    editor of a configuration's text (``core/inplace``), or its refusal."""
+    return edited(text, [Put((*keys, key), value) for keys, key, value in edits])
 
 
 def _dump(value: Any) -> str:
     return yaml.safe_dump(
         value, sort_keys=False, default_flow_style=False, allow_unicode=True, width=10**6
     )
-
-
-def _dump_key(key: str) -> str:
-    return _dump({key: None}).split(":", 1)[0] if key else key

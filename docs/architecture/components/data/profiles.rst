@@ -17,3 +17,7 @@
    ``session.shared_file_asked``, ``session.patches_settled`` and ``session.parts_declared``
    (:need:`DEC_ADR_046_I7`) block in all three: they guard another task's work, and apply only while
    the user has a batch on.
+   ``session.no_window_close``, ``questions.filed`` and ``questions.settled``
+   block in all three: which window is given up, and what an agent asked, are
+   the user's (:need:`DEC_ADR_045_I7`, :need:`DEC_ADR_045_I8`). So does
+   ``config.changes_signed``: no level loosens it (:need:`DEC_ADR_045_I17`).

@@ -171,6 +171,8 @@ After 4 there are three lanes that hardly meet: the queues (5 to 11, then 12 to 
 the settings (16, 17) and the documents (20 to 23). 3 fits beside almost anything.
 5 and 8 are the exception inside the first lane: both change the chain step.
 
+Who builds what, stage by stage, is on :doc:`a page of its own <plans>`.
+
 Consequences
 ------------
 

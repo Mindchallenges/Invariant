@@ -97,3 +97,6 @@
    ``core/rules.guideline_override_refusal`` answers over the running
    pipeline, and one the user gave over an overturn records it as ``over``
    (:need:`DEC_ADR_040_B203`).
+   ``setting_facts`` and ``mac_settings``, which the CLI injects, go to the
+   gates' ``RuleContext`` for ``config.changes_signed`` at a merge
+   (:need:`DEC_ADR_045_I17`).

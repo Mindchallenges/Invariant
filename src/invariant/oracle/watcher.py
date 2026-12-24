@@ -21,7 +21,12 @@ Each tick does these things in order:
 6. **the reaper**, when the watcher was given one
    (:class:`~invariant.oracle.reaper.Reaper`, ADR-042 increment 6): end
    invariant's own launched Claude whose session has ended and that nothing
-   keeps. It runs after the chain step.
+   keeps. It runs after the chain step;
+7. **the questions**, when the watcher was given their step
+   (:class:`~invariant.oracle.questionstep.QuestionStep`, ADR-045 I8): the
+   notice of a new one, a reminder, the line that tells an agent it is
+   answered, and the end of what is over. It has nothing to do with a chain,
+   so it runs with ``--no-chain`` too.
 
 **The ledger is what makes "once" true.** It maps each alert's signal key to
 ``{since, notified}``. A key already there is not news. A key the tick no
@@ -67,6 +72,7 @@ from .chainstep import ChainStep, lost_jobs
 from .gates import GateCache
 from .index import HomeStore, ProjectIndex
 from .notify import Notification, Notifier
+from .questionstep import QuestionStep
 from .reaper import Reaper
 from .recommend import assess, row_label
 from .scan import ROW_ERROR, ScanCache, scan_all
@@ -148,6 +154,8 @@ class TickResult:
     chain: list[dict[str, Any]] = field(default_factory=list)
     #: What the reaper did this tick, ``{project, action, detail}`` each.
     reaped: list[dict[str, Any]] = field(default_factory=list)
+    #: What was done for the questions this tick, ``{project, action, detail}`` each.
+    questions: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def rows(self) -> int:
@@ -161,6 +169,7 @@ class TickResult:
             "alerts": self.alerts,
             "chain": self.chain,
             "reaped": self.reaped,
+            "questions": self.questions,
             "elapsed": self.elapsed,
         }
 
@@ -182,6 +191,7 @@ class Watcher:
         gate_wait: float = 0.0,
         chain: ChainStep | None = None,
         reaper: Reaper | None = None,
+        questions: QuestionStep | None = None,
     ) -> None:
         if not interval > 0:
             raise ValueError(f"the interval must be positive, not {interval!r}")
@@ -199,6 +209,7 @@ class Watcher:
         self.gate_wait = gate_wait
         self.chain = chain
         self.reaper = reaper
+        self.questions = questions
         self.store = HomeStore(index.home)
         #: Set when :meth:`run` returned because invariant changed under it.
         self.restarting = False
@@ -236,11 +247,13 @@ class Watcher:
         alerts = self._announce(document, now)
         chained = self.chain.step(document, now) if self.chain is not None else []
         reaped = self.reaper.step(document, now) if self.reaper is not None else []
+        asked = self.questions.step(document, now) if self.questions is not None else []
         return TickResult(
             document=document,
             alerts=alerts,
             chain=chained,
             reaped=reaped,
+            questions=asked,
             elapsed=time.perf_counter() - started,
             snapshot_path=self.snapshot_path,
             ledger_path=self.ledger_path,

@@ -494,6 +494,30 @@ VERDICT: <RED-CONFIRMED | ALREADY-FIXED | HARNESS-BLIND | DEVICE-ONLY | NO-ENTRY
 
 ---
 
+<!-- invariant:section asking-the-user -->
+## Asking the user
+
+When a decision is the user's, ask with `invariant ask`, never with your host's
+question tool and never as a sentence at the end of a turn.
+
+1. Write the question whole in a YAML file: what it is about for somebody who
+   has not followed the work, why now, two or more choices with what each leads
+   to, which one you recommend and why. Attach every picture, text and page you
+   speak of, and look at each for anything private first. A link is no
+   attachment.
+2. `invariant ask file <file>`. If it is refused, complete what it names.
+3. Show the short form it prints.
+4. Do everything the answer cannot change.
+5. `invariant ask wait <id>`; run it again while it says "not answered yet". If
+   the user asked back, `invariant ask reply <id> --file <reply>`, then wait
+   again. If they answer in this window,
+   `invariant ask answered <id> --choice <n> --words "<what they typed>"`.
+6. Act on the answer and write the decision where the project keeps its
+   decisions. An answer is no ruling: where a signature is needed, file that
+   request.
+
+---
+
 <!-- invariant:section operating-constraints -->
 ## Operating constraints
 

@@ -47,5 +47,10 @@
    action, wrapping as a queue row's controls do; an overview card's drawing
    is picked from a table by the card's kind, the full card the default
 
+   A button in its header, "New app", leads to ``/app/`` where a build is served,
+   and ``/`` takes ``?open=<screen>&key=<key>``, by which the app opens this page
+   at the right place: a session, its conversation, the chain, a landing, a
+   sign-off, the reviews, the leftovers or its settings (:need:`DEC_ADR_045_I7`, :need:`DEC_ADR_045_D17`)
+
    **Never does:** Load anything from another origin; turn a row's text, or a
    session's, into markup; ask, fetch or wait before a tap's credential call

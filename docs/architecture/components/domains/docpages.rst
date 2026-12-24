@@ -14,6 +14,8 @@
    or nothing. It takes a page that became a signpost out of every list of pages, and
    keeps a page in place where the plan leaves text on it. It has the rules that watched an
    old page watch the new ones too, and refuses a plan that would leave one of them out.
+   It also reads one: ``page_text`` is the source of a page by its name, whole or one section
+   of it, from inside the documents' folder alone. A question of an agent attaches it.
 
    **Never does:** decide what a level is, how a page is measured, what of a record leaves
    its page or whether a move is whole (``core/levels``, ``core/pages``, ``core/recordcut``

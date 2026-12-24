@@ -91,6 +91,9 @@ already sign a tree by content (``core/git.tree_signature``).
    :part_of: DEC_ADR_026
    :affects: COMP_DOMAINS_PIPELINE, COMP_CLI_MAIN
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045_I3`: with several ecosystems it matches when it
+   holds for each that has a coverage run or owns a touched source file.
+
    - ``invariant pipeline receipt`` reads the pipeline's coverage record and
      writes nothing. It matches, exits 0 and prints the run's command, scope,
      suite counts and per-file coverage when all of these hold:

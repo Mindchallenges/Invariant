@@ -1,0 +1,132 @@
+.view {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding-top: var(--gap);
+}
+
+.title {
+  font-size: calc(var(--type-reading) * 1.12);
+  font-weight: var(--weight-800);
+  margin: 0;
+}
+
+.says {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+  line-height: 1.5;
+}
+
+/* A finger that scrolls goes through to the page; a tap is ours to read. */
+.drawing {
+  cursor: pointer;
+  position: relative;
+  width: 100%;
+}
+
+.canvas {
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+}
+
+/* Under the drawing, and at the screen's edge while a long one goes on below it:
+   what was tapped is said where the eye is. */
+.picked {
+  align-items: center;
+  background: var(--color-bg);
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--type-row-least);
+  gap: 0 var(--gap-wide);
+  line-height: 1.4;
+  min-height: var(--target-min);
+  padding: var(--gap-tight) 0 calc(var(--gap-tight) + env(safe-area-inset-bottom));
+  position: sticky;
+}
+
+.open {
+  align-content: center;
+  color: inherit;
+  display: inline-block;
+  font-weight: var(--weight-700);
+  min-height: var(--target-min);
+  text-underline-offset: 20%;
+}
+
+.plain {
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-weight: var(--weight-700);
+  justify-self: start;
+  min-height: var(--target-min);
+  padding: 0;
+  text-decoration: underline;
+}
+
+.summary {
+  align-content: center;
+  cursor: pointer;
+  font-weight: var(--weight-700);
+  min-height: var(--target-min);
+}
+
+.group {
+  font-size: var(--type-row-least);
+  font-weight: var(--weight-700);
+  margin: 0;
+  padding: var(--gap) 0 var(--gap-tight);
+}
+
+.first {
+  color: var(--color-group-1);
+}
+
+.second {
+  color: var(--color-group-2);
+}
+
+.third {
+  color: var(--color-group-3);
+}
+
+.parts {
+  display: grid;
+  gap: 0 var(--gap-wide);
+  grid-template-columns: repeat(auto-fill, minmax(min(calc(var(--page-width) / 2.4), 100%), 1fr));
+  list-style: none;
+}
+
+.part {
+  background: none;
+  border: medium solid transparent;
+  border-radius: var(--radius-card);
+  color: inherit;
+  cursor: pointer;
+  display: grid;
+  font: inherit;
+  font-size: var(--type-row-least);
+  line-height: 1.35;
+  min-height: var(--target-min);
+  overflow-wrap: anywhere;
+  padding: var(--gap-tight);
+  text-align: start;
+  width: 100%;
+}
+
+.part[aria-pressed="true"] {
+  border-color: var(--color-pick);
+}
+
+.small {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+}
+
+.inList {
+  padding-inline-start: var(--gap);
+}

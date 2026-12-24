@@ -6,7 +6,9 @@ version: 1
 
 project:
   name: invariant
-  ecosystems: [python]
+  # Python first: the engine, and the flat commands below. The oracle's app is
+  # node (ADR-045 D15); its commands are commands.node.
+  ecosystems: [python, node]
 
 paths:
   docs: docs/architecture
@@ -53,6 +55,14 @@ methodology:
       # it still owes a full run before merge. A source module is not held:
       # the tests of the modules that import it are its selection.
       held_paths: ["tests/conftest.py", "pyproject.toml", "uv.lock"]
+    # Written by the app's own commands and never by hand, so no test covers
+    # them and no floor is held to them: the built app, and in its source the
+    # contract's types and the look made from the tokens (ADR-045 I4).
+    non_source:
+      - "src/invariant/data/oracle_app/**"
+      - "oracle-app/src/entities/contract/**"
+      - "oracle-app/src/plugins/*/entities/contract.ts"
+      - "oracle-app/src/ui/generated/**"
 
 enforcement:
   # Deliberately NOT strict. This repository is the one place where a gate
@@ -141,6 +151,23 @@ commands:
   # The scoped form (IDEA_032) arrived later and missed this repair, so
   # `pipeline coverage --selector` fell back to the bare default and exited 127.
   coverage_one: uv run pytest -n logical --cov --cov-report=term-missing {selector}
+  # The oracle's app (ADR-045 D15, I2), run from the repository's root through
+  # the one script that installs its packages and writes what is generated
+  # first. A selector is a path from the root, as the engine names one. The
+  # summary goes to the run's own folder: a fixed one would outlive a run that
+  # failed before writing, and hand its figures to the next.
+  node:
+    build: node oracle-app/scripts/run.mjs build
+    test: node oracle-app/scripts/run.mjs test
+    test_one: node oracle-app/scripts/run.mjs test {selector}
+    lint: node oracle-app/scripts/run.mjs lint
+    coverage: >-
+      node oracle-app/scripts/run.mjs coverage
+      --coverage.reportsDirectory={result_bundle}
+    coverage_one: >-
+      node oracle-app/scripts/run.mjs coverage
+      --coverage.reportsDirectory={result_bundle} {selector}
+    coverage_report: cat {result_bundle}/coverage-summary.json
 
 privacy:
   enabled: true

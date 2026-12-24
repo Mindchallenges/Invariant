@@ -1,0 +1,48 @@
+What may be done from the app
+=============================
+
+Today's page and the app run an action through the same steps: ``oracle/chainview`` says what
+the state allows, ``oracle/webactions`` asks, confirms, runs and records it. Three modules add
+what the app's sheets need (:need:`DEC_ADR_045_I7`).
+
+.. comp:: ``oracle/deeds``
+   :id: COMP_ORACLE_DEEDS
+   :part_of: SUB_ORACLE
+   :uses: COMP_CORE_QUEUE, COMP_ORACLE_CLOSEHOST, COMP_ORACLE_SIGNALS, COMP_ORACLE_WAITS
+
+   **Owns:** ``DEEDS``, a table of the actions a task's sheet adds to the chain's: ``first``,
+   ``unwait``, ``unwait_behind``, ``remove_behind``, ``retry``, ``yield``, ``done`` and
+   ``close``. An entry says on what it is offered in which state, the command it runs, and
+   its words. A command that writes the queue names the queue's digest, so an entry that
+   moved, started or was edited since is refused by the command itself. ``closable`` says
+   which sessions' windows may be closed from here. A deed planned, confirmed and run is a
+   Command (``patterns.rst#gof.command``).
+
+   **Never does:** run anything; read a file; offer what the command would refuse.
+
+.. comp:: ``oracle/deedwords``
+   :id: COMP_ORACLE_DEEDWORDS
+   :part_of: SUB_ORACLE
+   :uses: COMP_ORACLE_CHAINVIEW, COMP_ORACLE_DEEDS, COMP_ORACLE_CLOSEHOST
+
+   **Owns:** what the app says of an action, by the action it is about: the sheet of each of
+   the chain's own (``SHEETS``), where on the Mac it runs (``PLACES``), what is so once it is
+   done, a sentence each (``DONE``), what closing a conversation did (``OUTCOMES``), and why something was not done (``WHYS``). A reason none
+   of them knows is not shown as it came: the output beside it has it.
+
+   **Never does:** word today's page or the terminal.
+
+.. comp:: ``oracle/actionroutes``
+   :id: COMP_ORACLE_ACTIONROUTES
+   :part_of: SUB_ORACLE
+   :uses: COMP_ORACLE_WEBACTIONS, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_DEEDWORDS, COMP_ORACLE_CONTRACT, COMP_ORACLE_ROUTES
+
+   **Owns:** ``/confirm``, ``/act`` and ``/job`` over ``RemoteActions``, whose nonce, one
+   action at a time and audit lines stay as they are: an Adapter
+   (``patterns.rst#gof.adapter``) from its documents to the contract's values, the chain's own
+   actions in the app's words and every other as today's page has it. ``dropping``, a
+   Decorator (``patterns.rst#gof.decorator``) the composition root puts around every
+   feature's routes, lets go of what the app's reads kept once something was sent, a
+   refusal too; ``/job`` does so once an action has ended.
+
+   **Never does:** decide what may run.

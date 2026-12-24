@@ -9,3 +9,4 @@ Where does each part run, and how does it get there?
    background-programs
    address-and-certificate
    paired-phones
+   the-app-s-files

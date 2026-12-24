@@ -1,0 +1,659 @@
+{
+  "$defs": {
+    "Action": {
+      "additionalProperties": false,
+      "description": "One thing that may be done, as a button.\n\n``confirm`` is the key to ask about before it runs, ``opens`` what it only shows; exactly one of them is set. ``note`` names a field that must be filled first, or null.",
+      "properties": {
+        "confirm": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "opens": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Opens"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "words": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "words",
+        "confirm",
+        "opens",
+        "note"
+      ],
+      "type": "object"
+    },
+    "Card": {
+      "additionalProperties": false,
+      "description": "One thing that waits for the user, or a row that folds several.\n\n``project``, ``name`` and ``tint`` are null for the Mac itself. ``still`` says what stands still meanwhile and ``since`` when it began, in seconds since 1970. ``where`` says where to act when nothing can be done here. ``holds`` are the cards a fold opens in place, empty for a card.",
+      "properties": {
+        "action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Action"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "holds": {
+          "items": {
+            "$ref": "#/$defs/Card"
+          },
+          "type": "array"
+        },
+        "key": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "signature",
+            "question",
+            "permission",
+            "input",
+            "stuck",
+            "finished",
+            "docs",
+            "lost",
+            "circle",
+            "not_started",
+            "go_ahead",
+            "loosened",
+            "later",
+            "loop",
+            "never",
+            "problem",
+            "offer"
+          ],
+          "type": "string"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "says": {
+          "type": "string"
+        },
+        "session": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "since": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "still": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tint": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "where": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "key",
+        "kind",
+        "project",
+        "name",
+        "tint",
+        "says",
+        "still",
+        "since",
+        "action",
+        "where",
+        "session",
+        "holds"
+      ],
+      "type": "object"
+    },
+    "Count": {
+      "additionalProperties": false,
+      "description": "One figure under the lines, and what it opens, or null.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "opens": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Opens"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "says": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "says",
+        "opens"
+      ],
+      "type": "object"
+    },
+    "Detail": {
+      "additionalProperties": false,
+      "description": "A name and its value, for what is technical.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "type": "object"
+    },
+    "End": {
+      "additionalProperties": false,
+      "description": "What is not drawn at one end of a line: how many tasks, in words too, and the key of the last stop that is drawn, from which more is asked for.",
+      "properties": {
+        "at": {
+          "type": "string"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "says": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "count",
+        "says",
+        "at"
+      ],
+      "type": "object"
+    },
+    "Line": {
+      "additionalProperties": false,
+      "description": "One project around now.\n\n``tint`` is its colour's number and ``says`` the line's own sentence. ``earlier`` and ``later`` are null where everything is drawn. ``rests`` says that nothing runs, waits or is to come, and ``unread`` why the project cannot be read, or null.",
+      "properties": {
+        "earlier": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/End"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "later": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/End"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "next": {
+          "items": {
+            "$ref": "#/$defs/Stop"
+          },
+          "type": "array"
+        },
+        "now": {
+          "items": {
+            "$ref": "#/$defs/Stop"
+          },
+          "type": "array"
+        },
+        "past": {
+          "items": {
+            "$ref": "#/$defs/Stop"
+          },
+          "type": "array"
+        },
+        "project": {
+          "type": "string"
+        },
+        "rests": {
+          "type": "boolean"
+        },
+        "says": {
+          "type": "string"
+        },
+        "tint": {
+          "type": "integer"
+        },
+        "tone": {
+          "enum": [
+            "plain",
+            "warn",
+            "bad"
+          ],
+          "type": "string"
+        },
+        "totals": {
+          "type": "string"
+        },
+        "unread": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "project",
+        "name",
+        "tint",
+        "says",
+        "tone",
+        "totals",
+        "past",
+        "now",
+        "next",
+        "earlier",
+        "later",
+        "rests",
+        "unread"
+      ],
+      "type": "object"
+    },
+    "Lines": {
+      "additionalProperties": false,
+      "description": "The first screen: what waits for the user, every project's line, the counts.\n\n``nothing`` is the sentence for when nothing waits, else null. ``resting`` counts the projects with nothing to do where they are too many to draw.",
+      "properties": {
+        "counts": {
+          "items": {
+            "$ref": "#/$defs/Count"
+          },
+          "type": "array"
+        },
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/Line"
+          },
+          "type": "array"
+        },
+        "nothing": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resting": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "waits": {
+          "items": {
+            "$ref": "#/$defs/Card"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "nothing",
+        "waits",
+        "lines",
+        "resting",
+        "counts"
+      ],
+      "type": "object"
+    },
+    "Opens": {
+      "additionalProperties": false,
+      "description": "What a tap shows: a screen of the app, a screen of today's page, or a stop.\n\n``to`` is the screen's name, or the stop's key; ``query`` is what the screen is told beside it.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "screen",
+            "today",
+            "stop"
+          ],
+          "type": "string"
+        },
+        "query": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "to": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "to",
+        "query"
+      ],
+      "type": "object"
+    },
+    "Project": {
+      "additionalProperties": false,
+      "description": "One project's screen: its line, whether anything is asked there, how far the running task is, or null, what waits, and what may be done.",
+      "properties": {
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/Action"
+          },
+          "type": "array"
+        },
+        "asked": {
+          "type": "string"
+        },
+        "line": {
+          "$ref": "#/$defs/Line"
+        },
+        "parts": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "waits": {
+          "items": {
+            "$ref": "#/$defs/Card"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "line",
+        "asked",
+        "parts",
+        "waits",
+        "actions"
+      ],
+      "type": "object"
+    },
+    "Stop": {
+      "additionalProperties": false,
+      "description": "One task on a line, or several alike as one.\n\n``key`` names the task and never its state, so it stays through a move and the task's own end; nobody takes it apart. ``count`` is 1, or how many tasks it folds. ``says`` is how it stands.",
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "key": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "asks",
+            "reopening",
+            "stuck",
+            "running",
+            "quiet",
+            "never",
+            "held",
+            "waits",
+            "offer",
+            "ready",
+            "failed",
+            "finished"
+          ],
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "kind",
+        "count",
+        "title",
+        "says"
+      ],
+      "type": "object"
+    },
+    "StopSheet": {
+      "additionalProperties": false,
+      "description": "One stop, tapped: how it stands, what that means and what happens if nothing is done, then what may be done, the first of it as the main button.",
+      "properties": {
+        "actions": {
+          "items": {
+            "$ref": "#/$defs/Action"
+          },
+          "type": "array"
+        },
+        "facts": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
+        "key": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "asks",
+            "reopening",
+            "stuck",
+            "running",
+            "quiet",
+            "never",
+            "held",
+            "waits",
+            "offer",
+            "ready",
+            "failed",
+            "finished"
+          ],
+          "type": "string"
+        },
+        "means": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "stands": {
+          "type": "string"
+        },
+        "technical": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
+        "tint": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "kind",
+        "project",
+        "name",
+        "tint",
+        "title",
+        "stands",
+        "means",
+        "actions",
+        "facts",
+        "technical"
+      ],
+      "type": "object"
+    },
+    "Stops": {
+      "additionalProperties": false,
+      "description": "More stops of one side, in the line's order, and what is left beyond them.",
+      "properties": {
+        "end": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/End"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stops": {
+          "items": {
+            "$ref": "#/$defs/Stop"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "stops",
+        "end"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "x-owner": "oracle-queues",
+  "x-routes": [
+    {
+      "answer": {
+        "$ref": "#/$defs/Lines"
+      },
+      "method": "GET",
+      "path": "/api/v1/lines",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Project"
+      },
+      "method": "GET",
+      "path": "/api/v1/line",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Stops"
+      },
+      "method": "GET",
+      "path": "/api/v1/stops",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/StopSheet"
+      },
+      "method": "GET",
+      "path": "/api/v1/stop",
+      "request": null
+    }
+  ]
+}

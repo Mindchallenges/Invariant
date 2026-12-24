@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 import pytest
+from web_seams import builds_seam, speech_seam  # noqa: F401
 
 from invariant import __version__
 from invariant.cli.main import main

@@ -39,6 +39,7 @@ from .signing import (
     Assertion,
     Confirmation,
     Decline,
+    Part,
     SignedRecord,
     SigningRefused,
     SigningRequest,
@@ -91,14 +92,16 @@ class SigningHome(JsonStore):
 
     def file(
         self, confirmation: Confirmation, *, who: str, keys: Iterable[str], rp_id: str,
-        now: int,
+        now: int, parts: Iterable[Part] = (), run: str | None = None,
     ) -> SigningRequest:
-        """A new request for ``confirmation``, with a fresh nonce."""
+        """A new request for ``confirmation``, with a fresh nonce. ``parts`` are
+        the projects it is about and ``run`` the page's run that asked for it
+        (ADR-045 I17, I18): both stay on this Mac."""
         request = SigningRequest(
             id=secrets.token_hex(6), digest=confirmation.digest(),
             nonce=b64url(secrets.token_bytes(32)), who=who, when=int(now),
             expires=int(now) + REQUEST_HOURS * 3600, keys=tuple(keys), rp_id=rp_id,
-            plan=confirmation.to_dict(),
+            plan=confirmation.to_dict(), parts=tuple(parts), run=run,
         )
         with self.lock(_LOCK):
             self.write(f"requests/{request.id}.json", request.to_dict())

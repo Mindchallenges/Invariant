@@ -15,6 +15,8 @@ Everything is worked out in memory first (``core/pagemoves``, and
 refusal has written nothing. ``admit`` is asked with every path before the
 first is written: in a store the composition root hands in the docs lock
 (``enterprise.dependency-injection``); this module takes no lock itself.
+
+:func:`page_text` reads one: a page by its name, whole or one section of it.
 """
 
 from __future__ import annotations
@@ -109,6 +111,31 @@ def _refused(what: str, problems: Iterable[str]) -> UsageError:
     return UsageError(
         "\n".join([f"{what}. Nothing was written.", *(f"  - {problem}" for problem in problems)])
     )
+
+
+# -- one page as it stands --------------------------------------------------------
+
+
+def page_text(srcdir: Path, name: str, section: str | None) -> bytes:
+    """The source of a page of the project's documents, or of one section of it.
+
+    ``name`` is the page's own, from the documents' folder and without an
+    ending. ``ValueError``, in words, where there is no such page or section.
+    """
+    parts = name.strip("/").split("/")
+    if any(part in ("", ".", "..") or "\\" in part for part in parts):
+        raise ValueError("it is not the name of a page")
+    found = next((path for ending in pages.SUFFIXES
+                  if (path := srcdir.joinpath(*parts[:-1], parts[-1] + ending)).is_file()), None)
+    if found is None or not found.resolve().is_relative_to(srcdir.resolve()):
+        raise ValueError("the documents have no page of this name")
+    text = found.read_text(encoding="utf-8")
+    if section is not None:
+        cut = pages.section_text(text, section, markdown=found.suffix == ".md")
+        if cut is None:
+            raise ValueError("the page has no section of this name")
+        text = cut
+    return text.encode("utf-8")
 
 
 # -- the project's pages ---------------------------------------------------------

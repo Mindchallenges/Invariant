@@ -1,0 +1,36 @@
+.form {
+  display: grid;
+  gap: var(--gap-wide);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* The keyboard is put here to begin from; nothing here can be pressed. */
+.form:focus {
+  outline: none;
+}
+
+/* The place for what is said takes no room while it is empty. */
+.send {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.said > p {
+  margin-bottom: var(--gap);
+}
+
+.dim {
+  color: var(--color-dim);
+  font-size: var(--type-row-least);
+}
+
+.bad {
+  color: var(--color-bad);
+  font-weight: var(--weight-700);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+}

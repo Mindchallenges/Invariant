@@ -1,0 +1,1925 @@
+# Every setting, described once (ADR-045 D5, D8, I16): its name and one
+# sentence in plain words, its group on the Settings screen, the shape of its
+# value, the words of its choices, which way is looser, and its lock. The page,
+# `config show`, `config set`, the hook and the landing all ask this file,
+# through `core/settings`, which loads and checks it.
+#
+# An entry:
+#   key         the dotted key; `<part>` makes it a family, one entry for every
+#               key under it, whose `members` name the parts known by name
+#   name, says  what the user reads: no key, no command, no path
+#   group       one of `groups` below
+#   "on"        project (left out), or mac: the user's own file on this Mac.
+#               In quotation marks, since YAML reads a bare `on` as true
+#   shape       choice | number | hours | switch | list | mapping | text
+#   choices     of a choice, a switch or a list, safest first where it is ordered
+#   unit        what a number counts
+#   typed_in    of a number of seconds: minute or hour, where people think so
+#   named       true: its values are names a program uses, read as words
+#   proper      true: the words of its choices are proper names
+#   unset       what "nothing set" means: `says` in words; `which` what stands
+#               behind the value where it is known; `is` for the order:
+#               loosest | safest | empty | default (asked of whoever
+#               knows: the module that owns it, or the caller)
+#   order       list | level | profile | lane | higher | lower | adding |
+#               removing | ladder | span | none: which way is looser
+#   ladder      of the order `ladder`: models | signing_line | efforts | tiers
+#   lock        free | looser | always; none for what is shown and never set
+#   warns       one sentence of what can go wrong, said above the passkey: of the
+#               entry for every change that asks, or of one choice, or of
+#               `unset`. Only where a change is dangerous (ruling 34): a warning
+#               on everything is read on nothing
+#   first       true: its row stands on the board, else behind "<n> more"
+#   changed_by  the command that moves its files: a bare value is refused
+#   moves       true: its files lie where it says and no command moves them, so
+#               it takes a new value only at the Mac
+#
+# The locks are the user's rulings (ADR-045 rulings 5, 26 and 34, D8). None is
+# lowered here without one.
+version: 1
+
+groups:
+  queue: Line
+  checks: Checkpoints
+  models: Models and agents
+  rules: House rules
+  project: Project
+  phones: Trusted devices and passkeys
+  questions: Questions to you
+
+settings:
+  # -- Line ----------------------------------------------------------------
+
+  - key: oracle.chain.queue
+    name: Start the next task by itself
+    says: When a task is done, the next one on the line starts without you.
+    group: queue
+    shape: choice
+    choices:
+      - {value: "off", says: "Off"}
+      - {value: propose, says: Asks you first}
+      - {value: auto, says: By itself}
+    order: list
+    lock: looser
+    first: true
+
+  - key: oracle.chain.backlog
+    name: Take work from the backlog
+    says: When the line is empty, the next piece of work is taken from the backlog.
+    group: queue
+    shape: choice
+    choices:
+      - {value: "off", says: "Off"}
+      - {value: propose, says: Asks you first}
+      - {value: auto, says: By itself}
+    order: list
+    lock: looser
+    first: true
+
+  - key: oracle.chain.daily_cap
+    name: Tasks started a day
+    says: The most tasks that start by themselves in one day in this project.
+    group: queue
+    shape: number
+    unit: count
+    unset: {says: No limit, is: loosest, warns: "Tasks can go on starting with nobody there."}
+    order: higher
+    lock: looser
+    first: true
+
+  - key: chain.weekly_usage_max
+    name: Week’s budget
+    says: Once this much of your plan’s week is used, nothing more starts by itself.
+    group: queue
+    "on": mac
+    shape: number
+    unit: percent
+    unset: {says: The usual limit, which: the usual limit, is: default}
+    order: higher
+    lock: looser
+    first: true
+
+  - key: oracle.chain.hours
+    name: Service hours
+    says: Tasks start by themselves only between these hours.
+    group: queue
+    shape: hours
+    unset: {says: Any time, is: loosest}
+    order: span
+    lock: looser
+    first: true
+
+  - key: oracle.chain.stall_after
+    name: Tell me when nothing moves for
+    says: A task under way that shows no activity for this long is reported to you.
+    group: queue
+    shape: number
+    unit: hour
+    order: none
+    lock: free
+    first: true
+
+  - key: oracle.chain.health_after
+    name: Ask a long task how it is going
+    says: A task that has been under way for this long is asked once whether it is still getting on.
+    group: queue
+    shape: number
+    unit: second
+    typed_in: hour
+    order: none
+    lock: free
+    first: true
+
+  - key: oracle.chain.failover
+    name: When a task does not start, try others
+    says: How many further tasks are tried when one does not start.
+    group: queue
+    shape: number
+    unit: more
+    order: higher
+    lock: looser
+    first: true
+
+  - key: chain.machine_cap
+    name: Tasks at once on this Mac
+    says: The most tasks that are under way at the same time over all your projects.
+    group: queue
+    "on": mac
+    shape: number
+    unit: count
+    unset: {says: No limit, is: loosest, warns: "Any number of tasks can be under way at once with nobody there."}
+    order: higher
+    lock: looser
+
+  - key: oracle.chain.mirror
+    name: Put open backlog items on the line
+    says: Every open item of the backlog gets a place on the line.
+    group: queue
+    shape: switch
+    choices:
+      - {value: false, says: "Off"}
+      - {value: true, says: "On"}
+    order: list
+    lock: looser
+
+  - key: oracle.chain.mirror_states
+    name: Which backlog items go on the line
+    says: Items of each kind are put on the line only while they stand like this.
+    group: queue
+    shape: mapping
+    unset: {says: The usual ones, is: default}
+    order: adding
+    lock: looser
+
+  - key: oracle.chain.common_files
+    name: Files two tasks may change at once
+    says: Two tasks on parallel tracks may both change these files.
+    group: queue
+    shape: list
+    unset: {says: None, is: empty}
+    order: adding
+    lock: looser
+
+  - key: oracle.chain.delivered_states.<kind>
+    name: When an item counts as delivered
+    says: A task that waits for an item goes on once the item stands like this.
+    group: queue
+    shape: list
+    unset: {says: The usual ones, is: default}
+    order: adding
+    lock: looser
+    members:
+      idea:
+        name: When an idea counts as delivered
+        says: A task that waits for an idea goes on once the idea stands like this.
+      bug:
+        name: When a bug counts as delivered
+        says: A task that waits for a bug’s fix goes on once the bug stands like this.
+
+  - key: oracle.chain.reproduce_first
+    name: Prove a bug before fixing it
+    says: A reported bug is first shown to be real, and only then fixed.
+    group: queue
+    shape: switch
+    choices:
+      - {value: true, says: "On"}
+      - {value: false, says: "Off"}
+    order: list
+    lock: looser
+
+  - key: oracle.chain.prompt
+    name: What a new task is told
+    says: The first words an agent reads when a task starts without a note of its own.
+    group: queue
+    shape: text
+    unset: {says: The usual words}
+    order: none
+    lock: always
+    warns: Every task that starts by itself does what this says.
+
+  - key: oracle.chain.reproduce_prompt
+    name: What a task that proves a bug is told
+    says: The first words an agent reads when it is to show that a bug is real.
+    group: queue
+    shape: text
+    unset: {says: The usual words}
+    order: none
+    lock: always
+    warns: Every task that starts by itself does what this says.
+
+  - key: oracle.chain.bind_wait
+    name: Wait for the next task to begin
+    says: How long a finished task waits for the one after it to report that it began.
+    group: queue
+    shape: number
+    unit: second
+    typed_in: minute
+    order: none
+    lock: free
+
+  - key: oracle.chain.kill_after
+    name: Wait before a conversation is closed by force
+    says: How long a finished conversation gets to close on its own.
+    group: queue
+    shape: number
+    unit: second
+    order: none
+    lock: free
+
+  - key: oracle.chain.health_reply
+    name: Wait for a long task’s answer
+    says: How long a task has to say how it is going before you are told.
+    group: queue
+    shape: number
+    unit: second
+    typed_in: minute
+    order: none
+    lock: free
+
+  - key: oracle.chain.end_window
+    name: Close a conversation when its task is done
+    says: Which conversations close themselves once their task has landed.
+    group: queue
+    shape: choice
+    choices:
+      - {value: chained, says: Those that started by themselves}
+      - {value: all, says: All of them}
+      - {value: "off", says: None}
+    order: none
+    lock: free
+
+  - key: oracle.chain.end_window_wait
+    name: Time a conversation has to close
+    says: How long a conversation whose task has landed may take to close before it is looked at again.
+    group: queue
+    shape: number
+    unit: minute
+    order: none
+    lock: free
+
+  - key: oracle.reviews.days
+    name: How far back inspections are shown
+    says: The page shows the inspections of this many past days.
+    group: queue
+    shape: number
+    unit: day
+    order: none
+    lock: free
+
+  # -- Checkpoints -----------------------------------------------------------
+
+  - key: enforcement.profile
+    name: Strictness
+    says: How hard the checkpoints hold work back, all of them at once.
+    group: checks
+    shape: choice
+    choices:
+      - {value: strict, says: Strict}
+      - {value: standard, says: Standard}
+      - {value: loose, says: Loose, warns: "Work can land although a checkpoint found a mistake."}
+    order: profile
+    lock: looser
+    first: true
+
+  - key: methodology.gates.coverage_min
+    name: Tests must cover
+    says: How much of every changed file the tests must reach.
+    group: checks
+    shape: number
+    unit: percent
+    unset: {says: Nothing is asked, is: loosest}
+    order: lower
+    lock: looser
+    first: true
+
+  - key: enforcement.rules.<check>
+    name: A checkpoint
+    says: What happens when this checkpoint finds something.
+    group: checks
+    shape: choice
+    choices:
+      - {value: block, says: Stops the work}
+      - {value: ask, says: Asks you}
+      - {value: warn, says: Only says so}
+      - {value: "off", says: "Off", warns: "Nobody tells you when this goes wrong."}
+    order: level
+    lock: looser
+    members:
+      test.all_pass:
+        name: Tests pass
+        says: Work lands only when its tests pass.
+        first: true
+      coverage.meets_floor:
+        name: Too little is covered
+        says: What happens when the tests reach less of a changed file than they must.
+        first: true
+      docs.updated:
+        name: Design documents are up to date
+        says: A change to how things are built also changes the documents that describe it.
+        first: true
+      privacy.clean:
+        name: Nothing private in the text
+        says: No address, name of a home folder, secret or the like is written down.
+        first: true
+      test.new_test_fails:
+        name: A new test fails first
+        says: A new test must fail before the work that makes it pass.
+      build.passes:
+        name: It builds
+        says: Work lands only when the project builds.
+      lint.clean:
+        name: The style check is clean
+        says: The style check finds nothing in the files a change touches.
+      sweep.fresh:
+        name: The full test run is recent
+        says: Tells you when the last full test run is older than it should be.
+      sweep.no_full_run:
+        name: No full test run for one change
+        says: Where full runs are on a schedule, a single change does not start one.
+      docs.read_architecture:
+        name: Design documents are read first
+        says: The agent reads the design documents before it plans a change.
+      docs.ahead_of_code:
+        name: The design comes before the code
+        says: The design documents change before the building begins.
+      docs.diagrams_current:
+        name: Drawings are up to date
+        says: Where a document’s structure changes, its drawing changes too.
+      docs.area_documented:
+        name: Every part is described
+        says: Each part of the project that a change touches is named in a design document.
+      docs.page_size:
+        name: Pages stay short
+        says: A page of the documents keeps to the longest length, or gets no longer than it was.
+      docs.page_level:
+        name: New design pages have a level
+        says: A new design page lies on one of the project’s levels.
+      docs.assessment:
+        name: Design documents are complete
+        says: The design documents have every chapter they need and name every part.
+      docs.builds_strict:
+        name: The documents build
+        says: The documents build without a single warning.
+      docs.needs_traceable:
+        name: Entries in the documents are linked
+        says: Each entry in the documents is of a known kind and links to what it must.
+      docs.design_home:
+        name: Design is written in one place
+        says: Design is written in the project’s documents and nowhere else.
+      docs.decisions_recorded:
+        name: Decisions are written down
+        says: Every decision a task made is in the documents before its work lands.
+      docs.increments_carried:
+        name: Every planned step has a place
+        says: A decision that is agreed lands only when each of its steps is planned.
+      docs.plan_current:
+        name: The plan page matches the line
+        says: The page that shows the plan says the same as the line.
+      docs.mandate_kept:
+        name: The documents stay strict
+        says: A project whose documents are held to the strict form does not go back.
+      items.decisions_linked:
+        name: Backlog items name real decisions
+        says: A backlog item names only decisions and requirements that exist.
+      item.bug_reproduced_before_fix:
+        name: A bug is proven before it is fixed
+        says: A bug is shown to be real before anyone fixes it.
+      item.residue_matches_status:
+        name: Finished items owe nothing
+        says: An item marked as done has no work left over.
+      item.history_matches_status:
+        name: An item’s history fits
+        says: How an item stands is explained by what was recorded about it.
+      guidelines.ruleset_valid:
+        name: The house rules can be read
+        says: The project’s list of house rules is whole and without mistakes.
+      guidelines.generated_current:
+        name: Copies of the house rules are fresh
+        says: Every text made from the house rules says what they say now.
+      guidelines.mechanical_clean:
+        name: No new break of a house rule
+        says: A change adds no break of a house rule that can be found by searching.
+      guidelines.verdicts_complete:
+        name: Every house rule has its finding
+        says: Each house rule that needs judging has a finding for this change.
+      guidelines.blocking_verdicts:
+        name: The strictest house rules are met
+        says: The change was inspected by the house rules that must hold, and meets them.
+      guidelines.user_rules_ruled:
+        name: Your own house rules change only with you
+        says: A house rule that only you may change is changed only with your word.
+      guidelines.baseline_only_shrinks:
+        name: Old breaks only get fewer
+        says: The list of breaks that were there before never grows.
+      plugins.removal_proven:
+        name: A feature can be taken out
+        says: The project still works with the changed feature removed.
+      memory.schema_valid:
+        name: Notes can be read
+        says: Every note the agents keep is written so that it can be read.
+      memory.index_current:
+        name: The list of notes is complete
+        says: The list of notes names every note there is.
+      memory.no_dead_links:
+        name: Links in notes work
+        says: Every link in a note leads somewhere.
+      memory.no_duplicates:
+        name: No note twice
+        says: No two notes say the same thing.
+      agents.design_agent_ran:
+        name: The design agent did the design
+        says: The agent named for design worked on the design.
+      agents.review_agent_ran:
+        name: The inspection agent did the inspection
+        says: The agent named for inspections looked at the work before it landed.
+      agents.judge_agent_ran:
+        name: The judge judged
+        says: The agent named as judge judged the change before it landed.
+      agents.gated_dispatch_has_pipeline:
+        name: Design and inspection belong to a task
+        says: The design and inspection agents are called only while a task is under way.
+      agents.rendered_current:
+        name: The agents are up to date
+        says: Every installed agent is the current one.
+      pipeline.complete:
+        name: All steps were taken
+        says: Work lands only when every step of its route is done.
+      pipeline.started_before_edit:
+        name: Work begins with its first step
+        says: No file is changed before the task has been started properly.
+      config.rulings_by_user:
+        name: Only you loosen a checkpoint
+        says: An agent cannot loosen what is locked, or write down that you allowed it.
+      config.changes_signed:
+        name: Nothing gets looser without your yes
+        says: Work that loosens a locked setting lands only with your passkey or your typed yes.
+      session.isolated_before_edit:
+        name: Every task has its own copy
+        says: No file is changed before the task has a copy of the project to itself.
+      session.no_edit_in_main_checkout:
+        name: The main copy is left alone
+        says: Changes are made in a task’s own copy, never in the shared one.
+      session.named_after_isolating:
+        name: Every task has a name
+        says: A task’s copy carries a name that says what it is about.
+      session.branch_is_current:
+        name: A task keeps up with the others
+        says: A task’s copy has everything that landed before it.
+      session.own_file_set_only:
+        name: Only its own files
+        says: A task lands only the files it said it would change.
+      session.deliverables_complete:
+        name: Everything promised is done
+        says: Work lands only when all it set out to do is done.
+      session.brief_accounted:
+        name: The task’s order is answered
+        says: A task says what it did of what it was told, before it lands.
+      session.ff_merge_target:
+        name: Work lands from the main copy
+        says: Work is put together in the shared copy, not in a task’s own.
+      session.push_enabled:
+        name: Sent out only where you allow it
+        says: Work goes to the internet only where the project says it may.
+      session.push_barrier:
+        name: Sent out once, after landing
+        says: A task sends its work out one time, and only when it has landed.
+      session.teardown_complete:
+        name: Finished copies are cleared away
+        says: The copy of a finished task is removed.
+      session.work_would_be_stranded:
+        name: No work is left behind
+        says: An agent does not stop while finished work has not landed.
+      session.no_machine_wide_kill:
+        name: No task stops another’s programs
+        says: An agent may not stop programs by name, since they may belong to another task.
+      session.heavy_run_in_turn:
+        name: Big test runs take turns
+        says: Only one big test or build run goes at a time on this Mac, for all projects.
+      session.tested_as_landed:
+        name: What lands was tested as it lands
+        says: When other work landed first, the tests run again with it before this lands.
+      session.shared_file_asked:
+        name: Parallel tasks ask before they change a file
+        says: On parallel tracks, a task asks for a file that another one is changing.
+      session.patches_settled:
+        name: Changes between tasks are answered
+        says: On parallel tracks, a task lands once every change sent to it was answered.
+      session.parts_declared:
+        name: Parallel tasks say what they change
+        says: On parallel tracks, a task says which files it changes before it changes one.
+      session.no_window_close:
+        name: Only you break off a task
+        says: An agent may not end another task that is not finished.
+      questions.filed:
+        name: A question reaches you
+        says: An agent asks you where you can see it, not only at the Mac.
+      questions.settled:
+        name: Your answers are read
+        says: Work lands only when each question it asked you is answered and read.
+      store.docs_lock_held:
+        name: Shared documents are changed by one at a time
+        says: A task takes hold of shared documents before it reads or changes them.
+      store.docs_lock_released:
+        name: Shared documents are let go again
+        says: A task lets go of shared documents before it starts to build.
+
+  - key: enforcement.rulings
+    name: Checkpoints you allowed to be looser
+    says: Who allowed a looser checkpoint, when and why.
+    group: checks
+    shape: mapping
+    unset: {says: None}
+    order: none
+    lock: none
+
+  - key: methodology.gates.schedule.cadence_days
+    name: Full test run
+    says: How often all tests are run at once, instead of with every change.
+    group: checks
+    shape: number
+    unit: every_day
+    unset: {says: Not on a schedule, is: loosest}
+    order: higher
+    lock: looser
+    first: true
+
+  - key: methodology.gates.coverage_scope
+    name: Which files the tests must cover
+    says: Which files are held to what the tests must cover.
+    group: checks
+    shape: choice
+    choices:
+      - {value: all, says: Every file}
+      - {value: touched, says: The files a change touches}
+    order: list
+    lock: looser
+
+  - key: methodology.gates.coverage_exclude
+    name: Files the tests need not cover
+    says: These files are measured, but may be covered as little as they are.
+    group: checks
+    shape: list
+    unset: {says: None, is: empty}
+    order: adding
+    lock: looser
+
+  - key: methodology.gates.non_source
+    name: Files that are not code
+    says: These files are never asked for tests.
+    group: checks
+    shape: list
+    unset: {says: None, is: empty}
+    order: adding
+    lock: looser
+
+  - key: methodology.gates.coverage_advisory_paths
+    name: Files where too little cover is only mentioned
+    says: In these files too few tests are reported and hold nothing back.
+    group: checks
+    shape: list
+    unset: {says: None, is: empty}
+    order: adding
+    lock: looser
+
+  - key: methodology.gates.coverage_baseline
+    name: List of files that were covered too little before
+    says: Files on this list may stay as they are, but not get worse.
+    group: checks
+    shape: text
+    unset: {says: No list, is: empty}
+    order: adding
+    lock: looser
+
+  - key: guidelines.baseline
+    name: List of old breaks of the house rules
+    says: Breaks on this list were there before and hold nothing back.
+    group: checks
+    shape: text
+    unset: {says: No list, is: empty}
+    order: adding
+    lock: looser
+
+  - key: methodology.gates.schedule.grace_days
+    name: How late a full test run may be
+    says: This many days may pass after the due day before you are told.
+    group: checks
+    shape: number
+    unit: day
+    order: higher
+    lock: looser
+
+  - key: methodology.gates.schedule.gates
+    name: Checkpoints left to the full test run
+    says: These checkpoints look at everything in the full run, and at less with each change.
+    group: checks
+    shape: list
+    choices:
+      - {value: coverage.meets_floor, says: Too little is covered}
+      - {value: test.all_pass, says: Tests pass}
+      - {value: build.passes, says: It builds}
+    unset: {says: None, is: empty}
+    order: adding
+    lock: looser
+
+  - key: methodology.gates.schedule.held_paths
+    name: Files that always need a full test run
+    says: A change to one of these files runs all tests before it lands.
+    group: checks
+    shape: list
+    unset: {says: None, is: empty}
+    order: removing
+    lock: looser
+
+  - key: methodology.gates.build_timeout
+    name: Longest time a build may take
+    says: A build that takes longer is stopped and counts as failed.
+    group: checks
+    shape: number
+    unit: second
+    typed_in: minute
+    unset: {says: No limit}
+    order: none
+    lock: free
+
+  - key: methodology.extra_machines
+    name: Routes of your own
+    says: Files that describe the project’s own routes, which may replace the usual ones.
+    group: checks
+    shape: list
+    unset: {says: None, is: empty}
+    order: adding
+    lock: looser
+
+  - key: docs.needs.state
+    name: Documents in the strict form
+    says: Whether the documents are held to the strict form or still on the way to it.
+    group: checks
+    shape: choice
+    choices:
+      - {value: enforced, says: Held to it}
+      - {value: migrating, says: On the way}
+    order: list
+    lock: looser
+
+  - key: docs.require_diagram_update
+    name: Drawings must follow the text
+    says: A document whose structure changes needs its drawing changed too.
+    group: checks
+    shape: switch
+    choices:
+      - {value: true, says: "On"}
+      - {value: false, says: "Off"}
+    order: list
+    lock: looser
+
+  - key: docs.pages.max_lines
+    name: Longest page
+    says: How long one page of the documents may be.
+    group: checks
+    shape: number
+    unit: line
+    unset: {says: No limit, is: loosest}
+    order: higher
+    lock: looser
+
+  - key: docs.levels
+    name: Levels the design pages are sorted by
+    says: From the whole down to its parts, the levels a new design page may lie on.
+    group: checks
+    shape: list
+    unset: {says: The usual eight, is: default}
+    order: removing
+    lock: looser
+
+  - key: docs.needs.types
+    name: Kinds of entries in the documents
+    says: The kinds of entries the documents may hold, such as decisions and parts.
+    group: checks
+    shape: list
+    unset: {says: The usual seven, is: default}
+    order: removing
+    lock: looser
+
+  - key: docs.needs.require_links
+    name: Links every entry must have
+    says: Which kinds of entries must link to which others.
+    group: checks
+    shape: list
+    order: removing
+    lock: looser
+
+  - key: docs.needs.refused_paths
+    name: Places where no design may be written
+    says: Design written in one of these places is refused.
+    group: checks
+    shape: list
+    unset: {says: The usual places, is: default}
+    order: removing
+    lock: looser
+
+  - key: docs.needs.decision_statuses
+    name: How a decision may stand
+    says: The words that may say how far a decision is.
+    group: checks
+    shape: list
+    order: adding
+    lock: looser
+
+  - key: docs.needs.srcdir
+    name: Where the documents begin
+    says: The folder the documents are built from.
+    group: checks
+    shape: text
+    unset: {says: Found by itself}
+    order: none
+    lock: always
+    moves: true
+
+  - key: docs.assess.checks
+    name: What is looked at in the design documents
+    says: What the checkpoint for complete design documents looks at.
+    group: checks
+    shape: list
+    choices:
+      - {value: sections, says: Their chapters}
+      - {value: areas, says: The parts they name}
+      - {value: links, says: Their links}
+      - {value: size, says: Their length}
+      - {value: levels, says: Their levels}
+    order: removing
+    lock: looser
+
+  - key: docs.assess.sections
+    name: Chapters the design documents need
+    says: The chapters that must be there.
+    group: checks
+    shape: list
+    order: removing
+    lock: looser
+
+  - key: docs.assess.areas.from
+    name: How the parts of the project are found
+    says: Where the list of parts comes from that the design documents must name.
+    group: checks
+    shape: choice
+    choices:
+      - {value: adapter, says: Found from the code}
+      - {value: globs, says: By patterns}
+      - {value: declared, says: From a list of your own}
+    order: none
+    lock: free
+
+  - key: docs.assess.areas.globs
+    name: Patterns that find the parts
+    says: The patterns used when the parts are found by patterns.
+    group: checks
+    shape: list
+    order: none
+    lock: free
+
+  - key: docs.assess.areas.declared
+    name: Your own list of parts
+    says: The parts used when they come from a list of your own.
+    group: checks
+    shape: list
+    order: none
+    lock: free
+
+  - key: docs.assess.areas.exclude
+    name: Parts that need no document
+    says: These parts may be missing from the design documents.
+    group: checks
+    shape: list
+    order: adding
+    lock: looser
+
+  - key: docs.onboarding
+    name: How missing documents are caught up
+    says: Whether each change describes the parts it touches, or all of them are described at once.
+    group: checks
+    shape: choice
+    choices:
+      - {value: incremental, says: With each change}
+      - {value: all_at_once, says: All at once}
+      - {value: "off", says: Not at all}
+    order: list
+    lock: looser
+
+  - key: docs.format
+    name: How the documents are written
+    says: The form the project’s documents are written in.
+    group: checks
+    shape: choice
+    choices:
+      - {value: markdown, says: Markdown}
+      - {value: sphinx, says: Sphinx}
+    order: none
+    lock: free
+
+  - key: docs.diagrams
+    name: How drawings are written
+    says: The form the drawings in the documents are written in.
+    group: checks
+    shape: list
+    proper: true
+    choices:
+      - {value: mermaid, says: Mermaid}
+      - {value: plantuml, says: PlantUML}
+      - {value: none, says: None}
+    unset: {says: None}
+    order: none
+    lock: free
+
+  - key: docs.index
+    name: The documents’ first page
+    says: The page that lists all the others.
+    group: checks
+    shape: text
+    unset: {says: Not named}
+    order: none
+    lock: free
+
+  - key: docs.adopt.mode
+    name: How older documents were taken over
+    says: Whether documents that were there before stay in their place or were copied.
+    group: checks
+    shape: choice
+    choices:
+      - {value: in_place, says: They stay in their place}
+      - {value: copy, says: They were copied}
+    unset: {says: None were taken over}
+    order: none
+    lock: free
+    changed_by: invariant docs adopt
+
+  - key: docs.adopt.source
+    name: Where older documents came from
+    says: The place the documents were taken over from.
+    group: checks
+    shape: text
+    unset: {says: None were taken over}
+    order: none
+    lock: free
+    changed_by: invariant docs adopt
+
+  - key: privacy.enabled
+    name: Look for private text
+    says: Texts are searched for private things before they are written down.
+    group: checks
+    shape: switch
+    choices:
+      - {value: true, says: "On"}
+      - {value: false, says: "Off", warns: "Secrets and private text can be written down unseen."}
+    order: list
+    lock: looser
+
+  - key: privacy.patterns
+    name: What counts as private
+    says: The kinds of text that may not be written down.
+    group: checks
+    shape: list
+    choices:
+      - {value: home_paths, says: Home folders}
+      - {value: emails, says: Email addresses}
+      - {value: ip_addresses, says: Network addresses}
+      - {value: tokens, says: Secret keys}
+      - {value: clock_times, says: Times of day}
+      - {value: links, says: Links}
+      - {value: durations, says: Lengths of time}
+      - {value: device_ids, says: Numbers that name a device}
+    order: removing
+    lock: looser
+
+  - key: privacy.extra
+    name: More that counts as private
+    says: Patterns of your own for text that may not be written down.
+    group: checks
+    shape: list
+    unset: {says: None, is: empty}
+    order: removing
+    lock: looser
+
+  - key: privacy.allow
+    name: Private-looking text that is fine
+    says: These texts are let through although they look private.
+    group: checks
+    shape: list
+    unset: {says: None, is: empty}
+    order: adding
+    lock: looser
+
+  - key: privacy.scope
+    name: Where private text is looked for
+    says: The places that are searched.
+    group: checks
+    shape: list
+    order: removing
+    lock: looser
+
+  - key: privacy.store.scan
+    name: Look for private text in the store
+    says: Texts kept outside the project are searched too.
+    group: checks
+    shape: switch
+    choices:
+      - {value: true, says: "On"}
+      - {value: false, says: "Off"}
+    unset: {says: "On", is: safest}
+    order: list
+    lock: looser
+
+  - key: memory.managed
+    name: Look after the agents’ notes
+    says: The notes the agents keep are checked and kept in order.
+    group: checks
+    shape: switch
+    choices:
+      - {value: true, says: "On"}
+      - {value: false, says: "Off"}
+    order: list
+    lock: looser
+
+  - key: memory.index_generated
+    name: Write the list of notes by itself
+    says: The list of notes is made from the notes, not by hand.
+    group: checks
+    shape: switch
+    choices:
+      - {value: true, says: "On"}
+      - {value: false, says: "Off"}
+    order: list
+    lock: looser
+
+  # -- Models and agents -------------------------------------------------------
+
+  - key: host.window_model
+    name: Main conversation
+    says: The model a new conversation works with.
+    group: models
+    shape: text
+    named: true
+    proper: true
+    unset: {says: The usual model, which: the usual one, is: default}
+    order: ladder
+    ladder: models
+    lock: looser
+    first: true
+
+  - key: host.window_effort
+    name: Effort
+    says: How long the agent in a new conversation thinks before it acts.
+    group: models
+    shape: text
+    named: true
+    unset: {says: The usual effort, which: the usual one, is: default}
+    order: ladder
+    ladder: efforts
+    lock: looser
+    first: true
+
+  - key: host.tier_map.<work>
+    name: Model for one sort of agent work
+    says: The model an agent works with, by the sort of work it does.
+    group: models
+    shape: text
+    named: true
+    proper: true
+    unset: {says: The usual model, which: the usual one, is: default}
+    order: ladder
+    ladder: models
+    lock: looser
+    members:
+      deep:
+        name: Design work
+        says: The model for agents that design and build.
+        first: true
+      standard:
+        name: Everyday agent work
+        says: The model for agents that do the everyday work.
+        first: true
+      light:
+        name: Small agent work
+        says: The model for agents that do small jobs.
+
+  - key: host.forbidden_models
+    name: Never used
+    says: Models that no conversation and no agent may work with.
+    group: models
+    shape: list
+    named: true
+    proper: true
+    unset: {says: The usual ones, which: as usual, is: default}
+    order: removing
+    lock: looser
+    first: true
+
+  - key: agents.roles.judge
+    name: A separate judge
+    says: The agent that judges a change by the house rules, so that whoever lands it does not.
+    group: models
+    shape: list
+    named: true
+    choices:
+      - {value: feature-architect, says: The design agent}
+      - {value: compliance-reviewer, says: The inspection agent}
+      - {value: guideline-judge, says: The judge}
+      - {value: backlog-curator, says: The backlog agent}
+      - {value: bug-reproducer, says: The bug agent}
+    unset: {says: None, is: empty}
+    order: removing
+    lock: looser
+    first: true
+
+  - key: agents.roles.design
+    name: Who designs
+    says: The agent that must have worked on a design.
+    group: models
+    shape: list
+    named: true
+    choices:
+      - {value: feature-architect, says: The design agent}
+      - {value: compliance-reviewer, says: The inspection agent}
+      - {value: guideline-judge, says: The judge}
+      - {value: backlog-curator, says: The backlog agent}
+      - {value: bug-reproducer, says: The bug agent}
+    unset: {says: Nobody in particular, is: empty}
+    order: removing
+    lock: looser
+
+  - key: agents.roles.review
+    name: Who inspects
+    says: The agent that must have looked at the work before it lands.
+    group: models
+    shape: list
+    named: true
+    choices:
+      - {value: feature-architect, says: The design agent}
+      - {value: compliance-reviewer, says: The inspection agent}
+      - {value: guideline-judge, says: The judge}
+      - {value: backlog-curator, says: The backlog agent}
+      - {value: bug-reproducer, says: The bug agent}
+    unset: {says: Nobody in particular, is: empty}
+    order: removing
+    lock: looser
+
+  - key: host.tier_effort.<work>
+    name: Effort for one sort of agent work
+    says: How long an agent thinks before it acts, by the sort of work it does.
+    group: models
+    shape: text
+    named: true
+    unset: {says: The usual effort, which: the usual one, is: default}
+    order: ladder
+    ladder: efforts
+    lock: looser
+    members:
+      deep:
+        name: Effort for design work
+        says: How long agents that design and build think before they act.
+      standard:
+        name: Effort for everyday agent work
+        says: How long agents that do the everyday work think before they act.
+      light:
+        name: Effort for small agent work
+        says: How long agents that do small jobs think before they act.
+
+  - key: agents.tiers.<agent>
+    name: Sort of work an agent does
+    says: Whether an agent counts as doing small, everyday or design work.
+    group: models
+    shape: choice
+    choices:
+      - {value: light, says: Small work}
+      - {value: standard, says: Everyday work}
+      - {value: deep, says: Design work}
+    unset: {says: As the agent comes, is: default}
+    order: ladder
+    ladder: tiers
+    lock: looser
+    members:
+      feature-architect:
+        name: Sort of work the design agent does
+        says: Whether the agent that designs and builds counts as doing small, everyday or design work.
+      compliance-reviewer:
+        name: Sort of work the inspection agent does
+        says: Whether the agent that inspects and lands counts as doing small, everyday or design work.
+      guideline-judge:
+        name: Sort of work the judge does
+        says: Whether the judge counts as doing small, everyday or design work.
+      backlog-curator:
+        name: Sort of work the backlog agent does
+        says: Whether the agent that keeps the backlog counts as doing small, everyday or design work.
+      bug-reproducer:
+        name: Sort of work the bug agent does
+        says: Whether the agent that proves bugs counts as doing small, everyday or design work.
+
+  - key: agents.library
+    name: Agents that come along
+    says: The agents installed in the project.
+    group: models
+    shape: list
+    named: true
+    choices:
+      - {value: feature-architect, says: The design agent}
+      - {value: compliance-reviewer, says: The inspection agent}
+      - {value: guideline-judge, says: The judge}
+      - {value: backlog-curator, says: The backlog agent}
+      - {value: bug-reproducer, says: The bug agent}
+    order: removing
+    lock: looser
+
+  - key: agents.local
+    name: The project’s own agents
+    says: Agents the project wrote itself, which are left alone.
+    group: models
+    shape: list
+    named: true
+    order: none
+    lock: free
+
+  - key: agents.overlays
+    name: Changes to the agents that come along
+    says: What the project adds to or changes in an agent that comes along.
+    group: models
+    shape: mapping
+    order: none
+    lock: free
+
+  - key: host.launch
+    name: Where a new conversation opens
+    says: Whether a new conversation opens unseen or on the screen.
+    group: models
+    shape: choice
+    choices:
+      - {value: tmux, says: In the background}
+      - {value: terminal, says: On the screen}
+    order: none
+    lock: free
+
+  - key: host.kind
+    name: Program the agents run in
+    says: Which program on the Mac the agents work with.
+    group: models
+    shape: choice
+    choices:
+      - {value: claude_code, says: Claude Code}
+    order: none
+    lock: always
+    warns: Every agent then runs in another program, with your rights.
+
+  - key: signing.minimum_model
+    name: Model from which a task needs your passkey
+    says: A task on this model, or on a bigger one, is put on the line only with your passkey.
+    group: models
+    "on": mac
+    shape: text
+    named: true
+    proper: true
+    unset: {says: The usual model, which: the usual one, is: default}
+    order: ladder
+    ladder: signing_line
+    lock: looser
+
+  - key: signing.model_ladder
+    name: Models from small to big
+    says: The order of the models, which says what counts as bigger.
+    group: models
+    "on": mac
+    shape: list
+    named: true
+    proper: true
+    unset: {says: The usual order}
+    order: none
+    lock: always
+
+  - key: signing.wait_minutes
+    name: Wait for your passkey
+    says: How long something that needs your passkey waits for it.
+    group: models
+    "on": mac
+    shape: number
+    unit: minute
+    unset: {says: The usual time, which: the usual time}
+    order: none
+    lock: free
+
+  # -- House rules -----------------------------------------------------------
+
+  - key: guidelines.ruleset
+    name: The project’s list of house rules
+    says: Which list of house rules the work is held to.
+    group: rules
+    shape: text
+    unset: {says: No house rules, warns: No house rule is checked any more.}
+    order: none
+    lock: always
+    warns: Every task is then held to that list and to no other.
+
+  - key: guidelines.checklist
+    name: House rules as a page to read
+    says: Where the house rules are written out for reading.
+    group: rules
+    shape: text
+    unset: {says: Beside the list}
+    order: none
+    lock: free
+
+  - key: guidelines.instruction_files
+    name: Files that carry the house rules to the agents
+    says: The files the agents read first, where the house rules are listed.
+    group: rules
+    shape: list
+    unset: {says: The usual file}
+    order: none
+    lock: free
+
+  - key: guidelines.injection.max_lines
+    name: Longest list of rules given to an agent
+    says: A longer list is cut, and says how much is missing.
+    group: rules
+    shape: number
+    unit: line
+    order: none
+    lock: free
+
+  - key: guidelines.injection.on_edit
+    name: Remind the agent of the rules at each change
+    says: When an agent changes a file, it is told the rules that hold there.
+    group: rules
+    shape: switch
+    choices:
+      - {value: false, says: "Off"}
+      - {value: true, says: "On"}
+    order: none
+    lock: free
+
+  - key: guidelines.injection.oversight
+    name: Tell the agents how they are overseen
+    says: The agents are told who judges their work and what you see of it.
+    group: rules
+    shape: switch
+    choices:
+      - {value: false, says: "Off"}
+      - {value: true, says: "On"}
+    order: none
+    lock: free
+
+  - key: guidelines.verdicts.note_max_chars
+    name: Longest note on a finding
+    says: How long the note may be that goes with the finding on a house rule.
+    group: rules
+    shape: number
+    unit: character
+    order: none
+    lock: free
+
+  # -- Project -----------------------------------------------------------------
+
+  - key: methodology.pipeline
+    name: Usual route
+    says: The steps a task goes through when nothing else is said.
+    group: project
+    shape: choice
+    choices:
+      - {value: tdd, says: A new feature}
+      - {value: spec-first, says: A design first}
+      - {value: bugfix, says: A fix}
+      - {value: docs-project, says: A project of documents only}
+      - {value: docs, says: A change to the documents}
+      - {value: chore, says: A small chore}
+      - {value: none, says: No steps at all, warns: Nothing checks the work before it lands.}
+    unset: {says: A new feature, is: default}
+    order: lane
+    lock: looser
+    first: true
+
+  - key: commands.<name>
+    name: A command
+    says: What the Mac runs for one job in this project.
+    group: project
+    shape: text
+    unset: {says: Not set}
+    order: none
+    lock: always
+    warns: The Mac runs this with your rights, and does not ask again.
+    members:
+      test:
+        name: Test command
+        says: What the Mac runs to test everything.
+        first: true
+      test_one:
+        name: Command for a few tests
+        says: What the Mac runs to test only a part.
+      build:
+        name: Build command
+        says: What the Mac runs to build the project.
+      lint:
+        name: Style check command
+        says: What the Mac runs to check the style of the code.
+      coverage:
+        name: Command that measures what tests cover
+        says: What the Mac runs to see how much the tests reach.
+      coverage_one:
+        name: Command that measures what a few tests cover
+        says: What the Mac runs to see how much a part of the tests reaches.
+      coverage_report:
+        name: Command that reads the measurement
+        says: What the Mac runs to read how much the tests reached, where that is a step of its own.
+
+  - key: commands.<language>.<name>
+    name: A command for one language
+    says: What the Mac runs for one job, for a further language of the project.
+    group: project
+    shape: text
+    unset: {says: Not set}
+    order: none
+    lock: always
+    warns: The Mac runs this with your rights, and does not ask again.
+
+  - key: steps
+    name: Steps of your own
+    says: What the project itself has run at certain moments of a task.
+    group: project
+    shape: mapping
+    unset: {says: None}
+    order: none
+    lock: always
+    warns: The Mac runs this with your rights, and does not ask again.
+
+  - key: targets
+    name: Things to build in the full test run
+    says: Which programs and devices the full test run builds and tries.
+    group: project
+    shape: mapping
+    unset: {says: None}
+    order: none
+    lock: always
+    warns: The Mac runs this with your rights, and does not ask again.
+
+  - key: vars
+    name: Texts put into commands
+    says: Fixed texts that are filled into what the Mac runs.
+    group: project
+    shape: mapping
+    order: none
+    lock: always
+    warns: The Mac runs this with your rights, and does not ask again.
+
+  - key: discover
+    name: Texts found out for commands
+    says: What the Mac runs to find a text that is filled into other commands.
+    group: project
+    shape: mapping
+    order: none
+    lock: always
+    warns: The Mac runs this with your rights, and does not ask again.
+
+  - key: session.push
+    name: Send work to the internet by itself
+    says: Work that has landed is also sent to the project’s place on the internet.
+    group: project
+    shape: switch
+    choices:
+      - {value: false, says: "Off"}
+      - {value: true, says: "On", warns: "Work leaves this Mac before you have seen it."}
+    order: list
+    lock: looser
+    first: true
+
+  - key: records.queue
+    name: Where the line is kept
+    says: Whether the line is kept in the project or outside it.
+    group: project
+    shape: choice
+    choices:
+      - {value: repo, says: In the project}
+      - {value: store, says: Outside the project}
+    unset: {says: Where the backlog is}
+    order: none
+    lock: always
+    first: true
+    changed_by: invariant store migrate --to store --records queue
+
+  - key: paths.queue
+    name: The line’s file
+    says: The file the line is written in.
+    group: project
+    shape: text
+    order: none
+    lock: always
+    moves: true
+
+  - key: project.name
+    name: Name of the project
+    says: What the project is called everywhere.
+    group: project
+    shape: text
+    order: none
+    lock: free
+
+  - key: project.ecosystems
+    name: Languages of the project
+    says: What the project is written in, which says how it is tested.
+    group: project
+    shape: list
+    proper: true
+    choices:
+      - {value: python, says: Python}
+      - {value: node, says: JavaScript and TypeScript}
+      - {value: dart, says: Dart}
+      - {value: flutter, says: Flutter}
+      - {value: swift, says: Swift}
+      - {value: swift_xcode, says: Swift with Xcode}
+      - {value: sphinx, says: Sphinx documents}
+      - {value: docs, says: Documents}
+      - {value: generic, says: Anything else}
+    order: removing
+    lock: looser
+
+  - key: session.exempt_paths
+    name: Files any task may change in the main copy
+    says: These files may be changed without a copy of the project for the task.
+    group: project
+    shape: list
+    order: adding
+    lock: looser
+
+  - key: session.plan_stale_days
+    name: When a resting task counts as forgotten
+    says: A task that has not moved for this long counts as left behind.
+    group: project
+    shape: number
+    unit: day
+    order: higher
+    lock: looser
+
+  - key: session.worktree_dir
+    name: Where a task’s copy is made
+    says: The folder that holds the copies tasks work in.
+    group: project
+    shape: text
+    unset: {says: Beside the project}
+    order: none
+    lock: free
+
+  - key: session.worktree_prefix
+    name: How the names of copies begin
+    says: What the name of every task’s copy starts with.
+    group: project
+    shape: text
+    unset: {says: Nothing}
+    order: none
+    lock: free
+
+  - key: items.backend
+    name: How the backlog is written
+    says: The form the backlog is kept in.
+    group: project
+    shape: choice
+    choices:
+      - {value: markdown, says: One text file for each item}
+      - {value: sphinx_needs, says: A page of the documents}
+      - {value: json, says: One data file}
+      - {value: none, says: No backlog}
+    order: none
+    lock: free
+
+  - key: items.path
+    name: Where the backlog is
+    says: The file or folder that holds the backlog.
+    group: project
+    shape: text
+    order: none
+    lock: free
+
+  - key: items.closed_path
+    name: Where finished items go
+    says: The file or folder that holds items that are done with.
+    group: project
+    shape: text
+    unset: {says: They stay in the backlog}
+    order: none
+    lock: free
+
+  - key: items.id_prefix
+    name: How item numbers begin
+    says: What stands before the number of every backlog item.
+    group: project
+    shape: text
+    unset: {says: Nothing}
+    order: none
+    lock: free
+
+  - key: items.id_strategy
+    name: How items are numbered
+    says: Whether a new item gets a number or a name made from its title.
+    group: project
+    shape: choice
+    choices:
+      - {value: numeric, says: With a number}
+      - {value: slug, says: With a name from its title}
+    order: none
+    lock: free
+
+  - key: items.exempt
+    name: Change the backlog in the main copy
+    says: The backlog may be changed without a copy of the project for the task.
+    group: project
+    shape: switch
+    choices:
+      - {value: false, says: "Off"}
+      - {value: true, says: "On"}
+    order: list
+    lock: looser
+
+  - key: items.commit_on_write
+    name: Keep every change to the backlog at once
+    says: Each change to the backlog goes into the project’s history as it is made.
+    group: project
+    shape: switch
+    choices:
+      - {value: false, says: "Off"}
+      - {value: true, says: "On"}
+    order: none
+    lock: free
+
+  - key: records.docs
+    name: Where the documents are kept
+    says: Whether the documents are kept in the project or outside it.
+    group: project
+    shape: choice
+    choices:
+      - {value: repo, says: In the project}
+      - {value: store, says: Outside the project}
+    order: none
+    lock: always
+    changed_by: invariant store migrate
+
+  - key: records.backlog
+    name: Where the backlog is kept
+    says: Whether the backlog is kept in the project or outside it.
+    group: project
+    shape: choice
+    choices:
+      - {value: repo, says: In the project}
+      - {value: store, says: Outside the project}
+    order: none
+    lock: always
+    changed_by: invariant store migrate
+
+  - key: records.guidelines
+    name: Where the house rules are kept
+    says: Whether the house rules are kept in the project or outside it.
+    group: project
+    shape: choice
+    choices:
+      - {value: repo, says: In the project}
+      - {value: store, says: Outside the project}
+    order: none
+    lock: always
+    changed_by: invariant store migrate
+
+  - key: records.memory
+    name: Where the agents’ notes are kept
+    says: Whether the agents’ notes are kept in the project or outside it.
+    group: project
+    shape: choice
+    choices:
+      - {value: repo, says: In the project}
+      - {value: store, says: Outside the project}
+    order: none
+    lock: always
+    changed_by: invariant store migrate
+
+  - key: records.reports
+    name: Where reports are kept
+    says: Whether reports are kept in the project or outside it.
+    group: project
+    shape: choice
+    choices:
+      - {value: repo, says: In the project}
+      - {value: store, says: Outside the project}
+    order: none
+    lock: always
+    changed_by: invariant store migrate
+
+  - key: records.sweeps
+    name: Where results of full test runs are kept
+    says: Whether the results of full test runs are kept in the project or outside it.
+    group: project
+    shape: choice
+    choices:
+      - {value: repo, says: In the project}
+      - {value: store, says: Outside the project}
+    order: none
+    lock: always
+    changed_by: invariant store migrate
+
+  - key: records.hooks
+    name: Who shares the link to the agents’ program
+    says: Whether the checkpoints are wired up for everybody in the project or only on this Mac.
+    group: project
+    shape: choice
+    choices:
+      - {value: repo, says: Everybody in the project}
+      - {value: local, says: Only this Mac}
+    order: none
+    lock: always
+    moves: true
+
+  - key: records.agents
+    name: Who shares the installed agents
+    says: Whether the agents are installed for everybody in the project or only on this Mac.
+    group: project
+    shape: choice
+    choices:
+      - {value: repo, says: Everybody in the project}
+      - {value: local, says: Only this Mac}
+    order: none
+    lock: always
+    moves: true
+
+  - key: paths.state
+    name: Where tasks under way are noted
+    says: The folder that holds what is known about tasks under way.
+    group: project
+    shape: text
+    unset: {says: Found by itself}
+    order: none
+    lock: always
+    moves: true
+
+  - key: paths.docs
+    name: The design documents’ folder
+    says: The folder that holds the design documents.
+    group: project
+    shape: text
+    order: none
+    lock: always
+    moves: true
+
+  - key: paths.memory
+    name: The notes’ folder
+    says: The folder that holds the agents’ notes.
+    group: project
+    shape: text
+    order: none
+    lock: always
+    moves: true
+
+  - key: paths.memory_index
+    name: The file that lists the notes
+    says: The file that holds the list of the agents’ notes.
+    group: project
+    shape: text
+    order: none
+    lock: always
+    moves: true
+
+  - key: paths.reports
+    name: The reports’ folder
+    says: The folder that holds reports.
+    group: project
+    shape: text
+    order: none
+    lock: always
+    moves: true
+
+  - key: paths.sweeps
+    name: The folder for results of full test runs
+    says: The folder that holds the results of full test runs.
+    group: project
+    shape: text
+    order: none
+    lock: always
+    moves: true
+
+  - key: store
+    name: The project’s store
+    says: The place outside the project where its settings and records are kept.
+    group: project
+    shape: mapping
+    unset: {says: None}
+    order: none
+    lock: always
+    changed_by: invariant store link
+
+  - key: store_naming
+    name: How stores are named
+    says: Whether a new store is named after the project or after its place on the internet.
+    group: project
+    "on": mac
+    shape: choice
+    choices:
+      - {value: repo, says: After the project}
+      - {value: url, says: After its place on the internet}
+    unset: {says: After the project}
+    order: none
+    lock: always
+
+  - key: repos
+    name: Which project uses which store
+    says: Where the settings and records of each project are kept on this Mac.
+    group: project
+    "on": mac
+    shape: mapping
+    unset: {says: None}
+    order: none
+    lock: always
+    changed_by: invariant store link
+
+  - key: sync.pull_at_start
+    name: Fetch the store when a task starts
+    says: A task begins with the newest state of what is kept outside the project.
+    group: project
+    shape: switch
+    choices:
+      - {value: true, says: "On"}
+      - {value: false, says: "Off"}
+    unset: {says: "On", is: default}
+    order: list
+    lock: looser
+
+  - key: sync.push_after_landing
+    name: Send the store to the internet by itself
+    says: What is kept outside the project is sent to its place on the internet when work lands.
+    group: project
+    shape: switch
+    choices:
+      - {value: false, says: "Off"}
+      - {value: true, says: "On", warns: "What is kept there leaves this Mac before you have seen it."}
+    unset: {says: "Off", is: default}
+    order: list
+    lock: looser
+
+  - key: sync.offline
+    name: When the store cannot be reached
+    says: Whether a task still starts when the newest state cannot be fetched.
+    group: project
+    shape: choice
+    choices:
+      - {value: stop, says: The task does not start}
+      - {value: warn, says: It starts and says so}
+    unset: {says: It starts and says so, is: default}
+    order: list
+    lock: looser
+
+  - key: sync.diverged
+    name: When the store was changed in two places
+    says: What happens when two states of the store do not fit together.
+    group: project
+    shape: choice
+    choices:
+      - {value: stop, says: The task does not start}
+    unset: {says: The task does not start, is: default}
+    order: list
+    lock: looser
+
+  - key: sync.timeout_seconds
+    name: Longest time fetching may take
+    says: Fetching the store is given up after this long.
+    group: project
+    shape: number
+    unit: second
+    unset: {says: The usual time, which: the usual time}
+    order: none
+    lock: free
+
+  - key: questionnaire
+    name: Questions asked when a project is set up
+    says: Which questions are asked, in which order and with which words.
+    group: project
+    shape: mapping
+    order: none
+    lock: free
+
+  - key: version
+    name: Version of the settings file
+    says: The form the settings are written in, which is not yours to choose.
+    group: project
+    shape: number
+    unit: count
+    order: none
+    lock: none
+
+  # -- Trusted devices and passkeys -----------------------------------------------------
+
+  - key: signing.signers
+    name: Passkeys that can sign
+    says: The passkeys whose signature counts as yours.
+    group: phones
+    "on": mac
+    shape: list
+    unset: {says: None}
+    order: none
+    lock: always
+    first: true
+    changed_by: invariant guidelines signer add
+
+  - key: signing.revoked
+    name: Passkeys that no longer count
+    says: Passkeys you took back, which can never sign again.
+    group: phones
+    "on": mac
+    shape: list
+    unset: {says: None}
+    order: none
+    lock: always
+    changed_by: invariant guidelines signer revoke
+
+  # -- Questions to you ---------------------------------------------------------
+
+  - key: oracle.questions.where
+    name: Where a question appears
+    says: The first answer counts, wherever you give it.
+    group: questions
+    shape: choice
+    choices:
+      - {value: both, says: Here and in the conversation}
+      - {value: oracle, says: Only here}
+      - {value: window_first, says: In the conversation first}
+    order: none
+    lock: free
+    first: true
+
+  - key: oracle.questions.incomplete
+    name: Questions without enough to decide
+    says: What happens when an agent asks and leaves out what you need to decide.
+    group: questions
+    shape: choice
+    choices:
+      - {value: refuse, says: Sent back to the agent}
+      - {value: mark, says: Shown with a mark}
+    order: list
+    lock: looser
+    first: true
+
+  - key: oracle.questions.voice_after
+    name: Talk to me when everything stands still
+    says: After this long a question is also offered aloud, with one more alert.
+    group: questions
+    shape: number
+    unit: minute
+    unset: {says: Never}
+    order: none
+    lock: free
+    first: true
+
+  - key: oracle.questions.voice_hours
+    name: Hours you may be asked aloud
+    says: Outside these hours a question comes as a silent alert.
+    group: questions
+    shape: hours
+    unset: {says: Any time}
+    order: none
+    lock: free
+    first: true
+
+  - key: oracle.questions.voice_when
+    name: When a question may be asked aloud
+    says: Whether it is offered aloud only when nothing else can go on, or at once.
+    group: questions
+    shape: choice
+    choices:
+      - {value: standstill, says: When everything stands still}
+      - {value: waiting, says: As soon as it is asked}
+    order: none
+    lock: free
+
+  - key: oracle.questions.window_minutes
+    name: How long the conversation has a question first
+    says: Where a question goes to the conversation first, it comes here after this long.
+    group: questions
+    shape: number
+    unit: minute
+    order: none
+    lock: free
+
+  - key: oracle.questions.keep_days
+    name: How long answered questions are kept
+    says: A question and what was sent with it are deleted after this long.
+    group: questions
+    shape: number
+    unit: day
+    order: none
+    lock: free

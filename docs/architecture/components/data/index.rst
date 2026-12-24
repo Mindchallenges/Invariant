@@ -11,3 +11,6 @@ One page per kind of data shipped with the package.
    agents
    conformance
    questionnaire
+   docs-reader
+   oracle-app
+   settings

@@ -8,12 +8,6 @@ else; a verdict writes only the pipeline's evidence, under the state root;
 
 ::
 
-   invariant guidelines amend <rule> --file <new words> (--by <who> | --to <signer>)
-                              --reason <why> [--json]
-       Accepted (ADR-045 D4), not built. Put new words of a rule, its
-       statement or where it applies, to the user's ruling, confirmed or
-       signed as `guidelines add` is.
-
    invariant guidelines render [--dry-run] [--insert <block>]... [--overwrite-local]
        Write the human checklist from the ruleset, in docs.format: markdown
        gives a .md file, sphinx a .rst file. The target is guidelines.checklist,

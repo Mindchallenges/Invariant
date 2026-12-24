@@ -1,0 +1,29 @@
+.fold {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: var(--type-row-least);
+  font-weight: var(--weight-700);
+  gap: var(--gap-tight);
+  line-height: 1.375;
+  min-height: var(--target-min);
+  padding: 0;
+  text-align: start;
+}
+
+.sign {
+  fill: none;
+  flex: none;
+  height: var(--type-row-least);
+  stroke: var(--color-dim);
+  stroke-width: 2;
+  width: var(--type-row-least);
+}
+
+.fold[aria-expanded="true"] .sign {
+  rotate: 180deg;
+}

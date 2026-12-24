@@ -1,0 +1,20 @@
+/* A project's colour, in the order of the projects. It never says a state. */
+.first {
+  color: var(--color-project-1);
+}
+
+.second {
+  color: var(--color-project-2);
+}
+
+.third {
+  color: var(--color-project-3);
+}
+
+.fourth {
+  color: var(--color-project-4);
+}
+
+.fifth {
+  color: var(--color-project-5);
+}

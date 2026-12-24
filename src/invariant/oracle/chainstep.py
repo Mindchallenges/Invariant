@@ -47,6 +47,11 @@ pause, so the step does nothing until it is mended and says so once. A start
 is reserved under the lock before its launch, which runs outside it, so the
 hand-over and ``oracle chain start`` never start one piece of work twice.
 
+**The user's own settings (ADR-045 D7, I17).** A looser value in the user's file
+that nobody allowed holds the chain as the weekly usage does, before it and with
+one notice, until it is put back or allowed (:attr:`ChainStep.unallowed`): no
+greenlight lifts it, a hand-over's claim is refused, a user's start is not.
+
 **Kept from ADR-027.** The plan's weekly usage, read through the seam the CLI
 injects (``oracle/usage``), holds the waiting window's line and every
 proposal while it is at or over ``chain.weekly_usage_max`` or cannot be read,
@@ -87,6 +92,13 @@ memory (:func:`_in_memory`); nothing is written.
 is written through :class:`SharedFiles`, which the CLI hands in: a start notes its
 parts, each tick says which starts are followed, and a quiet window that has a change
 to answer gets one typed line. It is always the last of the three locks (D13).
+
+**ADR-045 increment 5 (D3, I5).** The ledger keeps a hundred starts, a task's
+line shows more, so every end is told once more through :attr:`ChainStep.ended`
+where it is recorded (:meth:`ChainStep._record_start`, and a continuation's own
+failure), under the ledger's lock and before the ledger is written. An end may
+so be told twice, when that write fails; whoever listens counts it once
+(``oracle/history``). The look ahead above tells nothing.
 """
 
 from __future__ import annotations
@@ -94,7 +106,7 @@ from __future__ import annotations
 import os
 import sys
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -129,7 +141,7 @@ from .startsession import (
     open_windows,
 )
 from .talk import TYPED_SETTLE, typist
-from .usage import DEFAULT_WEEKLY_MAX, OVER, PlanUsage, hold, spent
+from .usage import DEFAULT_WEEKLY_MAX, OVER, Hold, PlanUsage, hold, spent
 
 LEDGER_FILE = "oracle/chain.json"
 LEDGER_VERSION = 2
@@ -151,6 +163,9 @@ REOPEN_LASTED_SECONDS = 1800
 #: What nobody can settle but the user is said once it has stood this long: a
 #: window that cannot be told or that is beside its job (D22).
 SAID_SECONDS = 600
+#: The kind of the hold a looser setting of the user's own puts on the chain,
+#: beside the weekly usage's two, and the ``limit`` an idle chain names for it.
+UNALLOWED = chain.UNALLOWED
 #: How long an unpaused chain has nothing to follow and nothing open before the
 #: oracle starts its next work (ADR-038 ruling 16).
 IDLE_SECONDS = 600
@@ -345,6 +360,19 @@ def machine_cap(user_config) -> int | None:
     (ADR-038 ruling 13)."""
     cap = (user_config.chain or {}).get("machine_cap")
     return int(cap) if cap else None
+
+
+def unallowed_hold(look: Callable[[], Sequence[str]] | None) -> Hold | None:
+    """The hold of what nobody allowed in the user's own settings, each of
+    ``look``'s in one sentence (ADR-045 D7); ``None`` with nothing found or
+    nobody looking. A list that cannot be read holds too: it is no yes."""
+    try:
+        said = list(look()) if look is not None else []
+    except (InvariantError, OSError, ValueError) as exc:
+        said = [f"Your own settings on this Mac cannot be checked: {exc}."]
+    return Hold(UNALLOWED, " ".join(
+        [*said, "Nothing starts by itself until you put it back, or sign it at the Mac."]
+    )) if said else None
 
 
 def _iso(epoch: float) -> str:
@@ -789,6 +817,25 @@ def greenlight(home: Path, now: float, reading: PlanUsage | None, cap: float) ->
         return {"greenlit": True, "was": held.reason}
 
 
+def type_line(home: Path, nudge: Callable[[str, str], tuple[str, str]], tty: str, text: str,
+              pause: Callable[[float], None] = time.sleep) -> tuple[str, str]:
+    """Type ``text`` under the tab's typist lock, which the page's talk path
+    takes too (ADR-029 D6): one typist per tab. A tab whose lock another
+    typist holds past :data:`talk.TYPIST_WAIT` is not typed into. The one way
+    the watcher's steps type: the chain's, and the questions'
+    (``oracle/questionstep``)."""
+    try:
+        with typist(home, tty):
+            code, detail = nudge(tty, text)
+            if code == "typed":
+                pause(TYPED_SETTLE)
+            return code, detail
+    except StateError as exc:
+        return "busy", str(exc)
+    except Exception as exc:  # noqa: BLE001 - a line that fails is said
+        return "failed", str(exc) or type(exc).__name__
+
+
 # -- the step --------------------------------------------------------------------
 
 
@@ -872,9 +919,18 @@ class ChainStep:
     settings: Callable[[str], ChainSettings] = chain.read_settings
     #: The half second the typist's lock is kept after a line (ADR-029 D6).
     pause: Callable[[float], None] = time.sleep
+    #: The time of an end no caller dates: the user's yield and done.
+    clock: Callable[[], float] = time.time
     #: ``chain.machine_cap``, which holds an idle chain's start (ADR-038 D21);
     #: ``None`` is no cap.
     machine_cap: int | None = None
+    #: What is looser in the user's own settings than they allowed, each in one
+    #: sentence (``domains/macsettings``, ADR-045 I17), asked at each tick and
+    #: before a hand-over's claim. ``None`` is a step built without the watch.
+    unallowed: Callable[[], Sequence[str]] | None = None
+    #: Told when a start has ended: ``(project, start, how, now)``, ``how`` the
+    #: ledger's outcome (``oracle/history.History.note``). ``None`` tells nobody.
+    ended: Callable[[str, Mapping[str, Any], str, float], None] | None = None
 
     def __post_init__(self) -> None:
         self.store = HomeStore(self.home)
@@ -928,10 +984,11 @@ class ChainStep:
     # -- the weekly usage (ruling 10) -------------------------------------
 
     def _usage_hold(self, ledger: dict[str, Any], now: float) -> None:
-        """This tick's hold, once for the machine; a greenlight a newer reading spent goes."""
+        """This tick's hold, once for the machine: the user's own settings first,
+        then the weekly usage; a greenlight a newer reading spent goes."""
         self._held_by_usage = False
-        if self.usage is None:
-            self._hold = None
+        self._hold = unallowed_hold(self.unallowed)
+        if self.usage is None or self._hold is not None:
             return
         reading = self.usage()
         block = _usage_state(ledger)
@@ -1041,6 +1098,9 @@ class ChainStep:
         withheld = choice.reasons[-1] if choice.verdict == chain.WAIT else None
         failed = (state.get("tried") or {}).get("failed", 0)
         spent = failed > inputs.settings.failover
+        limit = choice.limit
+        if limit == chain.WEEKLY_USAGE and self._hold is not None and self._hold.kind == UNALLOWED:
+            limit = UNALLOWED
         idle = state.setdefault("idle", {"since_epoch": None, "said": False})
         if window or withheld or spent:
             idle["since_epoch"] = None
@@ -1048,7 +1108,7 @@ class ChainStep:
             idle["since_epoch"] = now
         since = idle["since_epoch"]
         idle.update(
-            project=name, window=window, withheld=withheld, limit=choice.limit, failed=failed if spent else 0,
+            project=name, window=window, withheld=withheld, limit=limit, failed=failed if spent else 0,
             work=f"{candidate.entry} {candidate.ref}" if candidate.entry else candidate.ref,
             session=_unattended(project, state),
             due_epoch=None if since is None else since + IDLE_SECONDS)
@@ -1135,13 +1195,13 @@ class ChainStep:
             if given is not None:
                 state["tried"] = {**tried, "entries": {**tried["entries"], entry: tries}}
                 then = f"; it is started again after {IDLE_SECONDS // 60} quiet minutes"
-            self._let_go(name, key, ledger, state, current, said, actions, then)
+            self._let_go(name, key, ledger, state, current, said, actions, now, then)
             return
         if policy.counts:
             state["tried"] = {
                 "entries": {e: n for e, n in tried["entries"].items() if e != entry},
                 "failed": tried["failed"] + 1}
-        self._record_start(state, current, detail=detail or why)
+        self._record_start(key, state, current, now, detail=detail or why)
         self._fail(name, key, ledger, state, current, policy.why_failed(why), now, actions,
                    detail=detail)
 
@@ -1425,7 +1485,8 @@ class ChainStep:
         own = _start_with(state, "session", session)
         if own is not None and any(e.id == own.get("entry") and e.state == STARTED
                                    for e in inputs.queue.entries):
-            settling = replace(self, hands=_in_memory(self.hands, inputs.queue), notifier=None)
+            settling = replace(self, hands=_in_memory(self.hands, inputs.queue), notifier=None,
+                               ended=None)
             settling._session_ended(name, key, ledger, state, own, root, now, [])
         return inputs
 
@@ -1444,6 +1505,9 @@ class ChainStep:
         row; with none followed, it is reserved like any other. Returns the
         claim: ``{"id", "entry", "reserved"}``.
         """
+        held = unallowed_hold(self.unallowed)
+        if held is not None:
+            raise _Busy(held.reason)
         actions: list[dict[str, Any]] = []
         self._roots[key] = root
         self._names[key] = name
@@ -1546,17 +1610,17 @@ class ChainStep:
             state = _project(ledger, key)
             current = _claimed(state, claim)
             if current is not None:
-                self._record_start(state, current, detail=detail)
+                self._record_start(key, state, current, now, detail=detail)
                 self._fail(name, key, ledger, state, current, reason, now, actions,
                            detail=detail)
             else:
-                self._continuation_failed(name, key, ledger, state, claim, reason, actions,
-                                          detail)
+                self._continuation_failed(name, key, ledger, state, claim, reason, now,
+                                          actions, detail)
             self.store.write(LEDGER_FILE, ledger)
         self._deliver()
 
-    def _continuation_failed(self, name, key, ledger, state, claim, reason: str, actions,
-                             detail: str | None) -> None:
+    def _continuation_failed(self, name, key, ledger, state, claim, reason: str, now: float,
+                             actions, detail: str | None) -> None:
         """A continuation that never bound: its row and entry failed, one notice."""
         entry = claim.get("entry")
         for start in state["starts"]:
@@ -1564,6 +1628,7 @@ class ChainStep:
                 start["outcome"] = "failed"
                 if detail:
                     start["detail"] = detail
+                self._tell_end(key, start, start, "failed", now)
         if entry is not None:
             try:
                 self.hands.fail(key, entry, reason)
@@ -1639,7 +1704,7 @@ class ChainStep:
         elif window == WINDOW_UNKNOWN and away >= SAID_SECONDS:
             self._lost(name, ledger, current, chain.LOST_UNSTARTED, None, None, actions)
 
-    def _let_go(self, name, key, ledger, state, current, why: str, actions,
+    def _let_go(self, name, key, ledger, state, current, why: str, actions, now: float,
                 then: str = "") -> None:
         """A start no launcher owns any more (ADR-038 D7): its entry queued again
         at its place, the start recorded ``let_go``, one notice. No failure."""
@@ -1652,7 +1717,7 @@ class ChainStep:
                     self.log(f"oracle watch: the chain could not requeue {entry}: {exc}")
             else:
                 self._mark(key, entry, "queued")
-        self._record_start(state, current, outcome=OUTCOME_LET_GO, detail=why)
+        self._record_start(key, state, current, now, outcome=OUTCOME_LET_GO, detail=why)
         _drop(state, current)
         _release(state, current)
         text = (f"{entry} {current.get('ref')} was let go ({why}): back on the queue at its "
@@ -1676,9 +1741,9 @@ class ChainStep:
         elif end == chain.END_DONE:
             self._done(name, key, state, current, actions, root, ledger, now)
         elif end == chain.END_ABANDONED and self._set_aside(root, session):
-            self._yield(name, key, ledger, state, current, None, YIELDED, actions)
+            self._yield(name, key, ledger, state, current, None, YIELDED, actions, now)
         else:
-            self._record_start(state, current, detail=ENDED[end])
+            self._record_start(key, state, current, now, detail=ENDED[end])
             self._fail(name, key, ledger, state, current, ENDED[end], now, actions)
         return True
 
@@ -1904,6 +1969,11 @@ class ChainStep:
             if settings is None:
                 settings = self._chain_settings(root)
             label = row.get("name") or sid
+            if row.get("asks"):
+                # It waits on a question it filed (ADR-045 I8): its silence is no
+                # news, and its hours begin again with the answer.
+                record.update(since_epoch=now, asked_epoch=None, code=None)
+                continue
             if record.get("asked_epoch") is not None:
                 self._health_answer(name, ledger, record, row, label, settings, now, actions)
                 continue
@@ -2034,21 +2104,9 @@ class ChainStep:
     # -- typing a line ----------------------------------------------------------
 
     def _type(self, tty: str, text: str) -> tuple[str, str]:
-        """Type ``text`` under the tab's typist lock, which the page's talk path
-        takes too (ADR-029 D6): one typist per tab. A tab whose lock another
-        typist holds past :data:`talk.TYPIST_WAIT` is not typed into."""
         if self.hands.nudge is None:
             return "failed", "this chain cannot type into a window"
-        try:
-            with typist(self.home, tty):
-                code, detail = self.hands.nudge(tty, text)
-                if code == "typed":
-                    self.pause(TYPED_SETTLE)
-                return code, detail
-        except StateError as exc:
-            return "busy", str(exc)
-        except Exception as exc:  # noqa: BLE001 - a line that fails is said
-            return "failed", str(exc) or type(exc).__name__
+        return type_line(self.home, self.hands.nudge, tty, text, self.pause)
 
     def _send_line(self, line: _Line, now: float, actions) -> None:
         """Type a reserved line outside the lock, then record what happened."""
@@ -2120,7 +2178,7 @@ class ChainStep:
             return False
 
     def _yield(self, name, key, ledger, state, current, to: int | None, why: str,
-               actions) -> str:
+               actions, now: float) -> str:
         """Put a work-free start's entry back on the queue: no failure (D73).
 
         The same entry, ``queued`` at ``to`` or where it stands, through the
@@ -2137,7 +2195,7 @@ class ChainStep:
                     self.log(f"oracle watch: the chain could not requeue {entry}: {exc}")
             else:
                 self._mark(key, entry, "queued")
-        self._record_start(state, current, outcome=OUTCOME_YIELDED, detail=why)
+        self._record_start(key, state, current, now, outcome=OUTCOME_YIELDED, detail=why)
         _drop(state, current)
         _release(state, current)
         where = "at its place" if to is None else f"at position {to}"
@@ -2203,7 +2261,8 @@ class ChainStep:
             mine = _start_with(state, "id", current.get("id"))
             if mine is None:
                 raise _Busy(f"{name}'s chained start moved on while its window closed")
-            said = self._yield(name, key, ledger, state, mine, to, YIELDED_BY_USER, [])
+            said = self._yield(name, key, ledger, state, mine, to, YIELDED_BY_USER, [],
+                               self.clock())
             self.store.write(LEDGER_FILE, ledger)
         actions.append(self._action(name, OUTCOME_YIELDED, "; ".join([*lines, said])))
         return actions
@@ -2221,7 +2280,7 @@ class ChainStep:
             mine = _start_with(state, "entry", entry)
             if mine is None:
                 return None
-            self._record_start(state, mine, outcome="done", detail=reason)
+            self._record_start(key, state, mine, self.clock(), outcome="done", detail=reason)
             _drop(state, mine)
             _release(state, mine)
             self.store.write(LEDGER_FILE, ledger)
@@ -2233,7 +2292,8 @@ class ChainStep:
                                                                root, ledger)):
             self._mark(key, current.get("entry"), "done",
                        reason=self._carried(root, current.get("session")))
-        self._record_start(state, current, outcome="done")
+        self._record_start(key, state, current, self.clock() if now is None else now,
+                           outcome="done")
         _drop(state, current)
         if self.hands.close is not None and now is not None:
             state["landed"].append(self._landing(key, current, root, now))
@@ -2263,7 +2323,7 @@ class ChainStep:
         the entry fails; its window is followed as a landed one's is."""
         landed = (self._landing(key, current, root, now)
                   if self.hands.close is not None else None)
-        self._record_start(state, current, detail=PARTIAL)
+        self._record_start(key, state, current, now, detail=PARTIAL)
         self._fail(name, key, ledger, state, current, PARTIAL, now, actions)
         if landed is not None:
             state["landed"].append(landed)
@@ -2543,15 +2603,36 @@ class ChainStep:
         except InvariantError as exc:
             self.log(f"oracle watch: the chain could not mark {entry} {state}: {exc}")
 
-    @staticmethod
-    def _record_start(state, current, outcome: str = "failed", detail: str | None = None) -> None:
-        for start in reversed(state["starts"]):
-            if isinstance(start, dict) and start.get("id") == current.get("id"):
-                start["outcome"] = outcome
-                start["session"] = current.get("session")
-                if detail:
-                    start["detail"] = detail
-                return
+    def _record_start(self, key: str, state, current, now: float, outcome: str = "failed",
+                      detail: str | None = None) -> None:
+        """How ``current`` ended, on its ``starts`` row and to who listens: the one
+        place every followed start's end passes."""
+        row = next((start for start in reversed(state["starts"])
+                    if isinstance(start, dict) and start.get("id") == current.get("id")), None)
+        if row is not None:
+            row["outcome"] = outcome
+            row["session"] = current.get("session")
+            if detail:
+                row["detail"] = detail
+        self._tell_end(key, current, row, outcome, now)
+
+    def _tell_end(self, key: str, start: Mapping[str, Any], row: Mapping[str, Any] | None,
+                  how: str, now: float) -> None:
+        """Tell :attr:`ended`; what it raises is logged, never the step's.
+
+        ``row``, the start's own in the ledger, says when it began where
+        ``start`` does not: one nobody followed, or a continuation. A start the
+        ledger has forgotten goes by its session, so that two are never one.
+        """
+        if self.ended is None:
+            return
+        began = start.get("at_epoch")
+        told = {**start, "id": start.get("id") or start.get("session"),
+                "at_epoch": _epoch((row or {}).get("at")) if began is None else began}
+        try:
+            self.ended(key, told, how, now)
+        except Exception as exc:  # noqa: BLE001 - a time is lost, never the chain's step
+            self.log(f"oracle watch: when {told.get('entry')} ended could not be kept: {exc}")
 
     # -- notices -----------------------------------------------------------
 

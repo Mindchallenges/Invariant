@@ -147,7 +147,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 from ..core.errors import InvariantError
-from ..core.rules import forbidden_entry
+from ..core.modelline import forbidden_entry
 from .claude_code_telemetry import ClaudeCodeTranscripts, claude_home
 
 if TYPE_CHECKING:
@@ -420,7 +420,7 @@ def require_allowed_model(model: str | None, forbidden=()) -> None:
     The launch half of the user's ruling 4 (DEC_ADR_030_D6): ``model`` is
     given to ``--model`` as one word, so a blank one, one with a line break
     or a space, and one that starts with ``-`` are refused before a plan is
-    built, and so is one ``forbidden`` holds (``core/rules.forbidden_entry``).
+    built, and so is one ``forbidden`` holds (``core/modelline.forbidden_entry``).
     ``None`` is no ``--model`` at all.
     """
     if model is None:

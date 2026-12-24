@@ -1,0 +1,764 @@
+{
+  "$defs": {
+    "About": {
+      "additionalProperties": false,
+      "description": "What a message refers to, which the Mac words: a rule that stops the task with the way chosen past it, or a note left in the documents.",
+      "properties": {
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rule": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "way": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "rule",
+        "way",
+        "note"
+      ],
+      "type": "object"
+    },
+    "Answering": {
+      "additionalProperties": false,
+      "description": "The answers to all questions of a prompt, in their order.",
+      "properties": {
+        "answers": {
+          "items": {
+            "$ref": "#/$defs/Reply"
+          },
+          "type": "array"
+        },
+        "of": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "of",
+        "turn",
+        "answers"
+      ],
+      "type": "object"
+    },
+    "Asked": {
+      "additionalProperties": false,
+      "description": "What a tap on a permission's choice is about to do, before it is done.\n\n``line`` is exactly what is asked for. ``adds`` is the rule an \"always\" adds and ``kept`` where that stands, both null for any other choice. ``run`` are the button's words, and ``turn`` is for this choice alone.",
+      "properties": {
+        "adds": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expires": {
+          "type": "number"
+        },
+        "kept": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "line": {
+          "type": "string"
+        },
+        "run": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "says",
+        "line",
+        "adds",
+        "kept",
+        "run",
+        "turn",
+        "expires"
+      ],
+      "type": "object"
+    },
+    "Asks": {
+      "additionalProperties": false,
+      "description": "One question the agent put in the conversation itself. ``many`` says that several choices may be taken, ``other`` that own words may be written.",
+      "properties": {
+        "choices": {
+          "items": {
+            "$ref": "#/$defs/Choice"
+          },
+          "type": "array"
+        },
+        "header": {
+          "type": "string"
+        },
+        "many": {
+          "type": "boolean"
+        },
+        "other": {
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "header",
+        "many",
+        "other",
+        "choices"
+      ],
+      "type": "object"
+    },
+    "Choice": {
+      "additionalProperties": false,
+      "description": "One way to answer. ``more`` is what it leads to or, on a permission, the choice in the prompt's own words, or null.",
+      "properties": {
+        "more": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "number": {
+          "type": "integer"
+        },
+        "says": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "number",
+        "says",
+        "more"
+      ],
+      "type": "object"
+    },
+    "Choosing": {
+      "additionalProperties": false,
+      "description": "The yes to one asked choice.",
+      "properties": {
+        "choice": {
+          "type": "integer"
+        },
+        "of": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "of",
+        "choice",
+        "turn"
+      ],
+      "type": "object"
+    },
+    "Command": {
+      "additionalProperties": false,
+      "description": "A command that can be sent as a message, and what it does.",
+      "properties": {
+        "command": {
+          "type": "string"
+        },
+        "does": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "command",
+        "does"
+      ],
+      "type": "object"
+    },
+    "Conversation": {
+      "additionalProperties": false,
+      "description": "A conversation as it is now, whole or from where the reader has it.\n\n``turns`` take the place of the turn ``joins`` and of all after it. Where ``joins`` is null they are all there is, and what was drawn before goes. No turns and a ``joins`` is nothing new. ``mark`` goes into the next read, with the key of the last turn. ``earlier`` is what to ask for what is further back, or null. ``unread`` says why the reading stops there, or null. ``task`` is the stop's key, or null where no task belongs to it.",
+      "properties": {
+        "asks": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Prompt"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "boot": {
+          "type": "string"
+        },
+        "commands": {
+          "items": {
+            "$ref": "#/$defs/Command"
+          },
+          "type": "array"
+        },
+        "earlier": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "joins": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mark": {
+          "type": "string"
+        },
+        "may": {
+          "$ref": "#/$defs/May"
+        },
+        "name": {
+          "type": "string"
+        },
+        "of": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        },
+        "sends": {
+          "items": {
+            "$ref": "#/$defs/Sent"
+          },
+          "type": "array"
+        },
+        "task": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tint": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "turn": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "turns": {
+          "items": {
+            "$ref": "#/$defs/Turn"
+          },
+          "type": "array"
+        },
+        "unread": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "of",
+        "task",
+        "project",
+        "name",
+        "tint",
+        "title",
+        "says",
+        "turns",
+        "joins",
+        "mark",
+        "earlier",
+        "unread",
+        "asks",
+        "may",
+        "sends",
+        "commands",
+        "turn",
+        "boot"
+      ],
+      "type": "object"
+    },
+    "Earlier": {
+      "additionalProperties": false,
+      "description": "What was said before a turn, oldest first, and what to ask for the next piece, or null. ``unread`` says why it ends there, or null at the beginning.",
+      "properties": {
+        "earlier": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "turns": {
+          "items": {
+            "$ref": "#/$defs/Turn"
+          },
+          "type": "array"
+        },
+        "unread": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "turns",
+        "earlier",
+        "unread"
+      ],
+      "type": "object"
+    },
+    "May": {
+      "additionalProperties": false,
+      "description": "What can be done from here now. ``why_not`` says why nothing can be written, or why what is asked cannot be answered here, else null. ``hint`` are the words of the empty field.",
+      "properties": {
+        "answer": {
+          "type": "boolean"
+        },
+        "hint": {
+          "type": "string"
+        },
+        "stop": {
+          "type": "boolean"
+        },
+        "why_not": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "write": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "write",
+        "stop",
+        "answer",
+        "why_not",
+        "hint"
+      ],
+      "type": "object"
+    },
+    "Prompt": {
+      "additionalProperties": false,
+      "description": "What the agent waits for: an answer to its questions, or a permission.\n\nA permission has ``line``, exactly what it is asked for, and ``choices``; a question has ``questions``, all answered in one sending.",
+      "properties": {
+        "choices": {
+          "items": {
+            "$ref": "#/$defs/Choice"
+          },
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "question",
+            "permission"
+          ],
+          "type": "string"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "questions": {
+          "items": {
+            "$ref": "#/$defs/Asks"
+          },
+          "type": "array"
+        },
+        "says": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "says",
+        "line",
+        "choices",
+        "questions"
+      ],
+      "type": "object"
+    },
+    "Reply": {
+      "additionalProperties": false,
+      "description": "The answer to one question: its choices by number, own words, or both.",
+      "properties": {
+        "choices": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "other": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "choices",
+        "other"
+      ],
+      "type": "object"
+    },
+    "Sending": {
+      "additionalProperties": false,
+      "description": "A message. With ``about`` the text is what the user adds, and may be empty.",
+      "properties": {
+        "about": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/About"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "of": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "of",
+        "turn",
+        "text",
+        "about"
+      ],
+      "type": "object"
+    },
+    "Sent": {
+      "additionalProperties": false,
+      "description": "What was sent from this device, and what became of it.\n\nIts text is not here: the Mac keeps none. ``until`` is when it can no longer be undone, or null. ``back`` are the words of the button that takes it back, or null, and ``again`` says that it may be sent anew.",
+      "properties": {
+        "again": {
+          "type": "boolean"
+        },
+        "back": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "message",
+            "interrupt",
+            "question",
+            "permission"
+          ],
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "held",
+            "queued",
+            "due",
+            "typed",
+            "delivered",
+            "not_confirmed",
+            "refused",
+            "cancelled",
+            "dropped"
+          ],
+          "type": "string"
+        },
+        "tone": {
+          "enum": [
+            "plain",
+            "warn",
+            "bad"
+          ],
+          "type": "string"
+        },
+        "until": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "state",
+        "says",
+        "tone",
+        "until",
+        "back",
+        "again"
+      ],
+      "type": "object"
+    },
+    "Stopping": {
+      "additionalProperties": false,
+      "description": "The wish that the agent stops what it does now.",
+      "properties": {
+        "of": {
+          "type": "string"
+        },
+        "turn": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "of",
+        "turn"
+      ],
+      "type": "object"
+    },
+    "Turn": {
+      "additionalProperties": false,
+      "description": "One thing said, or the steps an agent took between two of them.\n\n``text`` is as it was written, never markup; for ``steps`` it says how many, and ``steps`` holds a line for each. ``going`` says that the last of them is under way. ``cut`` says that a text was longer than what is here, or that the steps began further back.",
+      "properties": {
+        "at": {
+          "type": "number"
+        },
+        "by": {
+          "enum": [
+            "you",
+            "agent",
+            "steps"
+          ],
+          "type": "string"
+        },
+        "cut": {
+          "type": "boolean"
+        },
+        "going": {
+          "type": "boolean"
+        },
+        "key": {
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "by",
+        "text",
+        "at",
+        "cut",
+        "steps",
+        "going"
+      ],
+      "type": "object"
+    },
+    "Undoing": {
+      "additionalProperties": false,
+      "description": "Taking back what was sent, while it has not gone out.",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "x-owner": "oracle-sessions",
+  "x-routes": [
+    {
+      "answer": {
+        "$ref": "#/$defs/Conversation"
+      },
+      "method": "GET",
+      "path": "/api/v1/conversation",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Earlier"
+      },
+      "method": "GET",
+      "path": "/api/v1/conversation/earlier",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Sent"
+      },
+      "method": "POST",
+      "path": "/api/v1/conversation/send",
+      "request": {
+        "$ref": "#/$defs/Sending"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Sent"
+      },
+      "method": "POST",
+      "path": "/api/v1/conversation/stop",
+      "request": {
+        "$ref": "#/$defs/Stopping"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Sent"
+      },
+      "method": "POST",
+      "path": "/api/v1/conversation/answer",
+      "request": {
+        "$ref": "#/$defs/Answering"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Asked"
+      },
+      "method": "GET",
+      "path": "/api/v1/conversation/choice",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Sent"
+      },
+      "method": "POST",
+      "path": "/api/v1/conversation/choice",
+      "request": {
+        "$ref": "#/$defs/Choosing"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Sent"
+      },
+      "method": "POST",
+      "path": "/api/v1/conversation/undo",
+      "request": {
+        "$ref": "#/$defs/Undoing"
+      }
+    }
+  ]
+}

@@ -94,6 +94,10 @@ ADR-044: D1 and D2
    :part_of: DEC_ADR_044
    :affects: COMP_CORE_RULES
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045_I13`: the texts are read through ADR-045
+   :ref:`ruling 37 <adr-045-ruling-37>`: a pass, an inspection, a finding, a checkpoint, a
+   house rule, the agent. So are D3's and D8's.
+
    *Design reading*; the approved mockup draws several of these texts
    (:ref:`ruling 7 <adr-044-ruling-7>`). The text is the same wherever it is
    shown, and every line below but *How* is a plain-word field, held to

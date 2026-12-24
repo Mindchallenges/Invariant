@@ -78,6 +78,13 @@ confirmed by the one rule that appeared in the window's Claude settings
 (``SessionTalk.rules``), which is handed to ``rules_book``, the phone-rule list
 (``oracle/phonerules``).
 
+**Read in pieces** (ADR-045 I15). An entry may carry a ``key``, the host's own
+name for it, and a conversation a ``before``, the key its older entries are
+asked from with ``SessionTalk.earlier``. :func:`capped` is the one place an
+entry's text is cut, for both pages. A send that is queued for a window whose
+process has ended is refused rather than kept for ever, where the CLI hands
+in ``alive`` (D7: "its attention record and its pid").
+
 **Fail closed.** A host stops its read at an entry it cannot read and returns
 only what is newer (``unreadable`` says why). What is newer stands; anything
 the rule would need from further back is not guessed at. An entry of a role
@@ -177,6 +184,10 @@ class Conversation(Protocol):
     @property
     def unreadable(self) -> Unreadable | None: ...
 
+    # And, since ADR-045 I15, ``before`` and ``whole``, each entry its ``key``
+    # and a tool call whether it is ``open``. They are read with a default, so
+    # a host that has none is still read, as one piece.
+
 
 class Look(Protocol):
     """One look at a window's tab (ADR-029 D6): a digest of what it shows and
@@ -236,9 +247,18 @@ class SessionTalk(Protocol):
     ``Unreadable``; ``remove_rule`` takes one rule out of the file it is in
     and answers ``(code, detail)``, ``removed`` or ``gone`` when it is not
     there.
+
+    ADR-045 I15 adds ``earlier``, at most :data:`CONVERSATION_ENTRIES` entries
+    before the one with a key, as a :class:`Conversation`, or ``None`` when
+    the window has no such entry any more; and ``commands``, the commands the
+    page lists after a slash, each ``(command, what it does)``.
     """
 
     def conversation(self, host: TalkHost) -> Conversation: ...
+
+    def earlier(self, host: TalkHost, before: str) -> Conversation | None: ...
+
+    def commands(self, host: TalkHost) -> Sequence[tuple[str, str]]: ...
 
     def quiet(self, host: TalkHost) -> Look | Unreadable: ...
 
@@ -314,6 +334,15 @@ class Turns:
         return {"turns": list(self.turns), "unreadable": self.unreadable}
 
 
+def capped(entry: Entry) -> tuple[str, bool]:
+    """An entry's text within this module's caps, whatever the host did, and
+    whether it was cut; a tool call's line only ends in an ellipsis."""
+    text = entry.text
+    if entry.role == ROLE_TOOL:
+        return (text[: TOOL_LINE_CAP - 1] + "…" if len(text) > TOOL_LINE_CAP else text), False
+    return text[:ENTRY_TEXT_CAP], bool(entry.cut) or len(text) > ENTRY_TEXT_CAP
+
+
 def turns(conversation: Conversation) -> Turns:
     """The newest :data:`CONVERSATION_ENTRIES` entries, each capped again.
 
@@ -328,11 +357,7 @@ def turns(conversation: Conversation) -> Turns:
         if entry.role not in ROLES:
             stopped = True
             break
-        cap = TOOL_LINE_CAP if entry.role == ROLE_TOOL else ENTRY_TEXT_CAP
-        text = entry.text
-        cut = entry.role != ROLE_TOOL and (bool(entry.cut) or len(text) > cap)
-        if len(text) > cap:
-            text = text[: cap - 1] + "…" if entry.role == ROLE_TOOL else text[:cap]
+        text, cut = capped(entry)
         shown.append({"role": entry.role, "text": text, "at": entry.at, "cut": cut})
     return Turns(tuple(reversed(shown)), stopped)
 
@@ -518,7 +543,9 @@ class Fingerprint:
     asking: bool = False
 
 
-def _live_host(row: Mapping[str, Any]) -> dict[str, Any] | None:
+def live_host(row: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The window a row's conversation is read from and typed into: the current
+    one, else its first, while it is known to be alive."""
     hosts = [h for h in row.get("hosts") or [] if isinstance(h, dict)]
     host = next((h for h in hosts if h.get("current")), hosts[0] if hosts else None)
     if not host or host.get("alive") is not True:
@@ -559,7 +586,7 @@ def host_ready(host: Mapping[str, Any]) -> bool:
 
 def fingerprint(row: Mapping[str, Any] | None) -> Fingerprint | None:
     """The fingerprint of a document row's live window, ``None`` without one."""
-    host = _live_host(row or {})
+    host = live_host(row or {})
     if host is None:
         return None
     record = host.get("attention") if isinstance(host.get("attention"), dict) else {}
@@ -732,7 +759,9 @@ class Talker:
     reads one window's record (:func:`read_attention`); ``typist`` holds a
     tab's lock (:func:`typist`); ``alert`` says a send was not confirmed,
     naming its project and session; ``paired`` whether a device is still
-    paired; ``rules_book`` records an always's rule on the phone-rule list;
+    paired; ``alive`` whether a process still runs, without which a queued send
+    waits as long as the record says its turn goes on;
+    ``rules_book`` records an always's rule on the phone-rule list;
     ``inputs`` the input kinds' strategies (:data:`INPUTS`). ``spawn`` runs a
     delivery and ``background`` the loop.
     """
@@ -744,6 +773,7 @@ class Talker:
     typist: Callable[[str], Any] | None = None
     alert: Callable[[str, str], None] | None = None
     paired: Callable[[str], bool] | None = None
+    alive: Callable[[int], bool] | None = None
     #: Records an always's rule on the phone-rule list (D53, ``oracle/phonerules``).
     rules_book: Callable[[dict[str, Any]], Any] | None = None
     #: Each input kind's strategy (D56): what is checked at the tap and how
@@ -1022,6 +1052,7 @@ class Talker:
                 start.append((send, False))
             else:
                 self._queue(send)
+        ended += self._left_behind()
         for send in self._queued_heads(now):
             record = self.attention(send.project, send.fp.host)
             if not attention_ready(record):
@@ -1042,6 +1073,24 @@ class Talker:
                 self._inflight.add(send.fp.host)
             self.spawn(lambda s=send, m=now_mode: self._deliver(s, m))
         self._trim()
+
+    def _left_behind(self) -> list[Send]:
+        """The queued sends whose window's process has ended, refused. No turn of it ends
+        any more, so its record alone would keep them waiting for ever."""
+        with self._lock:
+            queued = [s for s in self._sends.values() if s.state == QUEUED]
+        gone = [s for s in queued if s.fp.pid is not None and not self._runs(s.fp.pid)]
+        with self._lock:
+            gone = [s for s in gone if s.state == QUEUED]
+            for send in gone:
+                self._end(send, REFUSED, WHY_GONE)
+        return gone
+
+    def _runs(self, pid: int) -> bool:
+        try:
+            return self.alive is None or bool(self.alive(pid))
+        except Exception:  # noqa: BLE001 - unknown is not ended
+            return True
 
     def _paired(self, device: str) -> bool:
         try:
@@ -2022,6 +2071,16 @@ class RecordingTalk:
         self.rule_sets: list[Any] = []
         self.removed: list[tuple[str, str]] = []
         self.remove_code = "removed"
+        #: What ``earlier`` reads per host id and key, and the commands it lists.
+        self.older: dict[tuple[str, str], Any] = {}
+        self.listed: tuple[tuple[str, str], ...] = ()
+
+    def earlier(self, host: TalkHost, before: str) -> Any:
+        self.asked.append(host.host_id)
+        return self.older.get((host.host_id, before))
+
+    def commands(self, host: TalkHost) -> tuple[tuple[str, str], ...]:
+        return self.listed
 
     def conversation(self, host: TalkHost) -> Any:
         self.asked.append(host.host_id)

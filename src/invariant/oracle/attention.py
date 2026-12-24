@@ -10,7 +10,8 @@ One document per host session, ``<state_root>/attention/<host-id>.json``::
      "degraded": {"event", "error", "since"} | null,
      "background": {"<task id>": {"kind": "agent|command", "since"}} | null,
      "prompts": 3 | null, "prompted": "<iso>" | null,
-     "received": {"kind": "message|question", "hash": "<sha256>", "at": "<iso>"} | null}
+     "received": {"kind": "message|question", "hash": "<sha256>", "at": "<iso>"} | null,
+     "heard": [{"hash": "<sha256>", "at": "<iso>"}] | null}
 
 It answers the questions the session record cannot: is this host sitting on a
 permission prompt, did its last turn end on a refusal, is it still alive, is
@@ -67,6 +68,11 @@ as well, which is how a send overtaken there reads as not confirmed. A
 question the person answered records the hash of its answers the same way,
 of the kind ``question`` (ADR-029 D43).
 
+**What was heard** (ADR-045 I8): ``heard`` is the same hash and time of the
+last :data:`HEARD_LIMIT` prompts, newest last. A question answered in its
+window counts only where the words the agent hands in are among them, later
+than the question; ``received`` alone would forget them at the next prompt.
+
 **Keys this build does not know are kept** (the BUG_061 contract), and a record
 that cannot be read is replaced by the next write rather than wedging its host:
 it is derived state, and the next event re-derives it.
@@ -113,6 +119,9 @@ BACKGROUND_KINDS = (BACKGROUND_AGENT, BACKGROUND_COMMAND)
 #: without hearing any finish has lost track already; the oldest go first.
 BACKGROUND_LIMIT = 32
 
+#: How many of a window's last prompts are kept as heard.
+HEARD_LIMIT = 20
+
 #: A host id becomes a file name, so only a plain name is accepted: no
 #: separator, no leading dot, bounded length.
 _HOST_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
@@ -144,6 +153,7 @@ class AttentionRecord(PreservesUnknownKeys):
     prompts: int | None = None
     prompted: str | None = None
     received: dict[str, Any] | None = None
+    heard: list[dict[str, Any]] | None = None
     _extra: dict[str, Any] = field(default_factory=dict)
 
 
@@ -494,6 +504,8 @@ def _spoke(record: AttentionRecord, now: str, received: str | None) -> None:
     record.prompted = now
     if received:
         record.received = {"kind": RECEIVED_MESSAGE, "hash": received, "at": now}
+        heard = record.heard if isinstance(record.heard, list) else []
+        record.heard = [*heard, {"hash": received, "at": now}][-HEARD_LIMIT:]
 
 
 def _notified(record: AttentionRecord, now: str, tasks: Iterable[str]) -> None:

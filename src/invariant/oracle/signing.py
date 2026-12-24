@@ -96,6 +96,10 @@ class SigningPage:
         self.write = write
         #: Records an approval as a confirmed action (DEC_ADR_009_D1, ADR-037 D12).
         self.audit = audit
+        #: Is a request's run one of the page's own, whose user is looking at it
+        #: already (ADR-045 I18)? Then it has no card. The feature that begins
+        #: such runs says so; one that only claims a run is shown.
+        self.looked_at: Callable[[str | None], bool] = lambda run: False
 
     def _now(self) -> int:
         return int(self.clock())
@@ -112,12 +116,12 @@ class SigningPage:
         registration is named (ADR-043 increment 2)."""
         if rp_id is None:
             return {"available": False, "line": WORDS["signing_http"],
-                    "requests": [self._request(r) for r in self.desk.open_requests(self._now())],
+                    "requests": [self._request(r) for r in self._open()],
                     "pending": [], "signers": 0, "registered": []}
         signers = self.signers()
         registered_keys = {s.key_id for s in signers}
         requests = []
-        for request in self.desk.open_requests(self._now()):
+        for request in self._open():
             requests.append({
                 **self._request(request), "rp_id": request.rp_id,
                 # A revoked key is no key to offer (ADR-037 D13).
@@ -129,6 +133,10 @@ class SigningPage:
         registered = [{"name": s.name, "added": s.added} for s in signers]
         return {"available": True, "line": "", "requests": requests, "pending": pending,
                 "signers": len(signers), "registered": registered}
+
+    def _open(self) -> list[SigningRequest]:
+        return [request for request in self.desk.open_requests(self._now())
+                if not self.looked_at(request.run)]
 
     def _request(self, request: SigningRequest) -> dict[str, Any]:
         """What the page shows of one open request, wherever it is read: the

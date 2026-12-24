@@ -1,0 +1,40 @@
+.whole {
+  display: grid;
+  gap: var(--gap-tight);
+  grid-template-columns: minmax(0, 1fr);
+  justify-self: stretch;
+}
+
+.label {
+  font-weight: var(--weight-700);
+}
+
+/* Never below 16 px: an iPhone zooms the page into a smaller one. */
+.field {
+  background: var(--color-bg);
+  border: thin solid var(--color-edge);
+  border-radius: var(--radius-card);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--type-row-most);
+  min-height: var(--button-height);
+  padding: 0 var(--gap);
+  width: 100%;
+}
+
+.beside {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+  min-width: 0;
+}
+
+.beside .label {
+  font-weight: inherit;
+}
+
+.beside .field {
+  max-width: 100%;
+  width: auto;
+}

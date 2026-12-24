@@ -104,7 +104,8 @@ and said. ``--dry-run`` chooses from the same answer; a hand-over that
 starts nothing writes nothing, and the step's next tick settles the entry. A
 live session with no deliverable open is refused (exit 2): it
 lands first. Withheld: the user's pause, the weekly-usage hold
-(``chain.weekly_usage_max``, ``oracle chain greenlight``), and, only where set,
+(``chain.weekly_usage_max``, ``oracle chain greenlight``), a setting of the user's own
+that was loosened with nobody's word (:need:`DEC_ADR_045_I17`), and, only where set,
 ``oracle.chain.daily_cap``, ``chain.machine_cap`` and a closed
 ``oracle.chain.hours`` window. Any of them, or nothing runnable, keeps the
 window open with one notice and one line typed into it, and records the

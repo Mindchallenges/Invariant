@@ -14,6 +14,7 @@ import os
 import stat
 
 import pytest
+from web_seams import builds_seam, speech_seam  # noqa: F401
 
 from invariant.cli.main import main
 from invariant.core.errors import StateError, UsageError

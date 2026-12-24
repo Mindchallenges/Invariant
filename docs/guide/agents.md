@@ -107,6 +107,18 @@ calling Claude session must do around it. Two of them matter to you directly:
    it marks none — it will not guess which line of a checklist a diff
    discharged.
 
+## When they need your decision
+
+An agent that needs a decision only you can take files it whole, with
+`invariant ask file`: what it is about, why now, the choices with what each leads
+to, and which one it recommends. You get a notice and answer where you are, on your
+phone or in the agent's window. The agent does everything your answer cannot change,
+then waits. Its session cannot merge while a question of its own is open or your
+answer unread.
+
+An answer is not a signature. Where a rule needs yours, the agent asks for that
+separately, as below.
+
 ## When they need your ruling
 
 A finding on a rule you own (`Owner: user` in `invariant guidelines show`)

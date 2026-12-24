@@ -23,7 +23,11 @@
    (``leg_unjudged``: owed or unfilled, neither still broken nor recovered),
    and each owed leg's run read back through the committed records
    (``owed_legs``, an ``OwedLeg``: since when, and the date it last passed)
-   (:need:`DEC_ADR_041_I3`)
+   (:need:`DEC_ADR_041_I3`); and one ecosystem's suite in a sweep
+   (``SuiteRun``, ``patterns.rst#domain.value-object``), the record's additive
+   ``suites``, ``SweepRecord.suite`` for any of them, ``last_run_of``, the last
+   sweep that ran one, ``suite_diff`` and ``without_a_run``
+   (:need:`DEC_ADR_045_I3`)
 
    **Never does:** Run anything; file or commit anything; decide which file the
    floor holds (that is ``core/rules``' ``sweep_below_floor``)

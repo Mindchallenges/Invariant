@@ -41,6 +41,14 @@ person runs it; the engine judges the evidence it leaves, not what started it.
        share, as long as it takes, and gives it back when it is over
        (ADR-046 D18), so a sweep and other projects' runs come one after
        the other. What it waits for is said on stderr.
+       After the primary's suite each further declared ecosystem's runs the
+       same way, with its own command, adapter and result folder
+       (DEC_ADR_045_I3). It is compared with the last sweep that ran that
+       suite, so its first run files nothing; its reds are filed like the
+       primary's, one whose tests have no names as suite:red:<ecosystem>, and
+       the cap of 20 counts each ecosystem by itself. One that could not be
+       started (no command, or its tools are not installed) is recorded as
+       not run, with the reason, files nothing and costs the primary nothing.
 
        Where the guidelines ruleset's plugins map names a plug-in, the
        removal matrix runs after the suite (ADR-033 D16, D19,
@@ -108,8 +116,9 @@ names a plug-in and a removal selector is set, on a last sweep that recorded
 no removal matrix (DEC_ADR_033_I4), and, where the manifest declares
 ``targets``, on a last sweep that recorded no ``builds`` and on each leg owed
 for longer than ``cadence_days + grace_days``, naming the target, the leg and
-the date it last passed or "never passed" (DEC_ADR_041_I3); the manifest
-refuses it at ``block`` or ``ask``.
+the date it last passed or "never passed" (DEC_ADR_041_I3), and on each declared
+ecosystem whose suite the last sweep did not run, with the reason
+(DEC_ADR_045_I3); the manifest refuses it at ``block`` or ``ask``.
 
 .. comp:: The sweep commands
    :id: COMP_CMD_SWEEP

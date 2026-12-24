@@ -135,7 +135,8 @@ class TestTestFileRecognition:
 
     def test_node_knows_its_own_conventions(self):
         adapter = get_adapter("node")
-        for path in ("src/a.test.ts", "src/a.spec.tsx", "__tests__/a.ts"):
+        for path in ("src/a.test.ts", "src/a.spec.tsx", "__tests__/a.ts",
+                     "scripts/a.test.mjs", "scripts/a.spec.cjs", "a.test.mts", "a.spec.cts"):
             assert adapter.is_test_file(Path(path)) is True, path
         assert adapter.is_test_file(Path("src/latest.ts")) is False
 

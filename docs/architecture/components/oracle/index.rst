@@ -1,7 +1,7 @@
 The oracle's modules
 ====================
 
-One page per module of ``oracle/``.
+One page per module of ``oracle/``, or per family of modules that change together.
 
 .. toctree::
    :maxdepth: 1
@@ -43,3 +43,16 @@ One page per module of ``oracle/``.
    reaper
    chainview
    usage
+   contract
+   appapi
+   reads
+   history
+   slots
+   lines
+   deeds
+   speech
+   conversations
+   documents
+   questions
+   settings
+   scan-hosts

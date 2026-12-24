@@ -42,7 +42,8 @@ IDENTITY = "example.org/acme/widgets"
 
 #: Every command that files a signing request (cli/main, domains/queue).
 RULING_COMMANDS = ("guidelines except", "guidelines loosen", "guidelines retire",
-                   "guidelines add", "guidelines adopt", "guidelines plugins essential",
+                   "guidelines add", "guidelines amend", "guidelines adopt",
+                   "guidelines plugins essential",
                    "guidelines plugins approve", "override", "queue add", "queue model",
                    "session next")
 

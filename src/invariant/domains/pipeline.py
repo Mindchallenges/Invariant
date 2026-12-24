@@ -28,11 +28,12 @@ from pathlib import Path
 from typing import Any
 
 from ..adapters import get_adapter
-from ..core import builds, git, lints, needs
+from ..core import builds, git, lints, needs, suites
 from ..core import steps as steps_reader
 from ..core.errors import (
     GateFailure,
     InvariantError,
+    ManifestError,
     StateError,
     TransitionError,
     UsageError,
@@ -64,6 +65,7 @@ from ..core.rules import (
     rule_spec,
     ruleset_pin,
     session_change,
+    touched_sources,
     user_overturn,
 )
 from ..core.stats import Usage, WatermarkSource
@@ -271,24 +273,50 @@ def joined_selectors(adapter, selectors: Sequence[str]) -> str:
     return joined
 
 
-def ecosystem_of(manifest, selectors: Sequence[str]) -> str:
+def _refuse_undeclared(declared: Sequence[str], ecosystem: str) -> None:
+    """Stop a run asked for by an ecosystem the project does not declare."""
+    if ecosystem not in declared:
+        raise UsageError(
+            f"the project does not declare the ecosystem {ecosystem!r} "
+            f"(project.ecosystems: {', '.join(declared)}); nothing was run"
+        )
+
+
+def _claims(declared: Sequence[str], selector: str) -> list[str]:
+    """The declared ecosystems whose adapter claims ``selector``."""
+    return [eco for eco in declared if get_adapter(eco).owns_selector(selector)]
+
+
+def ecosystem_of(manifest, selectors: Sequence[str], named: str | None = None) -> str:
     """The declared ecosystem a run belongs to, or a refusal (ADR-013 D2, D3).
 
-    A run with no selector, and every run in a single-ecosystem project, is
-    the primary's. Otherwise each selector goes to the one declared adapter
-    that claims it (:meth:`Adapter.owns_selector`), and to the primary when
-    none does. Two adapters claiming one selector, or selectors landing in two
+    ``named`` is the one the caller asked for (``--ecosystem``): it must be
+    declared, and a selector only another ecosystem claims is refused. With
+    none named, a run with no selector, and every run in a single-ecosystem
+    project, is the primary's. Otherwise each selector goes to the one declared
+    adapter that claims it (:meth:`Adapter.owns_selector`), and to the primary
+    when none does. Two adapters claiming one selector, or selectors landing in two
     ecosystems, are refused having run nothing: one run per ecosystem would
     leave ``test.all_pass`` reading only the last of them, the trap BUG_031
     refused.
     """
     declared = manifest.declared_ecosystems
+    if named is not None:
+        _refuse_undeclared(declared, named)
+        for selector in selectors:
+            claims = _claims(declared, selector)
+            if claims and named not in claims:
+                raise UsageError(
+                    f"{selector} belongs to {', '.join(claims)}, and the run was asked "
+                    f"for {named}. Nothing was run and nothing was recorded."
+                )
+        return named
     primary = declared[0]
     if not selectors or len(declared) == 1:
         return primary
     owned: dict[str, list[str]] = {}
     for selector in selectors:
-        claims = [eco for eco in declared if get_adapter(eco).owns_selector(selector)]
+        claims = _claims(declared, selector)
         if len(claims) > 1:
             raise UsageError(
                 f"{selector} is claimed by more than one declared ecosystem "
@@ -310,6 +338,21 @@ def ecosystem_of(manifest, selectors: Sequence[str]) -> str:
             "the whole of it."
         )
     return next(iter(owned))
+
+
+class SuiteNotMeasured(UsageError):
+    """A whole run that ended with nothing to record: no test ran, or no file
+    was measured.
+
+    A change is refused with it. A sweep that asks several ecosystems keeps one
+    such suite as what it was and goes on, so it is told how the run exited and
+    what the adapter read of it.
+    """
+
+    def __init__(self, message: str, *, exit_code: int, outcome: Any) -> None:
+        super().__init__(message)
+        self.exit_code = exit_code
+        self.outcome = outcome
 
 
 @dataclass(frozen=True)
@@ -398,11 +441,13 @@ def measure_coverage(
                 "  Usually a build or launch failure rather than a coverage "
                 "problem — read the build output first."
             )
-        raise UsageError(
+        raise SuiteNotMeasured(
             "the coverage run executed no tests, so its measurement "
             "describes nothing.\n"
             f"  command: {command}\n"
-            f"  exit: {proc.returncode}\n" + hint
+            f"  exit: {proc.returncode}\n" + hint,
+            exit_code=proc.returncode,
+            outcome=outcome,
         )
 
     if not measured:
@@ -412,7 +457,7 @@ def measure_coverage(
         # had in fact succeeded — and the failure was twice attributed to
         # the suite, and once to an imagined race, before anyone looked at
         # the reporting tool.
-        raise UsageError(
+        raise SuiteNotMeasured(
             "the coverage run produced no per-file measurements.\n"
             f"  command: {report_command or command}\n"
             f"  exit: {report_exit}\n"
@@ -424,7 +469,9 @@ def measure_coverage(
                 else ""
             )
             + "  Recording an empty result would make the gate pass on a "
-            "measurement that never happened, so nothing was recorded."
+            "measurement that never happened, so nothing was recorded.",
+            exit_code=proc.returncode,
+            outcome=outcome,
         )
     return Measurement(
         command=command,
@@ -494,6 +541,58 @@ def _tested_tree(signed: dict | None, was: _Loose, now: _Loose) -> dict | None:
         return signed
     moved = {name for name, _blob in {*was.items()} ^ {*now.items()}}
     return {**signed, "dirty": dict(was), "moved": sorted(moved)}
+
+
+def _vouched(entry: Mapping[str, Any], where: Path) -> tuple[dict[str, Any], list[str]]:
+    """What one ecosystem's coverage run was, as the receipt tells it, and each
+    reason it does not vouch for the tree as it is now. ``where`` stands in for
+    a record that names no tree."""
+    run, reasons = entry["run"], []
+    told: dict[str, Any] = {
+        "command": run.get("command"),
+        "scope": run.get("scope"),
+        "executed": run.get("executed"),
+        "failed": run.get("failed"),
+        "coverage": dict(entry["files"]),
+    }
+    tree = run.get("tree")
+    if not isinstance(tree, Mapping) or not tree.get("before"):
+        reasons.append(
+            "the coverage run on record carries no tree signature (recorded "
+            "outside a git repository, or before ADR-026), so it vouches for "
+            "no tree"
+        )
+    else:
+        root = Path(str(tree.get("root") or where))
+        told.update(root=str(root), commit=tree.get("commit"), tree=tree.get("before"))
+        held = (tree.get("commit"), tree.get("before")) == (
+            tree.get("commit_after"), tree.get("after")
+        )
+        if not held:
+            reasons.append(
+                "the tree moved during the coverage run (an edit, a commit, or "
+                "an output the run wrote that git does not ignore), so the run "
+                "may not have measured the tree it left"
+            )
+        now = git.tree_signature(root)
+        if now is None:
+            reasons.append(f"git cannot say which tree {root} holds now")
+        elif now[0] != tree.get("commit"):
+            reasons.append(
+                f"the tree has moved since the coverage run: commit "
+                f"{str(tree.get('commit'))[:12]} is now {now[0][:12]}"
+            )
+        elif now[1] != tree.get("before"):
+            reasons.append(
+                "the tree has moved since the coverage run: an uncommitted or "
+                "untracked file was added, edited or deleted after it"
+            )
+    if not run.get("suite_passed"):
+        reasons.append(
+            f"the coverage run's suite did not pass "
+            f"({run.get('failed')} failed, exit {run.get('exit_code')})"
+        )
+    return told, reasons
 
 
 def _scope(selectors: Sequence[str]) -> str:
@@ -1462,11 +1561,108 @@ class PipelineDomain:
         """
         return fresh_bundle(Path(self.store.root) / "coverage" / f"{session_id}.{kind}.xcresult")
 
+    def _suite_bundle(self, session_id: str, kind: str, ecosystem: str) -> Path:
+        """:meth:`_fresh_bundle` for a suite: a further ecosystem's is its own,
+        so running it does not clear what the primary's run just wrote."""
+        further = ecosystem != self.manifest.primary_ecosystem
+        return self._fresh_bundle(session_id, f"{kind}-{ecosystem}" if further else kind)
+
+    # -- every ecosystem's suite (DEC_ADR_045_I3) ----------------------
+
+    def run_test_suites(
+        self,
+        session_id: str,
+        phase: str | None = None,
+        selectors: Sequence[str] | None = None,
+        cwd: Path | None = None,
+        ecosystem: str | None = None,
+    ) -> list[dict]:
+        """:meth:`run_tests` for each ecosystem asked for, one record each.
+
+        With no selector and no ``ecosystem`` that is every declared one, in
+        declared order: whoever asks for the whole suite means all of it.
+        """
+        return self._each_suite(
+            "test_one" if any(selectors or ()) else "test", selectors, ecosystem,
+            lambda eco: self.run_tests(
+                session_id, phase=phase, selectors=selectors, cwd=cwd, ecosystem=eco
+            ),
+        )
+
+    def run_coverage_suites(
+        self,
+        session_id: str,
+        cwd: Path | None = None,
+        selectors: Sequence[str] | None = None,
+        ecosystem: str | None = None,
+    ) -> list[dict]:
+        """:meth:`run_coverage` for each ecosystem asked for, as
+        :meth:`run_test_suites` runs the tests. One whose adapter says it has
+        nothing to cover (ADR-015 D1) is left out of the whole."""
+        return self._each_suite(
+            "coverage_one" if any(selectors or ()) else "coverage", selectors, ecosystem,
+            lambda eco: self.run_coverage(
+                session_id, cwd=cwd, selectors=selectors, ecosystem=eco
+            ),
+            asks=lambda eco: get_adapter(eco).coverage_applicable,
+        )
+
+    def _each_suite(
+        self,
+        name: str,
+        selectors: Sequence[str] | None,
+        ecosystem: str | None,
+        run: Callable[[str], dict],
+        asks: Callable[[str], bool] = lambda _eco: True,
+    ) -> list[dict]:
+        """``run`` for each ecosystem asked for, going on after a red one.
+
+        One alone is ``run`` as it is. With several, a missing ``name``
+        command is refused before anything runs, and a suite that could not be
+        recorded (a build that fell over, say) is refused once the others have
+        run: they were asked for too, and what they showed is kept. ``asks``
+        says which ecosystems the whole takes in, where not every one is.
+        """
+        selectors = [s for s in (selectors or ()) if s]
+        if selectors or ecosystem is not None:
+            return [run(ecosystem_of(self.manifest, selectors, ecosystem))]
+        declared = self.manifest.declared_ecosystems
+        whole = [eco for eco in declared if asks(eco)] or declared
+        if len(whole) == 1:
+            return [run(whole[0])]
+        missing = [
+            self.manifest.command_key(name, eco)
+            for eco in whole
+            if not self.manifest.command_template(name, eco)
+        ]
+        if missing:
+            raise UsageError(
+                f"every ecosystem's whole suite was asked for, and there is no command "
+                f"for: {', '.join(missing)}. Set it, or run one ecosystem alone with "
+                "--ecosystem <name>. Nothing was run and nothing was recorded."
+            )
+        records: list[dict] = []
+        told: list[str] = []
+        refused = False
+        for eco in whole:
+            try:
+                record = run(eco)
+            except (UsageError, ManifestError) as exc:
+                refused = True
+                told.append(f"{eco} was not recorded: {exc}")
+            else:
+                records.append(record)
+                told.append(f"{eco} ran and is recorded: {describe_run(record)}")
+        if refused:
+            raise UsageError("not every ecosystem's suite was recorded.\n" + "\n".join(told))
+        return records
+
     def run_coverage(
         self,
         session_id: str,
         cwd: Path | None = None,
         selectors: Sequence[str] | None = None,
+        ecosystem: str | None = None,
     ) -> dict:
         """Run the configured coverage command and record what it measured.
 
@@ -1480,11 +1676,13 @@ class PipelineDomain:
         ``selectors`` runs ``commands.coverage_one`` instead, the scoped
         sibling (ADR-010): the figure is a lower bound, and the record says the
         run was scoped so no gate reads it as a whole-scheme measurement.
+        One run of one ecosystem: ``ecosystem`` names it, or
+        :func:`ecosystem_of` says whose it is.
         """
         pipeline = self.require(session_id)
         root = Path(cwd or self.manifest.root)
         selectors = [s for s in (selectors or ()) if s]
-        ecosystem = ecosystem_of(self.manifest, selectors)
+        ecosystem = ecosystem_of(self.manifest, selectors, ecosystem)
         adapter = get_adapter(ecosystem)
 
         # A per-run path, supplied here rather than configured. Writing a
@@ -1501,7 +1699,7 @@ class PipelineDomain:
                     "configured or supplied by the adapter. Nothing was run."
                 )
             extra["selector"] = joined_selectors(adapter, selectors)
-        bundle = self._fresh_bundle(session_id, "coverage")
+        bundle = self._suite_bundle(session_id, "coverage", ecosystem)
         command = self.manifest.command_for(
             "coverage_one" if selectors else "coverage",
             ecosystem,
@@ -1520,7 +1718,47 @@ class PipelineDomain:
         signed = _signed_tree(root, before, git.tree_signature(root))
         outcome = run.outcome
 
-        self.record_coverage(session_id, run.measured)
+        # The suite's state at the moment of measurement, kept with it. A file
+        # at 100% measured on a run where twelve tests failed is a different
+        # fact from the same number measured on a green run, and the record
+        # should not flatten them into one.
+        self.record_coverage(session_id, run.measured, ecosystem=ecosystem, run={
+            # The resolved command, as test_runs already records. Without it,
+            # a reader of this evidence cannot tell WHICH run produced the
+            # numbers — scoped or whole-suite, which simulator, which flags —
+            # and that ambiguity is not recoverable later. A peer hit exactly
+            # that: unable to tell whether an annotation was missing because
+            # nothing was recorded or because nothing needed annotating.
+            "command": command,
+            # And said outright, because a held path under a sweep cadence
+            # owes a FULL run, and a command string is not a reliable answer
+            # to "was this one" (ADR-010 D1, D8).
+            "selectors": list(selectors),
+            "scope": _scope(selectors),
+            # Whose command ran and whose adapter read it (ADR-013 D2).
+            "ecosystem": ecosystem,
+            "executed": outcome.total,
+            "failed": outcome.failed,
+            "exit_code": run.exit_code,
+            # Kept apart on purpose. One number used to stand for both, and
+            # which one it stood for depended on which command the shell
+            # happened to finish with — so the evidence could not answer "did
+            # the suite fail, or did the reader fail?" at all.
+            "report_command": run.report_command,
+            "report_exit_code": run.report_exit,
+            "suite_passed": outcome.passed,
+            # A hazard on the measuring run travels with the measurement. Exit
+            # 65 can mean whole suites never ran, which makes coverage
+            # UNDERSTATED — and an understated number is still a number
+            # somebody will act on. Annotating beats silently trusting, for the
+            # same reason TestResult.trustworthy is narrower than passed.
+            "hazards": [h.id for h in outcome.hazards],
+            # Split at record time, because the reader of the evidence cannot
+            # re-derive it: the adapter knows which way each hazard bends a
+            # measurement, the rule does not.
+            "overstating_hazards": [h.id for h in outcome.hazards if h.may_overstate],
+            "tree": signed,
+        })
 
         # A coverage run IS a test run — it runs the suite. Not recording it
         # left `test.all_pass` reading the last `pipeline test` entry, which
@@ -1538,54 +1776,8 @@ class PipelineDomain:
             tree=_tested_tree(signed, loose, git.uncommitted_blobs(root)),
         )
 
-        # The suite's state at the moment of measurement, kept with it. A file
-        # at 100% measured on a run where twelve tests failed is a different
-        # fact from the same number measured on a green run, and the record
-        # should not flatten them into one.
-        with self._record_lock(session_id):
-            pipeline = self.require(session_id)
-            pipeline.evidence["coverage_run"] = {
-                # The resolved command, as test_runs already records. Without it,
-                # a reader of this evidence cannot tell WHICH run produced the
-                # numbers — scoped or whole-suite, which simulator, which flags —
-                # and that ambiguity is not recoverable later. A peer hit exactly
-                # that: unable to tell whether an annotation was missing because
-                # nothing was recorded or because nothing needed annotating.
-                "command": command,
-                # And said outright, because a held path under a sweep cadence
-                # owes a FULL run, and a command string is not a reliable answer
-                # to "was this one" (ADR-010 D1, D8).
-                "selectors": list(selectors),
-                "scope": _scope(selectors),
-                # Whose command ran and whose adapter read it (ADR-013 D2).
-                "ecosystem": ecosystem,
-                "executed": outcome.total,
-                "failed": outcome.failed,
-                "exit_code": run.exit_code,
-                # Kept apart on purpose. One number used to stand for both, and
-                # which one it stood for depended on which command the shell
-                # happened to finish with — so the evidence could not answer "did
-                # the suite fail, or did the reader fail?" at all.
-                "report_command": run.report_command,
-                "report_exit_code": run.report_exit,
-                "suite_passed": outcome.passed,
-                # A hazard on the measuring run travels with the measurement. Exit
-                # 65 can mean whole suites never ran, which makes coverage
-                # UNDERSTATED — and an understated number is still a number
-                # somebody will act on. Annotating beats silently trusting, for the
-                # same reason TestResult.trustworthy is narrower than passed.
-                "hazards": [h.id for h in outcome.hazards],
-                # Split at record time, because the reader of the evidence cannot
-                # re-derive it: the adapter knows which way each hazard bends a
-                # measurement, the rule does not.
-                "overstating_hazards": [
-                    h.id for h in outcome.hazards if h.may_overstate
-                ],
-                "tree": signed,
-            }
-            self._save(session_id, pipeline)
-
         return {
+            "ecosystem": ecosystem,
             "command": command,
             "exit_code": run.exit_code,
             "report_command": run.report_command,
@@ -1615,7 +1807,7 @@ class PipelineDomain:
         session: dict | None = None,
         cwd: Path | None = None,
     ) -> dict:
-        """Whether the coverage run on record still vouches for the tree (ADR-026 D2).
+        """Whether the coverage on record still vouches for the tree (ADR-026 D2).
 
         The receipt is the record ``run_coverage`` wrote, so this is a read:
         nothing is written, in the tree or in the record. It matches when every
@@ -1630,6 +1822,12 @@ class PipelineDomain:
         - the run's suite passed;
         - ``coverage.meets_floor`` passes now, as the transition would ask it.
 
+        Where several ecosystems have a coverage run, all but the last are
+        asked of each one's (DEC_ADR_045_I3), and one that owns a touched
+        source file and has none is a reason too. A reason names whose it is,
+        and ``runs`` holds what each run was. The first one's stands in the
+        document's own fields, where a reader of one run finds it.
+
         The tree compared is the one the run measured, named in the record, so
         a check from another directory still reads it, and the floor rule is
         asked from there too. ``cwd`` stands in only for a record that names
@@ -1642,57 +1840,26 @@ class PipelineDomain:
         if pipeline is None:
             reasons.append("no pipeline is running for this session")
             return doc
-        run = pipeline.evidence.get("coverage_run")
-        if not isinstance(run, Mapping) or not run:
+        declared = self.manifest.declared_ecosystems
+        kept = {
+            ecosystem: entry
+            for ecosystem, entry in suites.coverage_by_ecosystem(
+                pipeline.evidence, declared
+            ).items()
+            if entry["run"]
+        }
+        if not kept:
             reasons.append(
                 "no coverage run is recorded in this pipeline: "
                 "run invariant pipeline coverage after the last edit"
             )
             return doc
-        doc.update(
-            command=run.get("command"),
-            scope=run.get("scope"),
-            executed=run.get("executed"),
-            failed=run.get("failed"),
-            coverage=dict(pipeline.evidence.get("coverage") or {}),
-        )
-        tree = run.get("tree")
-        if not isinstance(tree, Mapping) or not tree.get("before"):
-            reasons.append(
-                "the coverage run on record carries no tree signature (recorded "
-                "outside a git repository, or before ADR-026), so it vouches for "
-                "no tree"
-            )
-        else:
-            root = where = Path(str(tree.get("root") or where))
-            doc.update(root=str(root), commit=tree.get("commit"), tree=tree.get("before"))
-            held = (tree.get("commit"), tree.get("before")) == (
-                tree.get("commit_after"), tree.get("after")
-            )
-            if not held:
-                reasons.append(
-                    "the tree moved during the coverage run (an edit, a commit, or "
-                    "an output the run wrote that git does not ignore), so the run "
-                    "may not have measured the tree it left"
-                )
-            now = git.tree_signature(root)
-            if now is None:
-                reasons.append(f"git cannot say which tree {root} holds now")
-            elif now[0] != tree.get("commit"):
-                reasons.append(
-                    f"the tree has moved since the coverage run: commit "
-                    f"{str(tree.get('commit'))[:12]} is now {now[0][:12]}"
-                )
-            elif now[1] != tree.get("before"):
-                reasons.append(
-                    "the tree has moved since the coverage run: an uncommitted or "
-                    "untracked file was added, edited or deleted after it"
-                )
-        if not run.get("suite_passed"):
-            reasons.append(
-                f"the coverage run's suite did not pass "
-                f"({run.get('failed')} failed, exit {run.get('exit_code')})"
-            )
+        runs = {}
+        for ecosystem, entry in kept.items():
+            runs[ecosystem], found = _vouched(entry, where)
+            reasons += [f"{ecosystem}: {why}" for why in found] if len(declared) > 1 else found
+        doc.update(next(iter(runs.values())), runs=runs)
+        where = Path(str(doc.get("root") or where))
         ctx = RuleContext(
             manifest=self.manifest,
             cwd=where,
@@ -1702,6 +1869,13 @@ class PipelineDomain:
             host_agent_plan=self.host_agent_plan,
             forbidden_models=self.forbidden_models,
         )
+        if len(declared) > 1:
+            reasons += [
+                f"{ecosystem}: the change touches its source and no coverage run of it is "
+                f"recorded: run invariant pipeline coverage --ecosystem {ecosystem}"
+                for ecosystem in touched_sources(ctx)
+                if ecosystem not in kept
+            ]
         (floor,) = apply_acknowledgements(
             pipeline.to_dict(), evaluate([RECEIPT_FLOOR_RULE], ctx)
         )
@@ -1715,10 +1889,20 @@ class PipelineDomain:
         doc["match"] = not reasons
         return doc
 
-    def record_coverage(self, session_id: str, coverage: dict[str, float]) -> None:
+    def record_coverage(
+        self,
+        session_id: str,
+        coverage: Mapping[str, float],
+        ecosystem: str | None = None,
+        run: Mapping[str, Any] | None = None,
+    ) -> None:
+        """Keep one ecosystem's figures (``None``: the primary's) and the run
+        that measured them, in place of its last and beside every other's."""
         with self._record_lock(session_id):
             pipeline = self.require(session_id)
-            pipeline.evidence["coverage"] = dict(coverage)
+            _evidence_mapping(pipeline, suites.COVERAGE_RUNS)[
+                ecosystem or self.manifest.primary_ecosystem
+            ] = suites.coverage_entry(coverage, run or {})
             self._save(session_id, pipeline)
 
     def run_tests(
@@ -1727,6 +1911,7 @@ class PipelineDomain:
         phase: str | None = None,
         selectors: Sequence[str] | None = None,
         cwd: Path | None = None,
+        ecosystem: str | None = None,
     ) -> dict:
         """Run the configured suite and record what actually happened.
 
@@ -1737,11 +1922,11 @@ class PipelineDomain:
         running a subset — costs them the belief that the scope was covered
         (BUG_031). The selectors also decide WHOSE run it is: in a project
         declaring several ecosystems, the one that owns them supplies the
-        command and reads the result (ADR-013).
+        command and reads the result (ADR-013), unless ``ecosystem`` names it.
         """
         pipeline = self.require(session_id)
         selectors = [s for s in (selectors or ()) if s]
-        ecosystem = ecosystem_of(self.manifest, selectors)
+        ecosystem = ecosystem_of(self.manifest, selectors, ecosystem)
         # The docs project is never the content a run's notes describe
         # (ADR-020 D8), so the adapter is told where the tree's is.
         adapter = get_adapter(
@@ -1752,7 +1937,7 @@ class PipelineDomain:
         extra = {}
         if selectors:
             extra["selector"] = joined_selectors(adapter, selectors)
-        bundle = self._fresh_bundle(session_id, "test")
+        bundle = self._suite_bundle(session_id, "test", ecosystem)
         command = self.manifest.command_for(
             command_key, ecosystem, result_bundle=str(bundle), **extra
         )
@@ -1815,12 +2000,7 @@ class PipelineDomain:
         armed = [row.ecosystem for row in rows if row.armed]
         if ecosystem is None:
             return armed
-        declared = [row.ecosystem for row in rows]
-        if ecosystem not in declared:
-            raise UsageError(
-                f"the project does not declare the ecosystem {ecosystem!r} "
-                f"(project.ecosystems: {', '.join(declared)}); nothing was run"
-            )
+        _refuse_undeclared([row.ecosystem for row in rows], ecosystem)
         if ecosystem not in armed:
             key = self.manifest.command_key(name, ecosystem)
             raise UsageError(

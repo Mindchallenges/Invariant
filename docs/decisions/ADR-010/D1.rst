@@ -279,6 +279,9 @@ ADR-010: D1 to D10
    :part_of: DEC_ADR_010
    :affects: COMP_CORE_MACHINES
 
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045_I3`: it also warns where the last sweep has no
+   run of a declared ecosystem, with the reason.
+
    New rule ``sweep.fresh``, N/A without a cadence. With one: no committed sweep
    record on the base branch warns "no sweep recorded"; a last sweep older than
    ``cadence_days + grace_days`` warns and names its age in days and its commit.

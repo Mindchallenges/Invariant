@@ -48,7 +48,7 @@ _NODE_BUILTINS = frozenset({
     "timers", "tls", "trace_events", "tty", "url", "util", "v8", "vm", "wasi",
     "worker_threads", "zlib",
 })
-_SCHEME = re.compile(r"^[A-Za-z][\w+.-]*:")
+SCHEME = re.compile(r"^[A-Za-z][\w+.-]*:")
 
 #: After these words an expression starts, so ``/`` opens a regular expression.
 _EXPRESSION_KEYWORDS = frozenset({
@@ -68,7 +68,10 @@ class _Unread(Exception):
 
 
 @dataclass(frozen=True)
-class _Token:
+class Token:
+    """One significant token of a file, on the 1-based ``line`` it starts on
+    (a quoted string's, the one it ends on)."""
+
     kind: str  # name, string, template, regex, number, punct
     value: str
     line: int
@@ -80,19 +83,18 @@ def node_references(path: Path, relative: Path, root: Path) -> list[Reference] |
         text = Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError, ValueError):
         return None
-    try:
-        tokens = _Lexer(text, jsx=relative.suffix in _JSX_SUFFIXES).run()
-    except _Unread:
+    tokens = significant_tokens(text, relative.suffix)
+    if tokens is None:
         return None
     lines = text.splitlines()
-    resolver = _Resolver(Path(root), relative.parent.as_posix())
+    resolver = Resolver(Path(root), relative.parent.as_posix())
     found: list[Reference] = []
     for specifier, line in _specifiers(tokens):
         target = resolver.resolve(specifier)
         if target is None:
             return None
         text = lines[line - 1] if lines else ""
-        package = None if target else _package_of(specifier)
+        package = None if target else package_of(specifier)
         if target:
             found.append(Reference(target, line, text))
         elif package is not None:
@@ -100,16 +102,26 @@ def node_references(path: Path, relative: Path, root: Path) -> list[Reference] |
     return found
 
 
-def _package_of(specifier: str) -> str | None:
+def package_of(specifier: str) -> str | None:
     """The package a bare specifier names: its first segment, or its first
     two for a scoped name; ``None`` for a relative or absolute path, a
     specifier with a scheme and a Node builtin."""
-    if specifier.startswith((".", "/")) or _SCHEME.match(specifier):
+    if specifier.startswith((".", "/")) or SCHEME.match(specifier):
         return None
     parts = specifier.split("/")
     if specifier.startswith("@"):
         return "/".join(parts[:2]) if len(parts) > 1 and parts[1] else None
     return None if parts[0] in _NODE_BUILTINS else parts[0] or None
+
+
+def significant_tokens(text: str, suffix: str) -> list[Token] | None:
+    """The tokens of a TypeScript or JavaScript file, comments dropped, or
+    ``None`` where the lexer cannot finish it. The one reading of its text for
+    every question about it (``adapters/node_inert`` asks another)."""
+    try:
+        return _Lexer(text, jsx=suffix in _JSX_SUFFIXES).run()
+    except _Unread:
+        return None
 
 
 # -- the lexer --------------------------------------------------------------------------------
@@ -125,9 +137,9 @@ class _Lexer:
         self.jsx = jsx
         self.i = 0
         self.line = 1
-        self.tokens: list[_Token] = []
+        self.tokens: list[Token] = []
 
-    def run(self) -> list[_Token]:
+    def run(self) -> list[Token]:
         if self.text.startswith("#!"):
             self._skip_to_line_end()
         self._code(until_brace=False)
@@ -201,7 +213,7 @@ class _Lexer:
         return False
 
     def _emit(self, kind: str, value: str) -> None:
-        self.tokens.append(_Token(kind, value, self.line))
+        self.tokens.append(Token(kind, value, self.line))
 
     def _punct(self, width: int) -> None:
         self._emit("punct", self.text[self.i:self.i + width])
@@ -250,7 +262,7 @@ class _Lexer:
             if char == "`":
                 self.i += 1
                 body = _unescaped(text[start:self.i - 1]) if plain else ""
-                self.tokens.append(_Token("string" if plain else "template", body, start_line))
+                self.tokens.append(Token("string" if plain else "template", body, start_line))
                 return
             if char == "\\":
                 if text[self.i + 1:self.i + 2] == "\n":
@@ -331,8 +343,7 @@ class _Lexer:
                 self._jsx_children()
                 return
             if char == "{":
-                self.i += 1
-                self._code(until_brace=True)
+                self._jsx_code()
                 continue
             attribute = _JSX_ATTRIBUTE.match(text, self.i)
             if attribute is None:
@@ -354,12 +365,18 @@ class _Lexer:
             self.line += text.count("\n", self.i, end)
             self.i = end + 1
         elif char == "{":
-            self.i += 1
-            self._code(until_brace=True)
+            self._jsx_code()
         elif char == "<":
             self._jsx_element()
         else:
             raise _Unread
+
+    def _jsx_code(self) -> None:
+        """The code between ``{`` and its ``}``. Both are tokens: a value starts
+        after the first, whatever the attribute or the code before it ended with."""
+        self._punct(1)
+        self._code(until_brace=True)
+        self._emit("punct", "}")
 
     def _jsx_children(self) -> None:
         """Text, expression containers and elements, to the closing tag."""
@@ -375,8 +392,7 @@ class _Lexer:
                     return
                 self._jsx_element()
             elif char == "{":
-                self.i += 1
-                self._code(until_brace=True)
+                self._jsx_code()
             else:
                 if char == "\n":
                     self.line += 1
@@ -408,7 +424,7 @@ def _unescaped(body: str) -> str:
 # -- the import forms --------------------------------------------------------------------------
 
 
-def _specifiers(tokens: list[_Token]) -> Iterator[tuple[str, int]]:
+def _specifiers(tokens: list[Token]) -> Iterator[tuple[str, int]]:
     """``(specifier, line)`` for every form that names a module by a literal."""
     for index, token in enumerate(tokens):
         if token.kind != "name" or token.value not in ("import", "export", "require"):
@@ -431,7 +447,7 @@ def _specifiers(tokens: list[_Token]) -> Iterator[tuple[str, int]]:
             yield found, token.line
 
 
-def _called(tokens: list[_Token], index: int) -> str | None:
+def _called(tokens: list[Token], index: int) -> str | None:
     """``require('x')`` and ``import('x')``: the literal argument, if it is one."""
     if index + 1 >= len(tokens):
         return None
@@ -441,7 +457,7 @@ def _called(tokens: list[_Token], index: int) -> str | None:
     return None
 
 
-def _static_import(tokens: list[_Token], index: int) -> str | None:
+def _static_import(tokens: list[Token], index: int) -> str | None:
     """``import 'x'``, or the bindings, then ``from 'x'``."""
     first = tokens[index]
     if first.kind == "string":
@@ -451,7 +467,7 @@ def _static_import(tokens: list[_Token], index: int) -> str | None:
     return _from_clause(tokens, index)
 
 
-def _reexport(tokens: list[_Token], index: int) -> str | None:
+def _reexport(tokens: list[Token], index: int) -> str | None:
     """``export {..} from 'x'``, ``export * [as n] from 'x'``, with ``type``."""
     if index < len(tokens) and tokens[index].kind == "name" and tokens[index].value == "type":
         index += 1
@@ -460,7 +476,7 @@ def _reexport(tokens: list[_Token], index: int) -> str | None:
     return _from_clause(tokens, index)
 
 
-def _from_clause(tokens: list[_Token], index: int) -> str | None:
+def _from_clause(tokens: list[Token], index: int) -> str | None:
     """The literal after ``from`` that ends this statement's bindings."""
     depth = 0
     for position in range(index, len(tokens)):
@@ -483,7 +499,7 @@ def _from_clause(tokens: list[_Token], index: int) -> str | None:
 # -- resolution ------------------------------------------------------------------------------
 
 
-class _Resolver:
+class Resolver:
     """A specifier to a project file (``str``), outside the project (``""``),
     or unresolvable (``None``), as TypeScript resolves it from one folder."""
 

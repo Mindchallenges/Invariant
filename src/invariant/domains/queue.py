@@ -104,6 +104,13 @@ ADR-046 increment 3 (D2): an entry says what its work changes, its ``parts``,
 or why nobody can say it. :meth:`QueueDomain.add` takes either and
 :meth:`QueueDomain.declare` replaces them on a queued entry; ``domains/parts``
 vets them before the lock is taken.
+
+ADR-045 increment 7 (I7) adds what the sheet of a task on its line does:
+:meth:`QueueDomain.unwait` drops waits, :meth:`QueueDomain.retry` queues a
+failed entry's work once more, and :meth:`QueueDomain.remove_all` takes
+several entries off together. Each, and :meth:`QueueDomain.done`, takes
+``unchanged``, the digest of the queue it was asked about, and refuses,
+writing nothing, once the queue is another.
 """
 
 from __future__ import annotations
@@ -111,7 +118,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Container, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -124,7 +131,7 @@ from ..core.commonfiles import common_files
 from ..core.docformat import rst_directives
 from ..core.errors import InvariantError, ManifestError, UsageError
 from ..core.guidelines import managed_state
-from ..core.modelline import ModelLine
+from ..core.modelline import ModelLine, forbidden_entry
 from ..core.parts import Common
 from ..core.privacy import PrivacyScanner
 from ..core.queue import (
@@ -147,7 +154,6 @@ from ..core.queue import (
     rank_key,
     ranks_after,
 )
-from ..core.rules import forbidden_entry
 from ..core.signing import RECORD_PREFIX, Confirmation, SignedRecord, SigningDeclined
 from ..core.store import InertStore, JsonStore
 from .parts import declared, vet_reason
@@ -265,10 +271,20 @@ class QueueDomain:
         #: What an edit tells besides its result: a range expanded, an entry
         #: stored as its work item, a dependency finished already (ruling 22).
         self.told: list[str] = []
+        #: Each root's place in the main checkout, asked once an edit
+        #: (:meth:`_main_root`).
+        self._mains: dict[Path, Path] = {}
 
     @property
     def path(self) -> Path:
-        return record.queue_path(self.manifest)
+        return record.queue_path(self.manifest, self._main_root)
+
+    def _main_root(self, root: Path) -> Path:
+        """``core/queue.main_root``, kept until the next lock is held: one edit asks
+        for it at every path it names, and each answer is two processes."""
+        if root not in self._mains:
+            self._mains[root] = record.main_root(root)
+        return self._mains[root]
 
     @property
     def items(self) -> WorkItemDomain:
@@ -278,6 +294,7 @@ class QueueDomain:
         """Take the queue's home as the project stands now (ADR-035 D7): called
         once the lock is held, so a writer that waited out a queue move writes
         in the new home."""
+        self._mains.clear()
         if self.home is not None:
             self.manifest, self.committer = self.home()
 
@@ -316,7 +333,7 @@ class QueueDomain:
         message = " ".join(part for part in (f"Queue: {verb}", ", ".join(ids), tail) if part)
         try:
             paths = [self.path]
-            page, _why = record.plan_page(self.manifest)
+            page, _why = record.plan_page(self.manifest, self._main_root)
             if page is not None:
                 paths.append(page)
             note = self.committer.commit(paths, message)
@@ -448,6 +465,61 @@ class QueueDomain:
         if live is not None:
             raise UsageError(f"{live.id} already retries {entry_id} ({live.state}); "
                              f"nothing was queued")
+        return failed
+
+    def retry(self, entry_id: str, *, added_by: str = USER, by: str | None = None,
+              unchanged: str | None = None) -> Entry:
+        """Queue failed entry ``entry_id``'s work once more (ADR-045 I7).
+
+        The new entry has the failed one's ref, first prompt, model, item,
+        increment and continued session, and names the work's first try
+        as what it retries, so what waited on the failed one waits on it
+        (ADR-027 D64). It stands where the first of those stands
+        (``core/queue.retry_place``). It is an ordinary entry even where the
+        failed one was proposed: that one started, so it had its yes. It waits
+        on nothing: what the failed one
+        waited for was there when it started, or can never be. Refused as
+        :meth:`add` with ``retry_of`` is.
+
+        A model that asks for the user's signature is signed again, outside
+        the lock. The queue may change while the user decides, so ``unchanged``
+        is held to before the signature is asked, and after it only what was
+        signed: the failed entry itself.
+        """
+        queue = self.list()
+        queue.expect_unchanged(unchanged)
+        failed = self._retriable(queue, entry_id)
+        self._check_item(failed.ref)
+        if failed.serves is not None:
+            self._check_served(failed.serves)
+        model = self._vet_model(failed.model) if failed.model else None
+        work = failed.retry_of or failed.id
+        signed = self._signature(
+            model, command="queue add", by=by, question=f"Try this again on {model}?",
+            shown=[f"queue retry {failed.id} {failed.ref} on {model}",
+                   *_brief_line(failed.brief), f"  added by {added_by}"],
+            payload={"ref": failed.ref, "model": model, "brief": failed.brief,
+                     "mode": None, "serves": failed.serves,
+                     "increment": failed.increment, "waits_on": None, "retry_of": work,
+                     "at": None, "priority": None, "tier": None, "added_by": added_by,
+                     **({"resumes": failed.resumes} if failed.resumes else {})})
+        with self._editing("retry") as queue:
+            if signed is None:
+                queue.expect_unchanged(unchanged)
+            again = self._retriable(queue, entry_id)
+            if again.to_dict() != failed.to_dict():
+                raise UsageError(f"{entry_id} changed while its model was signed; nothing was "
+                                 f"queued")
+            return queue.add(failed.ref, added_by=added_by, brief=failed.brief,
+                             at=record.retry_place(queue, failed),
+                             serves=failed.serves, increment=failed.increment, retry_of=work,
+                             resumes=failed.resumes, model=model, signed=signed,
+                             parts=failed.parts, looked=failed.looked)
+
+    def _retriable(self, queue: Queue, entry_id: str) -> Entry:
+        """The failed entry ``entry_id`` whose work no other entry has in hand."""
+        failed = self._retried(queue, entry_id, queue.find(entry_id).ref)
+        _refuse_held(queue, failed.ref)
         return failed
 
     def _before_signing(self, ref: str, brief: str | None, mode: str | None,
@@ -752,6 +824,16 @@ class QueueDomain:
             entry.waits_on = deps
             return entry
 
+    def unwait(self, entry_ids: Sequence[str], on: str | None = None,
+               unchanged: str | None = None) -> list[Entry]:
+        """Let each of ``entry_ids`` go without its wait on ``on``, or without any
+        (ADR-045 I7). All of them in one edit, or none: a queued entry that has
+        no such wait refuses it."""
+        ids = list(dict.fromkeys(entry_ids))
+        with self._editing("unwait", *ids) as queue:
+            queue.expect_unchanged(unchanged)
+            return [queue.unwait(entry_id, on) for entry_id in ids]
+
     def standings(self) -> dict[str, tuple[str, str]]:
         """Each work item's standing for a wait (D66), from this checkout's backlog."""
         items = self.items
@@ -949,12 +1031,13 @@ class QueueDomain:
         with self._editing("requeue", entry_id) as queue:
             return queue.requeue(entry_id, to)
 
-    def done(self, entry_id: str, reason: str) -> Entry:
+    def done(self, entry_id: str, reason: str, unchanged: str | None = None) -> Entry:
         """Close a queued or started entry as done by the user's ruling (ADR-027 D76).
 
         Its reason is "done by the user's ruling: <reason>", one line vetted
         as a brief is. No failed mark, no triage, no retry. An entry already
-        ``done`` or ``failed`` is refused, writing nothing.
+        ``done`` or ``failed`` is refused, writing nothing, and so is a queue
+        that is not ``unchanged`` since (ADR-045 I7).
         """
         reason = vet_line(
             self.manifest, reason, noun="done reason",
@@ -962,6 +1045,7 @@ class QueueDomain:
             refused="the entry is not closed", again="close it again", bound=BRIEF_MAX,
         )
         with self._editing("done", entry_id) as queue:
+            queue.expect_unchanged(unchanged)
             entry = queue.find(entry_id)
             if entry.state not in OPEN_STATES:
                 raise UsageError(f"{entry_id} is {entry.state} already; nothing was changed")
@@ -997,6 +1081,17 @@ class QueueDomain:
             self._refuse_waited_on(queue, entry_id)
             return queue.remove(entry_id)
 
+    def remove_all(self, entry_ids: Sequence[str],
+                   unchanged: str | None = None) -> list[Entry]:
+        """Take ``entry_ids`` off in one edit (ADR-045 I7). One of them may wait on
+        another; a queued entry that would stay and waits on one refuses all."""
+        ids = list(dict.fromkeys(entry_ids))
+        with self._editing("remove", *ids) as queue:
+            queue.expect_unchanged(unchanged)
+            for entry_id in ids:
+                self._refuse_waited_on(queue, entry_id, going=ids)
+            return [queue.remove(entry_id) for entry_id in ids]
+
     def accept(self, entry_id: str, expect_at: int | None = None) -> Entry:
         """Make queued proposal ``entry_id`` an ordinary entry where it stands.
 
@@ -1021,8 +1116,10 @@ class QueueDomain:
             return entry
 
     @staticmethod
-    def _refuse_waited_on(queue: Queue, entry_id: str) -> None:
-        waiting = record.waiters(queue, entry_id)
+    def _refuse_waited_on(queue: Queue, entry_id: str, going: Container[str] = ()) -> None:
+        """Refuse to take ``entry_id`` off while a queued entry waits on it that
+        is not ``going`` with it."""
+        waiting = [e for e in record.waiters(queue, entry_id) if e.id not in going]
         if waiting:
             names = ", ".join(e.id for e in waiting)
             verb = "waits" if len(waiting) == 1 else "wait"
@@ -1127,7 +1224,7 @@ class QueueDomain:
         from ..core.manifest import Manifest
 
         here = Path(self.manifest.root)
-        main = record.main_root(here)
+        main = self._main_root(here)
         try:
             if main.resolve() == here.resolve():
                 return self.manifest
@@ -1204,7 +1301,7 @@ class QueueDomain:
             self.notes.append(f"plan page not rendered: {exc}")
 
     def _render(self, queue: record.Queue) -> PageRendered:
-        page, why = record.plan_page(self.manifest)
+        page, why = record.plan_page(self.manifest, self._main_root)
         if page is None:
             return PageRendered(None, "none", False, reason=why)
         relpath = self._spelled(page)
@@ -1249,7 +1346,7 @@ class QueueDomain:
 
     def _spelled(self, path: Path) -> str:
         """``path`` from the checkout it is in: the main checkout, or the store."""
-        bases = [record.main_root(Path(self.manifest.root)),
+        bases = [self._main_root(Path(self.manifest.root)),
                  getattr(self.manifest, "store_root", None)]
         for base in bases:
             if base is None:

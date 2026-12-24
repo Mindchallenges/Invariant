@@ -1,0 +1,115 @@
+/*
+ * Written by scripts/generate.mjs, never by hand. Made from, each with its SHA-256:
+ * design/oracle/tokens.json f8714780b486b59f944c5dbb6e386af40780af46ce58f1e937b713e822b20540
+ * oracle-app/scripts/lib/tokens.mjs 2095f7a78314e7ed15a9e3588a127979b7d0aacbee119517628ee5bb5011d6c5
+ */
+@font-face {
+  font-family: "Overpass";
+  src: url("./overpass-latin.woff2") format("woff2");
+  ascent-override: 98.3%;
+  descent-override: 28.3%;
+  line-gap-override: 0%;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+  --color-bg: #FFFFFF;
+  --color-panel: #EDF3F8;
+  --color-sheet: #FFFFFF;
+  --color-rule: #C5D3DF;
+  --color-ink: #0F2A43;
+  --color-dim: #4A6177;
+  --color-edge: #6C869D;
+  --color-warn: #7A5B00;
+  --color-pick: #C79A00;
+  --color-bad: #A8261C;
+  --color-stop: #D9483B;
+  --color-add: #D8F3E6;
+  --color-group-1: #2459D6;
+  --color-group-2: #0C7F72;
+  --color-group-3: #7340D3;
+  --color-main: #FFE14D;
+  --color-main-ink: #0F2A43;
+  --color-project-1: #0277A8;
+  --color-project-2: #A85B00;
+  --color-project-3: #B8326B;
+  --color-project-4: #4C7A1D;
+  --color-project-5: #7B3FA0;
+  --sheet-inset: var(--color-panel);
+  --font-sans: "Overpass", system-ui, sans-serif;
+  --weight-400: 400;
+  --weight-700: 700;
+  --weight-800: 800;
+  --type-title: 27px;
+  --type-page-title: 30px;
+  --type-line-name: 21px;
+  --type-reading: 18px;
+  --type-reading-line: 29px;
+  --type-row-least: 16px;
+  --type-row-most: 17px;
+  --type-second-line-least: 13px;
+  --type-second-line-most: 15px;
+  --type-button: 16px;
+  --type-button-weight: 700;
+  --margin-side: 18px;
+  --radius-card: 14px;
+  --radius-sheet: 22px;
+  --radius-button: 999px;
+  --target-min: 44px;
+  --button-height: 48px;
+  --sheet-height-max: 92%;
+  --sheet-width: 440px;
+  --page-width: 720px;
+  --sheet-place: auto 0 0;
+  --sheet-span: 100%;
+  --sheet-height: fit-content;
+  --sheet-height-most: var(--sheet-height-max);
+  --sheet-corners: var(--radius-sheet) var(--radius-sheet) 0 0;
+  --sheet-edge: 0;
+  --sheet-veil: color-mix(in srgb, var(--color-main-ink) 60%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #0F2A43;
+    --color-panel: #17395A;
+    --color-sheet: #1D466D;
+    --color-rule: #3A5F84;
+    --color-ink: #FFFFFF;
+    --color-dim: #B9CAD9;
+    --color-edge: #7FA0BC;
+    --color-warn: #FFE14D;
+    --color-pick: #FFE14D;
+    --color-bad: #FFB4AD;
+    --color-stop: #FF8A80;
+    --color-add: #1C5A4A;
+    --color-group-1: #7FA8FF;
+    --color-group-2: #5FD0C2;
+    --color-group-3: #C3A3FF;
+    --color-main: #FFE14D;
+    --color-main-ink: #0F2A43;
+    --color-project-1: #4FC3F7;
+    --color-project-2: #FFB74D;
+    --color-project-3: #F48FB1;
+    --color-project-4: #AED581;
+    --color-project-5: #CE93D8;
+    --sheet-inset: var(--color-bg);
+  }
+}
+
+@media (min-width: 900px) {
+  :root {
+    --type-title: 36px;
+    --type-page-title: 40px;
+    --margin-side: 44px;
+    --sheet-place: 0 0 0 auto;
+    --sheet-span: var(--sheet-width);
+    --sheet-height: 100%;
+    --sheet-height-most: 100%;
+    --sheet-corners: 0;
+    --sheet-edge: thin solid var(--color-rule);
+    --sheet-veil: transparent;
+  }
+}

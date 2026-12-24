@@ -1,0 +1,9 @@
+/* Some screen readers pass over what has no size at all. */
+.heard {
+  clip-path: inset(50%);
+  height: calc(var(--gap-tight) / 4);
+  overflow: hidden;
+  position: absolute;
+  white-space: nowrap;
+  width: calc(var(--gap-tight) / 4);
+}

@@ -1,0 +1,21 @@
+.answer {
+  display: grid;
+  gap: var(--gap-tight);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.choice {
+  font-weight: var(--weight-700);
+  overflow-wrap: anywhere;
+}
+
+.words {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.picture {
+  border-radius: var(--radius-card);
+  max-height: calc(var(--target-min) * 4);
+  max-width: 100%;
+}

@@ -174,6 +174,11 @@
    ``baseline_rule_problems`` ask the descriptor and branch on no engine's
    name, so a new engine is one entry in that table.
 
+   ``amend_rules``, pure: a ruleset's text with the rules a file names reworded,
+   widened or both, every other byte kept, and the request's entry with the old
+   words above the new ones; the presence registry read as one file or a list of
+   them (``PluginMap.registry``) (:need:`DEC_ADR_045_I1`)
+
    **Never does:** Import ``core/rules`` (the registered ids are a parameter);
    evaluate a check; write a file (``domains/guidelines`` does), or decide
    where one goes (``core/rules``' render plan does); decide where the ruleset

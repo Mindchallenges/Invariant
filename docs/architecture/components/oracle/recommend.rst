@@ -11,6 +11,9 @@
    gates' answers (:need:`DEC_ADR_038_D22`); ``row_label``, the one name a
    row is shown by
 
+   A session that waits on nothing but its own filed question is recommended to
+   be answered in the oracle or in its window (:need:`DEC_ADR_045_I8`)
+
    **Never does:** Run anything; answer a prompt
 
 ``oracle/recommend``

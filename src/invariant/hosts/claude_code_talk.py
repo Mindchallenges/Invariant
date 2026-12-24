@@ -132,6 +132,15 @@ Claude Code's here, every shape named with the version it was seen on
 * :meth:`ClaudeCodeTalk.rules` and :meth:`ClaudeCodeTalk.remove_rule`: the
   rules in the window's project's Claude settings and the Claude home's, and
   a phone rule taken out of the file it is in.
+
+**Read in pieces** (ADR-045 I15). Every entry has a key: where its line starts
+in the transcript, its place in the line, and a mark of the line's own first
+bytes. A transcript only grows at its end, so a key stays an entry's own, and
+:func:`read_earlier` goes on from that place instead of reading back to it
+from the end. The mark is what tells a transcript that was written anew: a key
+of the old one then finds nothing, and never another entry. ``before`` is the
+key a read goes on from, which after a read its budget ended is the last line
+it saw, shown or not.
 """
 
 from __future__ import annotations
@@ -142,7 +151,8 @@ import os
 import re
 import threading
 import time
-from dataclasses import dataclass
+from collections.abc import Iterator
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -251,6 +261,11 @@ MENU_COMMANDS_SEEN_ON = "2.1.291"
 
 #: The code a menu command is refused with.
 MENU_REFUSAL = "menu_command"
+
+#: The commands the page lists when a message begins with a slash, each with what
+#: it does. Any other that opens no menu is typed as well (ADR-045 I15).
+COMMANDS = (("/compact", "Make the conversation shorter"),
+            ("/clear", "Start the conversation anew"))
 
 #: The command that ends the window, whose evidence is the process ending.
 EXIT_COMMAND = "/exit"
@@ -520,6 +535,13 @@ class Entry:
     #: A slash command's echo (:func:`command_text`), which a plain entry of
     #: the same command just before it stands for.
     echo: bool = False
+    #: Its own name in this transcript, for as long as that only grows, and
+    #: whether it is a tool call with no result yet. Neither is part of what
+    #: the entry says, so neither is compared.
+    key: str = field(default="", compare=False)
+    open: bool = field(default=False, compare=False)
+    #: The tool call's id, which its result names.
+    call: str | None = field(default=None, compare=False)
 
 
 @dataclass(frozen=True)
@@ -540,6 +562,10 @@ class Conversation:
 
     entries: tuple[Entry, ...]
     unreadable: Unreadable | None = None
+    #: The key to read further back from, ``None`` where there is nothing more
+    #: or no way on; ``whole`` says that the read reached the beginning.
+    before: str | None = None
+    whole: bool = True
 
 
 EMPTY = Conversation(())
@@ -594,15 +620,15 @@ def tool_line(name: str, given: dict[str, Any], cwd: Any = None) -> str:
 
 
 def _blocks(role: str, content: Any, version: str | None,
-            cwd: Any) -> list[tuple[str, str]] | None | Unreadable:
-    """The entry's shown parts in order: ``(role, text)``, a tool call as a
-    ``tool`` part; ``None`` for an entry that is not shown at all."""
+            cwd: Any) -> list[tuple[str, str, str | None]] | None | Unreadable:
+    """The entry's shown parts in order: ``(role, text, call)``, a tool call as
+    a ``tool`` part with its id; ``None`` for an entry that is not shown at all."""
     if isinstance(content, str):
-        return [(role, content)]
+        return [(role, content, None)]
     if not isinstance(content, list):
         return _unknown(role, "whose content is neither text nor blocks", version)
     known = ASSISTANT_BLOCKS if role == ROLE_ASSISTANT else USER_BLOCKS
-    parts: list[tuple[str, str]] = []
+    parts: list[tuple[str, str, str | None]] = []
     texts: list[str] = []
     result = False
     for block in content:
@@ -621,26 +647,38 @@ def _blocks(role: str, content: Any, version: str | None,
             if not isinstance(given, dict):
                 return _unknown(role, "with a tool call whose input is not an object", version)
             if texts:
-                parts.append((role, "\n\n".join(texts)))
+                parts.append((role, "\n\n".join(texts), None))
                 texts = []
-            parts.append((ROLE_TOOL, tool_line(tool, given, cwd)))
+            call = block.get("id")
+            parts.append((ROLE_TOOL, tool_line(tool, given, cwd),
+                          call if isinstance(call, str) and call else None))
         result = result or kind == "tool_result"
     if result:
         return None
     if texts:
-        parts.append((role, "\n\n".join(texts)))
+        parts.append((role, "\n\n".join(texts), None))
     return parts
 
 
-def entries_from(raw: bytes, cap: int = ENTRY_TEXT_CAP) -> list[Entry] | Unreadable:
-    """One complete transcript line: its shown entries in order (none for a
-    line that is not part of the conversation), or why it cannot be read."""
+def _record_of(raw: bytes) -> dict[str, Any] | Unreadable:
+    """One complete transcript line as its record, or why it is none."""
     try:
         record = json.loads(raw.decode("utf-8", errors="replace"))
     except (ValueError, RecursionError):
         return Unreadable("an entry that is not JSON", None)
     if not isinstance(record, dict):
         return Unreadable("an entry that is not an object", None)
+    return record
+
+
+def entries_from(raw: bytes, cap: int = ENTRY_TEXT_CAP) -> list[Entry] | Unreadable:
+    """One complete transcript line: its shown entries in order (none for a
+    line that is not part of the conversation), or why it cannot be read."""
+    record = _record_of(raw)
+    return record if isinstance(record, Unreadable) else _entries_of(record, cap)
+
+
+def _entries_of(record: dict[str, Any], cap: int) -> list[Entry] | Unreadable:
     command = command_text(record)
     if command is not None:
         at = parse_timestamp(record.get("timestamp"))
@@ -658,7 +696,7 @@ def entries_from(raw: bytes, cap: int = ENTRY_TEXT_CAP) -> list[Entry] | Unreada
     parts = _blocks(role, message.get("content"), version, record.get("cwd"))
     if parts is None or isinstance(parts, Unreadable):
         return parts if parts is not None else []
-    parts = [(who, text) for who, text in parts if text.strip()]
+    parts = [part for part in parts if part[1].strip()]
     if role == ROLE_USER and parts:
         tag = _OPENING_TAG.match(parts[0][1])
         if tag is not None and tag.group(1) in HOST_TAGS:
@@ -668,8 +706,130 @@ def entries_from(raw: bytes, cap: int = ENTRY_TEXT_CAP) -> list[Entry] | Unreada
     at = parse_timestamp(record.get("timestamp"))
     if at is None:
         return Unreadable("an entry with no time", version)
-    return [Entry(role=who, text=text[:cap], at=at, cut=len(text) > cap)
-            for who, text in parts]
+    return [Entry(role=who, text=text[:cap], at=at, cut=len(text) > cap, call=call)
+            for who, text, call in parts]
+
+
+def _answered(record: dict[str, Any]) -> set[str]:
+    """The ids of the tool calls this record hands the result of."""
+    message = record.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    return {block["tool_use_id"] for block in (content if isinstance(content, list) else ())
+            if isinstance(block, dict) and str(block.get("type")).endswith("tool_result")
+            and isinstance(block.get("tool_use_id"), str)}
+
+
+# -- a transcript in pieces (ADR-045 I15) ------------------------------------------------
+
+#: How much of a line its mark is made of, in bytes: past the ids of the entry
+#: before it, which no two lines share.
+_MARKED = 256
+_KEY = re.compile(r"(?P<at>[0-9a-f]{1,16})\.(?P<n>[0-9]{1,6})(?P<echo>e?)\.(?P<mark>[0-9a-f]{8})")
+
+
+def _size_of(handle: Any) -> int:
+    return os.fstat(handle.fileno()).st_size
+
+
+def lines_back(handle: Any, end: int | None = None, block_size: int = TAIL_BLOCK_BYTES,
+               budget: int = READ_BUDGET_BYTES) -> Iterator[tuple[int, bytes]]:
+    """Each complete line before ``end`` with where it starts, the newest first,
+    reading back at most ``budget`` bytes; from the end of the file without one.
+
+    The rules are ``scan_tail``'s: what follows the last newline is still being
+    written and is left out, and a line split across blocks is joined. This one
+    also says where a line stands, and can begin in the middle.
+    """
+    position = _size_of(handle) if end is None else end
+    joined: list[bytes] = []
+    writing, spent = True, 0
+    while position > 0 and spent < budget:
+        size = min(block_size, position, budget - spent)
+        position -= size
+        spent += size
+        handle.seek(position)
+        block = handle.read(size)
+        upto = len(block)
+        while (cut := block.rfind(b"\n", 0, upto)) >= 0:
+            if not writing:
+                yield position + cut + 1, block[cut + 1:upto] + b"".join(reversed(joined))
+            writing, joined, upto = False, [], cut
+        if not writing:
+            joined.append(block[:upto])
+    if position == 0 and not writing:
+        yield 0, b"".join(reversed(joined))
+
+
+def _mark(raw: bytes) -> str:
+    return hashlib.sha256(raw[:_MARKED]).hexdigest()[:8]
+
+
+def _key_of(at: int, n: int, echo: bool, raw: bytes) -> str:
+    return f"{at:x}.{n}{'e' if echo else ''}.{_mark(raw)}"
+
+
+@dataclass
+class _Gathered:
+    """What a read back has found, newest first, and how it ended."""
+
+    entries: int
+    text_bytes: int
+    #: At most ``entries``, and no more to have Claude's text among them.
+    exact: bool
+    found: list[Entry] = field(default_factory=list)
+    held: int = 0
+    claude: bool = False
+    done: set[str] = field(default_factory=set)
+    stopped: Unreadable | None = None
+    #: The entry a read goes on before, where that is a command's echo: the
+    #: plain entry of the same command before it is not shown again.
+    newer: Entry | None = None
+
+    def line(self, at: int, raw: bytes, cap: int, upto: int | None = None) -> bool:
+        """Take one line, or its entries before ``upto``; whether that ends it."""
+        record = _record_of(raw)
+        read = record if isinstance(record, Unreadable) else _entries_of(record, cap)
+        if isinstance(read, Unreadable):
+            self.stopped = read
+            return True
+        self.done |= _answered(record)  # type: ignore[arg-type]
+        for n, entry in reversed(list(enumerate(read))[:upto]):
+            size = len(entry.text.encode("utf-8"))
+            newer = self.found[-1] if self.found else self.newer
+            entry = replace(entry, key=_key_of(at, n, entry.echo, raw),
+                            open=entry.call is not None and entry.call not in self.done)
+            if (newer is not None and newer.echo and not entry.echo
+                    and entry.role == ROLE_USER and entry.text == newer.text):
+                self.newer = None
+                if self.found:
+                    self.found[-1] = entry
+                continue
+            if self.held + size > self.text_bytes or (self.exact
+                                                      and len(self.found) >= self.entries):
+                return True
+            self.found.append(entry)
+            self.held += size
+            self.claude = self.claude or entry.role == ROLE_ASSISTANT
+        return len(self.found) >= self.entries and (self.claude or self.exact)
+
+
+def _back(handle: Any, gathered: _Gathered, end: int | None, budget: int,
+          cap: int, ended: bool = False, seen: str | None = None) -> Conversation:
+    """Read back from ``end`` until ``gathered`` has enough, with how to go on.
+    ``ended`` says the first line already was enough, ``seen`` its key."""
+    start = _size_of(handle) if end is None else end
+    at = start
+    if not ended:
+        for at, raw in lines_back(handle, end, budget=budget):
+            seen = _key_of(at, 0, False, raw)
+            if gathered.line(at, raw, cap):
+                ended = True
+                break
+    oldest = gathered.found[-1].key if gathered.found else None
+    whole = not gathered.stopped and (
+        start <= budget if not ended else (oldest or "").startswith(("0.0.", "0.0e")))
+    before = None if whole or gathered.stopped else (oldest if ended else seen)
+    return Conversation(tuple(reversed(gathered.found)), gathered.stopped, before, whole)
 
 
 def read_conversation(
@@ -687,36 +847,61 @@ def read_conversation(
     ``text_bytes``, at ``budget`` bytes back, or once it holds ``entries``
     entries and one of them is Claude's text (ADR-029 D19).
     """
-    found: list[Entry] = []
-    held = [0]
-    claude = [False]
-    stopped: list[Unreadable] = []
-
-    def take(raw: bytes) -> bool | None:
-        read = entries_from(raw, cap)
-        if isinstance(read, Unreadable):
-            stopped.append(read)
-            return True
-        for entry in reversed(read):
-            size = len(entry.text.encode("utf-8"))
-            newer = found[-1] if found else None
-            if (newer is not None and newer.echo and not entry.echo
-                    and entry.role == ROLE_USER and entry.text == newer.text):
-                found[-1] = entry
-                continue
-            if held[0] + size > text_bytes:
-                return True
-            found.append(entry)
-            held[0] += size
-            claude[0] = claude[0] or entry.role == ROLE_ASSISTANT
-        return True if len(found) >= entries and claude[0] else None
-
     try:
         with Path(path).open("rb") as handle:
-            scan_tail(handle, take, TAIL_BLOCK_BYTES, budget)
+            return _back(handle, _Gathered(entries, text_bytes, exact=False), None, budget, cap)
     except OSError:
         return EMPTY
-    return Conversation(tuple(reversed(found)), stopped[0] if stopped else None)
+
+
+def read_earlier(
+    path: Path,
+    before: Any,
+    *,
+    budget: int = READ_BUDGET_BYTES,
+    entries: int = CONVERSATION_ENTRIES,
+    text_bytes: int = CONVERSATION_BYTES,
+    cap: int = ENTRY_TEXT_CAP,
+) -> Conversation | None:
+    """The entries before the one with the key ``before``, at most ``entries``;
+    ``None`` where the transcript has no such place, so the caller starts over.
+
+    A shape it does not know ends it as it ends :func:`read_conversation`. A
+    line longer than ``budget`` ends it too, with nothing found, no key to go
+    on from and ``whole`` false: that is no drift, only as far as it goes.
+    """
+    named = _KEY.fullmatch(before) if isinstance(before, str) else None
+    if named is None:
+        return None
+    at, n = int(named["at"], 16), int(named["n"])
+    gathered = _Gathered(entries, text_bytes, exact=True)
+    try:
+        with Path(path).open("rb") as handle:
+            if not _stands(handle, at, named["mark"]):
+                return None
+            ended, seen = False, None
+            if n or named["echo"]:
+                handle.seek(at)
+                raw = handle.readline(budget).rstrip(b"\n")
+                if named["echo"]:
+                    read = entries_from(raw, cap)
+                    gathered.newer = read[0] if isinstance(read, list) and read else None
+                else:
+                    ended = gathered.line(at, raw, cap, upto=n)
+                    seen = _key_of(at, 0, False, raw)
+            return _back(handle, gathered, at, budget, cap, ended, seen)
+    except OSError:
+        return None
+
+
+def _stands(handle: Any, at: int, mark: str) -> bool:
+    """Whether a line with this mark starts at ``at``."""
+    if at >= _size_of(handle):
+        return False
+    handle.seek(max(at - 1, 0))
+    if at and handle.read(1) != b"\n":
+        return False
+    return _mark(handle.read(_MARKED).partition(b"\n")[0]) == mark
 
 
 # -- a question: the open call, the view in the tab, the receipt (ADR-029 increment 5) --
@@ -1179,6 +1364,14 @@ PERMISSION_FIELDS: dict[str, tuple[str, bool]] = {
     "WebFetch": ("url", False),
 }
 
+#: What each of them is asked for, after "The agent wants to", with no name of a
+#: tool in it (ADR-045 ruling 37).
+PERMISSION_WANTS = {
+    "Bash": "use the terminal", "Read": "read a file", "Write": "write a file",
+    "Edit": "change a file", "MultiEdit": "change a file", "NotebookEdit": "change a file",
+    "Glob": "look for files", "Grep": "search the files", "WebFetch": "open a page of the web",
+}
+
 #: How much of the field ties a call to the prompt, every blank removed.
 MATCH_CHARS = 60
 #: The most of what a prompt asks the page is served, in characters.
@@ -1243,6 +1436,8 @@ class PermissionPrompt:
     version: str | None = None
     key: str = ""
     kind: str = KIND_PERMISSION
+    #: What it is about in plain words (:data:`PERMISSION_WANTS`).
+    wants: str = ""
 
 
 @dataclass(frozen=True)
@@ -1413,7 +1608,8 @@ def permission_prompt(calls: tuple[Call, ...] | list[Call],
         return Unreadable("a permission prompt of choices this build cannot tell apart",
                           found.version)
     return PermissionPrompt(found.id, found.tool, (_field(found) or "")[:ASKS_CAP],
-                            screen.question, tuple(named), found.version, _key(found) or "")
+                            screen.question, tuple(named), found.version, _key(found) or "",
+                            wants=PERMISSION_WANTS.get(found.tool, ""))
 
 
 def verdict_digest(call: str, verdict: str) -> str:
@@ -1549,6 +1745,20 @@ class ClaudeCodeTalk:
             while len(self._kept) > self._keep:
                 del self._kept[next(iter(self._kept))]
             return read
+
+    def earlier(self, host: Any, before: str) -> Conversation | None:
+        """The entries before the one with this key (:func:`read_earlier`), read
+        now and kept nowhere; ``None`` where the window has no such place."""
+        host_id = getattr(host, "host_id", None)
+        if not isinstance(host_id, str) or not _HOST_ID.fullmatch(host_id):
+            return None
+        with self._lock:
+            path = self._transcript(host_id)
+        return read_earlier(path, before) if path is not None else None
+
+    def commands(self, host: Any) -> tuple[tuple[str, str], ...]:
+        """The commands the page lists for the window, each with what it does."""
+        return COMMANDS
 
     def _transcript(self, host_id: str) -> Path | None:
         known = self._paths.get(host_id)

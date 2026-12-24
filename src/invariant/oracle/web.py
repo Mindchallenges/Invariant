@@ -105,6 +105,16 @@ in ADR-008. In short:
 * **Every request gets an answer** (ADR-008 D25). One whose handling raises
   is a 500 whose ``error`` names the exception, its traceback goes to the web
   log without the request, and a client gone mid-answer is let go quietly.
+* **The new app is served beside this page** (ADR-045 increment 4): its files
+  under ``/app/`` and its interface under ``/api/v1``, both by
+  ``oracle/appapi``, which is called only once the ``Host`` and the token have
+  been checked here. Anyone else gets today's 401 or 421 for both, and the
+  small body cap (:meth:`WebApp.body_cap`).
+* **A connection is kept between requests** (ADR-045 I4): HTTP/1.1, by the
+  rules of ``oracle/keepalive``. The token, the ``Host`` and the origin are
+  asked on every request, never once a connection. One whose request was
+  refused with its body unread is closed, since what follows could be taken
+  for the next request, and so is one with a chunked body.
 
 :class:`WebApp` turns a :class:`Request` into a :class:`Response` and knows
 nothing about sockets, so it is tested without one. :class:`WebServer` is the
@@ -124,12 +134,10 @@ import socket
 import socketserver
 import ssl
 import subprocess
-import sys
 import threading
 import time
-import traceback
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, replace
 from http import HTTPStatus
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -137,28 +145,31 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlsplit
 
 from ..core.errors import InvariantError, StateError
-from . import panel, reviewactions, webpage
+from . import panel, reviewactions, talkreads, webpage
+from .appapi import AppFront, Offered
+from .appfiles import AppFiles
 from .dashboard import Loaded, freshness
 from .devices import COOKIE_NAME, Device, DeviceStore, PairingError
+from .exchange import BASE_HEADERS, Request, Response, log_failure
+from .keepalive import (
+    IDLE_TIMEOUT,
+    Idle,
+    Places,
+    content_length,
+    headers_cut,
+    is_last,
+)
 from .push import PushBook, PushError, check_subscription
-from .scan import row_key
+from .routes import RouteGroup
 from .talk import (
     BODY_CAP,
-    KIND_QUESTION,
-    PROMPT_KINDS,
-    QuestionRead,
     SessionTalk,
     Talker,
     TalkHost,
-    Turns,
     cursor,
-    fingerprint,
     first_line,
     last_message,
-    offered,
     pending_view,
-    read_prompt,
-    read_turns,
 )
 from .watcher import STALE_INTERVALS
 from .webactions import RemoteActions
@@ -480,29 +491,14 @@ def excerpts(document: Mapping[str, Any], talk: SessionTalk) -> dict[str, dict[s
     return found
 
 
-def _row(document: Mapping[str, Any], key: str) -> dict[str, Any] | None:
-    return next((r for p in document.get("projects", []) for r in p.get("rows", [])
-                 if row_key(r) == key), None)
-
-
-def _asked(document: Mapping[str, Any], key: str, host_id: str,
-           talk: SessionTalk) -> QuestionRead | None:
-    """The question or permission prompt the row's live window waits on, read
-    now; ``None`` when its attention record says neither waits (ADR-029 D44,
-    D51)."""
-    fp = fingerprint(_row(document, key))
-    if fp is None or fp.host != host_id or fp.waiting not in PROMPT_KINDS:
-        return None
-    return read_prompt(talk, TalkHost(host_id, fp.tty, fp.pid), fp.waiting)
-
-
 def prompts(document: Mapping[str, Any], talk: SessionTalk) -> dict[str, dict[str, Any]]:
     """Each row whose live window waits on a question or a permission prompt:
     its first line, or that it cannot be read, by row key (ADR-029 D45, D55).
     Each read on its own: one that fails costs only its own card."""
     found: dict[str, dict[str, Any]] = {}
-    for key, host_id in panel.excerpt_hosts(document).items():
-        asked = _asked(document, key, host_id, talk)
+    for key in panel.excerpt_hosts(document):
+        window = talkreads.find(document, key)
+        asked = talkreads.asked(window, talk) if window is not None else None
         if asked is None:
             continue
         line = first_line(asked)
@@ -526,22 +522,20 @@ def conversation(document: Mapping[str, Any], key: str, talk: SessionTalk,
     and the question the window waits on, bound to the nonce when an answer
     is offered (increment 5).
     """
-    head = panel.conversation_head(document, key)
-    if head is None:
+    head, window = panel.conversation_head(document, key), talkreads.find(document, key)
+    if head is None or window is None:
         return HTTPStatus.NOT_FOUND, {"error": "no such session"}
-    host_id = panel.excerpt_hosts(document).get(key)
-    read = (read_turns(talk, TalkHost(host_id)) if host_id is not None
-            else Turns((), False))
-    live = host_id is not None
-    body: dict[str, Any] = {"row": key, "head": head, "live": live, **read.to_dict(),
-                            "offered": offered(live, read.unreadable),
-                            "cursor": "0" * 24}
-    if sender is not None and device is not None:
-        asked = _asked(document, key, host_id, talk) if host_id is not None else None
-        body.update(_sending(document, key, head, live, read.unreadable, sender, device,
-                             asked))
+    sending = sender if device is not None else None
+    read = talkreads.read(window, talk, sending)
+    body: dict[str, Any] = {"row": key, "head": head, "live": window.live, **read.turns.to_dict(),
+                            "offered": dict(read.offered), "cursor": "0" * 24}
+    if sending is not None and device is not None:
+        body.update(sends=sending.sends(device.id, key), boot=sending.boot,
+                    nonce=talkreads.bind(window, read, sending, device,
+                                         str(head.get("title") or "")),
+                    pending=pending_view(read.asked))
     body["turns"] = _fit(body, cap)
-    body["cursor"] = cursor({"live": live, "turns": body["turns"],
+    body["cursor"] = cursor({"live": window.live, "turns": body["turns"],
                              "unreadable": body["unreadable"],
                              "pending": body.get("pending")})
     if after is not None and after == body["cursor"]:
@@ -550,53 +544,19 @@ def conversation(document: Mapping[str, Any], key: str, talk: SessionTalk,
     return HTTPStatus.OK, body
 
 
-def _sending(document: Mapping[str, Any], key: str, head: Mapping[str, Any], live: bool,
-             unreadable: bool, sender: Talker, device: Device,
-             asked: QuestionRead | None = None) -> dict[str, Any]:
-    """What a server that sends adds to ``/api/session`` (ADR-029 D5): what
-    is offered, this device's sends, the nonce, and the pending question."""
-    row = _row(document, key)
-    fp = fingerprint(row) if live else None
-    shown = sender.offered(fp, live, unreadable, asked)
-    added: dict[str, Any] = {"offered": shown, "sends": sender.sends(device.id, key),
-                             "boot": sender.boot, "nonce": None,
-                             "pending": pending_view(asked)}
-    if ((shown["send"] or shown["interrupt"] or shown["answer"]) and fp is not None
-            and row is not None):
-        project = next((p for p in document.get("projects", [])
-                        if row in p.get("rows", [])), {})
-        name = (project.get("project") or {}).get("name") or row.get("project_name") or ""
-        bound = (asked.question if shown["answer"] and asked is not None
-                 and asked.kind == KIND_QUESTION else None)
-        added["nonce"] = sender.issue(device.id, key, fp, str(row.get("project") or ""),
-                                      name, str(head.get("title") or ""), pending=bound)
-    return added
-
-
-def _named(document: Mapping[str, Any], row: Mapping[str, Any]) -> str:
-    project = next((p for p in document.get("projects", []) if row in p.get("rows", [])), {})
-    return str((project.get("project") or {}).get("name") or row.get("project_name") or "")
-
-
 def confirm_permission(document: Mapping[str, Any], key: str, choice: Any, talk: SessionTalk,
                        sender: Talker, device: Device) -> tuple[int, dict[str, Any]]:
     """``GET /api/talk/confirm``'s status and body (ADR-029 D50): the row's
     window read now, the permission prompt it waits on read fresh, and the
     sender's confirm for ``choice``, with the sheet's words."""
-    head = panel.conversation_head(document, key)
-    row = _row(document, key)
-    if head is None or row is None:
+    head, window = panel.conversation_head(document, key), talkreads.find(document, key)
+    if head is None or window is None:
         return HTTPStatus.NOT_FOUND, {"error": "no such session"}
-    host_id = panel.excerpt_hosts(document).get(key)
-    live = host_id is not None
-    fp = fingerprint(row) if live else None
-    asked = _asked(document, key, host_id, talk) if host_id is not None else None
-    project, title = _named(document, row), str(head.get("title") or "")
-    reply = sender.confirm(device, key, fp, live, False, asked, choice,
-                           str(row.get("project") or ""), project, title)
+    title = str(head.get("title") or "")
+    reply = talkreads.confirm(window, choice, talk, sender, device, title)
     body = dict(reply.body)
     if reply.status == HTTPStatus.OK:
-        body["words"] = panel.permission_sheet(body["pending"], body["chosen"], project, title)
+        body["words"] = panel.permission_sheet(body["pending"], body["chosen"], window.name, title)
     return reply.status, body
 
 
@@ -640,38 +600,6 @@ def freshness_fields(loaded: Loaded, served_at: float) -> dict[str, Any]:
 # -- requests and responses ---------------------------------------------------------
 
 
-@dataclass(frozen=True)
-class Request:
-    method: str
-    #: The request target: path and query.
-    path: str
-    #: Header names in lower case.
-    headers: Mapping[str, str]
-    body: bytes = b""
-
-
-@dataclass
-class Response:
-    status: int
-    body: bytes = b""
-    headers: list[tuple[str, str]] = field(default_factory=list)
-
-    def header(self, name: str) -> str | None:
-        name = name.lower()
-        return next((v for k, v in self.headers if k.lower() == name), None)
-
-
-_BASE_HEADERS = [
-    ("Cache-Control", "no-store"),
-    ("X-Content-Type-Options", "nosniff"),
-    # Not no-referrer: under it a browser sends Origin: null on the page's own
-    # form POST, which the origin checks refuse (BUG_079). same-origin still
-    # keeps a referrer, and a /pair?code= in it, from ever leaving the origin.
-    ("Referrer-Policy", "same-origin"),
-    ("X-Frame-Options", "DENY"),
-]
-
-
 def _csp(nonce: str) -> str:
     """Only the page's own nonce-tagged script and style, and its own fetches,
     manifest and icons (ADR-009 D10) and service worker (ADR-027 increment 4):
@@ -693,7 +621,7 @@ def _html(status: int, text: str, nonce: str, extra: list[tuple[str, str]] | Non
         status,
         text.encode("utf-8"),
         [("Content-Type", "text/html; charset=utf-8"),
-         ("Content-Security-Policy", _csp(nonce)), *_BASE_HEADERS, *(extra or [])],
+         ("Content-Security-Policy", _csp(nonce)), *BASE_HEADERS, *(extra or [])],
     )
 
 
@@ -703,20 +631,12 @@ def _encoded(body: dict[str, Any]) -> bytes:
 
 def _json(status: int, body: dict[str, Any]) -> Response:
     return Response(status, _encoded(body), [("Content-Type", "application/json"),
-                                             *_BASE_HEADERS])
-
-
-def _log_failure(exc: BaseException) -> None:
-    """A raising request's traceback, to the web log. No request line, path or
-    query: a ``/pair?code=`` is never logged."""
-    print("-" * 40, "A request raised; it was answered 500", sep="\n", file=sys.stderr)
-    traceback.print_exception(exc, file=sys.stderr)
-    sys.stderr.flush()
+                                             *BASE_HEADERS])
 
 
 def _asset(content_type: str, body: bytes) -> Response:
     """The manifest or an icon: data-free, served only past the token."""
-    return Response(HTTPStatus.OK, body, [("Content-Type", content_type), *_BASE_HEADERS])
+    return Response(HTTPStatus.OK, body, [("Content-Type", content_type), *BASE_HEADERS])
 
 
 def _token(headers: Mapping[str, str]) -> str | None:
@@ -834,6 +754,9 @@ class WebApp:
         rules: PhoneRuleDesk | None = None,
         signing: SigningPage | None = None,
         reviews: Reviews | None = None,
+        *,
+        groups: Iterable[RouteGroup] = (),
+        app: AppFiles | None = None,
     ) -> None:
         self.devices = devices
         self.load = load
@@ -863,6 +786,10 @@ class WebApp:
         #: view carries the Reviews screen and its row (ADR-043 increment 3)
         #: and ``/api/review`` answers one landing's verdicts.
         self.reviews = reviews
+        #: The new app: its files and its interface (ADR-045 increment 4).
+        self.front = AppFront(app, groups, offered=self._offered, body_cap=MAX_BODY, clock=clock,
+                              own_page=lambda sent: _origin_required(sent, self.scheme),
+                              rp_id=self._rp_id)
         self.scheme = "https" if served is not None else "http"
         # One read at a time: a phone and a laptop open at once share it.
         self._reading = threading.Lock()
@@ -873,7 +800,7 @@ class WebApp:
         try:
             return self._route(request)
         except Exception as exc:  # noqa: BLE001 - every request gets an answer
-            _log_failure(exc)
+            log_failure(exc)
             return _json(HTTPStatus.INTERNAL_SERVER_ERROR,
                          {"error": f"{type(exc).__name__}: {exc}"})
 
@@ -891,6 +818,8 @@ class WebApp:
         device = self.devices.verify(_token(headers))
         if device is None:
             return _html(HTTPStatus.UNAUTHORIZED, webpage.not_paired(nonce), nonce)
+        if self.front.has_route(target.path):
+            return self.front.answer(request, headers, target, device)
         acting = self.remote is not None
         starting = acting and self.remote.starter is not None  # type: ignore[union-attr]
         if acting and target.path == "/api/act":
@@ -909,8 +838,12 @@ class WebApp:
             return _html(HTTPStatus.METHOD_NOT_ALLOWED, webpage.message(
                 nonce, "not allowed", "Only a confirmed action is sent here."), nonce,
                 [("Allow", "GET")])
+        if self.front.has_file(target.path):
+            return self.front.file(target) or _html(HTTPStatus.NOT_FOUND, webpage.message(
+                nonce, "not found", "There is no such page."), nonce)
         if target.path == "/":
-            return _html(HTTPStatus.OK, webpage.page(nonce, panel.WORDS, warning=self.insecure),
+            return _html(HTTPStatus.OK, webpage.page(nonce, panel.WORDS, warning=self.insecure,
+                                                     app=self.front.files is not None),
                          nonce)
         if target.path == "/api/state":
             return self._state(device)
@@ -930,7 +863,7 @@ class WebApp:
         if target.path == webpage.WORKER_PATH and self._push_state()["available"]:
             return Response(HTTPStatus.OK, webpage.service_worker().encode("utf-8"), [
                 ("Content-Type", "text/javascript; charset=utf-8"),
-                ("Content-Security-Policy", WORKER_CSP), *_BASE_HEADERS])
+                ("Content-Security-Policy", WORKER_CSP), *BASE_HEADERS])
         query = parse_qs(target.query, keep_blank_values=True)
         if acting and target.path == "/api/confirm":
             row = (query.get("row") or [""])[0]
@@ -962,7 +895,45 @@ class WebApp:
             port = (_split_host(header) or ("", None))[1]
             text = f"not this server; open https://{name}{f':{port}' if port else ''}/\n"
         return Response(HTTPStatus.MISDIRECTED_REQUEST, text.encode(),
-                        [("Content-Type", "text/plain"), *_BASE_HEADERS])
+                        [("Content-Type", "text/plain"), *BASE_HEADERS])
+
+    # -- the new app (ADR-045 increment 4) ---------------------------------------
+
+    def _offered(self) -> Offered:
+        """What the app is told it may offer. Signing is where today's page
+        offers it: over HTTPS, whose name the passkeys are bound to."""
+        return Offered(signing=self.signing is not None and self._rp_id() is not None,
+                       push=bool(self._push_state()["available"]), warning=self.insecure)
+
+    def _api_sender(self, request: Request) -> str | None:
+        """The path of a paired device's request under ``/api/v1``, asked
+        before its body is read; ``None`` for every other request."""
+        try:
+            path = urlsplit(request.path).path
+        except ValueError:
+            return None
+        name = self.served.name if self.served is not None else None
+        if (not self.front.has_route(path)
+                or not host_allowed(request.headers.get("host"), self.bound, name)
+                or self.devices.verify(_token(request.headers)) is None):
+            return None
+        return path
+
+    def body_cap(self, request: Request) -> int:
+        """The most ``request``'s body may be, from its first line and headers.
+
+        A route's own cap counts for a paired device only. Any other gets the
+        small one, so nobody unpaired makes the Mac hold a large body, or
+        learns from the size that is refused which routes there are.
+        """
+        path = self._api_sender(request)
+        return self.front.cap(request.method, path) if path is not None else body_cap(
+            request.path)
+
+    def too_large(self, request: Request) -> Response | None:
+        """The answer to a body over :meth:`body_cap`, left unread: in the
+        envelope for the app, ``None`` for the listener's own page."""
+        return self.front.too_large() if self._api_sender(request) is not None else None
 
     def _state(self, device: Device) -> Response:
         try:
@@ -1281,7 +1252,7 @@ class WebApp:
         if self.served is not None:
             cookie += "; Secure"
         return Response(HTTPStatus.SEE_OTHER, b"",
-                        [("Location", "/"), ("Set-Cookie", cookie), *_BASE_HEADERS])
+                        [("Location", "/"), ("Set-Cookie", cookie), *BASE_HEADERS])
 
 
 # -- the socket -----------------------------------------------------------------------
@@ -1290,7 +1261,10 @@ class WebApp:
 def body_cap(target: str) -> int:
     """The most a request to ``target`` may send: a message's route takes
     :data:`~invariant.oracle.talk.BODY_CAP`, every other :data:`MAX_BODY`."""
-    path = urlsplit(target).path
+    try:
+        path = urlsplit(target).path
+    except ValueError:
+        return MAX_BODY
     if path in SIGNING_PATHS:
         return SIGNING_BODY_CAP
     return BODY_CAP if path in (TALK_PATH, TALK_CANCEL_PATH) else MAX_BODY
@@ -1304,12 +1278,44 @@ _GONE = (ConnectionError, ssl.SSLError)
 class _Handler(BaseHTTPRequestHandler):
     server_version = "invariant-oracle"
     sys_version = ""
+    protocol_version = "HTTP/1.1"
+    idle_timeout = IDLE_TIMEOUT
+    #: The headers and the body are two small writes; held back, the second
+    #: would wait on a kept connection for the browser to acknowledge the first.
+    disable_nagle_algorithm = True
+    #: Whether this connection has had an answer and was kept.
+    kept = False
 
     def setup(self) -> None:
         # StreamRequestHandler applies ``timeout`` to the socket: every read,
         # the request line, each header and the body, waits this long at most.
         self.timeout = self.server.request_timeout  # type: ignore[attr-defined]
+        self.idle_timeout = self.server.idle_timeout  # type: ignore[attr-defined]
         super().setup()
+
+    def handle_one_request(self) -> None:
+        """One request, or the end of the connection: a kept one that asked
+        nothing within the idle time, or whose client has gone, ends quietly."""
+        try:
+            if self.kept and not self._asked_again():
+                self.close_connection = True
+                return
+            super().handle_one_request()
+            self.kept = True
+        except _GONE:
+            self.close_connection = True
+
+    def _asked_again(self) -> bool:
+        """Wait for the next request's first byte, for the idle time; from then
+        on every read has the request's own timeout again."""
+        self.connection.settimeout(self.idle_timeout)
+        with self.server.idle.waiting(self.connection) as listening:  # type: ignore[attr-defined]
+            try:
+                asked = listening and bool(self.rfile.peek(1))  # type: ignore[attr-defined]
+            except OSError:
+                return False
+        self.connection.settimeout(self.timeout)
+        return asked
 
     def parse_request(self) -> bool:
         if not super().parse_request():
@@ -1318,30 +1324,70 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_error(HTTPStatus.REQUEST_HEADER_FIELDS_TOO_LARGE,
                             f"more than {MAX_HEADERS} headers")
             return False
+        if is_last(self.request_version, self.headers.get("Connection")):
+            self.close_connection = True
         return True
 
-    def _respond(self) -> None:
-        try:
-            length = int(self.headers.get("Content-Length") or 0)
-        except ValueError:
-            length = -1
-        if length < 0:
+    def handle_expect_100(self) -> bool:
+        # Said by _body, once the request's size and headers are accepted.
+        return True
+
+    def _body(self, request: Request) -> bytes | None:
+        """``request``'s body, or ``None`` when it was refused and answered, or
+        never came whole: either way the connection ends."""
+        if headers_cut(self.headers):
+            self.send_error(HTTPStatus.BAD_REQUEST, "bad headers")
+            return None
+        if "transfer-encoding" in request.headers:
+            # Where such a body ends is another count than Content-Length's,
+            # and two readings of one connection are how a request is smuggled.
+            self.send_error(HTTPStatus.NOT_IMPLEMENTED, "send a Content-Length")
+            return None
+        length = content_length(self.headers.items())
+        if length is None:
             self.send_error(HTTPStatus.BAD_REQUEST, "bad Content-Length")
-            return
-        if length > body_cap(self.path):
-            self.send_error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
-            return
-        body = self.rfile.read(length) if length > 0 else b""
+            return None
+        app: WebApp = self.server.app  # type: ignore[attr-defined]
+        if length > app.body_cap(request):
+            refusal = app.too_large(request)
+            self.close_connection = True
+            if refusal is None:
+                self.send_error(HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
+            else:
+                self._answer(refusal)
+            return None
+        if length and request.headers.get("expect", "").lower() == "100-continue":
+            self.send_response_only(HTTPStatus.CONTINUE)
+            self.end_headers()
+        body = self.rfile.read(length) if length else b""
+        if len(body) < length:
+            self.close_connection = True
+            return None
+        return body
+
+    def _respond(self) -> None:
         request = Request(self.command, self.path,
-                          {k.lower(): v for k, v in self.headers.items()}, body)
-        response = self.server.app.handle(request)  # type: ignore[attr-defined]
+                          {k.lower(): v for k, v in self.headers.items()})
+        body = self._body(request)
+        if body is not None:
+            self._answer(self.server.app.handle(  # type: ignore[attr-defined]
+                replace(request, body=body)))
+
+    def _answer(self, response: Response) -> None:
+        if self.server.slots.crowded():  # type: ignore[attr-defined]
+            self.close_connection = True
         try:
             self.send_response(response.status)
             for name, value in response.headers:
                 self.send_header(name, value)
             self.send_header("Content-Length", str(len(response.body)))
+            if self.close_connection:
+                self.send_header("Connection", "close")
+            else:
+                # Said so that a phone does not send on one just given up.
+                self.send_header("Keep-Alive", f"timeout={self.idle_timeout:g}")
             self.end_headers()
-            if self.command != "HEAD":
+            if self.command != "HEAD" and response.status != HTTPStatus.NOT_MODIFIED:
                 self.wfile.write(response.body)
         except _GONE:
             # The client left while its answer was written: nothing to log,
@@ -1359,12 +1405,15 @@ class _Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = False
     request_timeout = REQUEST_TIMEOUT
-    slots: threading.BoundedSemaphore
+    idle_timeout = IDLE_TIMEOUT
+    slots: Places
+    idle: Idle
     served: Served | None = None
 
     def process_request(self, request, client_address) -> None:
         # One thread per connection, up to a cap: past it a connection is
-        # closed unanswered, so many slow clients cannot exhaust threads.
+        # closed unanswered, so many slow clients cannot exhaust threads. A
+        # kept connection holds its place until it is closed.
         if not self.slots.acquire(blocking=False):
             self.shutdown_request(request)
             return
@@ -1443,12 +1492,14 @@ class WebServer:
         served: Served | None = None,
         request_timeout: float = REQUEST_TIMEOUT,
         max_connections: int = MAX_CONNECTIONS,
+        idle_timeout: float = IDLE_TIMEOUT,
     ) -> None:
         self.app = app
         self.addresses = list(addresses)
         self.port = port
         self.request_timeout = request_timeout
         self.max_connections = max_connections
+        self.idle_timeout = idle_timeout
         self.served = served
         self.servers: list[_Server] = []
         self.stopped = threading.Event()
@@ -1463,7 +1514,9 @@ class WebServer:
                 server = kind((address, port), _Handler)
                 server.app = self.app  # type: ignore[attr-defined]
                 server.request_timeout = self.request_timeout
-                server.slots = threading.BoundedSemaphore(self.max_connections)
+                server.idle_timeout = self.idle_timeout
+                server.slots = Places(self.max_connections)
+                server.idle = Idle()
                 server.served = self.served
                 self.servers.append(server)
                 port = server.server_address[1]
@@ -1494,6 +1547,7 @@ class WebServer:
             server.shutdown()
         for server in self.servers:
             server.server_close()
+            server.idle.close()
         self.servers, self._running = [], []
         self.stopped.set()
 
@@ -1518,6 +1572,7 @@ class RecordingServer:
     served: Served | None = None
     request_timeout: float = REQUEST_TIMEOUT
     max_connections: int = MAX_CONNECTIONS
+    idle_timeout: float = IDLE_TIMEOUT
     started: bool = False
     foreground: bool = False
     background: bool = False
@@ -1568,11 +1623,13 @@ class RecordingWeb:
         served: Served | None = None,
         request_timeout: float = REQUEST_TIMEOUT,
         max_connections: int = MAX_CONNECTIONS,
+        idle_timeout: float = IDLE_TIMEOUT,
     ) -> RecordingServer:
         """``WebServer``'s own signature, which the suite holds it to."""
         server = RecordingServer(app, list(addresses), port, served=served,
                                  request_timeout=request_timeout,
-                                 max_connections=max_connections)
+                                 max_connections=max_connections,
+                                 idle_timeout=idle_timeout)
         self.servers.append(server)
         return server
 

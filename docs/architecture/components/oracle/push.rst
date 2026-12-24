@@ -15,6 +15,9 @@
    timeout, its rest after a failure and the pruning of a gone subscription;
    ``urllib_post``, the real POST the CLI injects.
 
+   What is sent carries where a tap leads when that is not the front, and the
+   page's worker opens it (:need:`DEC_ADR_045_I9`)
+
    **Never does:** import ``hosts/``; reach the network except through the
    injected POST; send to a device that is no longer paired; send anything but
    the banner's title, subtitle and message; keep the key anywhere but its

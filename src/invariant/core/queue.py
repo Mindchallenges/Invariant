@@ -88,6 +88,12 @@ for one is ``domains/queue``'s.
 ADR-046 increment 3 (D2) adds what an entry's work changes: ``parts``, or
 ``looked``, why nobody can say it, set together by :meth:`Queue.declare`. What
 a part is and whether two overlap is ``core/parts``'.
+
+
+ADR-045 increment 7 (I7) adds what the actions of a task on its line need:
+:meth:`Queue.expect_unchanged`, the guard that names the whole queue an edit
+was asked about by its digest; :meth:`Queue.unwait`, one wait of an entry
+dropped, or all; and :func:`retry_place`, where a retry of failed work stands.
 """
 
 from __future__ import annotations
@@ -311,6 +317,17 @@ class Queue:
             )
         return entry
 
+    def expect_unchanged(self, digest: str | None) -> None:
+        """Refuse an edit that was asked about another state of the queue (ADR-045
+        I7): ``digest`` is :func:`queue_digest`'s as the asker saw it, ``None``
+        for an edit that names none.
+
+        :meth:`expect` guards one entry's place. An edit of several entries, or
+        one that depends on what others wait for, holds only for the whole.
+        """
+        if digest is not None and queue_digest(self) != digest:
+            raise UsageError("the queue changed since this was confirmed; nothing was changed")
+
     # -- edits -----------------------------------------------------------
 
     def add(
@@ -423,6 +440,20 @@ class Queue:
             entry.mode = None
         else:
             entry.blind = (entry.blind or 0) + 1
+        return entry
+
+    def unwait(self, entry_id: str, on: str | None = None) -> Entry:
+        """Drop queued entry ``entry_id``'s wait on ``on``, or every wait of it
+        (ADR-045 I7). Refused where there is no such wait to drop."""
+        entry = self.find(entry_id)
+        if entry.state != QUEUED:
+            raise UsageError(f"{entry_id} is {entry.state}; only a queued entry waits, so "
+                             f"nothing was changed")
+        if not entry.waits_on:
+            raise UsageError(f"{entry_id} waits on nothing; nothing was changed")
+        if on is not None and on not in entry.waits_on:
+            raise UsageError(f"{entry_id} does not wait on {on}; nothing was changed")
+        entry.waits_on = [w for w in entry.waits_on if on is not None and w != on] or None
         return entry
 
     def _to_backlog(self, entry_id: str) -> Entry:
@@ -1035,6 +1066,17 @@ def live_retry(queue: Queue, entry_id: str) -> Entry | None:
     return _retry_of(queue.find(entry_id), queue.entries, live=True)
 
 
+def retry_place(queue: Queue, failed: Entry) -> int | None:
+    """The position a retry of ``failed``'s work goes in (ADR-045 I7): before the
+    first queued entry that waits on that work, on whichever try of it, else
+    before the first queued one; ``None`` for the end, where none is queued."""
+    work = failed.retry_of or failed.id
+    tries = {e.id for e in queue.entries if work in (e.id, e.retry_of)}
+    queued = [(n, e) for n, e in enumerate(queue.entries, start=1) if e.state == QUEUED]
+    behind = [n for n, e in queued if tries & set(e.waits_on or ())]
+    return next(iter(behind or [n for n, _ in queued]), None)
+
+
 def _number(entry_id: str) -> int:
     found = _ID.match(entry_id)
     return int(found.group(1)) if found else -1
@@ -1218,7 +1260,7 @@ def in_data_store(manifest) -> bool:
     )
 
 
-def queue_path(manifest) -> Path:
+def queue_path(manifest, main: Callable[[Path], Path] | None = None) -> Path:
     """Where ``manifest``'s project keeps its queue (D10).
 
     A store record's path is already joined onto the store root, which is the
@@ -1226,13 +1268,15 @@ def queue_path(manifest) -> Path:
     main checkout, at the project's place in it, whatever worktree the caller
     stands in: a project has one queue, the one the oracle reads. A queue in
     a data store this machine does not have is refused
-    (:class:`QueueUnavailable`), never read from the repository.
+    (:class:`QueueUnavailable`), never read from the repository. ``main`` is
+    :func:`main_root` for a caller that knows its answer: asking it is two
+    processes, and one edit asks for the path several times.
     """
     refuse_unavailable(manifest)
     value = Path(manifest.get("paths.queue") or DEFAULT_PATH)
     if value.is_absolute():
         return value
-    return _main_root(Path(manifest.root)) / value
+    return (main or main_root)(Path(manifest.root)) / value
 
 
 def main_root(root: Path) -> Path:
@@ -1325,7 +1369,8 @@ def queue_digest(queue: Queue) -> str:
     return managed.digest_of(canonical.encode("utf-8"))
 
 
-def plan_page(manifest) -> tuple[Path | None, str | None]:
+def plan_page(manifest, main: Callable[[Path], Path] | None = None
+              ) -> tuple[Path | None, str | None]:
     """Where ``manifest``'s project keeps its plan page, or ``None`` and why.
 
     ``plan.rst`` in the docs project's source directory, read against the
@@ -1339,13 +1384,14 @@ def plan_page(manifest) -> tuple[Path | None, str | None]:
     A queue in an in-repo project's data store has its page beside the queue
     file there, ``plan.rst`` in the same directory; it belongs to no docs
     project, so neither ``docs.format`` nor a source directory is asked
-    (ADR-035 D8). A queue not on this machine has no page, and why.
+    (ADR-035 D8). A queue not on this machine has no page, and why. ``main``
+    is as :func:`queue_path` takes it.
     """
     reason = unavailable(manifest)
     if reason:
         return None, f"{NOT_HERE}: {reason}"
     if in_data_store(manifest):
-        return queue_path(manifest).parent / PLAN_PAGE, None
+        return queue_path(manifest, main).parent / PLAN_PAGE, None
     fmt = manifest.get("docs.format")
     if fmt != "sphinx":
         return None, (
@@ -1362,7 +1408,7 @@ def plan_page(manifest) -> tuple[Path | None, str | None]:
     if needs.docs_store_root(manifest) is not None:
         srcdir = needs.srcdir_of(manifest)
     else:
-        srcdir = needs.srcdir_of(manifest, main_root(Path(manifest.root)))
+        srcdir = needs.srcdir_of(manifest, (main or main_root)(Path(manifest.root)))
     if srcdir is None or not srcdir.is_dir():
         return None, "no docs project source directory resolves, so there is no plan page"
     return srcdir / PLAN_PAGE, None

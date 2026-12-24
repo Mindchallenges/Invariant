@@ -62,6 +62,11 @@ for an auto-start and a proposal alike, after one at a time and before the
 caps; ``oracle next`` and ``oracle chain status`` show it. A start the user
 asks for is never held.
 
+**Before it stands the user's own settings** (:need:`DEC_ADR_045_I17`). A value in the
+user's file that is looser than they allowed holds the chain in the same places, as
+``unallowed``, with its own one notice. ``oracle next`` and a hand-over name it as they name
+this hold. No greenlight lifts it: it ends once the value is put back or signed.
+
 **Stalled** (:need:`DEC_ADR_027_D26`, :need:`DEC_ADR_027_D27`). The signal
 table above. Its cause reads ``HostView.turn_end``, which the probe's
 transcripts answer from the last turn: Claude Code writes a failed request

@@ -1,7 +1,7 @@
 The engine's modules
 ====================
 
-One page per module of ``core/``.
+One page per module of ``core/``, or per family of modules that change together.
 
 .. toctree::
    :maxdepth: 1
@@ -60,3 +60,12 @@ One page per module of ``core/``.
    room
    landingturn
    sharing
+   suites
+   settings
+   inplace
+   accepted
+   needviews
+   questions
+   plainwords
+   pictures
+   spoken

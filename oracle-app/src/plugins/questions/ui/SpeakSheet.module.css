@@ -1,0 +1,27 @@
+.understood {
+  background: var(--sheet-inset);
+  border-radius: var(--radius-card);
+  display: grid;
+  font-size: var(--type-line-name);
+  gap: var(--gap-tight);
+  justify-self: stretch;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  padding: var(--gap-wide);
+}
+
+.understood:focus {
+  outline: none;
+}
+
+/* The microphone is open: said in words, and marked. */
+.open {
+  border-left: thick solid var(--color-stop);
+  font-weight: var(--weight-700);
+  padding-left: var(--gap);
+}
+
+.address {
+  overflow-wrap: anywhere;
+  user-select: all;
+}

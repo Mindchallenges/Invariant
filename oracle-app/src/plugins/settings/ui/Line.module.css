@@ -1,0 +1,27 @@
+.whole {
+  display: grid;
+  gap: var(--gap-tight);
+}
+
+.name {
+  font-weight: var(--weight-700);
+}
+
+/* A long word may break: a line that runs out of the sheet cannot be read. */
+.line {
+  background: var(--sheet-inset);
+  border-radius: var(--radius-card);
+  font-size: var(--type-second-line-most);
+  overflow-wrap: anywhere;
+  padding: var(--gap);
+  user-select: all;
+}
+
+.foot {
+  align-items: center;
+  color: var(--color-dim);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--type-second-line-most);
+  gap: var(--gap-tight) var(--gap);
+}

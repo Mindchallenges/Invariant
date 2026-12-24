@@ -110,6 +110,12 @@ second alert: the step's notice is the one (guideline 3). Every word is
 |                                  | to end"; "Nothing is asked of you. As many   |
 |                                  | sessions run on the Mac as you allow; the    |
 |                                  | queued work starts by itself once one ends." |
+|                                  | A setting on this Mac loosened with nobody's |
+|                                  | word: "Chain: waiting for your word on a     |
+|                                  | setting"; "One of your settings on this Mac  |
+|                                  | was loosened, and nobody allowed it. Until   |
+|                                  | you put it back, or sign it at the Mac,      |
+|                                  | nothing here starts by itself."              |
 |                                  | Each adds " You can start it yourself        |
 |                                  | below." where Start… is drawn. Going on:     |
 |                                  | "Nothing is running in <project>. A limit    |

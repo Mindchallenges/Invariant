@@ -479,7 +479,7 @@ fi
         result = pipelines.run_coverage(session.id, cwd=root)
         assert result["report_command"].startswith("cat ")
         assert result["coverage"] == {f"{root}/lib/a.dart": 75.0}
-        run = pipelines.current(session.id).evidence["coverage_run"]
+        run = pipelines.current(session.id).evidence["coverage_runs"]["dart"]["run"]
         assert (run["executed"], run["failed"], run["suite_passed"]) == (2, 0, True)
 
     def test_a_run_that_wrote_no_report_is_not_given_the_last_one(self, tmp_path):

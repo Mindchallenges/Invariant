@@ -23,6 +23,9 @@ network.
   pending registration as a value: the plan a key of its own name signs to
   approve it, that plan's digest and D5's challenge over it, its expiry, and
   the signer it becomes.
+* **A part** (ADR-045 I17). :class:`Part` is one project's share of a change
+  that one signature allows in several. The signed plan names none of them,
+  only each part's fingerprint, and each project's log gets its own part.
 * **A decline** (ADR-037 D29, D31). :class:`Decline` is a ruling's request
   the user declined on the page, with their note; :class:`SigningDeclined`
   is the refusal a waiting command answers with for it.
@@ -36,9 +39,10 @@ import base64
 import binascii
 import hashlib
 import json
+import secrets
 import struct
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -239,6 +243,48 @@ def _strings(raw: Any, keys: tuple[str, ...], what: str) -> dict[str, str]:
     return found  # type: ignore[return-value]
 
 
+_PART_TEXTS = ("project", "file", "digits")
+#: The payload's key that holds the fingerprint of each part.
+PARTS_KEY = "parts"
+_PART_DIGITS = 16
+
+
+@dataclass(frozen=True)
+class Part:
+    """One project's share of a signed change (a value object, ADR-045 I17):
+    who it is, its file with the SHA-256 of the text before and after, and
+    random digits, which keep a reader of one project's log from finding out
+    another by trying names."""
+
+    project: str
+    file: str
+    before: str | None
+    after: str | None
+    digits: str
+
+    @classmethod
+    def of(cls, project: str, file: str, before: str | None, after: str | None) -> Part:
+        """The part of a file whose texts are ``before`` and ``after``."""
+        change = file_change(file, before, after)
+        return cls(project, file, change.before, change.after,
+                   "".join(secrets.choice("0123456789") for _ in range(_PART_DIGITS)))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"project": self.project, "file": self.file, "before": self.before,
+                "after": self.after, "digits": self.digits}
+
+    @classmethod
+    def from_dict(cls, raw: Any) -> Part:
+        texts = _strings(raw, _PART_TEXTS, "a part")
+        sums = {name: raw.get(name) for name in ("before", "after")}
+        if any(value is not None and not isinstance(value, str) for value in sums.values()):
+            raise SigningRefused("a part's before and after are each a fingerprint or null")
+        return cls(**texts, **sums)
+
+    def fingerprint(self) -> str:
+        return sha256_hex(canonical_json(self.to_dict()))
+
+
 _RECORD_TEXTS = ("id", "digest", "who", "nonce", "key_id", "authenticator_data",
                  "client_data_json", "signature")
 
@@ -257,15 +303,22 @@ class SignedRecord:
     client_data_json: str
     signature: str
     plan: Mapping[str, Any]
+    #: The share of the project whose log holds it, for a change over several.
+    part: Part | None = None
+
+    def with_part(self, part: Part) -> SignedRecord:
+        """The record as the log of the project ``part`` is about keeps it."""
+        return replace(self, part=part)
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        body = {
             "id": self.id, "digest": self.digest, "who": self.who, "when": self.when,
             "nonce": self.nonce, "key_id": self.key_id,
             "authenticator_data": self.authenticator_data,
             "client_data_json": self.client_data_json, "signature": self.signature,
             "plan": dict(self.plan),
         }
+        return body if self.part is None else {**body, "part": self.part.to_dict()}
 
     @classmethod
     def from_dict(cls, raw: Any) -> SignedRecord:
@@ -279,7 +332,8 @@ class SignedRecord:
             raise SigningRefused("a signed record needs when, a whole number of seconds")
         if not isinstance(plan, Mapping):
             raise SigningRefused("a signed record needs plan, a mapping")
-        return cls(when=when, plan=dict(plan), **fields)
+        part = Part.from_dict(raw["part"]) if raw.get("part") is not None else None
+        return cls(when=when, plan=dict(plan), part=part, **fields)
 
     def assertion(self) -> Assertion:
         return Assertion(self.key_id, self.authenticator_data, self.client_data_json,
@@ -301,6 +355,10 @@ class SigningRequest:
     plan: Mapping[str, Any]
     #: The record id once a command spent the request, else ``None``.
     spent: str | None = None
+    #: Each project's share, for a change over several: on this Mac alone.
+    parts: tuple[Part, ...] = ()
+    #: The run of the oracle page that filed it, whose user is looking at it.
+    run: str | None = None
 
     def challenge(self) -> bytes:
         """What the passkey signs: D5's challenge over the plan's digest."""
@@ -320,6 +378,8 @@ class SigningRequest:
             "id": self.id, "digest": self.digest, "nonce": self.nonce, "who": self.who,
             "when": self.when, "expires": self.expires, "keys": list(self.keys),
             "rp_id": self.rp_id, "plan": dict(self.plan), "spent": self.spent,
+            **({"parts": [part.to_dict() for part in self.parts]} if self.parts else {}),
+            **({"run": self.run} if self.run is not None else {}),
         }
 
     @classmethod
@@ -332,6 +392,8 @@ class SigningRequest:
                 who=str(raw["who"]), when=int(raw["when"]), expires=int(raw["expires"]),
                 keys=tuple(str(k) for k in raw["keys"]), rp_id=str(raw["rp_id"]),
                 plan=dict(raw["plan"]), spent=raw.get("spent"),
+                parts=tuple(Part.from_dict(part) for part in raw.get("parts") or ()),
+                run=raw.get("run"),
             )
         except (KeyError, TypeError, ValueError) as exc:
             raise SigningRefused(f"a signing request cannot be read: {exc}") from exc
@@ -598,6 +660,24 @@ def read_record(raw: Any) -> SignedRecord:
     """A :class:`SignedRecord` from one line of the log; :class:`SigningRefused`
     naming what is missing or mistyped."""
     return SignedRecord.from_dict(raw)
+
+
+def own_part(record: SignedRecord, project: str) -> Part:
+    """The share of ``project`` in a record its log holds (ADR-045 I17), once
+    :func:`verify_record` said the record holds; :class:`SigningRefused` where
+    it has none, is another project's, or was not signed for."""
+    part = record.part
+    if part is None:
+        raise SigningRefused(f"record {record.id} names no part, so it is not this project's")
+    if part.project != project:
+        raise SigningRefused(f"record {record.id} is another project's")
+    payload = record.plan.get("payload")
+    covered = payload.get(PARTS_KEY) if isinstance(payload, Mapping) else None
+    if not isinstance(covered, list) or part.fingerprint() not in covered:
+        raise SigningRefused(
+            f"record {record.id}'s part is not one the signature covers, so it was changed "
+            f"after it was signed")
+    return part
 
 
 def verify_record(record: SignedRecord, signers: Sequence[Signer]) -> Signer:

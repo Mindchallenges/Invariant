@@ -162,7 +162,8 @@ ADR-033: I6 to I9
      module the composition root will import to register the group's
      parser. This is D8's "a module per group registering its parser at the
      composition root", and the migration items fill those folders.
-   - **The host.** ``cli/main.py`` is host and ``host.composition_root``,
+   - **The host** (*amended by* :need:`DEC_ADR_045_I4B`: the surface has files now, and the
+     app's features are on the map). ``cli/main.py`` is host and ``host.composition_root``,
      and stays the presence registry. ``host.sdk.surface`` is empty: invariant
      has no plug-in SDK yet, so the load notes that a plug-in may import no
      host code, and the first migration item names the surface (D8: "the

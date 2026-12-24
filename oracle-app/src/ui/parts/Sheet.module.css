@@ -1,0 +1,63 @@
+.sheet {
+  background: var(--color-sheet);
+  border: 0;
+  border-left: var(--sheet-edge);
+  border-radius: var(--sheet-corners);
+  color: var(--color-ink);
+  height: var(--sheet-height);
+  margin: var(--sheet-place);
+  max-height: var(--sheet-height-most);
+  max-width: none;
+  overflow: hidden;
+  padding: 0;
+  width: var(--sheet-span);
+}
+
+.sheet[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.sheet::backdrop {
+  background: var(--sheet-veil);
+}
+
+.head {
+  align-items: flex-start;
+  display: flex;
+  flex: none;
+  gap: var(--gap);
+  justify-content: space-between;
+  padding: var(--sheet-side) var(--sheet-side) var(--gap);
+}
+
+.names {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.over {
+  color: var(--color-dim);
+  font-size: var(--type-row-least);
+  line-height: 1.375;
+}
+
+/* 24 px on the boards, which is no size of the tokens. */
+.title {
+  font-size: calc(var(--type-line-name) * 1.143);
+  font-weight: var(--weight-700);
+  line-height: 1.2;
+}
+
+/* The room at its top is for the outline of what has the keyboard. */
+.inside {
+  align-content: start;
+  display: grid;
+  flex: 1 1 auto;
+  gap: var(--gap-wide);
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--gap-tight) var(--sheet-side) calc(var(--sheet-side) + env(safe-area-inset-bottom));
+}

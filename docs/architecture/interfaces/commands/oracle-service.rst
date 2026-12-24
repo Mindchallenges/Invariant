@@ -110,6 +110,16 @@ Serve the page
        row, four at most, and audits each in <oracle home>/web/actions.log. It
        never answers a permission prompt. Each connection reads with a 10 s
        timeout and at most 40 headers (431), and at most 32 are served at once.
+
+       The oracle's app is served by the same process, to the same paired
+       devices (ADR-045 D2, DEC_ADR_045_I4): its built files under /app/, read
+       once at the start, and its interface under /api/v1, a route group per
+       feature. A feature that cannot be made is named on stderr and left out;
+       with no built app /app/ is not there and this page is as it was. While
+       it serves, a thread of it builds each registered project's documents,
+       one at a time at low priority. A connection is kept between requests
+       for 15 idle seconds. GET / takes ?open=<screen>&key=<key>, by which the
+       app opens this page at the right place.
        A --port outside 1-65535 exits 2; an address it cannot bind exits 1.
        macOS may ask once for Local Network permission for the Python that
        serves it.

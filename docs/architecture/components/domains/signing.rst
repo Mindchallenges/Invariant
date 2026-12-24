@@ -30,5 +30,10 @@
    for a found request declined and not expired, and at the next read
    during a wait
 
+   ``RulingSigning.confirm`` takes ``ready``, asked once a signature is there
+   and before it is spent: a reason answers ``Held``, and the same command run
+   again uses the signature; a signed change may have several parts, and a
+   request asked for again is found by them (:need:`DEC_ADR_045_I17`)
+
    **Never does:** ask at a terminal or know a file (the CLI and the stores
    do); write the ruling itself

@@ -456,6 +456,8 @@ class SessionDomain:
         clock=time.time,
         host_alive=None,
         lock_timeout: float = LOCK_TIMEOUT_SECONDS,
+        setting_facts=None,
+        mac_settings=None,
     ) -> None:
         self.manifest = manifest
         self.store = store or JsonStore(manifest.state_root)
@@ -473,6 +475,11 @@ class SessionDomain:
         #: How long a writer waits for the record's lock. A person's command
         #: waits the store's time; a hook passes its host's budget.
         self.lock_timeout = lock_timeout
+        #: What ``config.changes_signed`` asks at a merge (ADR-045 I17), as
+        #: ``RuleContext`` takes them. Injected by the CLI; ``None`` is a merge
+        #: judged without them, which the verdict says.
+        self.setting_facts = setting_facts
+        self.mac_settings = mac_settings
 
     def _reading(self, host_session_id: str | None) -> tuple[dict | None, str | None]:
         """Read the watermark and the counter it came from, or give up quietly.
@@ -3101,6 +3108,8 @@ class SessionDomain:
             pipeline=self._pipeline_record(session.id),
             earlier_pipelines=self._earlier_pipelines(session.id),
             extra=merged_extra,
+            setting_facts=self.setting_facts,
+            mac_settings=self.mac_settings,
         )
         return evaluate(gate_ids, ctx)
 

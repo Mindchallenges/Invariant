@@ -1,0 +1,42 @@
+{
+  "name": "oracle-app",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "The oracle's page, exported as plain files (ADR-045).",
+  "license": "SEE LICENSE IN ../LICENSE",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "cytoscape": "3.35.1",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@babel/core": "8.1.9",
+    "@babel/eslint-parser": "8.1.8",
+    "@babel/plugin-syntax-typescript": "8.1.5",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitest/coverage-v8": "5.1.2",
+    "eslint": "10.17.0",
+    "jsdom": "31.3.0",
+    "mermaid": "13.0.0",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  },
+  "scripts": {
+    "generate": "node scripts/run.mjs generate",
+    "build": "node scripts/run.mjs build",
+    "test": "node scripts/run.mjs test",
+    "coverage": "node scripts/run.mjs coverage",
+    "lint": "node scripts/run.mjs lint",
+    "without": "node scripts/run.mjs without",
+    "digest": "node scripts/digest.mjs --print"
+  }
+}

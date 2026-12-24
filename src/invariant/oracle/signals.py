@@ -116,6 +116,11 @@ STUCK_REPORTS = ("stuck", "blocked", "needs-user")
 #: waiting on the person, with no prompt the hooks recorded (BUG_087).
 WAITING_INPUT = "input"
 
+#: The ``waiting`` signal's cause when the session waits on a question it
+#: filed with ``invariant ask`` (ADR-045 I8). A marker: the question has a
+#: notice of its own.
+WAITING_FILED = "filed"
+
 HIGH = "high"
 MEDIUM = "medium"
 LOW = "low"
@@ -211,6 +216,10 @@ def classify(row: Row, now: float, thresholds: Thresholds | None = None,
         if row.kind == ROW_SESSION:
             _stall_signal(row, now, thresholds, add)
             _session_signals(row, add)
+            if row.asks:
+                many = "question" if row.asks == 1 else "questions"
+                add(WAITING, HIGH, False, f"it asks you {row.asks} {many} and waits",
+                    WAITING_FILED, WAITING_FILED)
         elif row.kind == ROW_HOST:
             previous = f", last bound to {row.previous_session}" if row.previous_session else ""
             cause = orphan_class(row, now, thresholds)
@@ -403,7 +412,8 @@ def _host_signals(row: Row, now: float, thresholds: Thresholds, add) -> None:
         )
 
     idle = None if row.last_activity is None else now - row.last_activity
-    silent = idle is not None and idle > thresholds.stuck_minutes * 60
+    # One that waits on its question is silent because it was asked to be.
+    silent = idle is not None and idle > thresholds.stuck_minutes * 60 and not row.asks
     if state == TURN_BUSY and record.get("turn") == _TURN_RUNNING and silent:
         add(STUCK, MEDIUM, True, f"a running turn, silent for {_minutes(idle)}",
             str(record.get("turn_since")))
@@ -429,8 +439,8 @@ def _stall_signal(row: Row, now: float, thresholds: Thresholds, add) -> None:
     Activity is the row's ``last_activity``: the host's transcripts (a commit
     is made by the host's own turn, so it is there), the attention record,
     the session's heartbeat and its plan. A session waiting on a permission
-    prompt or a question, or on the person by Claude Code's own status, is
-    not stalled; nor is one whose host is not known to be alive: no host, or
+    prompt or a question, a filed one too, or on the person by Claude Code's
+    own status, is not stalled; nor is one whose host is not known to be alive: no host, or
     one gone (``parked`` and ``host_gone`` say so), or one whose liveness
     could not be asked, since nothing then says a window is there to nudge. The diagnosis is how the host's
     last turn ended (``HostView.turn_end``, D7); the discriminator is when
@@ -443,7 +453,7 @@ def _stall_signal(row: Row, now: float, thresholds: Thresholds, add) -> None:
     hours = row.stall_after if row.stall_after else thresholds.stall_hours
     if quiet < hours * 3600:
         return
-    if turn_state(host, row.last_activity, now, thresholds) == TURN_WAITING:
+    if row.asks or turn_state(host, row.last_activity, now, thresholds) == TURN_WAITING:
         return
     end = host.turn_end or {}
     detail = f"no activity for {_minutes(quiet)}"

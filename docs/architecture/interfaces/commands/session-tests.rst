@@ -3,7 +3,7 @@ Tests, coverage and receipts of a session
 
 ::
 
-   invariant pipeline test [--phase <state>] [--selector <sel>]...
+   invariant pipeline test [--phase <state>] [--selector <sel>]... [--ecosystem <eco>] [--json]
        Run the configured suite and record it as pipeline evidence. --phase
        labels the run; it defaults to the pipeline's current state, which is
        what the proof-of-red gate reads.
@@ -23,8 +23,13 @@ Tests, coverage and receipts of a session
        commands.<ecosystem>.test_one and reads the result, and selectors no
        adapter claims stay with the primary. Selectors spanning two ecosystems,
        or one two adapters claim, are REFUSED having run and recorded nothing,
-       for the same reason as above. With no --selector the run is the primary
-       ecosystem's whole suite (ADR-013; manifest.md, "Several ecosystems").
+       for the same reason as above. With no --selector each declared
+       ecosystem's whole suite runs, in declared order, one record each, going
+       on after a red one; --ecosystem runs one alone (DEC_ADR_045_I3). An
+       ecosystem the project does not declare, or one whose command is not
+       set, is refused before anything runs. --json is {"runs": [...]} where
+       several ecosystems are declared, and one run's object where one is
+       (ADR-013; manifest.md, "Several ecosystems").
 
        The spawned suite does NOT inherit INVARIANT_SESSION_ID. That variable
        names the session a CALLER is recording against, and the test command is a
@@ -49,7 +54,7 @@ Tests, coverage and receipts of a session
        verdict and runs. A change touching a `schedule.held_paths` glob owes the
        full run and is not asked about it (ADR-010 D5, D8).
 
-   invariant pipeline coverage [--selector <sel>]...
+   invariant pipeline coverage [--selector <sel>]... [--ecosystem <eco>] [--json]
        Run commands.coverage, parse it with the adapter, and record per-file
        numbers as pipeline evidence. This is what coverage.meets_floor reads.
 
@@ -114,8 +119,10 @@ Tests, coverage and receipts of a session
 
        Each run signs the tree it measured, before and after it (ADR-026 D1):
        the commit, every uncommitted change and every untracked file git does
-       not ignore, by content, kept in the record as `coverage_run.tree`. That
-       record is the gate receipt `pipeline receipt` reads.
+       not ignore, by content, kept with that ecosystem's run in the record's
+       `coverage_runs`. That record is the gate receipt `pipeline receipt`
+       reads. With no --selector and no --ecosystem every declared ecosystem is
+       measured, but one that has nothing to cover.
 
    invariant pipeline receipt
        Whether the coverage run on record still vouches for the tree (ADR-026
@@ -124,7 +131,8 @@ Tests, coverage and receipts of a session
        tree, the tree held still for the whole run, the tree now has the same
        commit and digest (new, modified and deleted files alike), the run's
        suite passed and coverage.meets_floor passes now, acknowledgements
-       applied. It then prints the run's command, scope, suite counts and
+       applied; with several ecosystems, for each that has a coverage run or
+       owns a touched source file. It then prints the run's command, scope, suite counts and
        per-file coverage. Otherwise NO MATCH, exit 1, naming each condition
        that failed. The tree compared is the root the record names, so a check
        from another directory reads the tree the run measured. --json carries

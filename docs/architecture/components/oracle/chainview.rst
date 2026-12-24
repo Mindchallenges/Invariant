@@ -54,5 +54,11 @@
    (:need:`DEC_ADR_046_I4`): ``current`` and ``landed`` are lists, each start
    with its own ``standing`` and its session's ``row``, by which the panel files it.
 
+   For the app's lines and sheets (:need:`DEC_ADR_045_I5`,
+   :need:`DEC_ADR_045_I7`): each entry's unmet waits, its model and who signed it,
+   each start's time and whether its session did no work yet, the queue's digest,
+   and the open windows that hold the chain and which may be closed. The actions
+   of ``oracle/deeds`` are offered and derived beside its own, known by no name.
+
    **Never does:** write anything; run or launch anything; import ``hosts/``;
    offer an action D29's or D25's verbs would refuse.

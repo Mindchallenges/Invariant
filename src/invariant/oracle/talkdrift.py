@@ -8,7 +8,7 @@ Claude Code version. This module is how ``doctor`` comes to know.
 * :class:`NotingTalk` is a decorator on the ``SessionTalk`` the CLI hands the
   page and its ``Talker`` (patterns.rst ``gof.decorator``, DEC_ADR_029_D57).
   It forwards every call unchanged, an exception included, and after a read
-  (``conversation``, ``pending``, ``quiet``, ``rules``) notes what the read
+  (``conversation``, ``earlier``, ``pending``, ``quiet``, ``rules``) notes what the read
   could not read: a conversation that stopped at a shape (its
   ``unreadable``), an ``Unreadable`` answer, or a read that raised. The
   typing methods note nothing.
@@ -138,12 +138,18 @@ class NotingTalk:
 
     # -- the reads, noted -------------------------------------------------------------
 
-    def conversation(self, host: TalkHost) -> Conversation:
-        read = self._read(lambda: self.talk.conversation(host))
-        stopped = unread(getattr(read, "unreadable", None))
+    def _pieces(self, read: Callable[[], Any]) -> Any:
+        found = self._read(read)
+        stopped = unread(getattr(found, "unreadable", None))
         if stopped is not None:
             self._note(*stopped)
-        return read
+        return found
+
+    def conversation(self, host: TalkHost) -> Conversation:
+        return self._pieces(lambda: self.talk.conversation(host))
+
+    def earlier(self, host: TalkHost, before: str) -> Conversation | None:
+        return self._pieces(lambda: self.talk.earlier(host, before))
 
     def quiet(self, host: TalkHost) -> Look | Unreadable:
         return self._read(lambda: self.talk.quiet(host))
@@ -155,6 +161,9 @@ class NotingTalk:
         return self._read(lambda: self.talk.rules(host))
 
     # -- the rest, forwarded ----------------------------------------------------------
+
+    def commands(self, host: TalkHost) -> Sequence[tuple[str, str]]:
+        return self.talk.commands(host)
 
     def deliver(self, host: TalkHost, text: str) -> tuple[str, str]:
         return self.talk.deliver(host, text)

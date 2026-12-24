@@ -1,0 +1,14 @@
+.lock {
+  color: var(--color-warn);
+  display: inline-flex;
+  position: relative;
+  vertical-align: middle;
+}
+
+.sign {
+  fill: none;
+  height: var(--type-second-line-most);
+  stroke: currentcolor;
+  stroke-width: 1.7;
+  width: var(--type-second-line-most);
+}

@@ -79,5 +79,10 @@
    (:need:`DEC_ADR_046_D21`): a Now card per running task (``now_cards``), and
    the project's line counting them
 
+   The words of a session that waits on a filed question, which sends its reader
+   to the new app; of ``guidelines amend``'s request; and of the commands the
+   app's sheets run, taken from ``oracle/deeds`` (:need:`DEC_ADR_045_I1`,
+   :need:`DEC_ADR_045_I7`, :need:`DEC_ADR_045_I8`)
+
    **Never does:** read a project, open a ruleset, run a step, read a transcript, or render
    HTML (``oracle/webpage`` does).

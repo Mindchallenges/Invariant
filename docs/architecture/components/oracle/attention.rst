@@ -20,6 +20,10 @@
    conversation started again (``host_started``,
    :need:`DEC_ADR_038_D17`)
 
+   ``heard``: the hash and time of a window's last twenty prompts, never a word,
+   by which an answer typed in the window is known to be a person's
+   (:need:`DEC_ADR_045_I8`). No row's document shows them
+
    **Never does:** Decide what a hook event means (the host adapter does);
    lock; raise into a hook (the CLI guards every call)
 

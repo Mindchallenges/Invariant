@@ -1,0 +1,161 @@
+/* The marks of a line (oracle-app/line.rst, "A stop"). Their sizes are parts of
+   the least target, 44 px: a finished stop is half of it, the rail 8 and 4 px.
+   All take the project's colour from around them, as currentcolor. */
+.place {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+  position: relative;
+}
+
+.place::before,
+.place::after {
+  background: currentcolor;
+  position: absolute;
+}
+
+.across {
+  height: calc(var(--target-min) * 21 / 22);
+}
+
+.across::before,
+.across::after {
+  height: calc(var(--target-min) / 11);
+  top: 50%;
+  translate: 0 -50%;
+  width: 50%;
+}
+
+.across::before {
+  left: 0;
+}
+
+.across::after {
+  right: 0;
+}
+
+.down {
+  align-self: stretch;
+}
+
+.down::before,
+.down::after {
+  height: 50%;
+  left: 50%;
+  translate: -50%;
+  width: calc(var(--target-min) / 11);
+}
+
+.down::before {
+  top: 0;
+}
+
+.down::after {
+  bottom: 0;
+}
+
+.thinBefore::before,
+.thickBefore::before,
+.thinAfter::after,
+.thickAfter::after {
+  content: "";
+}
+
+.across.thickBefore::before,
+.across.thickAfter::after {
+  height: calc(var(--target-min) * 2 / 11);
+}
+
+.down.thickBefore::before,
+.down.thickAfter::after {
+  width: calc(var(--target-min) * 2 / 11);
+}
+
+/* Above the rail, which goes through behind it. */
+.mark {
+  border-radius: 50%;
+  flex: none;
+  height: calc(var(--target-min) / 2);
+  position: relative;
+  width: calc(var(--target-min) / 2);
+  z-index: 1;
+}
+
+.disc {
+  background: currentcolor;
+}
+
+.diamond,
+.ring,
+.ring-dashed,
+.ring-dotted,
+.ring-still {
+  background: var(--color-bg);
+  border: calc(var(--target-min) / 11) solid currentcolor;
+}
+
+.diamond {
+  border-color: var(--color-stop);
+  border-radius: calc(var(--target-min) / 11);
+  rotate: 45deg;
+}
+
+.ring-dashed {
+  border-style: dashed;
+}
+
+.ring-dotted {
+  border-color: var(--color-dim);
+  border-style: dotted;
+}
+
+/* A dot in it tells it from the ring of one that is ready, by more than its colour. */
+.ring-still {
+  border-color: var(--color-dim);
+}
+
+.ring-still::after {
+  background: var(--color-dim);
+  border-radius: 50%;
+  content: "";
+  inset: 30%;
+  position: absolute;
+}
+
+/* White in both palettes: the page's ground in one, its ink in the other. */
+.hub,
+.hub-dimmed {
+  background: light-dark(var(--color-bg), var(--color-ink));
+  border: calc(var(--target-min) * 9 / 44) solid currentcolor;
+  height: calc(var(--target-min) * 9 / 11);
+  width: calc(var(--target-min) * 9 / 11);
+}
+
+.hub-dimmed {
+  background: var(--color-dim);
+}
+
+.call {
+  background: var(--color-main);
+  color: var(--color-main-ink);
+  display: grid;
+  font-size: calc(var(--target-min) / 2);
+  font-weight: var(--weight-800);
+  height: calc(var(--target-min) * 19 / 22);
+  line-height: 1;
+  place-items: center;
+  width: calc(var(--target-min) * 19 / 22);
+}
+
+.square {
+  background: var(--color-stop);
+  border-radius: calc(var(--target-min) / 11);
+  height: calc(var(--target-min) * 6 / 11);
+  width: calc(var(--target-min) * 6 / 11);
+}
+
+.count {
+  background: var(--color-dim);
+  height: calc(var(--target-min) * 3 / 11);
+  width: calc(var(--target-min) * 3 / 11);
+}

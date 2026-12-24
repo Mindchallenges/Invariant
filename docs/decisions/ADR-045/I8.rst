@@ -1,0 +1,446 @@
+ADR-045: I8 to I11
+==================
+
+.. dec:: ADR-045 increment 8: invariant ask, its file, the store, the steps a question goes through, its two checks, and how the answer finds the agent
+   :id: DEC_ADR_045_I8
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_045_D22
+   :affects: COMP_CORE_RULES, COMP_CORE_MANIFEST, COMP_HOSTS_CLAUDE_CODE, COMP_ORACLE_ATTENTION, COMP_ORACLE_SCAN, COMP_ORACLE_SIGNALS, COMP_ORACLE_WATCHER, COMP_ORACLE_CHAINSTEP, COMP_DATA_AGENTS, COMP_DATA_PROFILES, COMP_MACHINE_SESSION, COMP_CMD_SESSION
+
+   Designed before the code, within :need:`DEC_ADR_045_D18` to :need:`DEC_ADR_045_D22`.
+   Each point is a *design reading*.
+
+   .. mermaid::
+
+      flowchart LR
+          ASK["cli/commands/ask"] --> DESK["cli/question_desk: puts it together"]
+          DESK --> UC["domains/questions: the steps, AnswerChannel"]
+          UC --> Q["core/questions: the record and its states"]
+          UC --> DR["core/questiondraft: when a question is whole"]
+          DR --> Q
+          DESK --> ST["core/questionstore: the files"]
+          STEP["oracle/questionstep: each tick"] --> UC
+          WEB["oracle/questions (increment 9)"] --> UC
+          DR --> PW["core/plainwords, core/pictures"]
+
+   - **As built** (2026-12-23): typed words count from the window that filed the question or
+     the one its session was reopened in, since the first is gone then; what the user asked
+     back is pointed to like an answer where the agent's turn has ended; a reply says which
+     asking back it answers, so one that comes meanwhile is not lost; ``show`` prints no
+     unread answer, so looking does not make it read.
+   - **By name.** ``core/questiondraft``: what the agent's file says, ``PARTS`` (one entry per
+     part of D19: its name, what would do, its test) and ``lacking(draft)``, which names all
+     that is wrong at once. ``core/questions``: the filed record and its values, ``MOVES``
+     (the state diagram of D18 as a table) and ``short(question)``, the form for the window. ``core/plainwords``: the commands, options, paths, links, ids,
+     file names and commits in a text. ``core/pictures``: what a picture is by its bytes,
+     its size, and the same picture without what it says of a place, a person or a camera.
+     ``core/questionstore``: the files. D22 let ``core/questions`` import ``core/privacy``
+     alone; the draft imports these two instead, and the scan is handed to the use case.
+   - **The file** ``invariant ask file`` reads:
+
+     .. code-block:: yaml
+
+        questions:
+          - question: How should the finished tasks be drawn?
+            about: The page draws each project as a line of tasks.
+            why_now: The line is built next. The history goes on without it.
+            choices:
+              - title: Smaller
+                leads_to: More of them fit on a phone.
+                picture: small
+              - title: As large as the others
+                leads_to: Easier to tap, and only two fit.
+                signature: false
+            recommends: {choice: 1, why: You look for what comes, not for what is done.}
+            many: false
+            language: en
+            attached:
+              - {name: small, file: shots/small.png, caption: Finished tasks drawn smaller}
+              - {name: notes, file: notes.md, caption: What was tried}
+              - {name: page, page: architecture/oracle-panel, section: Tokens, caption: The colours}
+
+     In place of ``choices`` stands ``open: {helps, example}``, and ``recommends`` then has
+     ``answer`` for ``choice``. ``signature: true`` says that a choice will ask for a
+     signature. ``language`` is new, ``en`` without it: the voice that reads the question
+     aloud must know it. Another key is refused by name. A path is read from the file's own
+     folder. A picture nobody names in a choice is shown under Attached.
+   - **A page of the documents** is attached by its name and a section; until the reader is
+     there (increment 21) its text is copied as it stands, up to the 200 kB of a text.
+   - **The store.** ``<invariant home>/questions/<id>/question.json``, ``<id>`` 12 hex, and
+     ``files/<SHA-256>.<kind>`` beside it, owner-only. Each change holds the question's own
+     lock, ``questions/locks/<id>.lock``, and replaces the file whole. The record holds
+     ``project``, ``project_name``, ``session``, ``session_name``, ``host``, ``batch`` and
+     ``place`` ("1 of 3"), ``filed``, the parts, ``lacks`` (under ``mark``), ``talk``,
+     ``uploads``, ``answers``, ``state``, ``until`` (put off), ``read`` (which answer),
+     ``waiting`` (the process that waits, since when, until when at most, and since when its
+     agent has done nothing else, ``first``), ``waited`` (the last wait in vain, its ``first``
+     and ``until``), ``told`` and ``closed``. A phone that has a question open is noted in
+     ``questions/open/<id>.json``, for some minutes. An answer
+     holds ``choices`` (numbers), ``words``, ``files``, ``channel`` (``oracle``, ``window``,
+     ``voice``), ``device`` and ``at``; the last one counts.
+   - **The states** are ``open``, ``put_off``, ``answered``, ``read`` and ``taken_back``. A
+     refused question is not kept: it leaves an audit line. Asking back changes no state. The
+     minute for changing runs from the first answer; a change after ``read`` goes back to
+     ``answered``.
+   - **The use case** ``domains/questions.Questions`` has one method a step: ``file``,
+     ``answer``, ``ask_back``, ``reply``, ``put_off``, ``withdraw``, ``attach``, ``read``,
+     ``close_for`` (a session given up) and ``due``. It is given the store, the scan, the
+     clock, the settings, the audit and ``WindowWords``. ``AnswerChannel`` has ``name``,
+     ``offer(question)`` and ``close(question, why)``; a channel with nothing to do at one
+     of them does nothing there.
+   - **The commands** are D18's. ``file`` prints each id and the short form, or the whole
+     question where no page can show it. ``wait`` looks once a second for ten minutes
+     (``--minutes``, at most 120): exit 0 with the answer or with what was asked back, exit 1
+     "not answered yet: run it again". Printing an answer is what makes it read. ``answered
+     <id> [--choice n]… --words "<what they typed>"``. ``withdraw`` needs ``--reason``. All
+     take ``--json``. The group is the plug-in ``ask``; the CLI hands it its ports, as
+     ``pipeline`` has them.
+   - **Only a person answers in the window.** The prompt hook keeps the hash and time of the
+     last twenty prompts of a window (``heard``, beside ``received``, never a word).
+     ``answered`` counts only where the words' hash is there, from the window that filed
+     the question, later than the question. What the oracle types by itself (the health
+     check, a queue's line, the pointer to an answer) goes through one place, which notes
+     its hash first in ``<oracle home>/oracle/typed.json``; such a line never counts. A
+     message the user sent from their phone does: a paired device typed it.
+   - **While a question is open** the prompt hook's context names it, so that an agent that
+     is answered in its window knows what to run. ``session resume`` and a reopened
+     session's first lines name what is open, answered and unread.
+   - **Delivery** is ``oracle/questionstep``, a step of the watcher beside the chain's. Each
+     tick it asks ``due`` and does what is owed: types "Your question is answered. Run
+     invariant ask wait <id>." once an answer, only into a window whose turn has ended and
+     that shows no prompt; sends the notice of a new question, of a reminder and of
+     ``window_first``'s minutes; deletes what is past ``keep_days``. A window that is gone
+     gets nothing typed.
+   - **What the rest sees.** The scan's row of the session carries ``asks``, how many
+     questions it has open. ``signals`` makes of it the signal ``waiting`` with the cause
+     ``filed`` and no alert of its own. So the ledger's reader says "asks", the stop is
+     "Asks you", today's page has its card under Needs you ("Answer it on the new page."),
+     and the health check, which passes over a row that waits this way, leaves it alone.
+   - **The two checks.**
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 20 40 40
+
+        * - Check
+          - Asked
+          - Fails when
+        * - ``questions.filed``
+          - before a tool runs; ``block`` in every profile
+          - the host says the call is its own question tool, a device is paired, and the
+            built app has ``oracle-questions``. Else it does not apply, so it begins to hold
+            with increment 9 and no switch is turned
+        * - ``questions.settled``
+          - before a session is merged; ``block``
+          - a question of the session is open, or its last answer is not read. A store that
+            cannot be read fails it
+
+   - **Each host** says two things: the name of its question tool, or none
+     (``question_tool``; Claude Code: ``AskUserQuestion``), and the hash of a typed prompt.
+     Nothing else of a question is the host's.
+   - **The settings.** All seven keys of ``oracle.questions`` are read and checked from this
+     increment on, so the manifest changes once: ``where``, ``window_minutes``,
+     ``incomplete``, ``keep_days``, ``voice_when``, ``voice_after``, ``voice_hours``. Each
+     has its entry in the catalogue of :need:`DEC_ADR_045_I16`, whichever lands second.
+   - **The templates' text,** the same block in all five, "Asking the user":
+
+       When a decision is the user's, ask with ``invariant ask``, never with your host's
+       question tool and never as a sentence at the end of a turn.
+
+       1. Write the question whole in a YAML file: what it is about for somebody who has
+          not followed the work, why now, two or more choices with what each leads to, which
+          one you recommend and why. Attach every picture, text and page you speak of, and
+          look at each for anything private first. A link is no attachment.
+       2. ``invariant ask file <file>``. If it is refused, complete what it names.
+       3. Show the short form it prints.
+       4. Do everything the answer cannot change.
+       5. ``invariant ask wait <id>``; run it again while it says "not answered yet". If
+          the user asked back, ``invariant ask reply <id> --file <reply>``, then wait again.
+          If they answer in this window, ``invariant ask answered``.
+       6. Act on the answer and write the decision where the project keeps its decisions. An
+          answer is no ruling: where a signature is needed, file that request.
+
+     ``backlog-curator`` files its interview this way; where it runs as a subagent, it
+     hands the ids back and its caller waits.
+   - **The rule** ``conduct.interview-when-input-is-needed`` gets one sentence more, put to
+     the user's signature with ``guidelines amend``: "Where ``invariant ask`` is there, file
+     the question with it, whole." The increment does not wait for it.
+   - **Patterns.** As D22 names them. ``WindowWords`` is a Strategy
+     (``patterns.rst#gof.strategy``); ``core/plainwords`` and ``core/pictures`` are pure
+     functions and name none.
+
+.. dec:: ADR-045 increment 9: a question's routes and types, its screen, and what ends the host's own question tool
+   :id: DEC_ADR_045_I9
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_ORACLE_WEB, COMP_ORACLE_NOTIFY, COMP_ORACLE_PUSH, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL
+
+   Designed before the code, within :need:`DEC_ADR_045_D19` to :need:`DEC_ADR_045_D22`, as
+   boards 14, 15 and 18 draw it. Each point is a *design reading*.
+
+   - **The plug-in** ``oracle-questions`` has ``oracle/questions`` (routes, words, its
+     card, its action "Open the question") and ``src/plugins/questions/``. It has one screen,
+     ``question`` (``/app/question/?id=``), and no tab. Without an id the address leads to the
+     lines, whose cards are the list of what is open; so no route lists the questions.
+   - **The routes,** below ``/questions``; an id is 12 hex and a file its SHA-256, so both may
+     stand in an address:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 34 26 40
+
+        * - Route
+          - Sent
+          - Answers
+        * - ``GET /questions/<id>``
+          - (none)
+          - ``Question``
+        * - ``GET /questions/<id>/files/<file>``
+          - (none)
+          - the bytes, as the type its content has
+        * - ``POST …/answer``
+          - ``Answering``: ``choices``, ``words``, ``files``, ``spoken`` (or null), ``turn``
+          - ``Question``
+        * - ``POST …/ask-back``
+          - ``Asking``: ``words``, ``turn``
+          - ``Question``
+        * - ``POST …/later``
+          - ``Later``: ``when`` (``hour``, ``evening``, ``tomorrow``, ``now``), ``turn``
+          - ``Question``
+        * - ``POST …/files?over=``
+          - the bytes (increment 10)
+          - ``Kept``: ``file``, ``type``, ``width``, ``height``
+        * - ``POST …/speech?of=``
+          - the bytes (increment 11)
+          - ``Heard``
+        * - ``GET …/speech/<heard>``
+          - (none)
+          - ``Heard``
+
+   - **``Question``** has ``id``, ``project``, ``name``, ``tint``, ``asked``, ``question``,
+     ``asks`` (the sentence under the title), ``about``, ``why_now``, ``choices`` (each
+     ``number``, ``title``, ``leads_to``, ``picture`` or null, ``why`` where it is the
+     recommended one or null, ``signs`` or null), ``open`` (``helps``, ``example``,
+     ``answer``, ``why``, or null), ``many``, ``attached`` (each ``file``, ``kind``
+     (``picture``, ``text``, ``page``), ``caption``, ``width``, ``height``), ``talk`` (each
+     ``by`` (``you``, ``agent``), ``words``, ``at``), ``place`` and ``following`` (the next
+     one's id) or null, ``lacks``, ``state``, ``later`` (the choices of board 18, each
+     ``when``, ``words``), ``put_off`` ("You asked to be reminded this evening." or null),
+     ``answer`` (or null: ``choices``, ``words``, ``files``, ``where`` ("Answered in
+     Oracle", "Answered at the Mac"), ``at``, ``until`` (when it can no longer be changed),
+     ``got`` ("The agent has it and goes on." or "Kept. The agent reads it when it is
+     back.")), ``taken_back`` (or null), ``speaking`` (``can``, ``why_not``, ``language``),
+     ``technical`` and ``turn``.
+   - **The turn is the nonce.** It is an HMAC over the device, the question and how many
+     answers, asks and postponements it has had, with a secret of this process. So it is good
+     for one sending, needs no list, and a second tap is refused. The agent's reply does not
+     change it: what the user is writing meanwhile can still be sent.
+   - **An answer that came second** changes nothing. The screen says where the first was
+     given and what it was, and keeps the user's words in the field with "Your words were not
+     sent."
+   - **The card** says "<Project> asks: <the question>", "Nothing else starts in <project>
+     until you answer.", with "Answer". Its place is second, after a signature; put off, it
+     is seventh (:need:`DEC_ADR_045_I5`). Of several filed together one card stands, for the
+     first still open.
+   - **The screen** (``ui/QuestionScreen``, ``Choices``, ``Attached``, ``AskBackSheet``,
+     ``LaterSheet``, ``Sent``, with ``DrawSheet`` and ``SpeakSheet`` for the next two) is
+     read every five seconds. What is picked and typed lives in ``use-cases/answering.ts``
+     and no answer from the Mac touches it; the page is not loaded again meanwhile
+     (``busy``). Choices are the browser's own rings or boxes, in a group with the question's
+     words. A picture opens whole on a tap; two are compared side by side.
+   - **A text** is shown as it was written, in the typeface of text, wrapped, and never as
+     markup; it gets the documents' tree when that is there (increment 20).
+   - **Sending.** "Send my answer" waits until "Kept" came back: only then is it on disk.
+     The field takes 3000 letters, so that an answer stays within the 4096 bytes of a body.
+   - **"This evening"** is 7 in the evening and is offered until 6; "Tomorrow" is 8 in the
+     morning; each says its hour.
+   - **The notice** says "<Project> asks you something." and nothing of the question, and
+     opens it: a ``Notification`` gains ``opens``, an address on the page's own origin,
+     which the push's text and the worker carry. A notice without one opens ``/``, as today.
+   - **The host's question tool** is refused from here on, because the check of
+     :need:`DEC_ADR_045_I8` finds the plug-in in the build: "Ask with invariant ask file: the
+     question then reaches your user wherever they are, with what they need to decide." A
+     question already on a screen is answered as today.
+   - **Patterns.** None new; ``turn`` is a function.
+
+.. dec:: ADR-045 increment 10: a photo is drawn anew in the browser, checked again by its bytes, and a drawing keeps the picture under it
+   :id: DEC_ADR_045_I10
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_ORACLE_WEB, COMP_ORACLE_WEBSERVICE
+
+   Designed before the code, within :need:`DEC_ADR_045_D22`, as board 16 draws it. Each
+   point is a *design reading*.
+
+   - **In the browser,** ``use-cases/picture.ts`` names a port, ``Pictures``: ``read`` a
+     file, ``draw`` it at a size with marks on it, ``bytes`` of the result;
+     ``adapters/pictures.ts`` fills it with the browser's own decoder and a canvas. A photo is
+     turned upright by the decoder, made at most 2048 px on its long side, and written as a
+     new JPEG. A canvas knows no place and no camera, so nothing of the photo's own data can
+     come along. The page's policy allows no picture from memory by address, so it is shown
+     on the canvas itself.
+   - **A drawing** is ``entities/marks.ts``: a list of strokes and words in parts of the
+     picture's width and height, so it is the same on every screen, and Undo takes the last
+     one off. The pen is ``pick`` over a dark edge, seen on any picture. "Text" puts words in
+     the middle, moved by finger or arrow keys. Sent are the picture with the marks on it, as
+     PNG or JPEG, whichever is smaller, and ``over``, the file it is drawn on. Who cannot
+     draw loses nothing: own words are a whole answer.
+   - **"Take a photo"** is the browser's file field for JPEG and PNG, which on a phone offers
+     the camera and the library. A photo in the phone's own format is handed over as JPEG by
+     it. The camera needs no permission of its own this way.
+   - **The engine trusts none of it.** ``core/pictures``, with the standard library alone:
+
+     - *The type* is read from the first bytes: PNG and JPEG from the user, and WebP too from
+       an agent. The name and the type sent are not read.
+     - *The form* is walked to its end: JPEG by its segments, PNG by its chunks with their
+       checksums, WebP by its blocks. A file that breaks off, has no size, or is more than
+       12000 px on a side or 50 million in all is refused. What follows the picture's end is
+       cut off, so a file that is two things at once is only a picture.
+     - *What is taken out:* in a JPEG every application segment but the plain header, the
+       colour profile and Adobe's colour mark, and every comment; in a PNG every chunk but
+       those that draw; in a WebP its two blocks of data about the photo. It is taken out of
+       an agent's picture as well.
+
+   - **The limits** are asked before a byte is read: 10 MB a file by the route's own cap, ten
+     files and 40 MB for a question's answers. One upload at a time for a question; a second
+     gets "One is still being sent." An upload no answer names goes with the question.
+   - **Refusals** are sentences: "This is not a picture this page can take: send a JPEG or
+     PNG.", "This picture is too large."
+   - **The agent gets a path:** ``ask wait`` prints each file with what it is ("a photo", "a
+     drawing on <caption>"). The file is only to be read, and goes with the question.
+   - **Pattern.** ``Pictures`` is an Adapter's port (``patterns.rst#gof.adapter``), with a
+     recorded one for the tests.
+
+.. dec:: ADR-045 increment 11: read aloud by the phone, recorded as plain sound, written down on the Mac by whisper.cpp behind the Transcriber port
+   :id: DEC_ADR_045_I11
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_ORACLE_WATCHER, COMP_ORACLE_NOTIFY, COMP_HOSTS_HOMEBREW, COMP_CMD_ORACLE
+
+   *As built* (2026-12-23): the sound is piped to the program and never written to a file.
+
+   Designed before the code, within :need:`DEC_ADR_045_D23`, as board 17 draws it. Each
+   point is a *design reading*; which model is installed is asked of the user.
+
+   - **As measured** (2026-12-23, an Intel Mac under heavy load): both models heard three
+     German and three English sentences right. The large one took about 30 seconds a sentence
+     and the small one about 15, so by :ref:`ruling 33 <adr-045-ruling-33>` an Intel Mac gets
+     the small one by default; ``--model`` chooses the other. A quiet Mac, a person's voice and a
+     phone's microphone are still to be tried.
+   - **On an Intel Mac the program is built** from its published source, 10 MB, in invariant's
+     own folder, since Homebrew has no ready package for it there; the hash is fixed in the
+     code, nothing is installed for the system, and the install asks before it begins. On
+     Apple's chips it is Homebrew's.
+   - **Which model.** Licences, languages and sizes were read on 2026-12-23 where the models
+     and packages are published; Vosk's and Apple's rows, and every word on speed, are as
+     known and not measured. The user speaks English and German; the Mac this is built for
+     has an Intel processor and macOS 15.
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 22 18 18 42
+
+        * - What
+          - Licence
+          - To fetch
+          - For and against
+        * - whisper.cpp, ``large-v3-turbo`` in five bits
+          - MIT, model MIT
+          - 574 MB
+          - some hundred languages, German and English among them, told apart by itself;
+            one program, no Python package; runs on Intel and Apple processors. The slowest
+            of its models here: seconds on a free Mac, longer on a busy one
+        * - whisper.cpp, ``small`` in five bits
+          - the same
+          - 190 MB
+          - several times faster; more mistakes in names and in German
+        * - faster-whisper
+          - MIT
+          - much the same, and some hundred MB of packages
+          - the same models; brings ctranslate2, onnxruntime and av into invariant's
+            Python, and has no use of a Mac's graphics chip
+        * - mlx-whisper, parakeet-mlx
+          - MIT; Apache 2.0, model CC BY 4.0
+          - 1.6 GB; 2.5 GB
+          - fast and good (Parakeet: 25 European languages), on Apple processors only, so
+            not on this Mac
+        * - sherpa-onnx with Parakeet
+          - Apache 2.0, model CC BY 4.0
+          - not measured
+          - should run on Intel; two more packages, and a model converted by a third party
+        * - Vosk
+          - Apache 2.0
+          - small, one model a language
+          - very fast and hears less well; the language must be known first
+        * - Apple's own, on the device
+          - part of macOS
+          - nothing
+          - wants an app with an identity of its own and a permission that a background
+            agent has no window to ask for; the newer interface needs a later macOS
+
+     **Recommended: whisper.cpp,** first with ``large-v3-turbo``, and ``small`` where
+     that takes longer than 15 seconds for a sentence. How well and how fast both hear the
+     user is tried on this Mac before anything else of this increment is built.
+   - **The port.** ``oracle/speech.Transcriber``: ``ready()``, a reason or nothing, and
+     ``write_down(sound, languages) -> Written(text, language)``, which raises ``NotHeard``.
+     ``hosts/whisper_cpp`` fills it by running ``whisper-cli`` with the language found by
+     itself, no times and the noise words suppressed, on a private file that is deleted with
+     the call, in 60 seconds at most and at low priority. The CLI injects it. An Adapter
+     (``patterns.rst#gof.adapter``).
+   - **An optional install,** by hand on the Mac: ``invariant oracle speech install [--model
+     turbo|small]`` says what it fetches, from where and how large, asks, installs
+     ``whisper-cpp`` with Homebrew and the model into ``<invariant home>/speech/``, and keeps
+     it only if its SHA-256 is the one in the code. ``speech status`` and ``speech remove``
+     go with it, and ``doctor`` names it. The network is used by that command alone.
+   - **Reading aloud** is the browser's, by a voice that is on the device
+     (``localService``) and speaks the question's language, since some browsers offer voices
+     that send the text to their maker. With no such voice the screen says so, and speaking
+     still works. "Listen" is the first tap; it reads the question, each choice by number and
+     title, and the recommendation.
+   - **Recording.** ``adapters/recorder.ts`` records with the browser's own recorder in
+     whatever form it has (an iPhone gives MP4), decodes that in the page, and sends plain
+     sound: WAV, one channel, 16 bits, 16000 a second, two minutes at most, under 4 MB. So
+     the Mac needs no converter and takes one form alone, which the standard library reads.
+     It asks for the microphone at the tap, says "Listening" while it records, and lets the
+     microphone go at once after it, or when the page is left.
+   - **On an iPhone's home-screen page** the microphone needs HTTPS and is asked for again
+     whenever the app is opened anew; a call or another app ends a recording. Whether it
+     records there at all, and whether the voices are there, is tried first. If not, the
+     screen says "Speaking works in Safari on this phone." with the address, and the
+     keyboard's dictation stays.
+   - **What was heard.** ``Heard`` has ``id``, ``state`` (``working``, ``done``,
+     ``nothing``), ``text``, ``choices``, ``words``, ``says`` ("I would write down: …") and
+     ``yes``. It is worked on beside the request and asked for, since a busy Mac may need
+     longer than a phone waits. One at a time on the Mac.
+   - **The match** is ``core/spoken``, pure and without a model: a number, a choice's place
+     or its title at the start of what was said picks it; what is left is the user's own
+     words; else all of it is. Nothing is added.
+   - **The yes.** ``?of=yes`` hears a second recording and answers ``yes`` only where the
+     whole of it is one of a short list in the language heard ("yes", "yes, that is right",
+     "ja", "genau"). Anything more, "no", noise and silence are none. *Silence* is told
+     before the model is asked, by the loudness of the sound, because such a model writes
+     whole sentences over silence. The answer is then sent like a typed one, with ``spoken``
+     set to what was heard: the engine keeps that for ten minutes, takes only what it wrote
+     down itself, and names the channel ``voice``.
+   - **The offer** is one alert more from ``questionstep``, once a question and once for those
+     filed together. Under "<Project> asks you something." it says "Everything there stands
+     still. Tap to hear it."; where other tasks go on, "Its task stands still. Tap to hear
+     it."; and under ``waiting``, while the agent is at work, "Tap to hear it." It opens the
+     question with the sheet ready (``&speak=1``). ``due`` gives it when the question is open,
+     noticed, whole (one shown as not complete is never offered), the user's to answer and on
+     nobody's screen in the last minute, inside ``voice_hours``, this Mac's time.
+
+     *The minutes* of ``voice_after`` run from the last of these: the standstill, or the
+     filing under ``voice_when: waiting``; the notice; a line of the talk; the reminder. The
+     agent stands still while it is in ``ask wait``, or once its turn is over in a window that
+     is open, with no work in the background. It waits in turns, so waits at most three
+     minutes apart are one. A question asked at night is offered when the hours begin.
+
+     *It is noted before it is sent,* with ``question-offered`` in the audit, so that one that
+     fails is lost and not repeated: the notice went out before it. Without the speech
+     program, or a paired device that can show the question, there is the notice alone.
+   - **What is kept:** no sound, on either side. The audit says ``voice`` and how long the text
+     was.
+   - **No signature by voice.** ``signs`` is said aloud with its choice: "It will ask for
+     your sign-off afterwards."

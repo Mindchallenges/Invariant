@@ -35,6 +35,7 @@ from pathlib import Path
 import pytest
 import test_oracle_scan
 from test_oracle_web import ENGINE, TS4, Clock, _loaded, _script
+from web_seams import builds_seam, speech_seam  # noqa: F401
 
 from invariant.cli import main as cli_main
 from invariant.cli.main import main

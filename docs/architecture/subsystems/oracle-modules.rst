@@ -42,6 +42,12 @@ What the oracle's modules call, each arrow with what it carries:
            OREVACT["reviewactions: Overturn… on a feed verdict, its key, offers and step (ADR-040 inc 4)"]
            OATTACH["attach: Open in Terminal, its key, offer and step, and oracle attach's lookup (ADR-042 D4, inc 5)"]
            OREAPER["reaper: ends invariant's own launched Claude once its session ended; the ReapWindows and WindowEnder ports (ADR-042 D5, inc 6)"]
+           OAPPAPI["appapi, appfiles, exchange, keepalive, routes, contract: the app's side of the web agent (ADR-045 I4)"]
+           OREADS["reads, sessionreads, titles, waits: the machine as values (ADR-045 I5)"]
+           OHIST["history: when each start ended (ADR-045 I5)"]
+           ODEEDS["deeds, deedwords, actionroutes: what a task's sheet may do (ADR-045 I7)"]
+           OQSTEP["questionstep, typed: what a tick owes the questions (ADR-045 I8)"]
+           OTREADS["talkreads: one read of a conversation, for both pages (ADR-045 I15)"]
        end
        CDOCLOCK["core: doclock"]
        CGUIDE["core: guidelines"]
@@ -50,6 +56,8 @@ What the oracle's modules call, each arrow with what it carries:
        CSIGNING["core: signing"]
        CSIGNSTORE["core: signingstore"]
        CSTEPS["core: steps"]
+       CSUITES["core: suites"]
+       QUESTD["domains: questions"]
        FSM["core: fsm"]
        GIT["core: git"]
        MANIFEST["core: manifest"]
@@ -183,3 +191,29 @@ What the oracle's modules call, each arrow with what it carries:
        OHOME -- "invariant_home: the one resolution of the home" --> CHOME
        OSCAN -- "docs_lock_views: the lease record read for each session row (inc 4b)" --> CDOCLOCK
        OSCAN -- "open_debts, debt_summary" --> CSTEPS
+       OSCAN -- "last_tests, whose: a red run of any ecosystem (ADR-045 I3)" --> CSUITES
+       OWEB -- "AppFront, once the Host and the token are checked (ADR-045 I4)" --> OAPPAPI
+       OAPPAPI -- "Device" --> ODEV
+       OWEB -- "find, read, bind, confirm (ADR-045 I15)" --> OTREADS
+       OTREADS -- "read_turns, fingerprint, offered" --> OTALK
+       OCHAINVIEW -- "DEEDS offered and derived beside its own (ADR-045 I7)" --> ODEEDS
+       OWACT -- "an action of the table, with its note" --> ODEEDS
+       OPANEL -- "the words of its commands" --> ODEEDS
+       ODEEDS -- "window_of: may this window be closed?" --> OCLOSE
+       ODEEDS -- "confirm, act, job: actionroutes" --> OWACT
+       OCLOSE -- "WAITING, TURN_IDLE" --> OSIG
+       OREADS --> OSCAN
+       OREADS --> OHIST
+       OREADS --> OSIG
+       OREADS --> CQUEUE
+       OREADS -- "the items' titles" --> WORKITEM
+       OWATCH -- "the questions' step, last (ADR-045 I8)" --> OQSTEP
+       OQSTEP -- "due, settle" --> QUESTD
+       OQSTEP -- "the notice" --> ONOTIFY
+       OQSTEP -- "which windows are open and idle" --> OSCAN
+       OQSTEP -- "HomeStore: typed.json" --> OINDEX
+       OHIST -- "append_private" --> OHOME
+
+The app's own features, the lines, a question, the library, the settings and a conversation, are
+drawn with the app: :doc:`oracle-app`. ``OCHAINSTEP`` tells each start's end to a callable the
+command line fills with ``OHIST``'s ``note``, so no arrow leaves it for the history.

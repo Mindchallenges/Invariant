@@ -1,7 +1,7 @@
 The command line's modules
 ==========================
 
-One page per module of ``cli/``.
+One page per module of ``cli/``, or per family of modules that change together.
 
 .. toctree::
    :maxdepth: 1
@@ -23,3 +23,7 @@ One page per module of ``cli/``.
    session-sync
    session-patch
    session-parts
+   ask
+   queue
+   config
+   speech-install

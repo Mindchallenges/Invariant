@@ -1,0 +1,459 @@
+ADR-045: I1 to I4
+=================
+
+.. dec:: ADR-045 increment 1: guidelines amend takes a file of new words and wider paths, one signature for all of it; the presence registry may be several files
+   :id: DEC_ADR_045_I1
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_033_D5
+   :affects: COMP_CORE_GUIDELINES, COMP_CORE_FINDINGS, COMP_DOMAINS_GUIDELINES, COMP_CMD_GUIDELINES, COMP_ORACLE_PANEL
+
+   Designed before the code, within :need:`DEC_ADR_045_D4` and :need:`DEC_ADR_045_D15`.
+   Each point is a *design reading*; the user sees every word in the request they sign.
+
+   - **The verb.** ``invariant guidelines amend <file> (--by <who> | --to <signer>)
+     --reason <why> [--dry-run]``. D4 wrote ``amend <rule> --file``; one request must hold
+     two statements and the wider paths of the rest, so the rules are named in the file, as
+     ``guidelines add`` has it (:need:`DEC_ADR_043_I1`).
+   - **The file.** YAML with ``decision``, the need that decided it, and ``rules``, each an
+     ``id`` with one or more of ``statement`` (the whole new text), ``applies_to`` and
+     ``links`` (what is *added*). It has no way to take a path out: that narrows, and is
+     ``except``'s or ``retire``'s.
+   - **What is written.** Paths go in through ``core/guidelines.widen_rule``, which another
+     session lands (ADR-047 D6): appended, every other byte kept. A statement is replaced
+     where it stands, its lines copied from the file as written. A rule whose statement
+     changed gets ``ruled``, the old one replaced, and one more ``amended`` entry: ``on``
+     today, ``note`` the reason, ``adr`` the file's ``decision``. A rule that only gains
+     paths gets neither: widening needs no ruling (:need:`DEC_ADR_032_D7`), and its old
+     ``ruled`` and signature stay true. The whole must read back as exactly that and must
+     validate, as every ruling edit.
+   - **The request.** The entry is a YAML list ``rules``, one item per rule: the statement
+     as it was, as a comment, then the new one, the paths added, ``amended`` and ``ruled``.
+     So the user reads old beside new, and ``guidelines.user_rules_ruled`` finds each
+     ``ruled`` in the signed plan as it does for ``add``. The page's table of what a
+     request is (``oracle/panel``) gains the command's words. Asking, waiting, signing,
+     the log and ``--dry-run`` are ``add``'s, unchanged. A file that changes no statement
+     asks for nothing and is written at once.
+   - **Refused,** exit 2, nothing written, naming the fix: no such rule; one derived from a
+     map (change the map); an ``id`` twice; another key; no ``decision`` where a statement
+     changes; nothing that changes anything. A path already held is named and skipped.
+   - **What is signed first.** The two statements of D4, word for word. The seven
+     ``oracle.*`` rules gain ``oracle-app/src/**``, ``src/invariant/oracle/lines.py``,
+     ``chainview.py``, ``settings.py``, ``questions.py`` and ``documents/**`` beside it, and
+     ``src/invariant/core/settings.py``: the app, and the engine modules that word it. Those
+     not written yet are named now, so no later stage asks again. The five ``solid.*``,
+     ``patterns.named-or-declined``, ``docs.design-before-code`` and
+     ``plugins.features-are-plugins`` gain ``**/*.ts`` and ``**/*.tsx``, never ``.js``: the
+     built app is JavaScript nobody wrote.
+   - **Verdicts.** A rule reworded or widened is another obligation, so a verdict from
+     before is asked again, and one in the pipeline that made the change is refused, since
+     its pin holds the old rule (:need:`DEC_ADR_037_D16`). So the ruleset's change is a
+     landing of its own, before the pipeline whose code it judges.
+   - **The presence registry.** ``registries.presence`` is one ``{path, entry}`` or a list
+     of them; ``tiers`` stays one. There is still one rule, ``plugins.presence-registry``,
+     over the union: an id the map has and no file names is one finding, at the first file,
+     with today's fingerprint, so a baseline holds; an id the map does not have is found at
+     its own line; an id two files name is found at the second. A file that cannot be read
+     is one finding, and then nothing is called missing. Taking a file out of the list
+     narrows the block, as taking out the only one does today. A ``Check`` of kind
+     ``listed`` holds the files as a tuple; a rule that writes ``file`` and ``entry`` has
+     one.
+   - **The order it can land in.** An engine without this code refuses a ruleset that uses
+     the list, whole, and the gates and hooks run the installed engine. So the code lands
+     first; the list, the app's plug-ins in the map and the signed words land after it.
+   - **SOLID and patterns.** Planning, writing and confirming keep their owners
+     (``core/guidelines``, ``domains/guidelines``, the CLI). No new abstraction, so no
+     pattern: ``amend_rules`` is a pure function from a text to a text, as ``add_rules`` is.
+
+.. dec:: ADR-045 increment 2: the node adapter reads Istanbul's JSON summary, Vitest's and Jest's counts, and the findings of tsc and ESLint
+   :id: DEC_ADR_045_I2
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_ADAPTERS_NODE
+
+   Designed before the code, within :need:`DEC_ADR_045_D15`. Each point is a *design
+   reading*. It takes in BUG_018 and BUG_117.
+
+   - **Coverage: the JSON summary, nothing else.** BUG_018 left the choice open between
+     the text table, ``json-summary`` and lcov. The summary is what Vitest and Jest write
+     in the same shape, and it is no layout to be guessed at. ``parse_coverage`` takes
+     the file's text, a path to a percentage of **lines** (the figure the floor is
+     compared with in the other ecosystems), and leaves out ``total``. A path stays as
+     the tool wrote it, and the engine places it as it places any adapter's. A text that
+     is not such a summary gives no measurement; a file whose lines are ``0 of 0`` has
+     nothing to cover and is left out, never reported as 100.
+   - **The defaults** are Vitest's: ``coverage`` and ``coverage_one`` name the
+     ``json-summary`` reporter and this run's own result folder, and ``coverage_report``
+     prints the file from there, so a run that wrote none never shows the one before.
+     Jest refuses a flag it does not know, so a Jest project sets the two commands itself,
+     to the same report in the same folder. A project that overrides them keeps its own.
+   - **Counts.** Vitest's "Tests  3 failed | 12 passed (15)" and Jest's "Tests: 3 failed,
+     12 passed, 15 total" both give total, failed, failed tests and skipped. **Total is
+     what ran:** a skipped or a todo test is not in it, because the engine reads a total of
+     0 as "nothing was tested" and a name filter that matches nothing skips every test and
+     exits 0. The line that counts files is never read as tests. The colours a terminal adds
+     are taken off first. A run whose summary cannot be read keeps the note it has today.
+   - **Several selectors** go one after the other, as both runners take them
+     (``join_selectors``); without it a scoped run of two test files is refused.
+   - **Findings.** ``lint_findings`` reads the type checker's ``file(line,col): error
+     TS…: message`` and ESLint's default report (a file, then its lines). A build's
+     findings are the type checker's lines in Next.js's own form (``./file:line:col``,
+     then the message). What it cannot read is said to be unread, never clean.
+   - **Where the commands run.** From the project's root. A selector is a path from there,
+     and a printed path is read from there; an app in a folder of its own is run with its
+     folder named (Vitest's ``--root``, the type checker's ``-p``), not from inside it.
+     From inside, Vitest finds no file for ``oracle-app/src/a.test.ts``, and the type
+     checker's ``src/a.ts`` names nothing, so the whole lint is unread and only its exit
+     status counts.
+   - **Not read yet:** which tests failed, by name. A sweep files such a red as one item
+     (:need:`DEC_ADR_045_I3`).
+   - **A file with nothing to run.** Vitest gives a file of types alone no row, and no test
+     can earn it one. So the adapter answers ``carries_executable_code`` for TypeScript: no,
+     where every statement is an ``interface``, a ``type``, a ``declare``, an ``import
+     type`` or an ``export type``; anything else, and anything it cannot read to the end,
+     is not claimed to be inert. The floor then asks nothing of such a file, as it asks
+     nothing of a Python or Dart file of declarations.
+   - **By name.** The readers are modules of their own beside the adapter,
+     ``adapters/node_coverage`` and ``adapters/node_findings``, as ``node_imports`` is;
+     the adapter only hands them the text, and reads the one line of counts itself. They
+     name no pattern: each is a pure function from a tool's text to values.
+
+.. dec:: ADR-045 increment 3: every ecosystem's suite is swept and kept, and a gate asks the ecosystem that owns the file
+   :id: DEC_ADR_045_I3
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_013_D6, DEC_ADR_010_D6, DEC_ADR_026_D2
+   :affects: COMP_CORE_SWEEP, COMP_CORE_RULES, COMP_DOMAINS_PIPELINE, COMP_DOMAINS_SWEEP, COMP_ADAPTERS_BASE, COMP_ADAPTERS_NODE, COMP_CMD_PIPELINE, COMP_CMD_SWEEP, COMP_ORACLE_SCAN
+
+   Designed before the code, within :need:`DEC_ADR_045_D15`; it takes in IDEA_036. Each
+   point is a *design reading*. In a project with one ecosystem nothing changes.
+
+   .. mermaid::
+
+      flowchart LR
+          F["A touched file"] --> O{"Which ecosystem owns it?"}
+          O -- "Python" --> P["Python's last run, its coverage"]
+          O -- "node" --> N["node's last run, its coverage"]
+          P --> G["test.all_pass and coverage.meets_floor: every one asked must pass"]
+          N --> G
+          S["The daily sweep"] --> R["One record: a part per ecosystem"]
+          R -. "the figure behind a file" .-> G
+
+   - **Whose a file is.** ``Adapter.owns_path(path)``, new: a source file by its suffix, a
+     test file, and the files that set its tools up (Python: ``pyproject.toml``,
+     ``uv.lock``; node: ``package.json``, its lock file, ``tsconfig*.json``,
+     ``*.config.*``). The base answers from its suffixes and test files; the generic one
+     owns nothing. The declared ecosystems are asked in order, the first that says yes has
+     it, and a file nobody owns is the primary's, as a selector is
+     (:need:`DEC_ADR_013_D2`).
+   - **What a pipeline keeps.** ``test_runs`` already names each run's ecosystem. Coverage
+     does not survive a second one: the last run overwrites the first. So
+     ``coverage_runs`` holds, by ecosystem, ``{files, run}``, what ``coverage`` and
+     ``coverage_run`` held once. **A record from before** is read as the entry of the
+     ecosystem its run names, else the primary's, until that ecosystem runs again; a test
+     run that names none is the primary's. Nothing writes the old pair any more. The
+     shape, and both readings, live in one new pure module, ``core/suites``.
+   - **test.all_pass** judges the last run of each ecosystem that ran in this pipeline or
+     owns a source or test file the change touches, by today's rules: one red, empty or
+     hazardous run fails it, whatever ran after it. One that owns a touched file and has
+     no run fails it too, naming the ecosystem and the command. With no run at all it
+     fails as today. Where git cannot say what changed, only the ecosystems that ran are
+     judged. A held path owes the whole suite of its owner, not of all.
+   - **coverage.meets_floor** takes each touched file's figure, the run's scope, its
+     hazards and its red tests from its owner's entry. A row another ecosystem's run has
+     for the file is not read. "No coverage was recorded" names the ecosystem that is
+     missing. Under a cadence the figures stay advisory, as today, and a held path owes a
+     full run of its owner.
+   - **The gate receipt** matches when that holds for every ecosystem that has a coverage
+     run or owns a touched source file: each run signed the tree as it is now, and its
+     suite passed.
+   - **No selector.** ``pipeline test`` and ``pipeline coverage`` run each declared
+     ecosystem's whole suite, in declared order, one record each, and go on after a red
+     one: whoever asks for the whole suite means all of it. ``--ecosystem <name>`` runs
+     one, the flag ``build`` and ``lint`` have. An ecosystem with no such command is
+     refused by the key that is missing, before anything runs. It exits as it does
+     today, a red suite being a result and no error of the command. ``--json`` is
+     ``{"runs": [...]}`` where several ecosystems are declared, and today's object where one
+     is. For coverage an ecosystem that has nothing to cover (ADR-015's Sphinx) is left out
+     and not refused.
+     ``sweep.no_full_run`` is asked once, before the first. Selectors of two ecosystems in
+     one call stay refused (:need:`DEC_ADR_013_D3`).
+   - **How a sweep runs each.** The primary's as today. Then each further ecosystem's, in
+     declared order, in the project's main checkout, through the same seam, with its own
+     command, adapter and result folder; then the removal matrix and the targets, once. A
+     suite that ran and is red is a finding; so is one that ended in an error with no test
+     run. One that could not be started (no command, or the shell's 127 because Node or
+     the packages are not there) is kept as ``unrun`` with the reason, files nothing, and
+     never costs the primary its record.
+   - **How the record is keyed.** One file a sweep, as today, version 1. Its flat fields
+     stay the primary's. ``suites`` is added: by ecosystem, for every further one,
+     ``{command, outcome, why, executed, failed, passed, failing, flaky, files,
+     hazards}``, ``outcome`` being ``ran`` or ``unrun``, and ``primary``, the name the flat
+     fields belong to, so that an ecosystem an old record never swept is not taken for it.
+     Both are additive like ``removal``
+     and ``builds``: a record without it reads, and an older reader does not see it.
+     ``SweepRecord.suite(ecosystem)`` answers for any of them, and nobody else asks which
+     is the primary.
+   - **New, still broken, recovered** are worked out per ecosystem, against the last sweep
+     that ran *its* suite, so an ``unrun`` one neither breaks nor recovers. The first time
+     an ecosystem is swept its reds are told and not filed, as a first sweep's are. Keys
+     stay as they are (``test:<id>``, ``flaky:<id>``, ``floor:<path>``, since ids and paths
+     do not meet), and a suite whose failing tests have no names is ``suite:red`` for the
+     primary and ``suite:red:<ecosystem>`` for another. A red is run again alone by its own
+     adapter, where that names tests. The cap of 20 counts each ecosystem by itself.
+   - **What a change reads of it.** The sweep's figure shown beside a file comes from its
+     owner's part. ``sweep.fresh`` also warns where the last sweep has no run of a declared
+     ecosystem, with the reason, which is what "nothing would say so" needs. A red sweep
+     still stops nobody's change: it is filed, as ADR-010 has it.
+   - **The oracle's page** calls a session's tests red when any ecosystem's last run is,
+     and offers that run again.
+   - **SOLID and patterns.** Ownership is the adapter's answer, so a new ecosystem adds no
+     branch (open/closed); the sweep keeps getting its adapters from the injected
+     ``adapter_for`` (dependency inversion). A suite's part of a record is a value object
+     (``patterns.rst#domain.value-object``). ``core/suites`` names no other: pure functions
+     over the record.
+
+   **Not chosen.** *A sweep record file per ecosystem*: two files a day for one commit
+   range, and every reader joining them. *The primary alone without a selector, others on
+   request*: that is the silence IDEA_036 is about. *A red sweep failing the gate*: every
+   change would stop on somebody else's red, which ADR-010 ruled out.
+
+.. dec:: ADR-045 increment 4: the shell, its folders, the build's record, the envelope of every answer, and how a feature hands in its routes and its screens
+   :id: DEC_ADR_045_I4
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :affects: COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_WEBSERVICE
+
+   *Amended 2026-12-23 by* :need:`DEC_ADR_045_I5`: cards, counts and a stop's actions are
+   contributed in Python (``oracle/slots``), so ``definePlugin`` has no slot for them.
+
+   Designed before the code, within :need:`DEC_ADR_045_D1`, :need:`DEC_ADR_045_D2` and
+   :need:`DEC_ADR_045_D14`. Each point is a *design reading*.
+
+   - **The contract.** ``oracle/contract`` is a package. Its core says what a declared
+     type is (a frozen dataclass; a field is always present, and says ``None`` where there
+     is nothing; choices are a ``Literal``), what a ``Route`` is (method, path, the types
+     of its request and its answer), and writes both as a JSON Schema. A module per
+     feature declares its types and routes, and is a line in the package's one list. All of
+     it is the host's: it is the interface itself, and a plug-in imports it as part of the
+     SDK surface. The schemas are kept as ``oracle-app/contract/<feature>.schema.json``:
+     that folder is what the two languages share. ``python -m invariant.oracle.contract``
+     writes them, and with ``--check`` says which is stale. The app generates its types from
+     them, into ``src/entities/contract/`` for the host's and
+     ``src/plugins/<folder>/entities/contract.ts`` for a plug-in's, none where that plug-in
+     is not there. They are kept in the repository like the built app, with the
+     style sheet made from the tokens, so that the import rules can read a fresh checkout
+     without Node. Every command of the app writes them first. Each says in its head which
+     bytes it was made from, and a Python test holds that to the schema and the tokens, as
+     it holds the schema to its declaration.
+   - **The envelope.** Every answer under ``/api/v1`` **to a paired device** is ``{"api",
+     "build", "boot"}`` with either ``data``, the declared type, or ``error``, one sentence:
+     404, 405, 413 and 500 too, the last without the exception's text, which goes to the log.
+     Whoever is not paired, or came to another name, gets today's 401 or 421 and learns
+     neither build nor routes. ``boot`` is one per start of the process. ``build`` is empty
+     where no app is built. The app compares ``build`` with its own and ``boot`` with the last
+     one in one place, the client. A file a route answers has no envelope. What is no envelope
+     the client tells by its status: 401 is "not paired", a redirect is the move to HTTPS,
+     anything else is "no answer".
+   - **A group of routes** is a value, ``RouteGroup``, in ``oracle/routes``, so that a
+     feature never imports the web agent: an id and its endpoints, each a ``Route``, the
+     function that answers it and its body cap. A path may name parts
+     (``/lines/<project>``). The web agent checks the ``Host``, the token, and for a ``POST``
+     the page's origin, the cap and the declared request, before it calls one, so no group
+     can forget to. A route's own cap counts for a paired device only, and is asked before
+     the body is read: anybody else may send :need:`DEC_ADR_008_D14`'s 4096 bytes. A
+     nonce, one at a time and the audit line are the group's own, where something runs. The
+     agent knows no group by name; two groups that claim one route are refused at start.
+     ``/api/v1/meta`` is the host's own.
+   - **The files.** ``oracle/appfiles`` reads ``build.json`` and every file it lists once, at
+     start, so a build that changes under it is never served half, and answers what a path
+     under ``/app/`` is: its bytes, its type, how long it is kept and its policy. A path the
+     build does not list does not exist, so nothing outside the folder can be asked for.
+     ``/app`` leads to ``/app/``. ``build.json`` holds the format, the digest, the plug-ins
+     built in, each page with its policy, and each file with its type and whether its name
+     comes from its content: only those are kept by the browser, so not Next.js's files under
+     the build's own fixed name. No build, or one that cannot be read, takes ``/app/`` away,
+     is said in the log, and leaves today's page as it is.
+   - **The policy holds for every page, Next.js's own too.** Its not-found and error pages
+     carry styles in their markup, so the app brings its own ``not-found``, ``error`` and
+     ``global-error``. An address that is none answers 404 with the build's ``404.html``
+     under that page's policy. The build stops where a page holds a ``style`` attribute, a
+     handler, another origin or a ``<style>`` element. **An empty** ``<style>`` **is one
+     too:** a browser checks it and reports the hash of nothing. Cytoscape.js asks only
+     whether *any* element has the id ``__________cytoscape_stylesheet``, so that element is
+     a hidden ``<div>``.
+   - **The digest.** For every input, sorted by the bytes of its path from the repository's
+     root with ``/`` between the parts: the path, a zero byte, the SHA-256 of its bytes in
+     lower-case hex, a line feed. The SHA-256 of all of that in UTF-8, in lower-case hex, is
+     the digest. Inputs are the files of ``oracle-app/`` but these: the folders
+     ``node_modules``, ``.next``, ``out``, ``coverage``, ``tests``, ``src/entities/contract``
+     and ``src/ui/generated``; ``src/plugins/*/entities/contract.ts``; and by name
+     ``*.test.ts``, ``*.test.tsx``, ``next-env.d.ts``, ``tsconfig.tsbuildinfo`` and
+     ``.DS_Store``. With them ``design/oracle/tokens.json`` and the typeface's folder in the
+     Sphinx theme. No link stands among them. A file nobody thought of counts: a build too
+     many is cheap. The rule is written twice, in the build and in the Python test; one list
+     of paths and one digest over it, in the test, hold them to each other without Node.
+   - **The screens.** One route of Next.js, a catch-all, whose pages are the screens in
+     the plug-in registry. So a plug-in taken out takes its page with it, and no file of
+     the host names a screen. The front is the screen that claims it, else the first. With
+     no plug-in the app has one page that says nothing is installed. A plug-in's entry is
+     read by the server's half of the build too, so it holds values and names its
+     components, and only those are marked ``"use client"``.
+   - **The SDK** (``src/sdk``, version 0.2.0) gives ``definePlugin`` and the types of what may
+     be contributed: a tab, a screen, a block beside a document. A screen says which ``tab``
+     it belongs to, or none, so the right one is lit. Each is a list the registry hands to
+     the host. It also gives the ports a plug-in may name (the client, sending, the clock,
+     moving to another screen, the passkey, files) and the host's own parts of a screen; the
+     README lists them. No plug-in keeps a copy of what is lent. It has a door per layer, or
+     a plug-in's inner layers would point outward through it: ``sdk/entities.ts`` (Entities),
+     ``sdk/use-cases.ts`` (Use Cases, for a plug-in's ``use-cases/``), ``sdk/adapters.ts``
+     (Interface Adapters), and ``sdk/index.ts`` with ``sdk/plugin.ts`` (Frameworks & Drivers,
+     for its ``ui/`` and its entry).
+   - **The first three plug-ins** are D14's ``oracle-queues``, ``oracle-documents`` and
+     ``oracle-settings``, in the folders ``queues``, ``documents`` and ``settings``; the bare
+     words stand too near the commands ``queue``, ``docs`` and ``config`` in the same map. An
+     id is the same in ``definePlugin``, the registry, ``build.json``, ``meta`` and the map.
+     ``registry.ts`` is an object with a line per plug-in, ``"oracle-queues": queues,``, which
+     is what the presence registry's expression reads. Each is a tab and one screen, which
+     says in one sentence what it will show and has one button to the page of today. The
+     empty drawing that proves Cytoscape.js under the policy is on the documents' screen.
+   - **In the map** (*as built:* :need:`DEC_ADR_045_I4B`) they have the app's folder only, ``requires`` nothing and declare no
+     capability yet: a path, a requirement or a capability is added by the increment that
+     brings it, since the map may not require ``oracle-signing`` before it is there. The SDK
+     surface is ``oracle-app/src/sdk/**``, ``src/invariant/oracle/contract/**`` and
+     ``src/invariant/oracle/routes.py``. The map's ``host.sdk.version`` stays unset: it would
+     ask every command's plug-in for the range of an SDK it does not use. ``registry.ts``
+     joins the composition root, and the kit's ``tests`` gain ``*.test.ts`` and
+     ``*.test.tsx``. In the layers, a plug-in's ``index.ts`` and ``registry.ts`` are
+     Frameworks & Drivers.
+   - **The commands.** ``commands.node`` runs from the repository's root
+     (:need:`DEC_ADR_045_I2`), writes the generated files first, and installs the packages
+     with ``npm ci`` where they are missing or older than the lock file: a new worktree has
+     none, and the main checkout's would go stale and leave the daily sweep without the
+     app. The built files are the manifest's ``non_source``.
+   - **The listener** speaks HTTP/1.1 and keeps a connection open between requests, for
+     15 idle seconds; while a request is being read, its 10 seconds between two reads
+     hold as before. What that needs:
+
+     - *Where a request ends has one reading.* ``Transfer-Encoding`` is refused with 501, a
+       ``Content-Length`` that is no plain number or stands twice with 400, and the
+       connection ends. So does it after every ``send_error``, a body refused unread or cut
+       short, an HTTP/1.0 request, and ``Connection: close``.
+     - *The handshake* is made once a connection, in its own thread, as before. The token,
+       the ``Host`` and the origin are checked on every request, so a removed phone is out at
+       once. A renewed certificate reaches a page with its next connection. The redirect for
+       plain HTTP is written before any request is read and closes, unchanged.
+     - *Places.* A kept connection holds one of :need:`DEC_ADR_008_D14`'s 32, and a browser
+       opens six. So one is kept only while at most 24 are taken; beyond that each answer
+       says ``Connection: close``, and eight places always come free again.
+     - *One write.* The headers and the body go out in one write, or with
+       ``disable_nagle_algorithm``: as two small ones on a kept connection the second waits
+       for the browser's delayed acknowledgement, on every request.
+     - ``HEAD`` is answered as ``GET`` with the same length and no body. A listener that is
+       closed ends its idle connections at once.
+
+.. dec:: ADR-045 increment 4, the map: the app's four features are plug-ins of this project's ruleset, and the surface they import is written out file by file
+   :id: DEC_ADR_045_I4B
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_045_D14, DEC_ADR_045_I4, DEC_ADR_045_I5, DEC_ADR_012_B188, DEC_ADR_033_I7
+   :affects: COMP_CORE_GUIDELINES, COMP_ADAPTERS_NODE, COMP_ADAPTERS_NODE_STYLES, COMP_CLI_MAIN, COMP_CLI_SETTING_WIRING, COMP_ORACLE_READS, COMP_ORACLE_LINEROUTES, COMP_ORACLE_DOCUMENTS_FEATURE, COMP_ORACLE_SETTINGS, COMP_ORACLE_SLOTS
+
+   Designed before the code. The user allowed these entries to be written into the ruleset by
+   hand, since no command adds a plug-in (:need:`BUG_213`). Each point is a *design reading*.
+
+   .. mermaid::
+
+      flowchart LR
+          MAIN["cli/main: composition root"] --> E["each feature's entry in the engine"]
+          REG["plugins/registry.ts: composition root"] --> I["each feature's index.ts"]
+          E --> F["its other modules"]
+          I --> G["its ui, adapters, use-cases, entities"]
+          F --> S["the surface: contract, routes, reads, slots, what core and domains lend"]
+          G --> SDK["the surface: src/sdk"]
+
+   - **Four entries,** each with both of its halves (D14, which holds over I4's "the app's folder
+     only": I4 was written before the engine's halves were there). ``root`` is the app's folder.
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 22 42 36
+
+        * - Id
+          - In the engine
+          - Its entry there
+        * - ``oracle-queues``
+          - ``lines``, ``linecards``, ``linehalts``, ``lineroutes``, ``linescreens``,
+            ``linewords``, ``stopkinds``, ``stopsheet``
+          - ``lineroutes``
+        * - ``oracle-documents``
+          - ``documents/**``
+          - ``documents/feature`` (new)
+        * - ``oracle-settings``
+          - ``settings``
+          - ``settings``
+        * - ``oracle-questions``
+          - ``questions``
+          - ``questions``
+
+     None requires another (I18), and none declares a capability: no surface of a capability is
+     named, so a word there would be checked by nothing.
+   - **What stays the host's,** though one feature uses it most: ``speech`` (``invariant oracle
+     speech`` installs it), ``questionstep`` (the watcher's), ``signedruns`` (the passkey is the
+     host's, I18), ``reads``, ``sessionreads``, ``slots``, ``deeds`` and ``deedwords``, and
+     ``todaycards``, which goes with today's page. ``conversations``, ``talkreads`` and
+     ``talkwords`` are the host's until ``oracle-sessions`` is on the map.
+   - **The surface is written out,** a file a line and no folder of the engine's inner layers.
+     In the app ``src/sdk/**`` and three files that a plug-in's tests stand on (``tests/a-host.ts``,
+     ``a-screen.tsx``, ``hand-clock.ts``); ESLint still keeps them out of what is built. In the
+     oracle ``contract/**``, ``routes``, ``reads``, ``slots`` (I4, I5), ``speech``, ``signedruns``,
+     ``exchange`` and ``home``. Of ``core`` and ``domains`` what D14 and the features' own pages
+     draw an arrow to, no more: 34 entries, which the user took as they stand
+     (:ref:`ruling 40 <adr-045-ruling-40>`). *Design reading:* a further entry is asked for again.
+   - **The chain is not on it** (``oracle/chain``, I5): the one name the lines took from there,
+     ``UNALLOWED``, is handed out by ``reads``, whose ``limit`` it is a value of.
+   - **One surface for all plug-ins,** the user's :ref:`ruling 40 <adr-045-ruling-40>`. The map has
+     one, so a command's group may import these files too, which it could not while the surface was
+     empty (:need:`DEC_ADR_033_I7`). Which seam the commands get stays IDEA_069's to say. Findings of theirs in the baseline that this answers
+     are pruned by whoever touches the file next.
+   - **An entry is one file.** The composition root took the Library from four modules; it takes
+     ``documents/feature``, which names what it is lent and holds nothing else. Not the package's
+     ``__init__``: two of its modules run as programs of their own, and that would load the rest
+     first. ``lineroutes.contribution`` is the lines as the host is handed them, routes and all.
+     ``cli/setting_wiring`` is no composition root: it is handed ``oracle/settings`` by
+     ``cli/main`` and imports it no more.
+   - **All of a feature hangs on its one line** in ``_ORACLE_FEATURES``, a ``_OracleFeature``: what
+     makes its contribution, and ``doctor``'s rows about it, where it has any. Nothing else in the
+     command line leads to its modules. What it does in the background is part of its
+     contribution (``Contribution.background``: ``start`` and ``close``), so the web agent begins and
+     ends it knowing nobody by name: the Library's builds are made with the Library, where the
+     agent made them before any feature. A feature whose line is gone is neither made nor asked.
+     One that is there and broken is said: in the agent's log when it cannot be made, begun or
+     ended, and as a failing row of ``doctor`` when it cannot be looked at. Neither costs today's
+     page or another feature anything.
+   - **A style sheet's references are read.** A plug-in's folder holds ``*.module.css``, which
+     the ``imports`` engine called unanswerable (:need:`DEC_ADR_012_B188`), so any change to one
+     would have been refused. ``adapters/node_styles`` answers for ``.css``: ``@import``, CSS
+     Modules' ``from "…"`` (``composes``, ``@value``) and ``url(…)``. A path is looked for beside the
+     sheet; one written with ``./`` or ``../`` that is not there makes the sheet unanswerable, a
+     bare one is a package's in ``@import`` and ``from``. ``data:``, a scheme, ``#`` and ``/``
+     lead outside the project. SCSS, Less and SVG stay unanswerable.
+   - **The presence registry** is ``cli/main.py`` and ``plugins/registry.ts`` together, and the
+     expression of the second reads its lines as ``scripts/registry.mjs`` writes them.
+   - **The removal test** (``tests/test_plugin_removal.py``) proves both halves. *Absent:* the
+     feature's modules cannot be imported and its line is gone; every other module is imported,
+     ``oracle web`` and ``oracle web --wait`` really run up to the socket and back, today's page
+     answers and so does every route of the features that are left, and ``doctor``'s web rows are
+     asked. Only what lies outside the process is stood in for: addresses, socket, certificate,
+     launchd, notices, windows. ``run.mjs without <id>`` type-checks and builds the app. Beside
+     it a test follows every import of a feature's module in ``cli/main`` to who calls it, and
+     finds the table and nobody else.
+     *Locked:* the feature is made, and the app in the package was built with it. *Empty:* no
+     group, no feature, and the app builds and its tests pass with none (``--all --tests``). A
+     Mac without Node proves the engine's half and skips there (D15).
+   - **Not in this landing:** the app's folders in the ``layers`` map (D14). That is another
+     block of the ruleset, and ESLint holds them.
+   - **By name.** ``documents/feature`` is no Facade: it holds no call, only names. The style
+     sheets' reader is a function beside ``node_imports``. ``Background`` is two calls the host makes
+     in order, and ``_OracleFeature`` a declared row, as a contribution is: nothing is adapted or
+     chosen there, so neither names a pattern.

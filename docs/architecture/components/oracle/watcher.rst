@@ -12,6 +12,10 @@
    ADR-042 increment 6 (:need:`DEC_ADR_042_I6`), the reaper it was given
    after the chain step (``TickResult.reaped``)
 
+   The questions' step (``oracle/questionstep``) runs after the reaper, with
+   ``--no-chain`` too, since it has nothing to do with a chain
+   (:need:`DEC_ADR_045_I8`)
+
    **Never does:** Decide what a signal means (``signals`` does); know how a
    notification is delivered; write under a project's state root itself (the
    chain step's queue writes are the CLI's ``ChainHands``); decide which

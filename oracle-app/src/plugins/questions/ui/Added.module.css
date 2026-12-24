@@ -1,0 +1,26 @@
+.heading {
+  font-size: var(--type-reading);
+  font-weight: var(--weight-700);
+}
+
+.files {
+  display: grid;
+  gap: var(--gap);
+  list-style: none;
+  margin-top: var(--gap-tight);
+}
+
+.file {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+}
+
+.picture {
+  background: var(--color-panel);
+  border-radius: var(--gap-tight);
+  height: calc(var(--target-min) * 1.5);
+  object-fit: contain;
+  width: calc(var(--target-min) * 1.5);
+}

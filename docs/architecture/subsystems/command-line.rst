@@ -25,6 +25,12 @@ What the command line calls, each arrow with what it carries:
            CSESSPLUG["commands/session: the handlers of session turn, sync, patch and parts, the session plug-in (ADR-046 D14, D16, D17, D22)"]
            CMIGRATE["migrate: store migrate's sequence (ADR-014 D12, inc 7a, 7b)"]
            CSIGNEDE["signed_entries: CliEntryModels, an entry's model signed (ADR-037 D23, D28)"]
+           CASK["commands/ask: invariant ask (ADR-045 I8)"]
+           CCFG["commands/config: config set, config show (ADR-045 I17)"]
+           CQVERBS["commands/queue: unwait, retry, remove (ADR-045 I7)"]
+           CDESK["question_desk: a question's steps put together (ADR-045 I8)"]
+           CSETWIRE["setting_wiring, setting_facts, setting_allowing (ADR-045 I17)"]
+           CSPEECH["speech_install: oracle speech (ADR-045 I11)"]
        end
        CAGENTS["core: agents"]
        CBUILDS["core: builds"]
@@ -63,6 +69,15 @@ What the command line calls, each arrow with what it carries:
        CSTORES["core: stores"]
        CSYNC["core: storesync"]
        DOCSD["domains: docs"]
+       CSET["core: settings and its parts"]
+       CQSTORE["core: questionstore"]
+       CCWHISPER["host: whisper_cpp"]
+       QUESTD["domains: questions"]
+       SETDS["domains: settings, settingplaces, settingread, settingsigned, macsettings"]
+       OAPP["oracle: the app's features, appfiles, reads, documents/builds"]
+       OSET["oracle: settings, signedruns"]
+       OQSTEP["oracle: questionstep, typed"]
+       OHIST["oracle: history"]
        GDOM["domains: guidelines"]
        GIT["core: git"]
        ITEMS["core: items"]
@@ -269,6 +284,23 @@ What the command line calls, each arrow with what it carries:
        CCONFIG -- "write_user_defaults" --> CHOME
        CLI -- "step run, step list; session.before_handoff" --> STEPSD
        CLI -- "rules_for, open_debts, debts_line" --> CSTEPS
+       CLI -- "_ORACLE_FEATURES: each feature's Contribution; the built files; the builds' thread (ADR-045 I4, I5)" --> OAPP
+       CLI -- "the watcher's step for the questions, its lines noted first (ADR-045 I8)" --> OQSTEP
+       CLI -. "injects History.note into the chain step (ADR-045 I5)" .-> OHIST
+       CLI -. "injects WhisperCpp as the page's Transcriber (ADR-045 I11)" .-> CCWHISPER
+       CLI -. "hands its ports to" .-> CASK
+       CLI -. "hands its ports to" .-> CCFG
+       CLI -. "hands its ports to" .-> CQVERBS
+       CLI --> CDESK
+       CLI --> CSETWIRE
+       CLI --> CSPEECH
+       CDESK -- "Questions, with the scan, the settings, the witnesses" --> QUESTD
+       CDESK --> CQSTORE
+       CSETWIRE --> SETDS
+       CSETWIRE --> CSET
+       CSETWIRE -- "SettingsPage over the command's own pieces" --> OSET
+       CSETWIRE -- "the model ladder, forbidden models, effort levels" --> CC
+       CSPEECH -- "whisper-cpp on Apple's chips, handed in" --> CCBREW
        CLI -- "rules loosen, rules carry-over, rules list, doctor's rulings row" --> CRULINGS
 
 ``cli/``

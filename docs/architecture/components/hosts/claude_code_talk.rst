@@ -16,5 +16,11 @@
    (``tool_line``, :need:`DEC_ADR_029_D20`), and the read that goes on to
    Claude's newest text (:need:`DEC_ADR_029_D19`).
 
+   Each entry has a ``key``, where its line starts in the transcript and a mark
+   of that line's first bytes; ``earlier`` reads on back from one, at most forty
+   entries within the same bytes, and answers ``None`` where the transcript was
+   written anew; ``commands`` lists the slash commands a phone may send, with
+   what each does (:need:`DEC_ADR_045_I15`)
+
    **Never does:** import the oracle; write anything; read a shape it does
    not know as anything but ``Unreadable``.

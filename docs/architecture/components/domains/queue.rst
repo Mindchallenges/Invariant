@@ -124,3 +124,10 @@
    (:need:`DEC_ADR_046_D22`, :need:`DEC_ADR_046_I7`): ``say_started``, the parts of an entry that has
    started, said by its own session. Under the queue's lock it hands the entry and a function that
    writes it to ``domains/looks``, which decides under the next lock whether to call it.
+   :need:`DEC_ADR_045_I7`: ``unwait`` drops one wait of entries or all of them,
+   all or none; ``retry`` queues a failed entry's work again, as ``add`` with
+   ``retry_of`` would, where the first entry that waits on it stands, a model
+   that needs the user's signature signed again outside the lock;
+   ``remove_all`` takes several off in one edit; and each of these, with
+   ``done``, takes ``unchanged``, the queue's digest as it was when the edit was
+   asked about.

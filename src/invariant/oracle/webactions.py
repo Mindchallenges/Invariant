@@ -52,7 +52,10 @@ as a row's step: the confirm and the action name a chain action by its key
 else, the server reads the chain afresh with the reader the CLI injected and
 derives the ``invariant`` argv itself (``chainview.derive``), and a step that
 changed since the confirm is not run. One chain action runs per project at a
-time. A server without a reader offers none of them.
+time. A server without a reader offers none of them. An action of a task's
+sheet (ADR-045 I7, ``oracle/deeds``) is one of them, with two things of its
+own: it may take the user's note, which the nonce binds with the step as an
+overturn's does, and its sheet says its plan's own words.
 
 **Overturn…** (ADR-040 D9, increment 4) takes the same path once more: the
 confirm names a review verdict by its key (``oracle/reviewactions``) and
@@ -95,7 +98,7 @@ from pathlib import Path
 from typing import Any
 
 from ..core.errors import InvariantError, StateError
-from . import attach, chainview, panel, reviewactions
+from . import attach, chainview, deeds, panel, reviewactions
 from .actions import (
     Actions,
     Outcome,
@@ -343,7 +346,9 @@ class AuditLog:
         append_private(self.path, json.dumps(line, sort_keys=True) + "\n")
 
     def last(self) -> dict[str, Any] | None:
-        """The last whole line, or ``None`` when there is none to read.
+        """The last whole line of an action, or ``None`` when there is none to
+        read. A line of something else (a question's step, a declined
+        signature) names no command and is passed over.
 
         Reads only the file's tail, so a long log costs nothing. A line cut
         short by a killed write is skipped for the one before it.
@@ -360,7 +365,7 @@ class AuditLog:
                 entry = json.loads(line)
             except ValueError:
                 continue
-            if isinstance(entry, dict):
+            if isinstance(entry, dict) and entry.get("event") in ("start", DONE):
                 return entry
         return None
 
@@ -392,6 +397,9 @@ class Job:
     outcome: str = ""
     #: A start's project, by its index key; ``None`` for a row's step.
     project: str | None = None
+    #: The keyed action it runs, by its name; ``None`` for a row's step. Two actions
+    #: may run one command, so the app names a job by this (ADR-045 I7).
+    action: str | None = None
     #: Whether a scan has seen a start's window alive (:meth:`RemoteActions.observe`).
     appeared: bool = False
     _began: float = field(default=0.0, repr=False)
@@ -404,7 +412,7 @@ class Job:
             "remote_control": self.remote_control, "state": self.state, "ok": self.ok,
             "status": self.status, "output": self.output, "elapsed": self.elapsed,
             "audit_error": self.audit_error, "project": self.project,
-            "appeared": self.appeared,
+            "appeared": self.appeared, "action": self.action,
         }
         body["words"] = {**panel.result_words(body), "why": self.why, "outcome": self.outcome}
         return body
@@ -548,13 +556,13 @@ class RemoteActions:
         name = terminal_request(step)[0] if step.kind == TERMINAL else None
         return self._launch(device, key, step, remote_control=name)
 
-    def _launch(self, device: Device, row: str, step: Step,
-                remote_control: str | None = None) -> Answer:
+    def _launch(self, device: Device, row: str, step: Step, remote_control: str | None = None,
+                action: str | None = None) -> Answer:
         """Run a confirmed ``step`` as a job keyed by ``row``: reserved, audited
         before it runs (an action that cannot be recorded does not run), then
         spawned. A row step's, a chain action's and an overturn's one path."""
         job = self._reserve(device, row, step.subject, step.kind, step.argv, step.cwd,
-                            remote_control=remote_control)
+                            remote_control=remote_control, action=action)
         if isinstance(job, str):
             return _refused(HTTPStatus.CONFLICT, job)
         try:
@@ -570,8 +578,10 @@ class RemoteActions:
 
     # -- the chain's actions (ADR-027 increment 3) -------------------------------
 
-    def _chain_step(self, key: str) -> tuple[Any, str | None, int]:
-        """The step chain action ``key`` runs now, from a fresh read; else why not.
+    def _chain_step(self, key: str, note: str = "",
+                    named: bool = False) -> tuple[Any, str | None, int]:
+        """The step chain action ``key`` runs now with ``note``, from a fresh read;
+        else why not. ``named`` is for a sheet, which says the task's title.
 
         Returns ``(derived, None, 200)``, or ``(None, reason, status)``.
         """
@@ -582,7 +592,9 @@ class RemoteActions:
             return None, failed, HTTPStatus.SERVICE_UNAVAILABLE
         project = chainview.parse_key(key)[0]  # type: ignore[index]
         read = self.chains.read(document, only=project)
-        derived = chainview.derive(read, document, key, self.chains.home)
+        derived = chainview.derive(
+            read, document, key, self.chains.home, note=note,
+            **({"titles": self.chains.title_of} if named else {}))
         if isinstance(derived, str):
             return None, derived, HTTPStatus.CONFLICT
         return derived, None, HTTPStatus.OK
@@ -607,16 +619,20 @@ class RemoteActions:
                 return confirm, act
         return None
 
-    def _chain_confirm(self, device: Device, key: str, _note: str,
+    def _chain_confirm(self, device: Device, key: str, note: str,
                        body: dict[str, Any]) -> Answer:
-        return self._derived_confirm(device, key, body, self._chain_step,
-                                     lambda d: panel.chain_confirm_words(
-                                         d.action, d.name, d.facts, d.argv, d.cwd,
-                                         now=self.clock()))
+        """A chain action's confirm; the nonce binds ``note`` beside the step, since
+        the act derives the step again and must do it with the same note."""
+        return self._derived_confirm(
+            device, key, body, lambda key: self._chain_step(key, note, named=True),
+            lambda d: (_plan_words(d) if d.plan is not None else panel.chain_confirm_words(
+                d.action, d.name, d.facts, d.argv, d.cwd, now=self.clock())),
+            bound=lambda step: (note, command_of(step)))
 
     def _chain_act(self, device: Device, key: str, command: tuple[Any, ...]) -> Answer:
-        return self._derived_act(device, key, command, self._chain_step, chainview.job_row,
-                                 "the chain changed since it was confirmed")
+        note, agreed = command
+        return self._derived_act(device, key, agreed, lambda key: self._chain_step(key, note),
+                                 chainview.job_row, "the chain changed since it was confirmed")
 
     # -- Open in Terminal (ADR-042 increment 5) ------------------------------------
 
@@ -645,19 +661,21 @@ class RemoteActions:
 
     def _derived_confirm(self, device: Device, key: str, body: dict[str, Any],
                          step_of: Callable[[str], tuple[Any, str | None, int]],
-                         words_of: Callable[[Any], dict[str, Any]]) -> Answer:
+                         words_of: Callable[[Any], dict[str, Any]],
+                         bound: Callable[[Step], tuple[Any, ...]] = command_of) -> Answer:
         """The confirm of a keyed action whose step ``step_of`` derives from a
-        fresh read, worded by ``words_of``; a nonce bound to that step."""
+        fresh read, worded by ``words_of``; a nonce for what ``bound`` says of
+        that step."""
         derived, why, status = step_of(key)
         if derived is None:
             return Answer(status if status != HTTPStatus.CONFLICT else HTTPStatus.OK,
                           {**body, "refused": why})
         step = self._as_step(derived)
-        body.update(kind=step.kind, subject=step.subject)
+        body.update(kind=step.kind, subject=step.subject, task=derived.task)
         reason = refusal(step, {})
         if reason:
             return Answer(HTTPStatus.OK, {**body, "refused": reason})
-        confirm = self.confirms.issue(device.id, key, step)
+        confirm = self.confirms.bind(device.id, key, bound(step))
         return Answer(HTTPStatus.OK, {**body, "lines": confirm_lines(step, None),
                                       "nonce": confirm.nonce,
                                       "expires_in": self.confirms.ttl,
@@ -670,7 +688,8 @@ class RemoteActions:
         confirmed, as a job keyed by ``row_of(key)``; ``changed`` says why not."""
         derived, why, status = step_of(key)
         if derived is None:
-            return _refused(status, f"{why}; nothing ran")
+            # A task's action says why in a sentence of its own, whole as it is.
+            return _refused(status, str(why) if str(why).endswith(".") else f"{why}; nothing ran")
         step = self._as_step(derived)
         reason = refusal(step, {})
         if reason:
@@ -678,7 +697,7 @@ class RemoteActions:
         if command_of(step) != command:
             return _refused(HTTPStatus.CONFLICT,
                             f"{changed}; nothing ran. Open it again to see what would run")
-        return self._launch(device, row_of(key), step)
+        return self._launch(device, row_of(key), step, action=derived.action)
 
     # -- Overturn… on a review verdict (ADR-040 increment 4) ----------------------
 
@@ -728,7 +747,7 @@ class RemoteActions:
 
     def _reserve(self, device: Device, key: str, subject: str, kind: str,
                  argv: tuple[str, ...], cwd: str | None, remote_control: str | None = None,
-                 project: str | None = None) -> Job | str:
+                 project: str | None = None, action: str | None = None) -> Job | str:
         with self._lock:
             if self.closing:
                 return self.closing
@@ -738,7 +757,8 @@ class RemoteActions:
             if len(running) >= MAX_RUNNING:
                 return f"{len(running)} actions are already running; wait for one to finish"
             job = Job(self.token(), device.id, key, subject, kind, argv, cwd, self.clock(),
-                      remote_control=remote_control, project=project, _began=self.timer())
+                      remote_control=remote_control, project=project, action=action,
+                      _began=self.timer())
             self._jobs[job.id] = job
             done = [j for j in self._jobs.values() if j.state == DONE]
             for old in done[: max(0, len(self._jobs) - MAX_KEPT)]:
@@ -875,6 +895,21 @@ class RemoteActions:
         """The device's remembered actions, newest first."""
         with self._lock:
             return [j.to_dict() for j in reversed(self._jobs.values()) if j.device == device.id]
+
+
+def _plan_words(derived: chainview.Derived) -> dict[str, Any]:
+    """The sheet of an action of ``oracle/deeds``, as ``panel.chain_confirm_words``
+    shapes one: its plan's own title, sentence and button, and what it ends."""
+    plan: deeds.Plan = derived.plan  # type: ignore[assignment]
+    ends = bool(plan.ends)
+    return {
+        "title": plan.title, "sentence": plan.sentence, "button": plan.run,
+        "command": panel.copy_line(derived.argv, None),
+        "place": deeds.PLACE.format(project=derived.name), "cwd": derived.cwd, "env": [],
+        "launch": None, "destructive": ends,
+        "deletes_heading": panel.WORDS["this_ends" if ends else "this_deletes"],
+        "deletes": list(plan.ends), "names": [], "checked": [],
+    }
 
 
 def _refused(status: int, error: str) -> Answer:

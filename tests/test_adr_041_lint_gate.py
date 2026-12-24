@@ -792,11 +792,12 @@ class TestDeliverable:
     def test_the_fix_is_pipeline_lint(self):
         assert LINT_FIX == "invariant pipeline lint"
 
-    def test_this_repositorys_own_landing_reads_ruff(self):
-        """invariant sets commands.lint at its repository level, so python is
-        armed here and the python adapter reads what ruff prints."""
+    def test_this_repositorys_own_landing_reads_ruff_and_the_apps_lint(self):
+        """invariant sets both lints at its repository level, so each ecosystem
+        is armed here and its own adapter reads what its tools print."""
         manifest = Manifest.locate(REPO)
-        (row,) = arming(manifest, "lint")
-        assert row.armed and row.source.startswith("repo:")
-        assert row.command == "uv run ruff check ."
-        assert armed(manifest, "lint") == ["python"]
+        python, node = arming(manifest, "lint")
+        assert python.source.startswith("repo:") and node.source.startswith("repo:")
+        assert python.command == "uv run ruff check ."
+        assert node.command == "node oracle-app/scripts/run.mjs lint"
+        assert armed(manifest, "lint") == ["python", "node"]

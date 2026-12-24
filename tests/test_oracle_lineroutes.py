@@ -1,0 +1,71 @@
+"""ADR-045 increment 5: the lines' four routes, over recorded machines, and the
+contributions that stand on them."""
+
+from __future__ import annotations
+
+import pytest
+from test_oracle_reads import BILLING, NOW, billing, entry, row, start
+
+from invariant.oracle import lineroutes, slots
+from invariant.oracle.contract import lines as contract
+from invariant.oracle.contract.check import check
+from invariant.oracle.contract.core import schema_of, to_json
+from invariant.oracle.contract.shared import Action, Card, Opens
+from invariant.oracle.routes import Call, Data, Refused, Router
+
+OPENS = Action("question", "Answer", None, Opens("screen", "question", {"id": "a"}), None)
+
+
+def _card(reads):
+    return [Card(f"{BILLING}|x", "question", BILLING, "Billing", 0, "Billing asks: which?", None,
+                 None, OPENS, None, "s1", ())]
+
+
+def _ask(machine, path, **query):
+    features = [slots.Contribution("oracle-questions", cards=_card,
+                                   actions=lambda subject, reads: [OPENS])]
+    features.append(lineroutes.contribution(machine.read, lambda: features))
+    router = Router([features[-1].routes])
+    endpoint, parts = router.find("GET", path)
+    answer = endpoint.answer(Call(None, parts, query, None, b"", lambda: NOW))
+    if isinstance(answer, Data):
+        check(to_json(answer.value), schema_of(endpoint.route.answer))
+    return answer
+
+
+@pytest.fixture
+def machine():
+    ended = [entry(f"Q{n}", state="done") for n in range(1, 13)]
+    return billing([*ended, entry("Q13", state="started", session="s1"), entry("Q14")],
+                   [start("Q13")], [row()])
+
+
+def test_the_first_screen_has_every_features_cards_and_each_line(machine):
+    front = _ask(machine, "/lines").value
+    assert [card.says for card in front.waits] == ["Billing asks: which?"]
+    assert front.nothing is None and [line.name for line in front.lines] == ["Billing"]
+
+
+def test_one_project_and_more_of_its_line(machine):
+    found = _ask(machine, "/line", project=BILLING).value
+    assert found.line.project == BILLING and len(found.line.past) == 12
+    front = _ask(machine, "/lines").value.lines[0]
+    more = _ask(machine, "/stops", project=BILLING, side="past", **{"from": front.earlier.at})
+    assert isinstance(more.value, contract.Stops) and len(more.value.stops) == 4
+
+
+def test_a_stop_with_what_the_other_features_add(machine):
+    sheet = _ask(machine, "/stop", key=f"{BILLING}|stop:Q13").value
+    assert "question" in [action.id for action in sheet.actions]
+
+
+@pytest.mark.parametrize(("path", "query", "status"), [
+    ("/line", {}, 404), ("/line", {"project": "/gone"}, 404),
+    ("/stops", {"project": BILLING, "side": "up", "from": "x"}, 400),
+    ("/stops", {"project": "/gone", "side": "past", "from": "x"}, 404),
+    ("/stops", {"project": BILLING, "side": "next", "from": "x"}, 409),
+    ("/stop", {"key": f"{BILLING}|stop:Q99"}, 404), ("/stop", {}, 404)])
+def test_what_is_not_there_is_one_sentence(machine, path, query, status):
+    answer = _ask(machine, path, **query)
+    assert isinstance(answer, Refused) and answer.status == status
+    assert answer.sentence.endswith(".")

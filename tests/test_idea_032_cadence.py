@@ -880,7 +880,7 @@ class TestRunsSayWhichTheyWere:
         result = pipelines.run_coverage(session.id, cwd=root, selectors=["tests/a.py"])
         assert result["command"].endswith("tests/a.py")
         assert result["scope"] == "scoped"
-        run_record = pipelines.current(session.id).evidence["coverage_run"]
+        run_record = pipelines.current(session.id).evidence["coverage_runs"]["python"]["run"]
         assert run_record["scope"] == "scoped"
         assert run_record["selectors"] == ["tests/a.py"]
         last = pipelines.current(session.id).evidence["test_runs"][-1]
@@ -889,7 +889,7 @@ class TestRunsSayWhichTheyWere:
     def test_a_full_coverage_run_records_its_scope(self, tmp_path):
         pipelines, session, root = domain_project(tmp_path, {"coverage": "COV --all"})
         pipelines.run_coverage(session.id, cwd=root)
-        run_record = pipelines.current(session.id).evidence["coverage_run"]
+        run_record = pipelines.current(session.id).evidence["coverage_runs"]["python"]["run"]
         assert run_record["scope"] == "full"
         assert run_record["selectors"] == []
 
@@ -899,7 +899,7 @@ class TestRunsSayWhichTheyWere:
         )
         with pytest.raises(UsageError, match="commands.coverage_one"):
             pipelines.run_coverage(session.id, cwd=root, selectors=["tests/a.py"])
-        assert "coverage_run" not in pipelines.current(session.id).evidence
+        assert "coverage_runs" not in pipelines.current(session.id).evidence
 
     def test_several_coverage_selectors_the_adapter_cannot_join_are_refused(self, tmp_path):
         pipelines, session, root = domain_project(

@@ -32,12 +32,12 @@ from invariant.cli import main as cli_main
 from invariant.cli.main import main
 from invariant.core.errors import GateFailure, InvariantError, ManifestError
 from invariant.core.manifest import Level, Manifest
+from invariant.core.modelline import forbidden_entry
 from invariant.core.rules import (
     AUDIT_KEY,
     RuleContext,
     apply_acknowledgements,
     evaluate,
-    forbidden_entry,
 )
 from invariant.domains.pipeline import PipelineDomain, unchecked_agents
 from invariant.domains.session import SessionDomain

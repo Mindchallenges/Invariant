@@ -80,6 +80,7 @@ from ..core.machines import ABANDON_ROLE
 from ..core.manifest import Manifest
 from ..core.privacy import PrivacyScanner
 from ..core.store import InertStore, JsonStore
+from ..core.suites import last_tests, whose
 from ..domains.pipeline import PipelineDomain
 from ..domains.session import Session, SessionDomain
 from .attention import ATTENTION_DIR, AttentionStore
@@ -345,8 +346,13 @@ class ScanCache:
         pid_alive: Callable[[int | None], bool] = pid_exists,
         build: BuildWatch | None = None,
         windows: WindowProbe | None = None,
+        asked: Callable[[], Mapping[tuple[str, str], int]] | None = None,
     ) -> None:
         self.probe = probe
+        #: How many filed questions each session waits on, by its project's key
+        #: and its id (ADR-045 I8); ``None``, and none waits on any.
+        self._asked = asked
+        self.asks: Mapping[tuple[str, str], int] = {}
         #: The attachable windows' port (ADR-042 increment 5); ``None``, and
         #: no window is attachable.
         self.windows = windows
@@ -359,6 +365,15 @@ class ScanCache:
         self._entries: dict[tuple[str, Any], tuple[float, Any]] = {}
         #: Whether the last :meth:`host_processes` read was used, and why not.
         self.host_process_status: dict[str, Any] = _source_status(False, 0, "not read yet")
+
+    def look_at_questions(self) -> None:
+        """Read who waits on a filed question, once for a pass over every
+        project. Questions that cannot be read count as none here: that is
+        said where they are shown."""
+        try:
+            self.asks = dict(self._asked()) if self._asked is not None else {}
+        except InvariantError:
+            self.asks = {}
 
     def _cached(self, kind: str, key: Any, compute: Callable[[], Any]) -> Any:
         now = self.monotonic()
@@ -699,6 +714,10 @@ class Row:
     #: hours it may go without activity before it reads ``stalled`` (ADR-027
     #: ruling 11). Left out of the row's document when ``None``.
     stall_after: float | None = None
+    #: On a ``session`` row: how many questions it filed with ``invariant ask``
+    #: wait for the user, one put off among them (ADR-045 I8). Left out of the
+    #: row's document when there are none.
+    asks: int = 0
 
     @property
     def current_host(self) -> HostView | None:
@@ -718,6 +737,8 @@ class Row:
             del out["report"]
         if out["stall_after"] is None:
             del out["stall_after"]
+        if not out["asks"]:
+            del out["asks"]
         return out
 
 
@@ -881,6 +902,7 @@ def scan_all(
     entries = [index.match(select)] if select else index.list()
     cache = cache if cache is not None else ScanCache()
     skew = cache.build.check()
+    cache.look_at_questions()
     return [scan_project(entry, clock, cache, skew) for entry in entries]
 
 
@@ -1009,6 +1031,7 @@ class _ProjectReader:
             step_debts=[dict(row) for row in self._debts],
             report=dict(session.reports[-1]) if session.reports else None,
             stall_after=_hours(self.manifest.get("oracle.chain.stall_after")),
+            asks=self.cache.asks.get((self.entry.key, session.id), 0),
             last_activity=_latest(
                 [session.heartbeat, session.plan_touched]
                 + [h.attention_written for h in hosts]
@@ -1027,17 +1050,15 @@ class _ProjectReader:
         runs = evidence.get("test_runs")
         runs = runs if isinstance(runs, list) else []
         scanner = self._scanner()
-        last = runs[-1] if runs and isinstance(runs[-1], dict) else None
         view = PipelineView(
             methodology=pipeline.methodology,
             state=pipeline.state,
             task=pipeline.task,
             test_runs=len(runs),
-            last_test=_shown_run(last, scanner) if last is not None else None,
             transitions=len(pipeline.history) if isinstance(pipeline.history, list) else 0,
             written_ns=_mtime_ns(self.store.root / self.pipelines.relpath(session_id)),
-            last_scoped=self._last_scoped(pipeline.started, runs, scanner),
         )
+        self._tell_tests(view, pipeline.started, runs, scanner)
         try:
             machine = self.pipelines.machine_for(pipeline)
         except InvariantError:
@@ -1045,8 +1066,42 @@ class _ProjectReader:
         state = machine.states.get(pipeline.state)
         view.terminal = machine.is_terminal(pipeline.state)
         view.landed = view.terminal and state is not None and ABANDON_ROLE not in state.roles
-        view.red_phase = machine.red_phase or view.red_phase
+        if machine.red_phase and machine.red_phase != view.red_phase:
+            view.red_phase = machine.red_phase
+            self._tell_tests(view, pipeline.started, runs, scanner)
         return view
+
+    def _tell_tests(
+        self, view: PipelineView, started: float, runs: list[Any], scanner: PrivacyScanner
+    ) -> None:
+        """The run the view tells and the scoped one a replay would repeat.
+
+        The last run, unless another ecosystem's last one is red: that one
+        stands until its own next run, whatever ran after it, and it is its own
+        scoped run that is offered again (DEC_ADR_045_I3). With one ecosystem
+        both are the newest there are.
+        """
+        declared = self.manifest.declared_ecosystems
+        last = runs[-1] if runs and isinstance(runs[-1], dict) else None
+        reds = {
+            ecosystem: run
+            for ecosystem, run in last_tests({"test_runs": runs}, declared).items()
+            if len(declared) > 1
+            and run.get("passed") is False
+            and not run.get("read_as_red")
+            and run.get("phase") != view.red_phase
+        }
+        owner = None
+        if reds:
+            owner = next((eco for eco, run in reds.items() if run is last), next(iter(reds)))
+            last = dict(reds[owner])
+        view.last_test = _shown_run(last, scanner) if last is not None else None
+        mine = [
+            run if owner is None or not isinstance(run, dict)
+            or whose(run.get("ecosystem"), declared) == owner else None
+            for run in runs
+        ]
+        view.last_scoped = self._last_scoped(started, mine, scanner)
 
     def _scanner(self) -> PrivacyScanner:
         if self._privacy is None:
@@ -1056,7 +1111,8 @@ class _ProjectReader:
     def _last_scoped(
         self, started: float, runs: list[Any], scanner: PrivacyScanner
     ) -> dict[str, Any] | None:
-        """The newest run that named selectors, as :attr:`PipelineView.last_scoped`."""
+        """The newest run that named selectors, as :attr:`PipelineView.last_scoped`;
+        an entry of ``runs`` that is no run is passed over."""
         for index in range(len(runs) - 1, -1, -1):
             run = runs[index]
             if not isinstance(run, dict):
@@ -1240,7 +1296,12 @@ class _ProjectReader:
             record = self.attention.read(host_id)
         except (InvariantError, TypeError, ValueError):
             return None, written
-        return (record.to_dict() if record else None), written
+        if record is None:
+            return None, written
+        shown = record.to_dict()
+        # What a window heard is the answer's witness, and no reader's of a row.
+        shown.pop("heard", None)
+        return shown, written
 
     def _orphans(self, records: list[Session], live: list[Session]) -> list[Row]:
         """Hosts no live session claims, while alive or recently heard from.

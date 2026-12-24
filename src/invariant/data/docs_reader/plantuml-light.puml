@@ -1,0 +1,41 @@
+' The look of a drawing on the oracle's page, handed to the project's PlantUML
+' (ADR-045 I21). The colours are the tokens of design/oracle/tokens.json, by
+' their names; plantuml-light and plantuml-dark differ in nothing else, and a
+' test holds them to both. A drawing's own colours stay, so the ink is the
+' light page's or the dark one's by what it is written on.
+!$bg = "#FFFFFF"
+!$panel = "#EDF3F8"
+!$ink = "#?#0F2A43:#FFFFFF"
+!$edge = "#6C869D"
+' Twice the size, for screens with fine dots.
+skinparam dpi 192
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+<style>
+root {
+  BackgroundColor $panel
+  FontColor $ink
+  LineColor $edge
+  HyperLinkColor $ink
+}
+document {
+  BackgroundColor $bg
+}
+activityDiagram {
+  activityBar {
+    BackgroundColor $edge
+  }
+  circle {
+    start {
+      BackgroundColor $edge
+    }
+  }
+}
+stateDiagram {
+  circle {
+    start {
+      BackgroundColor $edge
+    }
+  }
+}
+</style>

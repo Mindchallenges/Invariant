@@ -1,0 +1,5 @@
+/* What is read stays where it is by `useHeldPage`, in every browser alike. */
+.stops {
+  list-style: none;
+  overflow-anchor: none;
+}

@@ -1,0 +1,720 @@
+{
+  "$defs": {
+    "Answered": {
+      "additionalProperties": false,
+      "description": "The answer that counts, where it was given, until when it can be changed, or null, and whether the agent has it.",
+      "properties": {
+        "at": {
+          "type": "number"
+        },
+        "choices": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "got": {
+          "type": "string"
+        },
+        "until": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "where": {
+          "type": "string"
+        },
+        "words": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "choices",
+        "words",
+        "files",
+        "where",
+        "at",
+        "until",
+        "got"
+      ],
+      "type": "object"
+    },
+    "Answering": {
+      "additionalProperties": false,
+      "description": "An answer: choices by number, own words, files, or any of them together. ``spoken`` is the id of what was heard, where it was spoken.",
+      "properties": {
+        "choices": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "files": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "spoken": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "turn": {
+          "type": "string"
+        },
+        "words": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "choices",
+        "words",
+        "files",
+        "spoken",
+        "turn"
+      ],
+      "type": "object"
+    },
+    "Asking": {
+      "additionalProperties": false,
+      "description": "Something asked back; the question stays open.",
+      "properties": {
+        "turn": {
+          "type": "string"
+        },
+        "words": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "words",
+        "turn"
+      ],
+      "type": "object"
+    },
+    "Attached": {
+      "additionalProperties": false,
+      "description": "A picture, a text or a page the question shows; a size where it has one.\n\n``page`` and ``section`` say where a page stands among its project's documents, null for the rest; ``file`` holds it as it was when asked.",
+      "properties": {
+        "caption": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "kind": {
+          "enum": [
+            "picture",
+            "text",
+            "page"
+          ],
+          "type": "string"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "section": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "width": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "file",
+        "kind",
+        "caption",
+        "width",
+        "height",
+        "page",
+        "section"
+      ],
+      "type": "object"
+    },
+    "Choice": {
+      "additionalProperties": false,
+      "description": "One way to decide, and what it leads to.\n\n``picture`` is the file that shows it. ``why`` is there on the recommended one alone, and ``signs`` where it will ask for a signature afterwards.",
+      "properties": {
+        "leads_to": {
+          "type": "string"
+        },
+        "number": {
+          "type": "integer"
+        },
+        "picture": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signs": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "why": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "number",
+        "title",
+        "leads_to",
+        "picture",
+        "why",
+        "signs"
+      ],
+      "type": "object"
+    },
+    "Detail": {
+      "additionalProperties": false,
+      "description": "A name and its value, for what is technical.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "type": "object"
+    },
+    "Heard": {
+      "additionalProperties": false,
+      "description": "What was made of a recording: the text, the choices and own words read in it, the sentence to say yes to, or null, and whether it was a yes. ``why`` says why nothing was heard, else null.",
+      "properties": {
+        "choices": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "says": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "enum": [
+            "working",
+            "done",
+            "nothing"
+          ],
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "why": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "words": {
+          "type": "string"
+        },
+        "yes": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "state",
+        "text",
+        "choices",
+        "words",
+        "says",
+        "yes",
+        "why"
+      ],
+      "type": "object"
+    },
+    "Kept": {
+      "additionalProperties": false,
+      "description": "A picture the user sent, as it was kept.",
+      "properties": {
+        "file": {
+          "type": "string"
+        },
+        "height": {
+          "type": "integer"
+        },
+        "type": {
+          "type": "string"
+        },
+        "width": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "file",
+        "type",
+        "width",
+        "height"
+      ],
+      "type": "object"
+    },
+    "Later": {
+      "additionalProperties": false,
+      "description": "When to be reminded; ``now`` takes a postponement back.",
+      "properties": {
+        "turn": {
+          "type": "string"
+        },
+        "when": {
+          "enum": [
+            "hour",
+            "evening",
+            "tomorrow",
+            "now"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "when",
+        "turn"
+      ],
+      "type": "object"
+    },
+    "OpenAnswer": {
+      "additionalProperties": false,
+      "description": "What stands in place of choices where only the user can word the answer: what helps to decide, an example, and the answer proposed with its reason.",
+      "properties": {
+        "answer": {
+          "type": "string"
+        },
+        "example": {
+          "type": "string"
+        },
+        "helps": {
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "helps",
+        "example",
+        "answer",
+        "why"
+      ],
+      "type": "object"
+    },
+    "Question": {
+      "additionalProperties": false,
+      "description": "One question, whole.\n\n``asks`` is the sentence under its title. ``open`` is null where there are choices, and ``many`` says that several may be picked. ``place`` is \"1 of 3\" among those filed together and ``following`` the next one's id. ``lacks`` names what its writer left out. ``later`` are the choices for putting it off and ``put_off`` the sentence once it is. ``taken_back`` is the agent's reason for that, else null.",
+      "properties": {
+        "about": {
+          "type": "string"
+        },
+        "answer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Answered"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "asked": {
+          "type": "number"
+        },
+        "asks": {
+          "type": "string"
+        },
+        "attached": {
+          "items": {
+            "$ref": "#/$defs/Attached"
+          },
+          "type": "array"
+        },
+        "choices": {
+          "items": {
+            "$ref": "#/$defs/Choice"
+          },
+          "type": "array"
+        },
+        "following": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "lacks": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "later": {
+          "items": {
+            "$ref": "#/$defs/Reminder"
+          },
+          "type": "array"
+        },
+        "many": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "open": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpenAnswer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "place": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project": {
+          "type": "string"
+        },
+        "put_off": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "question": {
+          "type": "string"
+        },
+        "speaking": {
+          "$ref": "#/$defs/Speaking"
+        },
+        "state": {
+          "enum": [
+            "open",
+            "put_off",
+            "answered",
+            "read",
+            "taken_back"
+          ],
+          "type": "string"
+        },
+        "taken_back": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "talk": {
+          "items": {
+            "$ref": "#/$defs/Said"
+          },
+          "type": "array"
+        },
+        "technical": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
+        "tint": {
+          "type": "integer"
+        },
+        "turn": {
+          "type": "string"
+        },
+        "why_now": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "project",
+        "name",
+        "tint",
+        "asked",
+        "question",
+        "asks",
+        "about",
+        "why_now",
+        "choices",
+        "open",
+        "many",
+        "attached",
+        "talk",
+        "place",
+        "following",
+        "lacks",
+        "state",
+        "later",
+        "put_off",
+        "answer",
+        "taken_back",
+        "speaking",
+        "technical",
+        "turn"
+      ],
+      "type": "object"
+    },
+    "Reminder": {
+      "additionalProperties": false,
+      "description": "One choice of when to be reminded, with its hour in words.",
+      "properties": {
+        "when": {
+          "enum": [
+            "hour",
+            "evening",
+            "tomorrow",
+            "now"
+          ],
+          "type": "string"
+        },
+        "words": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "when",
+        "words"
+      ],
+      "type": "object"
+    },
+    "Said": {
+      "additionalProperties": false,
+      "description": "A line of the talk back and forth.",
+      "properties": {
+        "at": {
+          "type": "number"
+        },
+        "by": {
+          "enum": [
+            "you",
+            "agent"
+          ],
+          "type": "string"
+        },
+        "words": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "by",
+        "words",
+        "at"
+      ],
+      "type": "object"
+    },
+    "Speaking": {
+      "additionalProperties": false,
+      "description": "Whether the question can be answered by speaking, why not, or null, and the language it is read in.",
+      "properties": {
+        "can": {
+          "type": "boolean"
+        },
+        "language": {
+          "type": "string"
+        },
+        "why_not": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "can",
+        "why_not",
+        "language"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "x-owner": "oracle-questions",
+  "x-routes": [
+    {
+      "answer": {
+        "$ref": "#/$defs/Question"
+      },
+      "method": "GET",
+      "path": "/api/v1/questions/<id>",
+      "request": null
+    },
+    {
+      "answer": {
+        "bytes": true
+      },
+      "method": "GET",
+      "path": "/api/v1/questions/<id>/files/<file>",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Question"
+      },
+      "method": "POST",
+      "path": "/api/v1/questions/<id>/answer",
+      "request": {
+        "$ref": "#/$defs/Answering"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Question"
+      },
+      "method": "POST",
+      "path": "/api/v1/questions/<id>/ask-back",
+      "request": {
+        "$ref": "#/$defs/Asking"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Question"
+      },
+      "method": "POST",
+      "path": "/api/v1/questions/<id>/later",
+      "request": {
+        "$ref": "#/$defs/Later"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Kept"
+      },
+      "method": "POST",
+      "path": "/api/v1/questions/<id>/files",
+      "request": {
+        "bytes": true
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Heard"
+      },
+      "method": "POST",
+      "path": "/api/v1/questions/<id>/speech",
+      "request": {
+        "bytes": true
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Heard"
+      },
+      "method": "GET",
+      "path": "/api/v1/questions/<id>/speech/<heard>",
+      "request": null
+    }
+  ]
+}

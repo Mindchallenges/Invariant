@@ -689,7 +689,8 @@ class TestSourceGlobs:
             ("python", ("**/*.py",)),
             ("dart", ("**/*.dart",)),
             ("swift_xcode", ("**/*.swift",)),
-            ("node", ("**/*.js", "**/*.jsx", "**/*.ts", "**/*.tsx")),
+            ("node", ("**/*.cjs", "**/*.cts", "**/*.js", "**/*.jsx", "**/*.mjs", "**/*.mts",
+                      "**/*.ts", "**/*.tsx")),
         ],
     )
     def test_each_adapter_spells_its_source_suffixes(self, ecosystem, globs):

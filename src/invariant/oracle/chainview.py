@@ -63,6 +63,15 @@ This module is the one place that says what it shows and what may be done:
   accept carry the position the read saw (``--if-queued-at``), so the queue
   refuses it under its lock if the entry moved since.
 
+* **A task's sheet** (ADR-045 I5, I7): what the new app's lines and sheets need
+  beside today's page. Each entry's ``unmet`` waits, whole, its ``model`` and
+  who ``signed`` it, and whether its work is ``closed`` on the backlog; each
+  start's time and whether its session is still ``work_free``; the queue's
+  ``digest``, the open ``windows`` that hold the chain, and the sessions whose
+  window may be closed (``closable``). The actions the sheet adds are
+  ``oracle/deeds``' table: this module offers and derives them beside its own,
+  with the words of their sheet in ``Derived.plan``, and knows none by name.
+
 An action is named by a key, ``<project key>|chain:<action>[:<entry or item>]``,
 which no row of the scan can have; the greenlight's project is ``oracle``,
 since it is the machine's. Nothing here imports ``hosts/`` or runs anything.
@@ -70,6 +79,7 @@ since it is the machine's. Nothing here imports ``hosts/`` or runs anything.
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -77,11 +87,25 @@ from pathlib import Path
 from typing import Any
 
 from ..core.errors import InvariantError
+from ..core.queue import (
+    DELIVERED,
+    FAILED,
+    ITEM_CLOSED,
+    QUEUED,
+    Queue,
+    held_by,
+    loop_document,
+    loops,
+    queue_digest,
+    waiters,
+    waiting,
+)
 from ..core.queue import PROPOSE as ENTRY_PROPOSE
-from ..core.queue import QUEUED, Queue, held_by, loop_document, loops, waiters, waiting
-from . import chain
-from .scan import ROW_SESSION
+from . import chain, deeds
+from .scan import ROW_SESSION, STAGE_EARLY
 from .signals import STUCK, STUCK_REPORTED
+from .startsession import open_windows
+from .titles import titled
 from .usage import DEFAULT_WEEKLY_MAX, OVER, UNKNOWN, PlanUsage, hold, spent
 
 CLI = "invariant"
@@ -107,7 +131,7 @@ ADD_ITEM = "add_item"
 #: A proposal's Dismiss…: Remove…'s step, on a proposed entry (ADR-043 D9).
 DISMISS = "dismiss"
 _WITH_ARG = frozenset({MOVE_UP, MOVE_DOWN, REMOVE, START, START_ITEM, ACCEPT, ADD_ITEM,
-                       DISMISS})
+                       DISMISS, *deeds.DEEDS})
 _BARE = frozenset({PAUSE, RESUME, GREENLIGHT, RENEW})
 
 #: A project's chain, in one word: what the Projects row and the screen say.
@@ -132,6 +156,8 @@ LIMIT_HELD = "limit_held"
 LIMIT_HOURS = chain.HOURS
 LIMIT_DAILY = chain.DAILY_CAP
 LIMIT_MACHINE = chain.MACHINE_CAP
+#: No limit: a looser setting of the user's own that nobody allowed (ADR-045 I17).
+LIMIT_UNALLOWED = chain.UNALLOWED
 NOT_RUNNING = "not_running"
 UNREAD = "unread"
 
@@ -147,6 +173,9 @@ FROM_QUEUE = "queue"
 #: A queue's path is found again after this many seconds: finding it reads
 #: the manifest and asks git for the main checkout, too much for every read.
 PATH_SECONDS = 60.0
+
+#: What a work item's id holds, whatever its project's prefix.
+_ITEM = re.compile(r"(?:IDEA|BUG)_\w")
 
 #: A kept window whose hand-over was withheld: the waiting window (ADR-038 D8).
 _WITHHELD = "withheld"
@@ -213,6 +242,12 @@ def _read_ledger(home: Path) -> dict[str, Any]:
     return read_ledger(home)
 
 
+def _kept_hosts(state: dict[str, Any]) -> list[str]:
+    from .chainstep import kept_hosts
+
+    return kept_hosts(state)
+
+
 def _started_today(state: Mapping[str, Any], now: float) -> int:
     from .chainstep import started_today
 
@@ -243,15 +278,20 @@ class ChainReader:
     titles: Callable[[str, str], str | None] = item_title
     ledger: Callable[[Path], dict[str, Any]] = _read_ledger
     #: Each work item's ``(standing, status)`` by the project's root, read only
-    #: when a queued entry waits (ruling 22).
+    #: when a queued entry waits (ruling 22) or one failed (ADR-045 I7).
     standings: Callable[[str], Any] = item_standings
     #: The project's ``oracle.chain`` settings by its root, read only when a
     #: queued entry waits: the walk the hand-over takes (ADR-038 D13).
     settings: Callable[[str], chain.ChainSettings] = chain.read_settings
+    #: Whether a followed session has done no work yet, by the project's root:
+    #: what ``oracle chain yield`` asks, asked only where the scan's row shows none.
+    work_free: Callable[[str, str], bool] = chain.work_free
     _paths: dict[str, tuple[Path, float]] = field(default_factory=dict, repr=False)
     _counts: dict[str, tuple[int | None, float]] = field(default_factory=dict, repr=False)
     _standings: dict[str, tuple[Any, float]] = field(default_factory=dict, repr=False)
     _settings: dict[str, tuple[chain.ChainSettings, float]] = field(default_factory=dict,
+                                                                     repr=False)
+    _titles: dict[tuple[str, str], tuple[str | None, float]] = field(default_factory=dict,
                                                                      repr=False)
 
     def queue_of(self, root: str) -> Queue:
@@ -265,6 +305,17 @@ class ChainReader:
         if found is None or now - found[1] >= PATH_SECONDS:
             found = self._paths[root] = (_queue_path(root), now)
         return read_queue(found[0])
+
+    def title_of(self, root: str, ref: str) -> str | None:
+        """Work item ``ref``'s title, read again once a minute: a title is read out of
+        the whole backlog. Of what no item can be called nothing is read."""
+        if not _ITEM.search(ref):
+            return None
+        now = self.clock()
+        found = self._titles.get((root, ref))
+        if found is None or now - found[1] >= PATH_SECONDS:
+            found = self._titles[(root, ref)] = (self.titles(root, ref), now)
+        return found[0]
 
     def sessions_of(self, root: str, now: float) -> int | None:
         """The sessions started today in the project at ``root``, counted again once a
@@ -352,6 +403,7 @@ class ChainReader:
             "landed": [], "kept": 0, "chained_today": None,
             "sessions_today": self.sessions_of(root, now), "stuck": _stuck(rows),
             "waiting_window": None, "loops": [], "hold": None, "idle": None,
+            "digest": None, "windows": None, "closable": [],
         }
         if ledger is None:
             return out
@@ -368,7 +420,8 @@ class ChainReader:
         standings = self._standings_of(root, queue)
         waits = waiting(queue, standings)
         found = loops(queue) if waits else []
-        entries = [_entry(e, n, waits.get(e.id), bool(waiters(queue, e.id)))
+        entries = [_entry(e, n, waits.get(e.id), bool(waiters(queue, e.id)),
+                          _is_closed(e, standings))
                    for n, e in enumerate(queue.entries, start=1)]
         settings = self._settings_of(root) if waits else None
         _loops_on(queue, entries, found, standings, settings)
@@ -377,8 +430,9 @@ class ChainReader:
         proposals = self._proposals(root, queue, entries, state.get("proposed") or {})
         out.update(
             entries=entries, queued=[e["id"] for e in queued], paused=paused,
-            current=[_current(start, sessions.get(start.get("session")),
-                              _is_starting(start, now)) for start in starts],
+            current=[_current(start, row, _is_starting(start, now),
+                              self._is_work_free(root, row))
+                     for start in starts for row in [sessions.get(start.get("session"))]],
             proposals=proposals,
             offered=_offers(key, queued, paused, starts, proposals),
             status=_status(state, queued, usage, hold),
@@ -387,15 +441,32 @@ class ChainReader:
             chained_today=_started_today(state, now),
             waiting_window=_waiting(state.get("kept") or []),
             loops=[loop_document(queue, loop) for loop in found], hold=hold,
-            idle=state.get("idle"),
+            idle=state.get("idle"), digest=queue_digest(queue),
+            windows=open_windows({"rows": list(rows)}, _kept_hosts(state)),
         )
+        # What the sheet adds is judged over the read as it now stands.
+        out["closable"] = deeds.closable(out, rows)
+        out["offered"] += deeds.offered(out)
         return out
 
+    def _is_work_free(self, root: str, row: Mapping[str, Any] | None) -> bool:
+        """Whether the session of ``row`` could be put back (ADR-027 D73). The
+        record is asked only while the row shows no work, so a session that
+        works costs nothing."""
+        if (row is None or row.get("stage") != STAGE_EARLY or row.get("worktree")
+                or row.get("plan_total")):
+            return False
+        try:
+            return self.work_free(root, row["session_id"])
+        except (InvariantError, OSError, ValueError):
+            return False
+
     def _standings_of(self, root: str, queue: Queue):
-        """The work items' standing when a queued entry waits, else ``{}``,
-        read again once a minute; ``None`` (an item's wait reads pending)
-        when it cannot be read."""
-        if not any(e.waits_on for e in queue.entries if e.state == QUEUED):
+        """The work items' standing when a queued entry waits or one failed, else
+        ``{}``, read again once a minute; ``None`` (an item's wait reads
+        pending) when it cannot be read."""
+        if not any(e.state == FAILED or (e.state == QUEUED and e.waits_on)
+                   for e in queue.entries):
             return {}
         now = self.clock()
         found = self._standings.get(root)
@@ -441,7 +512,7 @@ class ChainReader:
             if source != "backlog" or not ref or ref in named:
                 continue
             found.append({"source": "backlog", "entry": None, "ref": ref,
-                          "title": self.titles(root, ref), "brief": None, "mode": None,
+                          "title": self.title_of(root, ref), "brief": None, "mode": None,
                           "since": _since(proposed[token])})
         return found
 
@@ -450,14 +521,28 @@ def _since(mark: Any) -> str | None:
     return mark.get("since") if isinstance(mark, dict) else None
 
 
-def _entry(entry, position: int, unmet=None, waited_on: bool = False) -> dict[str, Any]:
+def _is_closed(entry, standings: Mapping[str, tuple[str, str]] | None) -> bool:
+    """Whether a failed entry's work, or the item it serves, is over on the
+    backlog, so that it is not tried again. What was not read is not said to be."""
+    return entry.state == FAILED and any(
+        (standings or {}).get(item or "", ("",))[0] in (DELIVERED, ITEM_CLOSED)
+        for item in (entry.ref, entry.serves))
+
+
+def _entry(entry, position: int, unmet=None, waited_on: bool = False,
+           closed: bool = False) -> dict[str, Any]:
     """An entry as the phone reads it; ``waits_on`` its dependencies not yet
-    finished, ``waited_on`` whether a queued entry waits on it (ruling 22)."""
+    finished, ``unmet`` the same with how each stands, ``waited_on`` whether a
+    queued entry waits on it (ruling 22). Of a signature only who gave it: the
+    record is for the launch to verify (ADR-037 D26)."""
+    signed = entry.signed if isinstance(entry.signed, Mapping) else None
     return {"id": entry.id, "ref": entry.ref, "state": entry.state, "mode": entry.mode,
             "brief": entry.brief, "added_by": entry.added_by, "reason": entry.reason,
             "triage_of": entry.triage_of, "retry_of": entry.retry_of,
             "serves": entry.serves, "blind": entry.blind,
             "waits_on": [w.on for w in unmet or ()], "waited_on": waited_on,
+            "unmet": [w.to_dict() for w in unmet or ()], "model": entry.model,
+            "signed": {"by": signed.get("by")} if signed else None, "closed": closed,
             "session": entry.session, "position": position}
 
 
@@ -483,7 +568,7 @@ def _loops_on(queue: Queue, entries: list[dict[str, Any]], found, standings,
 
 
 def _current(start: Mapping[str, Any], row: Mapping[str, Any] | None = None,
-             starting: bool = False) -> dict[str, Any]:
+             starting: bool = False, work_free: bool = False) -> dict[str, Any]:
     """A followed start as the phone reads it, with its session's ``row`` (``None``
     without one): what that says of the task is the panel's to judge, where it
     files every row (ADR-046 D21)."""
@@ -491,7 +576,8 @@ def _current(start: Mapping[str, Any], row: Mapping[str, Any] | None = None,
             "state": start.get("state"), "name": start.get("name"),
             "session": start.get("session"), "reproduce": bool(start.get("reproduce")),
             "lost": start.get("lost"), "tries": len(start.get("reopens") or []),
-            "standing": _start_status(start), "starting": starting, "row": row}
+            "standing": _start_status(start), "starting": starting, "row": row,
+            "at_epoch": start.get("at_epoch"), "work_free": work_free}
 
 
 def _is_starting(start: Mapping[str, Any], now: float) -> bool:
@@ -671,6 +757,11 @@ class Derived:
     argv: tuple[str, ...]
     cwd: str
     facts: dict[str, Any]
+    #: The task it is about, by the name its line gives it, for the app's sheets.
+    #: ``None`` where it is about none, or one without a title.
+    task: str | None = None
+    #: An action of ``oracle/deeds``' with its sheet's own words, else ``None``.
+    plan: deeds.Plan | None = None
 
 
 #: What an action's argv is built from: the project, its argument and its facts.
@@ -775,12 +866,39 @@ _FACTS: dict[str, Callable[[Mapping[str, Any], str, str | None], dict[str, Any]]
 }
 
 
+def _task_title(state: Mapping[str, Any], arg: str | None,
+                titles: Callable[[str, str], str | None]) -> str | None:
+    """What the task ``arg`` names goes by on its line, ``None`` where it names none."""
+    entry = next((e for e in state["entries"] if e["id"] == arg), None)
+    if entry is None:
+        return next((p["title"] for p in state["proposals"]
+                     if arg is not None and p["ref"] == arg), None)
+    items = [item for item in (entry["ref"], entry["serves"]) if item]
+    return titled(entry, {item: found for item in items
+                          if (found := titles(state["root"], item))})
+
+
+def _derive_deed(state: Mapping[str, Any], action: str, arg: str, note: str,
+                 titles: Callable[[str, str], str | None]) -> Derived | str:
+    """An action of the sheet's, planned by its own table."""
+    title = _task_title(state, arg, titles)
+    plan = deeds.derive(state, action, arg, note, {arg: title} if title else {})
+    if isinstance(plan, str):
+        return plan
+    facts = {"entry": arg, "ref": None, "title": title}
+    return Derived(action, arg, state["key"], state["name"], plan.argv, state["root"], facts,
+                   title, plan)
+
+
 def derive(read: Mapping[str, Any], document: Mapping[str, Any], key: str,
-           home: Path | str) -> Derived | str:
+           home: Path | str, note: str = "",
+           titles: Callable[[str, str], str | None] = lambda root, ref: None) -> Derived | str:
     """The step ``key`` runs now, from a fresh ``read``; a refusal's reason otherwise.
 
     Only an action the read offers is derived. ``document`` is the same fresh
-    scan the read was made from; ``home`` is where the greenlight runs.
+    scan the read was made from; ``home`` is where the greenlight runs. ``note``
+    is what the user wrote on the sheet, for an action that asks for it, and
+    ``titles`` a work item's title by its project's root.
     """
     parsed = parse_key(key)
     if parsed is None:
@@ -799,11 +917,14 @@ def derive(read: Mapping[str, Any], document: Mapping[str, Any], key: str,
         return "that project is not registered any more, or the oracle cannot read it now"
     if state["error"]:
         return f"{state['error']}; nothing is offered"
+    if action in deeds.DEEDS:
+        return _derive_deed(state, action, str(arg), note, titles)
     if (action, arg) not in {(o["action"], o["arg"]) for o in state["offered"]}:
         return _why_not(state, action, arg)
     facts = {"entry": None, "ref": None, "title": None, **_FACTS[action](state, action, arg)}
     argv = _ARGV[action](project, arg, facts)
-    return Derived(action, arg, project, state["name"], argv, state["root"], facts)
+    return Derived(action, arg, project, state["name"], argv, state["root"], facts,
+                   _task_title(state, arg, titles))
 
 
 def _why_not_queued(state: Mapping[str, Any], action: str, arg: str | None) -> str:

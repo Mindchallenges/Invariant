@@ -113,6 +113,11 @@
    end or by its ref, among those in one state; ``session start``'s warning and the batch ask it.
    ``taken_up``: the started entry a session runs, by the chain's mark or, before that, by its name.
 
+   ``unwait`` drops one wait of an entry or all; ``retry_place`` says where a
+   retry goes, before the first entry that waits on the failed one;
+   ``expect_unchanged`` refuses an edit asked about another state of the queue,
+   by its digest (:need:`DEC_ADR_045_I7`)
+
    **Never does:** Decide which ``ref`` may go on it or vet a ``brief``
    (``domains/queue`` does); write a clock time; decide what runs next;
    write the plan page, read the docs project's needs or a session

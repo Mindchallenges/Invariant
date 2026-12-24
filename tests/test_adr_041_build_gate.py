@@ -591,8 +591,8 @@ class TestDeliverable:
     def test_the_fix_is_pipeline_build(self):
         assert BUILD_FIX == "invariant pipeline build"
 
-    def test_this_repository_sets_no_build_so_the_gate_is_na_here(self):
-        assert armed(Manifest.locate(REPO), "build") == []
+    def test_this_repository_builds_the_oracles_app_and_no_python(self):
+        assert armed(Manifest.locate(REPO), "build") == ["node"]
 
 
 # -- the run-and-read pieces a build uses ----------------------------------------------------

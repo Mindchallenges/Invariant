@@ -33,6 +33,7 @@ from chain_shape import now_card, only
 from test_oracle_web import ENGINE, TS4, Clock, _loaded
 from test_oracle_web_actions import ORIGIN, PHONE, TABLET
 from test_oracle_webpage import _run
+from web_seams import builds_seam, speech_seam  # noqa: F401
 
 from invariant.cli import main as cli_main
 from invariant.cli.main import main

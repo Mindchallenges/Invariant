@@ -34,6 +34,13 @@ from invariant.core.manifest import MANIFEST_RELPATH, Manifest
 USER_LABEL = "user:~/.invariant/config.yaml"
 
 
+@pytest.fixture(autouse=True)
+def _nobodys_word_is_asked(monkeypatch):
+    """What is locked is asked for in ``tests/test_configure_locks.py``; here a
+    run writes its answers as it is told to."""
+    monkeypatch.setattr("invariant.cli.main._configure_locks", lambda: None)
+
+
 def manifest_with(tmp_path: Path, raw: dict | None = None, user: dict | None = None):
     return Manifest.from_raw(
         {"project": {"ecosystems": ["python"]}, **(raw or {})},
