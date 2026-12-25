@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from invariant.core.questions import ANSWERED, OPEN
 from invariant.oracle import signals as sig
 from invariant.oracle.scan import (
     PID_CONFLICT,
@@ -789,3 +790,16 @@ class TestAFiledQuestion:
                           asks=1)
         assert [(s.cause, s.alert) for s in classify(row, NOW) if s.kind == "waiting"] == [
             ("permission", True), ("filed", False)]
+
+    @pytest.mark.parametrize("seen", [host, lambda record: recorded("waiting", record)])
+    def test_its_open_dialog_is_the_same_wait_and_not_a_second_one(self, seen):
+        """DEC_ADR_045_B236B: by the record, and by the program's own status."""
+        record = attention(waiting={**waiting("question"), "filed": True}, turn="running")
+        row = session_row(hosts=[seen(record)], asks=1)
+        said = [s for s in classify(row, NOW) if s.kind == "waiting"]
+        assert [(s.cause, s.alert) for s in said] == [("filed", False)]
+        for dialog, cause in ((ANSWERED, [("answered", False)]), (OPEN, []),
+                              (None, [("question", True)])):     # not known: a dialog that waits
+            row.asks, row.hosts[0].dialog = 0, dialog
+            said = [s for s in classify(row, NOW) if s.kind == "waiting"]
+            assert [(s.cause, s.alert) for s in said] == cause, dialog

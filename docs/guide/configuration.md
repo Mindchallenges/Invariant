@@ -313,7 +313,9 @@ oracle:
 ```
 
 Agents ask you with `invariant ask`, and you answer on your phone or in their window
-([The oracle's app](oracle-app.md#a-question-of-an-agent)). With `refuse` a question
+([The oracle's app](oracle-app.md#a-question-of-an-agent)). With `both` the question
+stands in the conversation's dialog and in Oracle at once; `oracle` opens no dialog as
+long as an alert reaches one of your devices; `window_first` opens the dialog at once and sends the notice after `window_minutes`. With `refuse` a question
 that is not complete goes back to its agent; with `mark` you see it, and what is
 missing.
 

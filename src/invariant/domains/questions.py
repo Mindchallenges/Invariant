@@ -34,22 +34,24 @@ from __future__ import annotations
 import os
 import secrets
 import time
-from collections.abc import Callable, Iterable, Mapping, Sequence
-from contextlib import suppress
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from typing import Any, Protocol
 
-from ..core import pictures
+from ..core import dialogs, pictures
 from ..core import questiondraft as drafts
 from ..core import questions as core
-from ..core.errors import InvariantError, StateError
+from ..core.dialogs import ASKED_BACK
+from ..core.errors import InvariantError, StateError, UsageError
 from ..core.questiondraft import Draft, Lack
 from ..core.questions import (
     AGENT,
     ANSWERED,
     OPEN,
     PUT_OFF,
+    TAKEN_BACK,
     WAITING,
     WINDOW,
     YOU,
@@ -217,6 +219,17 @@ class PairedDevice:
         return Vouched(device=evidence)
 
 
+class TappedInDialog:
+    """The witness of a host's own dialog: ``evidence`` is the call of the host's tool
+    whose result holds the answer, and only the one that was let through to ask this
+    very question counts (DEC_ADR_045_B236B). The host reports the result, so an agent
+    has no word in it."""
+
+    def vouch(self, question: Question, words: str, evidence: Any) -> Vouched | None:
+        call = (question.dialog or {}).get("call")
+        return Vouched() if isinstance(evidence, str) and evidence and evidence == call else None
+
+
 # -- what a step answers --------------------------------------------------------------------
 
 
@@ -261,6 +274,24 @@ class Duty:
     still: bool = False
     #: Of a notice: whether this Mac has shown it, so that only a device is owed it.
     on_the_mac: bool = False
+
+
+#: Why waiting beside a dialog ended (:class:`Stood`), besides the state a question went to.
+GONE = "gone"
+OVER_TIME = "over"
+#: How long a look beside a dialog may fail before it is said, in seconds.
+FAILING_SECONDS = 60.0
+
+
+@dataclass(frozen=True)
+class Stood:
+    """How waiting beside a host's open dialog ended (:meth:`Questions.stand`)."""
+
+    #: ``answered``: all of them are. ``asked``, ``put_off``, ``taken_back``: one was,
+    #: so the dialog is to be closed without an answer, as it is when its time is
+    #: ``over``. ``gone``: nothing is open any more.
+    why: str
+    questions: tuple[Question, ...]
 
 
 def _hour(at: float) -> int:
@@ -555,22 +586,31 @@ class Questions:
         news = self._news(question_ids)
         if news:
             return news
-        begun = self.clock()
-        until = begun + seconds
-        for one in question_ids:
-            self._mark(one, lambda q: replace(q, waited=None, waiting={
-                "process": self.process, "since": begun, "first": _waits_since(q, begun),
-                "until": until}))
-        try:
+        with self._waiting(question_ids, seconds) as until:
             while self.clock() < until:
                 self.sleep(LOOK_SECONDS)
                 news = self._news(question_ids)
                 if news:
                     return news
             return ()
+
+    @contextmanager
+    def _waiting(self, question_ids: Sequence[str], seconds: float, *,
+                 patient: bool = False) -> Iterator[float]:
+        """This process waits for the answers, until the time it gives, and each
+        question says so; a ``patient`` one waits also where that cannot be kept."""
+        begun = self.clock()
+        until = begun + seconds
+        for one in question_ids:
+            with suppress(*((InvariantError, OSError) if patient else ())):
+                self._mark(one, lambda q: replace(q, waited=None, waiting={
+                    "process": self.process, "since": begun, "first": _waits_since(q, begun),
+                    "until": until}))
+        try:
+            yield until
         finally:
             for one in question_ids:
-                with suppress(InvariantError):
+                with suppress(InvariantError, OSError):
                     self._mark(one, lambda q: self._waited(q, begun))
 
     def _waited(self, question: Question, begun: float) -> Question | None:
@@ -610,6 +650,89 @@ class Questions:
             elif one.asked:
                 self._mark(one.question.id, step)
 
+    # -- beside a host's own dialog -----------------------------------------------------------
+
+    def opened(self, question_ids: Iterable[str], *, call: str, window: str) -> None:
+        """A dialog of the host asks these now, in this order: ``call`` names it and
+        ``window`` where it stands. One that somebody waits beside in another window is
+        not taken over. Nobody decided anything, so it leaves no line."""
+        asked = tuple(question_ids)
+        note = {"call": call, "window": window, "since": self.clock(), "of": len(asked)}
+        for part, one in enumerate(asked):
+            self._mark(one, lambda q, part=part: None if dialogs.elsewhere(q, window, self.alive)
+                       else replace(q, dialog={**note, "part": part}))
+
+    def shown_by(self, window: str, call: str | None = None) -> tuple[Question, ...]:
+        """The questions the dialogs of ``window`` ask, or its ``call`` does, each
+        dialog's in its order and the last one's first."""
+        return tuple(sorted(
+            (one for one in self.shelf.shelf().questions
+             if one.dialog is not None and one.dialog.get("window") == window
+             and call in (None, one.dialog.get("call"))),
+            key=lambda one: (-(one.dialog or {}).get("since", 0.0), (one.dialog or {}).get("part", 0))))
+
+    def shut(self, window: str, call: str | None = None) -> None:
+        """No dialog of ``window``, or none of its ``call``, is open any more."""
+        for one in self.shown_by(window, call):
+            self._mark(one.id, lambda q: replace(q, dialog=None))
+
+    def patiently(self, look: Callable[[], Any], *, gone: Callable[[], bool],
+                  failing: Callable[[Exception], None]) -> Any:
+        """What ``look`` brings, made again each second while it fails, since a dialog
+        nobody watches is one Oracle cannot close. ``failing`` is told once, when it
+        has failed for a minute. ``None`` once it is ``gone`` meanwhile."""
+        begun, said = self.clock(), False
+        while True:
+            try:
+                return look()
+            except (StateError, OSError) as exc:
+                if not said and self.clock() - begun >= FAILING_SECONDS:
+                    said = True
+                    failing(exc)
+            if gone():
+                return None
+            self.sleep(LOOK_SECONDS)
+
+    def stand(self, question_ids: Sequence[str], *, call: str, seconds: float,
+              gone: Callable[[], bool] = lambda: False,
+              failing: Callable[[Exception], None] = lambda _exc: None) -> Stood:
+        """Wait beside the dialog ``call`` that asks these, until it is to be closed or
+        is gone: :meth:`shut` said so, or ``gone`` does. It counts as a wait like any
+        other, so the agent stands still and nothing is typed into its window. A look
+        that fails ends nothing (:meth:`patiently`)."""
+        held: tuple[Question, ...] = ()
+        with self._waiting(question_ids, seconds, patient=True) as until:
+            while True:
+                try:
+                    held = self.patiently(
+                        lambda: tuple(self.shelf.get(one) for one in question_ids),
+                        gone=lambda: gone() or self.clock() >= until, failing=failing) or held
+                except UsageError:
+                    return Stood(GONE, held)            # there is no such question any more
+                why = (self._stood(held, call) if held else None) or (GONE if gone() else None)
+                if why is None and self.clock() >= until:
+                    why = OVER_TIME
+                if why is not None:
+                    return Stood(why, held)
+                self.sleep(LOOK_SECONDS)
+
+    @staticmethod
+    def _stood(held: Sequence[Question], call: str) -> str | None:
+        if any((one.dialog or {}).get("call") != call for one in held):
+            return GONE
+        if all(one.answer is not None for one in held):
+            return ANSWERED
+        states = {one.state for one in held}
+        return next((state for state in (TAKEN_BACK, PUT_OFF) if state in states),
+                    ASKED_BACK if any(core.asked_back(one) for one in held) else None)
+
+    def dialog_stays(self, one: Question) -> bool:
+        """Whether a dialog still asks ``one`` with nobody beside it to close it."""
+        return one.dialog is not None and not self._waits(one)
+
+    def _waits(self, one: Question) -> bool:
+        return one.waiting is not None and self.alive(one.waiting.get("process", 0))
+
     # -- what is owed each tick ---------------------------------------------------------------
 
     def due(self, ended: Callable[[Question], float | None] = lambda _question: None,
@@ -648,7 +771,7 @@ class Questions:
         """Since when the agent has nothing left to do without the answer: it
         waits for it, or its turn is over. A turn that ended after waiting
         goes on where the waiting began."""
-        if one.waiting is not None and self.alive(one.waiting.get("process", 0)):
+        if self._waits(one):
             return one.waiting.get("first", one.waiting.get("since"))
         return None if ended is None else _waits_since(one, ended)
 
@@ -671,7 +794,7 @@ class Questions:
         now, settings = self.clock(), self.settings(one.project)
         if one.closed is not None:
             return "delete" if now - one.closed > settings.keep_days * _DAY else None
-        waits = one.waiting is not None and self.alive(one.waiting.get("process", 0))
+        waits = self._waits(one)
         if one.state == ANSWERED:
             told = one.told.get("point") == len(one.answers)
             return None if waits or told else "point"

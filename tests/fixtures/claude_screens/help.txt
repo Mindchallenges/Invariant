@@ -1,0 +1,32 @@
+
+❯ LAB-LATE
+
+⏺ Declined to answer Claude's questions:
+  ⎿  · Which layout? (Wide / Narrow)
+
+❯ LAB-BASH
+
+  Did not run 1 call
+  ⎿  $ touch made-by-lab
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ LAB-WRITE
+
+⏺ Write(new.txt)
+  ⎿  Rejected write to new.txt
+      1 one
+      2 two
+
+❯ /model
+  ⎿  Kept model as Opus 5.6
+
+─────────────────────────────────────────────────────────────────────────── BUG_198-Q412 ─
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────
+  ! for shell mode        esc twice to clear input           ctrl+shift+_ to undo
+  / for commands          shift+tab to cycle modes           ctrl+z to suspend
+  @ for file paths        ctrl+o to see full transcript      ctrl+v to paste images
+  /btw for side question  ctrl+t to toggle tasks             opt+p to switch model
+  shift+← to select text  backslash (\) then enter to add a  ctrl+s to stash prompt
+  ctrl+] to open the      line                               ctrl+g to edit in $EDITOR
+  link at the cursor                                         /keybindings to customize

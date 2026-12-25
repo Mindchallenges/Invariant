@@ -96,6 +96,7 @@ def put(mac, asks="nothing", window_="open", turn="idle", off="on", beside="noth
                    turn_state="waiting" if of.waits or of.signal else "busy" if busy
                    else "background" if turn == "work left going" else "idle")
     host = mac.row["hosts"][0]
+    host.pop("dialog", None)
     host.update(alive=WINDOWS[window_], status=status, tty=None if off == "no way to it" else "ttys004")
     host["attention"] = {"turn": "running" if busy else "ended", "turn_since": "2026-11-20T10:00:00+00:00",
                          **({"waiting": {"kind": of.record, "since": "2026-11-20T10:01:00+00:00"}}
@@ -403,3 +404,62 @@ def test_a_conversation_no_task_belongs_to_says_the_same(mac):
         assert card.action.opens == Opens("today", "detail", {"key": of}), "it cannot be read"
     finally:
         mac.rows.remove(alone)
+
+
+# -- the dialog of a filed question (DEC_ADR_045_B236B) -----------------------------------------
+
+
+ANSWERED_THERE = ("You answered its question. If its dialog is still open on the Mac, close it "
+                  "there: then it goes on.")
+
+
+def dialog_stands(mac, beside="nothing", answered=False, status="waiting"):
+    """The conversation while its window shows the dialog of a question that was filed."""
+    put(mac, beside=beside)
+    if answered:
+        mac.row["signals"] = [signal("waiting", "answered")]
+    mac.row["turn_state"] = "waiting"
+    host = mac.row["hosts"][0]
+    host["status"] = status
+    host["attention"]["waiting"] = {"kind": "question", "filed": True,
+                                    "since": "2026-11-20T10:01:00+00:00"}
+    host["dialog"] = "answered" if answered else "open"
+    mac.reader.drop()
+    return read(Conversation, mac.read())
+
+
+@pytest.mark.parametrize("status", ["waiting", None])
+def test_an_answered_question_whose_dialog_stands_is_not_asked_again(mac, status):
+    found = dialog_stands(mac, answered=True, status=status)
+    assert (found.says, found.short, found.asks, found.answer) == (
+        ANSWERED_THERE, "Your call", None, None)
+    assert not found.may.answer and found.may.why_not is None
+    task = mac.look()
+    assert (task.says, task.answer) == (ANSWERED_THERE, None)
+    (card,) = mac.cards()
+    assert card.says == ("You answered the question of “Round the sums”. If its dialog is still "
+                         "open on the Mac, close it there.")
+    assert card.since is None, "the question's age is not the age of the answer"
+    _, front = mac.ask_app("/lines")
+    (stop,) = front["lines"][0]["now"]
+    assert stop["says"] == "answered"
+
+
+def test_an_open_filed_question_in_its_dialog_is_one_question_answered_in_the_app(mac):
+    found = dialog_stands(mac, beside="a question")
+    assert (found.says, found.answer) == (
+        "The agent has asked you a question. It goes on once you have answered it.", QUESTION)
+    assert found.may.why_not is None
+
+
+def test_a_dialog_nobody_knows_the_question_of_is_said_as_any_dialog(mac):
+    """Unreadable, taken back or not on record: never "answered", and never nothing."""
+    put(mac, asks="a question")
+    host = mac.row["hosts"][0]
+    usual = read(Conversation, mac.read())
+    host["attention"]["waiting"]["filed"] = True
+    mac.reader.drop()
+    found = read(Conversation, mac.read())
+    assert (found.says, found.asks) == (usual.says, usual.asks) and found.asks is not None
+    assert found.says.startswith("The agent waits for your answer.")
+    assert "answered" not in mac.look().says and "You answered" not in mac.cards()[0].says

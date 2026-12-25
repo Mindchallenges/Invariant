@@ -30,6 +30,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from http import HTTPStatus
 from typing import Any, Literal
 
+from ..core.questions import OPEN as OPEN_QUESTION
 from . import talkwords as words
 from .callreads import UNTOLD, calling
 from .contract import sessions as contract
@@ -46,6 +47,7 @@ from .reads import (
 )
 from .routes import Answer, Call, Data, Endpoint, Refused, RouteGroup
 from .sessionreads import opened_as
+from .signals import TURN_WAITING, WAITING_ANSWERED
 from .talk import (
     BODY_CAP,
     KIND_INTERRUPT,
@@ -59,6 +61,8 @@ from .talk import (
     SessionTalk,
     Talker,
     TalkHost,
+    current_host,
+    filed_dialog,
     pending_view,
 )
 from .talkreads import (
@@ -195,7 +199,8 @@ class ConversationPage:
         found = read(window, self._talk, self._talker)
         shown = within(pieces(found.conversation))
         new, joins = since(shown.pieces, call.query.get("after"), call.query.get("mark"))
-        may, prompt = words.allowed(found.stands, found.offered), found.asked
+        may = words.allowed(found.stands, found.offered, filed_dialog(window.row))
+        prompt = found.asked
         line = words.first(self._standing(window, session, found, may, waits, back))
         return Data(contract.Conversation(
             of=window.key,
@@ -223,6 +228,9 @@ class ConversationPage:
         calls = session.calls if session is not None else calling(window.row)
         if session is None and not waits and any(asked(one) is None for one in calls):
             waits = ((words.LOOK, None),)
+        if session is None and not waits and window.row.get("turn_state") == TURN_WAITING and (
+                (current_host(window.row) or {}).get("dialog") == OPEN_QUESTION):
+            waits = ((words.QUESTION, None),)           # filed by a task it is not bound to
         waiting = window.fp.waiting if window.fp is not None else None
         kind, way = waits[0] if waits else (None, None)
         return words.Standing(
@@ -231,7 +239,8 @@ class ConversationPage:
                 found.asked is not None and found.asked.other) else words.ANSWER,
             may.answer, may.write and found.stands != STILL,
             called=found.stands in (READY, STILL) and any(asked(one) in REPLY for one in calls),
-            silent=any(map(silent, calls)), back=back,
+            silent=any(map(silent, calls)), back=back, dialog=filed_dialog(window.row),
+            answered=any(asked(one) == WAITING_ANSWERED for one in calls),
             asked_before=any(one.kind == UNTOLD for one in calls),
             missed=session is None or not session.landed,
             behind=window.row.get("turn_state") == "background",

@@ -226,7 +226,9 @@
    (:need:`DEC_ADR_045_I3`). ``questions.filed`` and ``questions.settled`` keep
    an agent to a filed question (:need:`DEC_ADR_045_I8`), the first from
    ``question_tool``, the host's own tool and whether the user is reached with a filed
-   question another way (:need:`DEC_ADR_045_B236`),
+   question another way (:need:`DEC_ADR_045_B236`). A call that asks what the task filed
+   passes, while it is open and Oracle can close the dialog
+   (:need:`DEC_ADR_045_B236B`); these facts are the tool's,
    which the CLI hands in; ``session.no_window_close`` keeps an agent from closing
    an open session's window (:need:`DEC_ADR_045_I7`).
 

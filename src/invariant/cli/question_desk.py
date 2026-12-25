@@ -24,13 +24,28 @@ from pathlib import Path
 from typing import Any
 
 from ..core import questions as core
+from ..core.dialogs import shown
 from ..core.errors import InvariantError, StateError
 from ..core.manifest import Manifest
 from ..core.privacy import PrivacyScanner
-from ..core.questions import OPEN, PUT_OFF, WAITING, WINDOW, Question, QuestionSettings
+from ..core.questions import (
+    DIALOG,
+    OPEN,
+    PUT_OFF,
+    WAITING,
+    WINDOW,
+    Question,
+    QuestionSettings,
+)
 from ..core.questionstore import QuestionStore, question_store
 from ..core.store import JsonStore
-from ..domains.questions import PairedDevice, Questions, TypedInWindow, Witness
+from ..domains.questions import (
+    PairedDevice,
+    Questions,
+    TappedInDialog,
+    TypedInWindow,
+    Witness,
+)
 
 #: The feature of the app that shows a question; a build without it shows none.
 FEATURE = "oracle-questions"
@@ -151,7 +166,7 @@ def steps(*, words: HeardInWindow, settings: Callable[[str], QuestionSettings],
     alone: nowhere else is a device's word to be had."""
     from ..oracle.scan import pid_exists
 
-    witnesses: dict[str, Witness] = {WINDOW: TypedInWindow(words)}
+    witnesses: dict[str, Witness] = {WINDOW: TypedInWindow(words), DIALOG: TappedInDialog()}
     if paired is not None:
         witnesses |= {core.ORACLE: PairedDevice(paired), core.VOICE: PairedDevice(paired)}
     return Questions(store or question_store(), scan=secrets_in, settings=settings, audit=audit,
@@ -193,6 +208,11 @@ def waiting_counts(store: QuestionStore | None = None) -> dict[tuple[str, str], 
     return dict(Counter((one.project, one.session)
                         for one in (store or question_store()).shelf().questions
                         if one.state in WAITING))
+
+
+def dialogs_shown(store: QuestionStore | None = None) -> dict[tuple[str, str], str]:
+    """How what each window's dialog asks stands (``core/dialogs.shown``), for the scan."""
+    return shown((store or question_store()).shelf().questions)
 
 
 def asks_now(project: str, session: str) -> bool:

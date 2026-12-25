@@ -3,10 +3,11 @@
 One document per host session, ``<state_root>/attention/<host-id>.json``::
 
     {"host_session_id": "<id>", "pid": 4242 | null,
-     "waiting": {"kind": "permission|question|idle", "message", "since"} | null,
+     "waiting": {"kind": "permission|question|idle", "message", "since",
+                 "filed": true?} | null,
      "blocked": {"rules": [...], "surface": "stop|cli", "since"} | null,
      "turn": "running|ended" | null, "turn_since": "<iso>" | null,
-     "ended": false, "last_pid": 4242 | null,
+     "ended": false, "last_pid": 4242 | null, "closes_dialogs": true | null,
      "degraded": {"event", "error", "since"} | null,
      "background": {"<task id>": {"kind": "agent|command", "since"}} | null,
      "prompts": 3 | null, "prompted": "<iso>" | null,
@@ -38,6 +39,13 @@ waiting" is the oracle's whole question (ADR-007 D9).
 ``/clear``, where the same process goes on. So the pid it clears is kept as
 ``last_pid``, which the scan asks whether the window is gone. A conversation
 resumed under the same host id (``SessionStart``) takes the end back.
+
+**A question that was filed** (DEC_ADR_045_B236B): a ``question`` whose dialog
+asks what the session filed with ``invariant ask`` is marked ``filed``, so that
+the reader says that wait once, with the question. ``closes_dialogs`` says that
+the window's process began with the hook that can close such a dialog
+(DEC_ADR_045_B236C). A process runs the hooks it began with, so it keeps what
+was noted of it, also under the new host id a ``/clear`` gives it.
 
 **The background ledger** (BUG_094) holds the work a host's main turn
 started in the background and has not heard finish: a subagent, or a shell
@@ -154,6 +162,7 @@ class AttentionRecord(PreservesUnknownKeys):
     prompted: str | None = None
     received: dict[str, Any] | None = None
     heard: list[dict[str, Any]] | None = None
+    closes_dialogs: bool | None = None
     _extra: dict[str, Any] = field(default_factory=dict)
 
 
@@ -213,6 +222,15 @@ class AttentionStore:
             record.waiting = {"kind": kind, "message": message, "since": now}
 
         return self._update(host_id, mutate, pid_source)
+
+    def asks_filed(self, host_id: str) -> bool:
+        """The question the host waits on is one its session filed. Returns
+        whether it wrote: only a wait for a question is marked."""
+        def mutate(record: AttentionRecord) -> None:
+            record.waiting = {**(record.waiting or {}), "filed": True}
+
+        return self._update(host_id, mutate, None, only_if=lambda r: isinstance(
+            r.waiting, dict) and r.waiting.get("kind") == "question")
 
     def answered(self, host_id: str, pid_source: PidSource | None = None,
                  received: str | None = None) -> bool:
@@ -290,17 +308,37 @@ class AttentionStore:
 
         self._update(host_id, mutate, pid_source)
 
-    def host_started(self, host_id: str, pid_source: PidSource | None = None) -> bool:
+    def host_started(self, host_id: str, pid_source: PidSource | None = None,
+                     closes_dialogs: bool = False) -> bool:
         """The conversation began or was resumed: an end on its record is taken back.
 
-        Read first: only a record that says ``ended`` is written, so a plain
+        ``closes_dialogs`` is whether the hook that can close a question dialog
+        is wired now. It is noted of a process that begins; one that was known
+        before keeps what it began with. Read first: only a record that says
+        ``ended``, or something else of its dialogs, is written, so a plain
         start writes nothing. Nobody has spoken, so no prompt is counted.
         Returns whether it wrote.
         """
+        pid = pid_source(None) if pid_source is not None else None
+        closes = pid is not None and self._began_with(pid, closes_dialogs)
+        current = self._load_for_write(host_id) or AttentionRecord()
+        if not current.ended and bool(current.closes_dialogs) == closes:
+            return False
+
         def mutate(record: AttentionRecord) -> None:
             record.ended = False
+            record.closes_dialogs = closes or None
 
-        return self._update(host_id, mutate, pid_source, only_if=lambda r: r.ended)
+        return self._update(host_id, mutate, pid_source)
+
+    def _began_with(self, pid: int, now: bool) -> bool:
+        """Whether process ``pid`` can have its dialogs closed: as it was noted
+        under any host id it has had, else ``now``, since it begins."""
+        for host_id in self.store.list_ids(ATTENTION_DIR):
+            record = self._load_for_write(host_id)
+            if record is not None and pid in (record.pid, record.last_pid):
+                return bool(record.closes_dialogs)
+        return now
 
     def host_ended(self, host_id: str, pid_source: PidSource | None = None) -> None:
         """The host session is over. Nothing it was waiting on is owed.

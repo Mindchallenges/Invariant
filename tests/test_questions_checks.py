@@ -15,16 +15,26 @@ from types import SimpleNamespace
 import pytest
 from test_questiondraft import question
 
+from invariant.core.dialogs import Asked
 from invariant.core.kills import closes_a_session
 from invariant.core.machines import load_machine
 from invariant.core.manifest import MANIFEST_RELPATH, Level, Manifest
-from invariant.core.questions import ANSWERED, OPEN, PUT_OFF, READ, TAKEN_BACK
+from invariant.core.questions import (
+    ANSWERED,
+    OPEN,
+    PUT_OFF,
+    READ,
+    TAKEN_BACK,
+    YOU,
+    Talk,
+)
 from invariant.core.questionstore import question_store
 from invariant.core.rules import (
     QuestionTool,
     RuleContext,
     evaluate,
     evaluate_event,
+    filed_here,
     get_rule,
     question_tool_of,
 )
@@ -60,6 +70,7 @@ class TestFiled:
 
         ctx = RuleContext(
             manifest=manifest(tmp_path), cwd=tmp_path,
+            session={"id": "s-1"},
             question_tool=question_tool_of(SimpleNamespace(question_tool=own), page),
             payload={"tool_name": tool, "tool_input": {"questions": []}})
         (found,) = [v for v in evaluate_event("pre-tool-use", ctx) if v.rule_id == FILED]
@@ -91,6 +102,77 @@ class TestFiled:
     def test_the_fact_is_the_name_and_a_look_at_the_page(self):
         found = question_tool_of(SimpleNamespace(question_tool=TOOL), lambda: True)
         assert found == QuestionTool(TOOL, found.reaches) and found.reaches()
+
+
+def opens(verdict) -> bool:
+    return verdict.ok and not verdict.skipped
+
+
+class TestADialogOfAFiledQuestion:
+    """DEC_ADR_045_B236B: what was filed passes, while it is open and can be closed."""
+
+    def told(self, tmp_path, *, reaches=True, closes=True, asks=None, where="both",
+             session="s-1", ambiguous=(), elsewhere=False, **held):
+        home = manifest(tmp_path)
+        home.data.setdefault("oracle", {})["questions"] = {"where": where}
+        one = question(project=str(home.state_root), session="s-1", **held)
+        question_store().create(one, {})
+        asked = Asked(one.question, tuple(c.title for c in one.choices), one.many)
+        ctx = RuleContext(
+            manifest=home, cwd=tmp_path, session={"id": session} if session else None,
+            ambiguous=list(ambiguous),
+            question_tool=QuestionTool(TOOL, lambda: reaches, lambda _given: asks or (asked,),
+                                       lambda: closes, lambda _one: elsewhere),
+            payload={"tool_name": TOOL, "tool_input": {"questions": []}})
+        (found,) = [v for v in evaluate_event("pre-tool-use", ctx) if v.rule_id == FILED]
+        return found.verdict, one.id
+
+    def test_what_was_filed_opens(self, tmp_path):
+        assert opens(self.told(tmp_path)[0])
+
+    @pytest.mark.parametrize("how", [
+        {"state": ANSWERED}, {"state": PUT_OFF}, {"talk": (Talk(YOU, "Why?", 1.0),)},
+        {"where": "oracle"}, {"closes": False}])
+    def test_what_may_not_open_names_the_way_on(self, tmp_path, how):
+        verdict, made = self.told(tmp_path, **how)
+        assert not verdict.ok and not verdict.skipped
+        assert f"invariant ask wait {made}" in verdict.fixes[0]
+
+    @pytest.mark.parametrize("how", [{"where": "oracle"}, {"closes": False}, {}])
+    def test_where_no_alert_reaches_the_user_it_opens(self, tmp_path, how):
+        assert opens(self.told(tmp_path, reaches=False, **how)[0])
+
+    @pytest.mark.parametrize("reaches", [True, False])
+    def test_what_another_conversation_asks_now_is_not_asked_twice(self, tmp_path, reaches):
+        verdict, made = self.told(tmp_path, reaches=reaches, elsewhere=True)
+        assert not verdict.ok and "another conversation" in verdict.message
+        assert f"invariant ask wait {made}" in verdict.fixes[0]
+
+    def test_what_another_task_filed_is_not_this_ones(self, tmp_path):
+        verdict, _ = self.told(tmp_path, session="s-2")
+        assert verdict.fixes[0].startswith("invariant ask file ")
+
+    def test_without_a_task_nothing_can_be_filed_so_the_window_asks(self, tmp_path):
+        assert self.told(tmp_path, session=None)[0].skipped
+        verdict, _ = self.told(tmp_path / "two", session=None, ambiguous=[{"id": "s-1"}],
+                               id="1" * 12)
+        assert not verdict.skipped                      # one of them can be named
+
+    def test_the_project_is_looked_up_once_however_many_questions_there_are(
+            self, tmp_path, monkeypatch):
+        """It is a call of git, and every question on this Mac is looked at."""
+        looks, real = [], Manifest.state_root.fget
+        monkeypatch.setattr(Manifest, "state_root",
+                            property(lambda self: looks.append(1) or real(self)))
+        ctx = RuleContext(manifest=manifest(tmp_path), cwd=tmp_path, session={"id": "s-1"})
+        root = str(real(ctx.manifest))
+        many = [question(id=f"{n:012x}", project=root if n % 2 else "/other", session="s-1")
+                for n in range(40)]
+        assert len(filed_here(ctx, many)) == 20 and looks == [1]
+
+    def test_other_words_are_sent_to_the_filed_ones(self, tmp_path):
+        verdict, made = self.told(tmp_path, asks=(Asked("Something else?", ("A", "B")),))
+        assert f"invariant ask show {made}" in " ".join(verdict.fixes)
 
 
 # -- the landing ---------------------------------------------------------------------------
@@ -214,6 +296,6 @@ def test_every_agent_is_told_how_to_ask_in_the_same_words():
     curator = blocks.pop("backlog-curator.md")
     (block,) = set(blocks.values())
     assert curator.startswith(block)
-    assert "invariant ask file" in block and "never with your host's\nquestion tool" in block
+    assert "invariant ask file" in block and "never with your host's\nquestion tool alone" in block
     for verb in ("wait", "reply", "answered"):
         assert f"invariant ask {verb} <id>" in block

@@ -111,9 +111,10 @@ calling Claude session must do around it. Two of them matter to you directly:
 
 An agent that needs a decision only you can take files it whole, with
 `invariant ask file`: what it is about, why now, the choices with what each leads
-to, and which one it recommends. You get a notice and answer where you are, on your
-phone or in the agent's window. The agent does everything your answer cannot change,
-then waits. Its session cannot merge while a question of its own is open or your
+to, and which one it recommends. It asks you in the conversation's own dialog and in
+Oracle at once: tap your answer in either. The first one counts and closes the other.
+While the dialog is open the agent stands still. Where its program has no such dialog,
+it does everything your answer cannot change, then waits. Its session cannot merge while a question of its own is open or your
 answer unread.
 
 An answer is not a signature. Where a rule needs yours, the agent asks for that

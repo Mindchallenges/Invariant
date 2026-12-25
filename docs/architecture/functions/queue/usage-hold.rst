@@ -100,10 +100,13 @@ tty, refuses one where only a shell runs, and sends ``continue`` and a lone
 Return. A stall never pauses the chain. Since ADR-042 increment 4
 (:need:`DEC_ADR_042_I4`) the CLI puts ``hosts/tmux``'s ``TmuxTyper`` in
 front of it: a tty that is a pane of a tmux session named ``invariant-`` is
-typed into with ``tmux send-keys``, by its pane, and any other goes on to
+typed into by its pane, with ``tmux send-keys`` for what a person sends and by
+paste for a line of the oracle's own, and any other goes on to
 ``TerminalTyper``; the page's talk path reads such a pane with ``tmux
 capture-pane`` the same way (``TmuxReader`` before ``TerminalReader``). The
-oracle sees neither: its seams are keyed by the tty as before.
+oracle sees neither: its seams are keyed by the tty as before. A line of the
+oracle's own goes only into an empty input line that was seen, and none into a
+Terminal tab (:need:`DEC_ADR_038_B198`).
 
 **Continue, Retry, Close** (:need:`DEC_ADR_027_D29`). ``invariant oracle chain
 continue|retry|close <project>`` need a recorded stall on the project's

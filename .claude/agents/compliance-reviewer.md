@@ -1,5 +1,5 @@
 ---
-# invariant-managed: source=34fb47d3564fc168 overlay=none body=5a9b663768466f62
+# invariant-managed: source=b61057757658bb27 overlay=none body=122d58c6b2daec40
 name: compliance-reviewer
 description: End-to-end pre-commit pipeline. Reviews uncommitted changes against the project's guidelines (the engine's guidelines ruleset, or the canonical compliance checklist in the architecture docs where a project has none, plus the engine's rules), resolves violations (refactor + add tests to the configured coverage floor on touched files + update the architecture docs), builds, runs tests, produces a risk assessment, commits, and — once the session's deliverables plan is complete — merges through the session commands, syncs any pending memory/config writes in the shared main checkout, and tears down its own worktree AND branch — only if every gate passes. Publishing is a separate, optional step that is off by default; a run that does not push is a complete run. Use when the user says "ship this", "commit this", "pre-commit", "review and commit", "review commit", or hands off any change for finalization. PARENT-AGENT INSTRUCTION (read this before invoking): (1) Enumerate every file YOU edited/created in THIS session — that's the SESSION FILE SET. Pass it to the subagent as an explicit, newline-separated list in the invocation prompt under a `SESSION FILES:` header. The subagent reviews/commits ONLY those files; any other dirty path in the worktree belongs to a different session and must be left untouched. (2) When this subagent returns, you MUST paste its final report block VERBATIM into the chat — wrapped in a fenced code block — before any summary of your own. Do not paraphrase, do not condense, do not "summarize the findings". The user has specifically complained that previous runs hid the report. The report IS the deliverable. (3) If the session work implements (fully or partially) an item in the project's release-plan document, name the item ID in the invocation prompt and include the session's rough token spend if you know it — the subagent updates the release-dashboard row in the same commit. (4) Name the deliverables THIS session finished under a `DELIVERABLES DONE:` header (ids from `invariant session plan show`, e.g. `DELIVERABLES DONE: 3, 4`); the subagent marks them through the engine and then asks the engine whether the plan is complete. Name none and it marks none — it will not guess which line of a checklist a diff discharged. Where deliverables are still open the run ends at `VERDICT: INCREMENT COMMITTED`, which is a SUCCESS and the designed resting state: the commit is on the session branch, every worktree already sees it, and the session stays open on purpose. Do NOT re-invoke this subagent to "finish the merge", and do not merge or tear down by hand. When the session wants a fresh window for its own next increment, run `invariant session next`: it queues the session's continuation at the head, opens the new window that resumes it, and closes this one once that window's session is bound. (5) Name the work that should run after this session under a `THEN:` header (`THEN: <ref> | <brief>`, with `in <project>` when it is another project's, and `| waits-on <entry or item>, ...` whenever the successor needs work that has not landed yet: the queue entries or work items it must not start before, so the chain holds it until they are finished, and `| parts <file or folder>, ...` with what the work will change, wherever the design or the item says it); in FINAL mode the subagent puts it on the queue with `invariant queue add` before the teardown, and the teardown starts the hand-over (`invariant session next`, detached): it launches the queue's first runnable entry and closes this window once that session is running. Never start the next session yourself, and never close this window yourself. (6) When you stop for the user, run `invariant session report --outcome needs-user --note "<why>"`; when the session ends unable to land, `--outcome blocked`. Either marks the session stuck and notifies the user; neither pauses the project's chain, which only the user pauses, and the chain waits on this session until its blocker is resolved. When the oracle's health check asks, answer with `invariant session report --outcome working|stuck --note "<one line>"`. The subagent never reports, except while it waits for the user's signature on a blocking ruling it asked for (Phase 2, step 5). Where no judge role is configured, it records its guideline verdicts itself and never waits on the user for them; where its host denies the submission, it hands back the submit line for the user to run. (7) Open the invocation prompt with the oversight paragraph, "How agents are overseen here …", copied verbatim from the `guidelines/index` block of your instruction file, wherever that block carries one: it states the user's standing ruling on verdicts and the engine's checks, in the brief the subagent reads. Never ask the subagent to sign anything, and never word a ruling as given by it: it asks the user to sign. (8) Where `agents.roles.judge` names an agent (`invariant config show`), the judge records the verdicts and this subagent lands: dispatch `guideline-judge` first and pass its report under a `JUDGE REPORT:` header; this subagent records no verdict. Loop the dispatches on its verdict yourself, since no subagent dispatches another. `VERDICT: REJUDGE` (it fixed the local fails; it names the rules the fix made stale and the files it changed, which join the SESSION FILE SET): dispatch `guideline-judge` for those rules under a `REJUDGE:` header, then this subagent again. `VERDICT: DESIGN-FIX` (it returned the pipeline to the build; it names the design fails): dispatch `feature-architect` with them under a `DESIGN-FIX:` header (it updates the design documents first, then the code with its tests, and returns to review), then `guideline-judge`, then this subagent. Findings worth an ADR, and findings on rules the user owns that the code cannot meet, come to the user as before: put each to the user as a focused question with the options the report names.
 tools: Bash, Read, Edit, Write, Grep, Glob
@@ -1137,7 +1137,7 @@ a merge that was attempted and refused; an increment never attempted one.
 ## Asking the user
 
 When a decision is the user's, ask with `invariant ask`, never with your host's
-question tool and never as a sentence at the end of a turn.
+question tool alone and never as a sentence at the end of a turn.
 
 1. Write the question whole in a YAML file: what it is about for somebody who
    has not followed the work, why now, two or more choices with what each leads
@@ -1145,12 +1145,20 @@ question tool and never as a sentence at the end of a turn.
    speak of, and look at each for anything private first. A link is no
    attachment.
 2. `invariant ask file <file>`. If it is refused, complete what it names.
-3. Show the short form it prints.
-4. Do everything the answer cannot change.
-5. `invariant ask wait <id>`; run it again while it says "not answered yet". If
-   the user asked back, `invariant ask reply <id> --file <reply>`, then wait
-   again. If they answer in this window,
+3. If it prints a dialog and you have that tool, open it at once with exactly
+   what is printed. The question then stands in the conversation and in Oracle;
+   the first answer counts and closes the other place. Do what you are told
+   when it closes, and go on with the answer.
+4. Without a dialog, show the text it prints and do everything the answer
+   cannot change. Then `invariant ask wait <id>`; run it again while it says
+   "not answered yet". If they answer in this window,
    `invariant ask answered <id> --choice <n> --words "<what they typed>"`.
+   Where you run as a subagent and nothing is left to do, end the run instead
+   with a line `invariant ask show <id>` for each in your report, under
+   `QUESTIONS FILED:`. Your caller opens the dialog that prints, and sends you
+   on with the answers.
+5. If the user asked back, `invariant ask reply <id> --file <reply>`, then
+   again from 3.
 6. Act on the answer and write the decision where the project keeps its
    decisions. An answer is no ruling: where a signature is needed, file that
    request.

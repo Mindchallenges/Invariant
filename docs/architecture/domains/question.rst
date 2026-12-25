@@ -3,7 +3,7 @@ A question
 
 .. dom:: A question
    :id: DOM_QUESTION
-   :decided_by: DEC_ADR_045_D18, DEC_ADR_045_D20, DEC_ADR_045_D21, DEC_ADR_045_I8
+   :decided_by: DEC_ADR_045_D18, DEC_ADR_045_D20, DEC_ADR_045_D21, DEC_ADR_045_I8, DEC_ADR_045_B236B
 
    What an agent asks its user because only the user can decide it, filed whole and kept by
    the engine until it is answered. ``core/questions`` holds its states,
@@ -46,8 +46,11 @@ Rules
   user's own words are taken as they are.
 - **Only a person answers.** From the page: a device that is still paired. From the window:
   words its prompt hook heard, later than the question, and not typed by the oracle itself.
+  From the host's dialog: what the host's result says was picked, in the call that was let
+  through for this question (:need:`DEC_ADR_045_B236B`).
 - **The first answer counts.** A second one changes nothing and is told where the first was
-  given. For a minute the first may be changed by somebody who has seen it.
+  given; an open dialog is closed (:need:`DEC_ADR_045_B236C`). For a minute the first may be
+  changed by somebody who has seen it.
 - **Nobody decides instead.** There is no default and no end by time. A task that is over ends
   what it asked, with a reason the user is shown.
 - **Told once a device received it.** Its notice counts when the push service took it for a
@@ -67,8 +70,9 @@ What a question holds
 
 ``<invariant home>/questions/<id>/question.json``, ``<id>`` 12 hex digits: the project, the
 session and the window it came from, its parts, the talk, the pictures the user sent, every
-answer with its channel (``oracle``, ``window``, ``voice``) and its device, until when it is
-put off, who waits for it and since when, and what was told. Beside it, ``files/<SHA-256>.<ending>``: what it
+answer with its channel (``oracle``, ``window``, ``dialog``, ``voice``) and its device, until when it is
+put off, who waits for it and since when, which call of the host's tool shows it in a dialog
+(``dialog``), and what was told. Beside it, ``files/<SHA-256>.<ending>``: what it
 shows and what was sent back, each picture written anew without what it told of a place, a
 person or a camera. That a phone has it open is noted for some minutes in
 ``questions/open/<id>.json``. Everything is its owner's alone and never committed.

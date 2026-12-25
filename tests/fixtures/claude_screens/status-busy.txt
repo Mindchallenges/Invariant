@@ -1,0 +1,32 @@
+
+⏺ Title
+
+  Before
+
+  ---
+
+  After
+
+  ┌─────┬─────┐
+  │  a  │  b  │
+  ├─────┼─────┤
+  │ 1   │ 2   │
+  └─────┴─────┘
+
+  1. one
+  2. two
+
+  ▎ quoted
+
+✻ Worked for 0s · done 2:31 AM
+
+❯ LAB-SLOW
+
+✢ Embellishing…
+  ⎿  Tip: Say "fan out subagents" to run work in parallel
+
+─────────────────────────────────────────────────────────────────────────── BUG_198-Q412 ─
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────
+  week 41% · 5h 12%
+  ⏸ manual mode on · esc to interrupt

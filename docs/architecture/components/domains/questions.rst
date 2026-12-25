@@ -10,7 +10,11 @@
    (:need:`DEC_ADR_045_D18` to :need:`DEC_ADR_045_D22`, :need:`DEC_ADR_045_I8`).
    ``Questions`` has one method a step: ``file``, ``reply`` and ``withdraw`` are the
    agent's; ``answer``, ``ask_back``, ``put_off`` and ``attach`` the user's; ``wait`` and
-   ``read`` bring the answer; ``close_for`` ends what a task asked that is over; ``due``
+   ``read`` bring the answer; ``opened``, ``stand`` and ``shut`` go with a host's dialog that
+   asks it (:need:`DEC_ADR_045_B236B`): which call shows it, waiting beside it until it is to
+   be closed (``Stood`` says why), and that it is gone. A look that fails meanwhile is made
+   again, and said once it keeps failing (``patiently``). A dialog that is open in one
+   conversation is not taken over by another; ``close_for`` ends what a task asked that is over; ``due``
    names what is owed each tick (``Duty``) and ``settle`` keeps that it was done, or that this
    Mac alone showed it and a device is still owed it (:need:`DEC_ADR_045_B237`); ``seen``
    notes that a phone has the question open, and ``sweep`` clears away what a filing that was

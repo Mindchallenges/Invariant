@@ -11,5 +11,6 @@ from __future__ import annotations
 
 from .command import Ports, add_arguments, ask_command
 from .sources import FolderSources
+from .words import news_lines
 
-__all__ = ["FolderSources", "Ports", "add_arguments", "ask_command"]
+__all__ = ["FolderSources", "Ports", "add_arguments", "ask_command", "news_lines"]

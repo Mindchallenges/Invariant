@@ -158,6 +158,7 @@ from .signals import (
     TURN_BACKGROUND,
     TURN_BUSY,
     WAITING,
+    WAITING_ANSWERED,
     WAITING_FILED,
     WAITING_INPUT,
     YOUR_TURN,
@@ -675,6 +676,11 @@ EXCERPT_CARD_CHARS = 600
 #: (ADR-029 D11).
 EXCERPT_FOLD_CHARS = 1200
 
+#: What is said of a question the user answered while its dialog may still stand; its
+#: card and its detail say the same (DEC_ADR_045_B236B).
+_STILL_STANDS = ("You answered its question. If its dialog is still open on the Mac, close it there: "
+                 "then it goes on.")
+
 #: Each fact's chip, tone and sentence for "What is going on". ``{n}`` is a
 #: count and ``{age}`` an age; a sentence with a ``{age}`` it cannot fill uses
 #: its second form.
@@ -691,6 +697,9 @@ _FACTS: dict[tuple[str, str], tuple[str, str, str, str]] = {
         "Waiting for you", TONE_NEEDS,
         "Claude is waiting for your next message.",
         "Claude is waiting for your next message."),
+    # Answered in the app, and its dialog is not closed yet (DEC_ADR_045_B236B).
+    (WAITING, WAITING_ANSWERED): (
+        "Answered", TONE_NEEDS, _STILL_STANDS, _STILL_STANDS),
     # A question filed with `invariant ask` (ADR-045 I8); its sentence is :func:`_asked_says`.
     (WAITING, WAITING_FILED): ("Waiting for your answer", TONE_NEEDS, "", ""),
     (FINISHED, "reviewed"): (
@@ -1687,6 +1696,7 @@ _ASKS: dict[tuple[str, str], Ask] = {
     (WAITING, "question"): Ask(_prompt_note, where="where_answer", beside="asked_beside"),
     (WAITING, WAITING_INPUT): Ask(lambda row, prompt: _INPUT_NOTE, reply=True,
                                   where="where_input"),
+    (WAITING, WAITING_ANSWERED): Ask(lambda row, prompt: _STILL_STANDS, says_where=True),
     (WAITING, ""): Ask(lambda row, prompt: _WAITING_NOTE),
     (STUCK, STUCK_REPORTED): Ask(lambda row, prompt: _reported(row), reply=True,
                                  withhold_step=True, where="where_answer",

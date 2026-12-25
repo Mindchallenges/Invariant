@@ -96,6 +96,9 @@ ADR-045: D23 to D24
    :amends: DEC_ADR_038_D9
    :affects: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_SCAN, COMP_ORACLE_SIGNALS, COMP_ORACLE_TALK, COMP_CMD_SESSION, COMP_CORE_RULES, COMP_DATA_AGENTS
 
+   *Amended by* :need:`DEC_ADR_045_B236B`: a dialog is open beside Oracle first, and the agent
+   waits in it; what this says holds once it is closed, or where there is none.
+
    .. mermaid::
 
       flowchart TD

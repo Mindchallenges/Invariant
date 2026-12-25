@@ -1,0 +1,32 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work
+
+
+❯ LAB-ONE
+
+⏺ Declined to answer Claude's questions:
+  ⎿  · Which layout? (Wide / Narrow)
+
+❯ LAB-TWO
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Layout   Parts   Submit
+
+  Which layout?
+  ❯ 1. Wide
+       Uses the whole width
+    2. Narrow
+       Keeps to one column
+    3. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
+─────────────────────────────────────────────────────────────────────────── BUG_198-Q412 ─

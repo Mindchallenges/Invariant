@@ -68,8 +68,8 @@ def billing(tmp_path, monkeypatch):
 
 
 def _cache():
-    from invariant.cli.question_desk import waiting_counts
-    return ScanCache(probe=FakeProbe(), asked=waiting_counts)
+    from invariant.cli.question_desk import dialogs_shown, waiting_counts
+    return ScanCache(probe=FakeProbe(), asked=waiting_counts, dialogs=dialogs_shown)
 
 
 class Page:

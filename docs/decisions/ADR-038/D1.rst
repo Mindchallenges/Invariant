@@ -198,9 +198,9 @@ ADR-038: D1 to D17
    :part_of: DEC_ADR_038
    :affects: COMP_ORACLE_CHAINSTEP, COMP_ORACLE_TALK, COMP_ORACLE_SIGNALS, COMP_ORACLE_NOTIFY
 
-   *Amended 2026-12-23 by* :need:`DEC_ADR_045` (IDEA_097, accepted, not
-   built): a session with an open question of its own gets no health check
-   (:need:`DEC_ADR_045_D21`).
+   *Amended by* :need:`DEC_ADR_045_D21` (none while a question it filed is
+   open) *and by* :need:`DEC_ADR_038_B198` (none while it waits on the user;
+   the line goes only into an empty input line that was seen).
 
    A live session, chained or not, that has run ``oracle.chain.health_after``
    (default 4 h) since its window started, or since its last health check,

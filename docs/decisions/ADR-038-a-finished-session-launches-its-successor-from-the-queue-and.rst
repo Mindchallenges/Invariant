@@ -308,6 +308,7 @@ user may overrule any of them.
 - :need:`D22 <DEC_ADR_038_D22>`: Stuck is what the chain reports while its job has no window
 - :need:`I1 <DEC_ADR_038_I1>`: ADR-038 increment 1 as built: session next, the teardown's hand-over, no triage, the caps off
 - :need:`I2 <DEC_ADR_038_I2>`: ADR-038 increment 2 as built: the oracle keeps the queue, watches and says
+- :need:`B198 <DEC_ADR_038_B198>`: BUG_198: the oracle types a line of its own only into an empty input line it has seen
 
 .. toctree::
    :maxdepth: 1
@@ -315,6 +316,7 @@ user may overrule any of them.
    ADR-038/D1
    ADR-038/D18
    ADR-038/I1
+   ADR-038/B198
 
 Increments
 ----------

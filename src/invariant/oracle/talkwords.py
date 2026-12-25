@@ -23,7 +23,7 @@ from typing import Any, Literal
 from . import talk
 from .contract import sessions as contract
 from .reads import ITSELF, RESUMED
-from .slots import while_going
+from .slots import ANSWERED_THERE, while_going
 from .talkreads import ASKS, BUSY, CLOSED, LEFT, READY, STILL, UNKNOWN, Piece, Window
 
 Tone = Literal["plain", "warn", "bad"]
@@ -145,7 +145,8 @@ class Standing:
     """What the first line is chosen by (a value): how the conversation stands, what is
     asked in it and whether that can be answered here, whether a message can be sent,
     whether its agent waits for one, whether it left work going, whether nothing happened
-    for longer than it should, how it comes back where it is not open and whether it asked
+    for longer than it should, whether what stands in it is the dialog of a filed question and
+    whether that one is answered, how it comes back where it is not open and whether it asked
     for something while that could still be told, whether an agent that is not there
     is missed, and what waits
     outside of it with whether there is a way to that here."""
@@ -157,6 +158,8 @@ class Standing:
     called: bool = False
     behind: bool = False
     silent: bool = False
+    dialog: bool = False
+    answered: bool = False
     back: str | None = None
     asked_before: bool = False
     missed: bool = True
@@ -228,8 +231,11 @@ FIRST: tuple[First, ...] = (
           also=_OUTLIVES),
     *_asked(PERMISSION, "The agent waits for your yes or no.", "answer", "Answer it"),
     *_asked(ASKED, "The agent waits for your answer.", "give it", "Give it"),
-    First(lambda s: s.stands == ASKS, "The agent waits for an answer. Give it on the Mac: nothing "
-          "more happens here until you do.", _CALL, also=_BESIDE),
+    # The dialog of a filed question is answered where the question is (DEC_ADR_045_B236B).
+    First(lambda s: s.answered, ANSWERED_THERE, _CALL, also=_BESIDE),
+    First(lambda s: s.stands == ASKS and not s.dialog,
+          "The agent waits for an answer. Give it on the Mac: nothing more happens here until you "
+          "do.", _CALL, also=_BESIDE),
     First(lambda s: s.outside == SIGNOFF and s.way,
           "The agent waits for your sign-off. What it asks for is not done before you answer.",
           _CALL),
@@ -288,13 +294,13 @@ def not_open(untold: bool) -> str:
     return UNTOLD if untold else IS_CLOSED
 
 
-def allowed(stands: str, may: Mapping[str, Any]) -> contract.May:
+def allowed(stands: str, may: Mapping[str, Any], dialog: bool = False) -> contract.May:
     """What can be done from here, and why not. A prompt that is over is not answered."""
     answer = stands == ASKS and bool(may["answer"])
     why = (_NOT_WHILE_UNTOLD if stands == UNKNOWN else WHY_NOT[talk.WHY_NO_CLAUDE] if stands == LEFT
            else NOT_FROM_HERE if stands == ASKS and may["why"] == talk.WHY_NO_CLAUDE
            else WHY_NOT[may["why"]] if may["why"] is not None
-           else NO_QUESTION if stands == ASKS and not answer else None)
+           else NO_QUESTION if stands == ASKS and not answer and not dialog else None)
     return contract.May(bool(may["send"]), bool(may["interrupt"]), answer, why,
                         "Message the agent, for when it is done" if stands in (ASKS, BUSY, STILL)
                         else "Message the agent")

@@ -7,7 +7,8 @@ The hooks
        Read the host's payload on stdin, evaluate the rules bound to <event>, and
        write the host's expected response on stdout. Events for Claude Code:
        session-start, user-prompt-submit, pre-tool-use, post-tool-use, stop,
-       session-end, notification. `hooks install` wires all seven, in
+       session-end, notification, permission-request. `hooks install` wires all
+       eight, in
        `.claude/settings.json` under `records.hooks: repo` or
        `.claude/settings.local.json` under `local`, where it also lists each
        path in `.git/info/exclude`, grants the store's main checkout in
@@ -95,10 +96,23 @@ The hooks
        `session.no_window_close` (block in every profile, ADR-045 I7) denies
        `invariant oracle close-host --session` in an agent's shell command:
        whose work is given up is the user's to say. `questions.filed` (block in
-       every profile, ADR-045 D18) denies the host's own question tool where a
-       paired device could show the question whole, naming `invariant ask file`;
-       with no device paired, or an app built without that feature, the tool
-       works as it always did. Claude Code's tool is AskUserQuestion.
+       every profile, ADR-045 D18, DEC_ADR_045_B236B) lets the host's own
+       question tool through when it asks what this task filed, in the same
+       words and choices, while it is open. It denies a bare one, one answered,
+       put off or asked back about meanwhile, one another conversation of the
+       task asks in a dialog now, and one whose dialog Oracle could not close,
+       each naming what to run instead. Where no alert reaches the user, or nothing
+       can be filed, the tool works as it always did. Claude Code's tool is
+       AskUserQuestion.
+
+       permission-request is wired for that tool alone, with a day of time. It
+       runs beside the open dialog (DEC_ADR_045_B236C), waits on the filed
+       question, and closes the dialog when Oracle has the answer, or when the
+       user asks back there or puts it off. A dialog that asks nothing filed
+       is answered {} at once. post-tool-use keeps what was tapped as the
+       answer and tells the agent which answer counts. What fails of this is
+       recorded as `degraded`, and an answer that could not be kept is told to
+       the agent.
 
        user-prompt-submit keeps the hash and time of the window's last twenty
        prompts, never a word, by which `invariant ask answered` knows that a

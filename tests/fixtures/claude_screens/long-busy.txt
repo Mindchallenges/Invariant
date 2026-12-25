@@ -1,0 +1,32 @@
+  26. point 26 of the list
+  27. point 27 of the list
+  28. point 28 of the list
+  29. point 29 of the list
+
+  ╭────╮
+  │ ok │
+  ╰────╯
+  ══════
+
+  ┌─────┬─────┐
+  │  a  │  b  │
+  ├─────┼─────┤
+  │ 1   │ 2   │
+  └─────┴─────┘
+
+  Shall I go on?
+
+  1. Yes
+  2. No
+
+✻ Cogitated for 0s · done 2:31 AM
+
+❯ LAB-SLOW
+
+✢ Sock-hopping…
+  ⎿  Tip: /loop runs a prompt on repeat, like checking a deploy or a PR
+
+─────────────────────────────────────────────────────────────────────────── BUG_198-Q412 ─
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to interrupt

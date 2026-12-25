@@ -48,6 +48,7 @@ from . import (
     storescan,
 )
 from . import builds as builds_reader
+from . import dialogs as dialogs_reader
 from . import findings as findings_reader
 from . import guidelines as guidelines_reader
 from . import heavycommands as heavy_reader
@@ -416,6 +417,21 @@ def _forbidden_runs(pipeline: dict | None, entries: Sequence[str]) -> dict[str, 
     return found
 
 
+def _asks_nothing(_given: Mapping[str, Any]) -> Sequence[dialogs_reader.Asked]:
+    """A host that cannot say what a call of its question tool asks."""
+    return ()
+
+
+def _nowhere_else(_question: questions_reader.Question) -> bool:
+    """Nobody knows of another conversation that asks it."""
+    return False
+
+
+def _stays_open() -> bool:
+    """Nobody knows of a way to close a dialog of this window."""
+    return False
+
+
 @dataclass(frozen=True)
 class QuestionTool:
     """The host's own way to put a question to its user, and whether there is a
@@ -429,18 +445,32 @@ class QuestionTool:
     #: since it reads the page's devices, their alerts and what the app is built
     #: with. No, where that is not known.
     reaches: Callable[[], bool]
+    #: The questions a call of the tool asks, as the host reads its input
+    #: (DEC_ADR_045_B236B); none where the host cannot say.
+    asks: Callable[[Mapping[str, Any]], Sequence[dialogs_reader.Asked]] = _asks_nothing
+    #: Whether Oracle can close a dialog that opens in this window now.
+    closes: Callable[[], bool] = _stays_open
+    #: Whether a dialog of another window asks a question now.
+    elsewhere: Callable[[questions_reader.Question], bool] = _nowhere_else
 
 
-def question_tool_of(host: Any, reaches: Callable[[], bool]) -> QuestionTool | None:
+def question_tool_of(host: Any, reaches: Callable[[], bool],
+                     closes: Callable[[], bool] = _stays_open,
+                     elsewhere: Callable[[questions_reader.Question], bool] = _nowhere_else,
+                     ) -> QuestionTool | None:
     """The fact ``questions.filed`` reads, for whoever builds a rule context.
 
     ``host`` is the host adapter, or ``None``: it says its tool's name as
-    ``question_tool``, and one that says none has nothing to refuse. ``reaches``
-    is the page's answer. Neither can be asked for here: no rule imports a host
+    ``question_tool`` and reads its calls with ``question_dialog``, and one that
+    says none has nothing to refuse. ``reaches`` is the page's answer and
+    ``closes`` and ``elsewhere`` the window's. None can be asked for here: no rule imports a host
     or the oracle.
     """
-    name = getattr(host, "question_tool", None)
-    return QuestionTool(str(name), reaches) if name else None
+    name, dialog = getattr(host, "question_tool", None), getattr(host, "question_dialog", None)
+    if not name:
+        return None
+    asks = _asks_nothing if dialog is None else dialog.asks
+    return QuestionTool(str(name), reaches, asks, closes, elsewhere)
 
 
 @dataclass
@@ -1502,36 +1532,99 @@ def _no_window_close(ctx: RuleContext) -> Verdict:
     )
 
 
+#: Why a dialog that asks a filed question may not open, and what to say of it, by the
+#: state the question is in or by what stands in the way (DEC_ADR_045_B236B).
+_NO_DIALOG_NOW: dict[str, tuple[str, str]] = {
+    questions_reader.ANSWERED: (
+        "this question is answered already", "The answer came while you were about to ask."),
+    questions_reader.PUT_OFF: (
+        "your user put this question off",
+        "It stays open. Do everything the answer cannot change, then wait for it."),
+    dialogs_reader.ASKED_BACK: (
+        "your user asks back about this question", "Read what they asked and reply to it first."),
+    questions_reader.ORACLE: (
+        "this project asks its user in Oracle alone",
+        "The question is filed and stands there. Do the rest, then wait for it."),
+    dialogs_reader.ELSEWHERE: (
+        "another conversation of this task asks this question now",
+        "Its dialog stands there, and in Oracle. The answer given to it is yours to read, too."),
+    dialogs_reader.UNCLOSED: (
+        "Oracle could not close this dialog",
+        ("This conversation began without the hook for that, so an answer given in Oracle would "
+         "leave you standing here. The question is filed and stands in Oracle: show your user "
+         "its text, do the rest, then wait for it. A conversation opened after the project's "
+         "hooks were installed anew can open dialogs.")),
+}
+
+
 @rule(
     "questions.filed",
-    summary="A question to the user is filed, not put with the host's own tool.",
+    summary="A question to the user is filed before the host's own tool asks it.",
     title="A question must reach you where you can see it",
     returns=Returns.STEP,
     events=("pre-tool-use",),
 )
 def _questions_filed(ctx: RuleContext) -> Verdict:
-    """DEC_ADR_045_D18: a dialog in a window is seen by nobody away from it, stops
-    the agent from doing the rest, and is gone with the window.
+    """DEC_ADR_045_B236B: a dialog asks what was filed, so that it stands in Oracle too.
 
-    Only where the user is reached another way, by an alert on a paired device
-    that can show the question whole (DEC_ADR_045_B236): elsewhere the host's
-    tool is the better one, and works as it always did.
+    A bare one is seen by nobody away from its window and is gone with it. It is
+    refused only where the user is reached another way, by an alert on a paired
+    device that can show the question whole (DEC_ADR_045_B236), and where there is
+    a task to file it for: elsewhere the host's tool is the only one there is, and
+    works as it always did. The same holds where the questions cannot be read.
     """
     tool = ctx.question_tool
     if tool is None:
         return Verdict.na("this host has no question tool of its own")
     if ctx.tool_name != tool.name:
         return Verdict.na("this call asks the user nothing")
+    if ctx.session is None and not ctx.ambiguous:
+        return Verdict.na("no task is here to file a question for, so the window asks it")
+    try:
+        mine = filed_here(ctx, question_store().shelf().questions)
+    except (InvariantError, OSError) as exc:
+        return Verdict.na(f"this machine's questions could not be read, so the window asks: {exc}")
+    asked = dialogs_reader.filed(tool.asks(ctx.tool_input), mine)
+    if not asked:
+        return _bare_dialog(tool, mine)
+    why = dialogs_reader.standing(asked)
+    if why is None and any(tool.elsewhere(one) for one in asked):
+        why = dialogs_reader.ELSEWHERE
+    if why is None:
+        said = ctx.manifest.get("oracle.questions") or {}
+        why = dialogs_reader.barred(str(said.get("where")), reaches=tool.reaches,
+                                    closes=tool.closes)
+    if why is None:
+        return Verdict.clean("it asks what was filed, so it stands in Oracle too")
+    message, detail = _NO_DIALOG_NOW[why]
+    return Verdict.fail(message, detail=detail, fixes=(
+        f"invariant ask wait {' '.join(one.id for one in asked)}",))
+
+
+def filed_here(ctx: RuleContext, questions: Iterable[questions_reader.Question],
+               ) -> list[questions_reader.Question]:
+    """Those of ``questions``, every one on this Mac, that the task of this call filed;
+    any of them where the directory could not pick one. The project's key is looked
+    up once: it is a call of git, and a hook has only so long."""
+    ids = [ctx.session.get("id")] if ctx.session else [one.get("id") for one in ctx.ambiguous]
+    project = str(ctx.manifest.state_root)
+    return [one for one in questions if one.project == project and one.session in ids]
+
+
+def _bare_dialog(tool: QuestionTool, mine: Sequence[questions_reader.Question]) -> Verdict:
+    """What a dialog is told that asks something nobody filed."""
     if not tool.reaches():
         return Verdict.na("no alert is known to reach a device that can show a question, so the "
                           "window asks it")
+    waiting = [one.id for one in mine if one.state in questions_reader.WAITING]
     return Verdict.fail(
-        "a question put with the window's own dialog is seen only at this window",
-        detail="It also stops you from doing what the answer cannot change, and it is lost "
-        "with the window. A filed question reaches the user wherever they are.",
+        "a question put with the window's own dialog alone is seen only at this window",
+        detail="It is lost with the window, too. File it first: then it stands in this dialog "
+        "and in Oracle, and the first answer closes the other.",
         fixes=(
-            "invariant ask file <questions.yaml>  # the question whole, as a file",
-            "invariant ask wait <id>  # once the rest is done",
+            "invariant ask file <questions.yaml>  # it prints the dialog to open",
+            *(f"invariant ask show {one}  # filed already: open exactly the dialog it prints"
+              for one in waiting),
         ),
     )
 

@@ -829,5 +829,5 @@ class TestTheCliSeams:
     def test_the_real_typer_is_tmuxs_then_the_terminal_typer(self):
         # A pane of an invariant tmux session first, any other tty through
         # Terminal (DEC_ADR_042_I4).
-        typer = cli_main._real_chain_typer().__self__
+        typer = cli_main._real_chain_typer().__self__.typer    # behind its look (BUG_198)
         assert typer.fallback.__class__ is launch.TerminalTyper

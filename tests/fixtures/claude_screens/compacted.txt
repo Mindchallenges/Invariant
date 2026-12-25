@@ -1,0 +1,32 @@
+
+
+✻ Churned for 0s · done 2:32 AM
+
+❯ /recap
+  ⎿  Findings
+
+     1. point 1 of the list
+     2. point 2 of the list
+     3. point 3 of the list
+     4. point 4 of the list
+     5. point 5 of the list
+     6. point 6 of the list
+     7. point 7 of the list
+     8. point 8 of the list
+     9. point 9 of the list
+     10. point 10 of the list
+     11. point 11 of the list
+     12. point 12 of the list
+     13. point 13 of the list
+     14. point 14 of the list
+     15. point 15 of the list
+     16. point 16 of the list
+         17.…
+
+❯ /compact
+  ⎿  Compacted (ctrl+o to see full summary)
+
+─────────────────────────────────────────────────────────────────────────── BUG_198-Q412 ─
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

@@ -323,6 +323,16 @@ class TestTheFingerprint:
         assert fingerprint({"hosts": []}) is None
         assert fingerprint(None) is None
 
+    def test_the_dialog_of_a_filed_question_is_answered_where_the_question_is(self):
+        """DEC_ADR_045_B236B: its conversation offers no second way to answer."""
+        row = _row(turn="running", waiting="question", status="waiting")
+        assert fingerprint(row).waiting == "question"
+        row["hosts"][0]["attention"]["waiting"]["filed"] = True
+        assert fingerprint(row).waiting == "question"    # nobody knows how it stands
+        row["hosts"][0]["dialog"] = "open"
+        filed = fingerprint(row)
+        assert (filed.waiting, filed.ready, filed.asking) == ("turn:running", False, True)
+
     def test_identity_names_what_changed(self):
         old = fingerprint(_row())
         assert talk.identity_change(old, fingerprint(_row())) is None

@@ -88,11 +88,12 @@ Bugs from BUG_195
 
 .. bug:: The oracle health check types into a window that holds an open question for the user, and repeats while the session already waits on the user
    :id: BUG_198
-   :status: filed
+   :status: fixed
    :severity: high
    :priority: high
    :area: oracle/chain
    :affects: COMP_ORACLE_CHAIN,COMP_ORACLE_TALK
+   :residue: Owed: a look at a real tmux window being health-checked after the oracle has taken the new code. A dialog that opens within about 10 ms of the typing can still get the text, never the Return.
 
    **Symptom:** The oracle's health check types its line into a session's window even when the window shows a question for the user. In one long session the window showed Claude Code's multiple-choice dialog (four design questions), and the typed health line landed in that dialog and was submitted as the answer to all four questions, twice, on two different days. Later the check kept firing every few hours although the session's own latest report already said needs-user and then stuck, for the same reason (waiting on the user): seven times over three days.
 
@@ -109,6 +110,20 @@ Bugs from BUG_195
    **Found:** 2026-12-12 and 2026-12-13, by an audit of a long session. The user agreed on 2026-12-15 to file it.
 
    **Related:** ADR-038 D9, ADR-029, ADR-042.
+
+   **Repro proof:** ``tests/test_bug_198_repro.py`` (2026-12-26), two halves, each with its own strict expected failure and its own control. ``test_BUG_198_nothing_is_typed_into_a_window_that_shows_an_open_question``: the health line and a Return reach a window whose scan shows an open question nobody filed. ``test_BUG_198_a_session_that_said_it_waits_on_the_user_is_not_asked_again`` (needs-user, stuck): with the report unchanged, the session is asked again twice in twelve hours. The check is ``ChainStep._health`` (COMP_ORACLE_CHAINSTEP), and no typer below it looks for an open dialog. Seen beside it, outside the proof: an open permission prompt is typed into as well. A dialog that opens between the scan and the typing is a small race the fix's design has to answer.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: strict xfail tests/test_bug_198_repro.py fails on both symptoms
+        forced: false
+        evidence: c85ab22d5dfe9946cec62fa6f7035b07e6b88a20
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+        evidence: 237809db27b23820c220220e56736555d888cdc6
 
 .. bug:: Oracle page texts say a new Terminal window opens although launched sessions run in a background tmux session
    :id: BUG_199
@@ -478,23 +493,3 @@ Bugs from BUG_195
         reason: Fixed with ADR-046 increment 8 (DEC_ADR_046_I8). The proof, tests/test_bug_210_repro.py, landed in 796e3e5 (written before a rebase as 3cc5a72) and passes unchanged; points 4 and 5, the document and the test gap, are put right too
         forced: false
         evidence: 34ee8e6d8270488a90421e0c72d6aeabe64a5f3e
-
-.. bug:: guidelines baseline --prune drops the findings about a plug-in's missing folder as if its file was deleted
-   :id: BUG_211
-   :status: filed
-   :severity: medium
-   :priority: medium
-   :area: guidelines
-   :affects: COMP_CORE_RULES
-
-   **Symptom:** ``invariant guidelines baseline --prune`` dropped 51 of 87 entries, each with the reason "its file was deleted". They are findings of the structure rules ``plugins.<id>.entry`` and ``plugins.<id>.kit-tests`` about folders that are not there yet, such as ``src/invariant/cli/commands/agents``. The findings still hold, so ``guidelines.mechanical_clean`` would name every one of them as new at the next landing.
-
-   **Expected:** An entry of a rule that asks for a file or a folder is judged by whether its finding still holds. Only the entries the change fixed go.
-
-   **Cause (read in the code):** ``_prune_baseline`` in ``core/rules.py`` takes an entry whose path does not exist for a deleted file. For a finding that says something is missing, the missing path is the finding itself.
-
-   **Reproduce:** In this repository, with a change that touches ``src/invariant/cli/main.py``: ``invariant guidelines baseline --prune --dry-run``.
-
-   **Way around:** ``invariant guidelines baseline --record --rule <rule>`` for the one rule whose findings changed.
-
-   **Found:** 2026-12-23, while landing IDEA_101, whose baseline had one stale entry. The file was restored before anything was committed.

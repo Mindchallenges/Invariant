@@ -62,8 +62,9 @@ ADR-045: how a question reaches its user
      open the question whole **and** an alert reaches one: a paired device whose alerts are on
      and whose last alert arrived (``oracle/alerts``, :need:`DEC_ADR_027_B237`). Where that
      cannot be read, nobody knows whether the user is reached, so the dialog is allowed.
-   - **Not decided here:** whether the dialog and Oracle stand side by side. That is the
-     user's to say, and changes ruling 16 or 18.
+   - **Decided since:** the dialog and Oracle stand side by side
+     (:ref:`ruling 41 <adr-045-ruling-41>`). A dialog that asks what was filed passes, and
+     only a bare one is still refused as above (:need:`DEC_ADR_045_B236B`).
    - *Not chosen:* the first open question alone behind one button, which leaves the others
      to be found; a card per question, which would show one waiting session several times; a card of its own on the session's
      screen, "What it asks you", a new section nobody approved.

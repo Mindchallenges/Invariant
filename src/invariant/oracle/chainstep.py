@@ -126,7 +126,7 @@ from .chain import AUTO, PROPOSE, START, Candidate, ChainSettings
 from .index import HomeStore
 from .notify import Notification, Notifier
 from .scan import ROW_HOST, ROW_SESSION
-from .signals import TURN_IDLE, reported_stuck
+from .signals import TURN_IDLE, TURN_WAITING, reported_stuck
 from .startpolicy import (
     BY_ORACLE,
     BY_SESSION,
@@ -248,6 +248,9 @@ _OLDER_KEPT = ("users", "left_open")
 _HEALTH = "health"
 _WAITING = "waiting"
 _SHARED = "shared"
+#: Why the last look before a line holds it back: a word, and what the user is told.
+_WAITS = ("waits", "it waits on you by now, so nothing was typed into its window")
+_UNSEEN = ("unseen", "its window could not be looked at again, so nothing was typed into it")
 
 #: A start's ledger outcome once it was let go.
 OUTCOME_LET_GO = "let_go"
@@ -313,9 +316,11 @@ class ChainHands:
     * ``mark(key, entry, state, session, reason)`` moves an entry.
     * ``fail(key, entry, reason)`` marks it failed with the reason; nothing
       else is queued (ADR-038 ruling 5).
-    * ``nudge(tty, text)`` types ``text`` into the Terminal tab on ``tty``
-      and returns ``(code, detail)``, ``typed`` when it did: the waiting
-      window's line and the health check (ADR-038 D8, D9).
+    * ``nudge(tty, text)`` types ``text`` into the window on ``tty``, only
+      where it saw an empty input line there, and returns ``(code, detail)``:
+      ``typed`` when it did, else a word and the reason as the user reads it
+      (DEC_ADR_038_B198). The waiting window's line, the health check and the
+      line about shared files go through it (ADR-038 D8, D9, ADR-046 D14).
     * ``close(host)`` ends a chained window and its tab, through close-host's
       seams (the user's yield); the lines it did, or :class:`InvariantError`.
     * ``requeue(key, entry, to)`` puts an entry back ``queued`` with no
@@ -334,7 +339,8 @@ class ChainHands:
       raises :class:`InvariantError` when none opened (D10).
     * ``look(key)`` scans that one project afresh and returns its entry of the
       ``assess`` document, ``None`` when it cannot be read: the last look
-      before a window is reopened (ADR-038 D18).
+      before a window is reopened (ADR-038 D18) or typed into
+      (DEC_ADR_038_B198).
     * ``sharing(key)`` is what the running tasks of a project share
       (:class:`SharedFiles`, and to a batch ``oracle/batchstep``'s ``HeldFiles``), or
       ``None`` while it has no batch on (ADR-046 D13).
@@ -898,6 +904,8 @@ class _Line:
     what: str
     #: The window's name, where what is said of the line names it.
     window: str = ""
+    #: The session's row as it was scanned, for what is said of it.
+    row: Mapping[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -2097,7 +2105,8 @@ class ChainStep:
     def _health(self, project, ledger, state, now: float, actions) -> None:
         """Check each live session once ``health_after`` has passed since its
         window started or its last check: reserve the line, read the answer,
-        notify the user on a stuck or missing one. Nothing is closed."""
+        notify the user on a stuck or missing one. Nothing is closed. A session
+        that waits on the user is not asked, and its hours begin anew."""
         entry = project.get("project") or {}
         name, key, root = entry.get("name") or "?", entry.get("key"), entry.get("root")
         records = state["health"]
@@ -2120,13 +2129,17 @@ class ChainStep:
             if settings is None:
                 settings = self._chain_settings(root)
             label = row.get("name") or sid
-            if row.get("asks"):
-                # It waits on a question it filed (ADR-045 I8): its silence is no
-                # news, and its hours begin again with the answer.
+            if _waits(row):
+                # It waits on a question it filed (ADR-045 I8) or shows a dialog
+                # (DEC_ADR_038_B198): its silence is no news, and its hours begin
+                # again with the answer.
                 record.update(since_epoch=now, asked_epoch=None, code=None)
                 continue
             if record.get("asked_epoch") is not None:
                 self._health_answer(name, ledger, record, row, label, settings, now, actions)
+                continue
+            if reported_stuck(row.get("report")):
+                record["since_epoch"] = now     # it said so, and nothing newer
                 continue
             if now - float(record.get("since_epoch") or now) < settings.health_after:
                 continue
@@ -2142,9 +2155,7 @@ class ChainStep:
                 continue
             record.update(asked_epoch=now, code="sending")
             self._lines.append(_Line(_HEALTH, key, name, tty, sid, chain.HEALTH_LINE, now,
-                                     label))
-            actions.append(self._action(name, "health check",
-                                        f"asked {label} whether it is still making progress"))
+                                     label, row=row))
         for sid in [s for s in records if s not in live]:
             del records[sid]
 
@@ -2254,15 +2265,34 @@ class ChainStep:
 
     # -- typing a line ----------------------------------------------------------
 
-    def _type(self, tty: str, text: str) -> tuple[str, str]:
+    def _type(self, line: _Line) -> tuple[str, str]:
         if self.hands.nudge is None:
             return "failed", "this chain cannot type into a window"
-        return type_line(self.home, self.hands.nudge, tty, text, self.pause)
+        return self._held_back(line) or type_line(self.home, self.hands.nudge, line.tty,
+                                                  line.text, self.pause)
+
+    def _held_back(self, line: _Line) -> tuple[str, str] | None:
+        """Why nothing may be typed, by a last look at the project (DEC_ADR_038_B198): the
+        window waits on the user by now, or it cannot be found again, which counts as that.
+        A second sign beside the screen the hand itself reads; none with hands that cannot
+        look."""
+        if self.hands.look is None:
+            return None
+        try:
+            project = self.hands.look(line.key) or {}
+        except Exception as exc:  # noqa: BLE001 - a look that fails is a doubt
+            return _UNSEEN[0], f"{_UNSEEN[1]} ({exc})"
+        rows = [row for row in project.get("rows") or []
+                if (host := _current_host(row)) and host.get("tty") == line.tty
+                and host.get("alive") is True]
+        if not rows:
+            return _UNSEEN
+        return _WAITS if any(map(_waits, rows)) else None
 
     def _send_line(self, line: _Line, now: float, actions) -> None:
         """Type a reserved line outside the lock, then record what happened."""
-        code, detail = self._type(line.tty, line.text)
-        failed = f"{code}: {detail}" if detail else code
+        code, detail = self._type(line)
+        failed = detail or code
         with self.store.lock(LEDGER_FILE):
             ledger = _read(self.store)
             state = _project(ledger, line.key)
@@ -2275,10 +2305,15 @@ class ChainStep:
         if not isinstance(record, dict) or record.get("asked_epoch") != line.token:
             return False
         record["code"] = code
-        if code != "typed":
-            self._health_said(line.name, ledger, record, {}, line.what, "not_typed", now,
+        if code == _WAITS[0]:
+            record.update(since_epoch=now, asked_epoch=None, code=None)
+        elif code == "typed":
+            actions.append(self._action(line.name, "health check", f"asked {line.what} whether "
+                                        f"it is still making progress"))
+        else:
+            self._health_said(line.name, ledger, record, line.row, line.what, "not_typed", now,
                               actions,
-                              f"the oracle could not ask it: typing failed ({failed})")
+                              f"the oracle could not ask it: {failed}")
         return True
 
     def _waiting_typed(self, line: _Line, ledger, state, code: str, failed: str, now: float,
@@ -2923,6 +2958,11 @@ def _epoch(value: Any) -> float | None:
         return datetime.fromisoformat(value).timestamp()
     except ValueError:
         return None
+
+
+def _waits(row: Mapping[str, Any]) -> bool:
+    """Whether a row's window waits on the user: a question it filed, or a dialog."""
+    return bool(row.get("asks")) or row.get("turn_state") == TURN_WAITING
 
 
 def _current_host(row: dict[str, Any]) -> dict[str, Any] | None:

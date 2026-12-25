@@ -17,6 +17,7 @@ import os
 import subprocess
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from conftest import RefusedProgram
@@ -623,19 +624,26 @@ def interrupt(seconds):
     raise KeyboardInterrupt
 
 
+def interrupt_the_watcher(monkeypatch):
+    """Ctrl-C at the watcher's own pause, and at no other: ``subprocess`` sleeps
+    too, while it waits for a git that is slow to end, and that is no Ctrl-C."""
+    monkeypatch.setattr(
+        watcher_module, "time", SimpleNamespace(**{**vars(time), "sleep": interrupt}))
+
+
 class TestWatchLoop:
     def test_it_prints_each_tick_and_stops_on_interrupt(
         self, cli_project, monkeypatch, capsys
     ):
         put_attention(cli_project, "h-1", pid=THE_HOST_PID, turn="running",
                       waiting=waiting())
-        monkeypatch.setattr(watcher_module.time, "sleep", interrupt)
+        interrupt_the_watcher(monkeypatch)
         assert main(["oracle", "watch"]) == 0
         out = capsys.readouterr().out
         assert "1 new alert" in out
 
     def test_json_is_one_line_per_tick(self, cli_project, monkeypatch, capsys):
-        monkeypatch.setattr(watcher_module.time, "sleep", interrupt)
+        interrupt_the_watcher(monkeypatch)
         assert main(["oracle", "watch", "--json"]) == 0
         lines = [line for line in capsys.readouterr().out.splitlines() if line]
         assert len(lines) == 1

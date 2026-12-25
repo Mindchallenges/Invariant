@@ -1,5 +1,5 @@
 ---
-# invariant-managed: source=15b3adf0f2439d39 overlay=none body=24630e58ad2bd99f
+# invariant-managed: source=e3db8b6f14adde19 overlay=none body=98ed8865b27a11e0
 name: feature-architect
 description: Design-and-build pipeline. Use this agent PROACTIVELY at the START of any coding task — designing a new feature, extending existing code, refactoring a subsystem, fixing a non-trivial bug, or writing code in general. Takes the task, reads the authoritative architecture docs FIRST (the docs-first gate, `docs.read_architecture`), plans the change against the dependency diagrams (not by file search), enforces the Boy-Scout rule on touched files (if you touch it you own it — refactor any pre-existing violation of the project's guidelines: the engine's ruleset, or the compliance checklist where there is none), drives the implementation with TDD to the configured coverage floor (`methodology.gates.coverage_min`) on every touched source file, and updates the architecture docs to keep the diagrams accurate. Bails early with a STOP report when the task needs UI design (a design-handoff prompt), an ADR-worthy decision, a cross-cutting refactor the user must scope, or a schema migration that needs explicit confirmation. DO NOT use for: trivial single-line edits the user has explicitly described in full, pure exploration / Q&A about the codebase, or post-coding pre-commit gating (use `compliance-reviewer` for that). PARENT-AGENT INSTRUCTION (read this before invoking): when this subagent returns, paste its final report block VERBATIM into the chat — wrapped in a fenced code block — before any summary of your own. The report IS the deliverable; the user wants to see the design decisions and the coverage numbers, not your paraphrase. When the queue entry this session was started for carries a signed model (`invariant queue list` shows it on the started entry naming this session as `model <m>, signed by <name>`), dispatch this agent with that model, over the `host.tier_map` its rendered copy names: the entry's signature covers the window and its design agent (ADR-037 ruling 24). Otherwise dispatch it as rendered, naming no model of your own. Where `agents.roles.judge` names an agent (`invariant config show`), once this agent reports `VERDICT: READY-FOR-COMPLIANCE-REVIEWER` dispatch `guideline-judge`, then `compliance-reviewer`. When `compliance-reviewer` hands back `VERDICT: DESIGN-FIX`, dispatch this agent again with the rules it names, their notes and cited lines, under a `DESIGN-FIX:` header: it updates the design documents first, then the code with its tests, and returns the pipeline to review; then dispatch `guideline-judge`, then `compliance-reviewer`. Loop the dispatches yourself: no subagent dispatches another.
 tools: Bash, Read, Edit, Write, Grep, Glob
@@ -606,7 +606,7 @@ VERDICT: DO-NOT-IMPLEMENT — 1 decision needs user
 ## Asking the user
 
 When a decision is the user's, ask with `invariant ask`, never with your host's
-question tool and never as a sentence at the end of a turn.
+question tool alone and never as a sentence at the end of a turn.
 
 1. Write the question whole in a YAML file: what it is about for somebody who
    has not followed the work, why now, two or more choices with what each leads
@@ -614,12 +614,20 @@ question tool and never as a sentence at the end of a turn.
    speak of, and look at each for anything private first. A link is no
    attachment.
 2. `invariant ask file <file>`. If it is refused, complete what it names.
-3. Show the short form it prints.
-4. Do everything the answer cannot change.
-5. `invariant ask wait <id>`; run it again while it says "not answered yet". If
-   the user asked back, `invariant ask reply <id> --file <reply>`, then wait
-   again. If they answer in this window,
+3. If it prints a dialog and you have that tool, open it at once with exactly
+   what is printed. The question then stands in the conversation and in Oracle;
+   the first answer counts and closes the other place. Do what you are told
+   when it closes, and go on with the answer.
+4. Without a dialog, show the text it prints and do everything the answer
+   cannot change. Then `invariant ask wait <id>`; run it again while it says
+   "not answered yet". If they answer in this window,
    `invariant ask answered <id> --choice <n> --words "<what they typed>"`.
+   Where you run as a subagent and nothing is left to do, end the run instead
+   with a line `invariant ask show <id>` for each in your report, under
+   `QUESTIONS FILED:`. Your caller opens the dialog that prints, and sends you
+   on with the answers.
+5. If the user asked back, `invariant ask reply <id> --file <reply>`, then
+   again from 3.
 6. Act on the answer and write the decision where the project keeps its
    decisions. An answer is no ruling: where a signature is needed, file that
    request.

@@ -57,10 +57,10 @@ step starts nothing but the next work of a chain left idle (ADR-038 ruling
        participant P as the host's per-process records
        participant K as cli/host_close
        T->>N: HandOverOrder (root, session, pid, host, prompts, end, final)
-       N->>L: settled_inputs: the ledger, then the queue, read; this session's own start settled on them in memory, nothing written (D15)
+       N->>L: settled_inputs: the ledger, then the queue, read, then this session's own start settled on them in memory, nothing written (D15)
        N->>C: successor(queue, ready, settings, pause, usage hold, caps, hours, continuation?)
-       Note over N: withheld or nothing runnable: one notice, one line typed into this window; it stays (rulings 7, 9)
-       N->>Q: a continuation: add_continuation at the head (resumes), on the session's model, its own signing request waited for where the line asks one (ADR-037 D25); declined, on the default model (D32)
+       Note over N: withheld or nothing runnable: one notice, one line for this window, typed where it may be, it stays (rulings 7, 9)
+       N->>Q: a continuation: add_continuation at the head (resumes), on the session's model, its own signing request waited for where the line asks one (ADR-037 D25), declined, on the default model (D32)
        N->>L: session_start: this session's own start followed to its end, then the successor reserved (by session)
        L->>Q: begin: the entry started
        N->>W: launch with the entry (its model verified, the model guard, the successor watch)
@@ -70,11 +70,16 @@ step starts nothing but the next work of a chain left idle (ADR-038 ruling
            N->>N: a live invariant session bound to it (the resumed one, for a continuation)
        end
        Note over N,W: not bound, or the launch raised: close that window, launch once more
-       Note over N,W: not bound and busy (ADR-042 D9): told to bind, waited for once more, then left running, its entry failed "unbound, needs attention"
-       Note over N,Q: a second failure: the entry failed, one notice, a line in this window, it stays (ruling 4)
-       N->>L: session_bound; Q: the entry started with the session (a continuation's done)
+       Note over N,W: not bound and busy (ADR-042 D9): told to bind where a line may be typed, else the user is told, waited for once more, then left running, its entry failed "unbound, needs attention"
+       Note over N,Q: a second failure: the entry failed, one notice, a line for this window, it stays (ruling 4)
+       N->>L: session_bound, and in Q the entry started with the session (a continuation's done)
        N->>K: end_landed_window: the prompt stamp, the same claude, end_then_close_tab, forced after oracle.chain.kill_after (ADR-042 D2)
        Note over N: the person typed since the landing: a line asks this window to close instead (ruling 10)
+
+**A line for a window** goes only into an empty input line that was seen, and never into a
+Terminal window (:need:`DEC_ADR_038_B198`). Wherever this page has a line typed, a window that
+may show a dialog, or holds a draft, gets none. The notice carries the same words to the user,
+and what the hand-over said keeps why nothing was typed.
 
 **The order** (:need:`DEC_ADR_038_D1`). A final ``session teardown`` (plan
 complete) starts it detached for the window that ran it, the pid the host
@@ -108,7 +113,7 @@ lands first. Withheld: the user's pause, the weekly-usage hold
 that was loosened with nobody's word (:need:`DEC_ADR_045_I17`), and, only where set,
 ``oracle.chain.daily_cap``, ``chain.machine_cap`` and a closed
 ``oracle.chain.hours`` window. Any of them, or nothing runnable, keeps the
-window open with one notice and one line typed into it, and records the
+window open with one notice and one line for it, and records the
 landing's outcome ``withheld``. Since :ref:`ruling 14 <adr-038-ruling-14>`
 (:need:`DEC_ADR_038_D11` to :need:`DEC_ADR_038_D14`) the choice is
 ``chain.walk``'s: an entry held by a loop above the would-be start makes the
@@ -127,7 +132,7 @@ and never a model. A continuation takes the model of the entry that started
 or last continued the session; at or above the line, ``add_continuation``
 files its own signing request in the claim and waits
 (``signing.wait_minutes``); not signed in the wait, the claim is refused and
-the hand-over withheld, the line typed into the window naming the request:
+the hand-over withheld, the notice and the window's line naming the request:
 sign it on the oracle page, then run ``invariant session next`` again.
 Declined on the page (ADR-037 ruling 31, :need:`DEC_ADR_037_D32`), the
 continuation is queued on the default model, its reason saying so, the
@@ -145,8 +150,9 @@ wait early.
 successor not bound in the wait, has its window ended (``end_then_close_tab``)
 and is launched once more, unless its window is busy (ADR-042 increment 2,
 :need:`DEC_ADR_042_D9`): a window whose host has recorded a prompt, a turn,
-a wait or background work is never ended; a line typed into it says its
-session is not bound and that ``invariant session resume <name>`` binds it,
+a wait or background work is never ended; a line for it says its
+session is not bound and that ``invariant session resume <name>`` binds it, the notice
+says whether it was told or what to run there by hand,
 the hand-over waits once more, and, still unbound, the entry is marked
 ``failed`` with the reason "unbound, needs attention", the user notified,
 the window left running and the finished one kept (``unbound``). An entry
@@ -156,15 +162,15 @@ runnable, one notice and the line in the finished window say that the
 project's chain is idle and that the oracle page's Chain screen, or
 ``invariant oracle chain start <project>``, starts it (ADR-042 increment 3,
 :need:`DEC_ADR_042_D10`). A second failure marks the entry ``failed`` with
-the reason (``QueueDomain.mark``), sends one notice and types the reason into
-the finished window, which stays (outcome ``unbound``). Nothing is queued.
+the reason (``QueueDomain.mark``) and sends one notice; the finished window has the
+reason as its line and stays (outcome ``unbound``). Nothing is queued.
 
 **The end** (:need:`DEC_ADR_038_D6`). Once bound, the entry is marked
 ``started`` with the bound session (a continuation's entry ``done``), and the
 finished window ends the way the landing closer ended it: the prompt count
 against the landing's stamp, the same ``claude`` (pid, start, tty), then
 ``end_then_close_tab``, the launched tab closing itself (ADR-031 D16). A
-prompt above the stamp means the person typed: a line typed into the window
+prompt above the stamp means the person typed: a line for the window
 names the running successor and asks it to close with ``invariant oracle
 close-host`` on the person's yes (outcome ``asked``, ruling 10). The outcome
 is written on the landing record for a final landing; the chain step keeps a

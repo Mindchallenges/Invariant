@@ -126,6 +126,8 @@ Decisions
 - :need:`I26 <DEC_ADR_045_I26>`: ADR-045 increment 26: inspections, leftovers, a new conversation, a task added words first, the week's budget, and the line that splits
 - :need:`I27 <DEC_ADR_045_I27>`: ADR-045 increment 27: a table that names every old thing's new place, the list shown on the phone and answered there, then the swap in one change
 - :need:`B236 <DEC_ADR_045_B236>`: BUG_236: a filed question has its way to it on today's page, and the host's own dialog is refused only where an alert reaches the user
+- :need:`B236B <DEC_ADR_045_B236B>`: BUG_236: a filed question stands in the host's dialog and in Oracle at once; the first answer counts and closes the other
+- :need:`B236C <DEC_ADR_045_B236C>`: BUG_236: an open dialog is closed by the hook that waits beside it, and no key is typed
 - :need:`B237 <DEC_ADR_045_B237>`: BUG_237: a question is told once a device received its notice; the Mac's banner shows it once and counts only where no device is paired
 
 .. toctree::
@@ -142,6 +144,7 @@ Decisions
    ADR-045/I21
    ADR-045/I26
    ADR-045/B236
+   ADR-045/B236B
 
 .. _adr-045-increments:
 

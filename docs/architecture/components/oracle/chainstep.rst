@@ -132,8 +132,13 @@
    Every followed start's end passes one place, which tells whoever listens
    (``ended``, the CLI fills it with ``oracle/history``) before the ledger is
    written (:need:`DEC_ADR_045_I5`). ``type_line`` is the one way the watcher's
-   steps type into a window. A session that waits on its own question is passed
-   over by the health check (:need:`DEC_ADR_045_I8`).
+   steps type into a window; the hand it is given types only into an empty input
+   line it has seen, and says why where it did not. Before a line of the chain's the
+   project is looked at once more (``ChainHands.look``), and a window that waits on the
+   user by then gets nothing. A session that waits on the
+   user is passed over by the health check: a question it filed
+   (:need:`DEC_ADR_045_I8`), an open dialog, or a latest report that says so
+   (:need:`DEC_ADR_038_B198`).
 
    **Never does:** write a project's record (the CLI's ``ChainHands`` do,
    through ``domains/queue``); open a window itself; type into or close one

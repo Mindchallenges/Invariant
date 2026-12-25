@@ -1,0 +1,32 @@
+
+
+⏺ Declined to answer Claude's questions:
+  ⎿  · Which layout? (Wide / Narrow)
+
+❯ LAB-TWO
+
+⏺ Declined to answer Claude's questions:
+  ⎿  · Which layout? (Wide / Narrow)
+     · Which parts? (Wide / Narrow)
+
+❯ LAB-LATE
+
+──────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Layout
+
+  Which layout?
+    1. Wide
+       Uses the whole width
+    2. Narrow
+       Keeps to one column
+    3. Type something else
+
+
+  Send or clear your message to answer · ctrl+s to stash
+
+─────────────────────────────────────────────────────────────────────────── BUG_198-Q412 ─
+❯ Health check from the oracle: are you still making progress, and are all running tasks
+  working? Reply with invariant session report --outcome working|stuck --note '<one
+  line>'.
+──────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on

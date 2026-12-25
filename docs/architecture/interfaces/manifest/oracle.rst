@@ -144,7 +144,8 @@ change applies from the next one.
 :need:`DEC_ADR_038_I2`\ **).** ``health_after`` is the seconds, a whole number
 of at least 1 (default 14400, four hours), a live session may run since its
 window started, or since its last health check, before the oracle types one
-health check into its window; ``health_reply`` is the seconds, a whole number
+health check into its window, which it does only where the session does not wait
+on the user (:need:`DEC_ADR_038_B198`); ``health_reply`` is the seconds, a whole number
 of at least 1 (default 900), the check waits for the session's ``session
 report`` before it notifies the user. A boolean, zero, a negative number,
 a fraction or text is refused at load. The chain step reads them per project
@@ -241,9 +242,11 @@ Questions to the user (ADR-045)
        voice_hours: [8, 21]   # whole local hours; null: at any hour
 
 What becomes of a question an agent asks (:need:`DEC_ADR_045_D18`, :need:`DEC_ADR_045_D19`,
-:need:`DEC_ADR_045_D22`, :need:`DEC_ADR_045_D23`). ``where: oracle`` leaves one line in the window,
-"A question waits for you in Oracle."; ``window_first`` holds the notice back for
-``window_minutes``. ``incomplete: mark`` shows a question that leaves out what the user needs, with
+:need:`DEC_ADR_045_D22`, :need:`DEC_ADR_045_D23`). Under ``where: both`` it stands in the conversation's own dialog and in
+Oracle at once, and the first answer closes the other (:need:`DEC_ADR_045_B236B`). ``oracle`` keeps
+the dialog from opening where an alert reaches the user, and leaves one line in the window, "A
+question waits for you in Oracle."; where none does, the window asks all the same;
+``window_first`` opens the dialog at once and holds the notice back for ``window_minutes``. ``incomplete: mark`` shows a question that leaves out what the user needs, with
 what is missing named, instead of sending it back to its agent. After ``keep_days`` a question that is
 over is deleted with everything sent for it. The three ``voice_*`` keys say when a question nobody
 answered is offered aloud, with one alert more (:need:`DEC_ADR_045_I11`): under ``standstill`` once its

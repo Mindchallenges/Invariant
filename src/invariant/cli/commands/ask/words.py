@@ -7,6 +7,7 @@ run next. What the user is shown is the question's own form
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
@@ -18,20 +19,54 @@ PathOf = Callable[[str, str], str]
 Where = Mapping[str, str]
 
 
-def filed_lines(questions: Sequence[Any], shown: Sequence[str], notes: Sequence[str]) -> str:
-    """What stands after filing: each question as the window shows it, and
-    what to do next."""
-    lines = []
-    for one, form in zip(questions, shown, strict=True):
-        lines += [f"Filed as {one.id}. Show your user this:", "", form, ""]
-        if one.lacks:
-            lines += ["It is shown as not complete: " + "; ".join(
-                f"{lack['part']} {lack['says']}" for lack in one.lacks), ""]
-    lines += [f"note: {note}" for note in notes]
+def filed_lines(questions: Sequence[Any], shown: Sequence[str], notes: Sequence[str],
+                dialogs: Any) -> str:
+    """What stands after filing: the dialog to open, each question as the window
+    shows it, and what to do next."""
     ids = " ".join(one.id for one in questions)
-    lines.append("Go on with everything the answer cannot change, then run: "
-                 f"invariant ask wait {ids}")
-    return "\n".join(lines)
+    lines = [*(f"Filed as {one.id}." for one in questions), *(
+        f"{one.id} is shown as not complete: " + "; ".join(
+            f"{lack['part']} {lack['says']}" for lack in one.lacks)
+        for one in questions if one.lacks), *(f"note: {note}" for note in notes)]
+    forms = [part for form in shown for part in ("", form)]
+    asks = dialog_lines(questions, dialogs)
+    go_on = f"Go on with everything the answer cannot change, then run: invariant ask wait {ids}"
+    if not asks:
+        return "\n".join([*lines, "Show your user this:", *forms, "", go_on])
+    if dialogs.after_the_form:
+        return "\n".join([*lines, "Show your user this first:", *forms, "", *asks,
+                          f"Without that tool: {go_on[0].lower()}{go_on[1:]}"])
+    return "\n".join([*lines, *asks, "Without that tool, show your user this instead:", *forms,
+                      "", go_on])
+
+
+def dialog_lines(questions: Sequence[Any], dialogs: Any) -> list[str]:
+    """How the host's own dialog asks the questions, beside Oracle; none where it cannot."""
+    if not dialogs.calls:
+        return []
+    left = [one.id for one in questions if one.id not in dialogs.asks]
+    calls = "this" if len(dialogs.calls) == 1 else "these, one after the other"
+    return [
+        f"Ask it now with your tool {dialogs.tool}, with exactly {calls}, and change no word:",
+        "", *(json.dumps(call, ensure_ascii=False) for call in dialogs.calls), "",
+        ("The question then stands in this dialog and in Oracle. The first answer counts and "
+         "closes the other place, and you are told what to do."),
+        *([(f"Show your user the text of the rest, since no dialog holds {', '.join(left)}, and "
+            f"wait for it: invariant ask wait {' '.join(left)}")] if left else [])]
+
+
+def replied_lines(one: Any, again: Sequence[Any], owed: Sequence[Any], dialogs: Any) -> str:
+    """What stands after a reply: another one that is owed first, else the dialog that
+    asks again what was filed together and is still open."""
+    ids = " ".join(each.id for each in again) or one.id
+    if owed:
+        asked = "; ".join(f"“{each.question}”" for each in owed)
+        return "\n".join([
+            ("Your user has the reply. They ask back about another one filed with it, and wait "
+             f"for that: {asked}"), f"invariant ask wait {' '.join(each.id for each in owed)}"])
+    return "\n".join(["Your user has the reply.",
+                      *(dialog_lines(again, dialogs) if dialogs is not None else ()),
+                      f"Without that, wait again: invariant ask wait {ids}"])
 
 
 def news_lines(news: Any, path_of: PathOf, where: Where) -> str:

@@ -1,0 +1,167 @@
+ADR-038: nothing is typed over a question
+=========================================
+
+.. dec:: BUG_198: the oracle types a line of its own only into an empty input line it has seen
+   :id: DEC_ADR_038_B198
+   :status: accepted
+   :part_of: DEC_ADR_038
+   :amends: DEC_ADR_038_D8, DEC_ADR_038_D9, DEC_ADR_042_D9, DEC_ADR_046_D14, DEC_ADR_045_I8
+   :affects: COMP_HOSTS_CLAUDE_CODE_LINE, COMP_HOSTS_TMUX, COMP_HOSTS_CLAUDE_CODE_LAUNCH, COMP_CLI_MAIN, COMP_CLI_SESSION_NEXT, COMP_ORACLE_CHAINSTEP
+
+   The health check was typed into open question dialogs and taken as the user's answer. It
+   looked at the clock alone. A line of the oracle's own must never pass for the user's word.
+
+   - **The screen has to say that a line may be typed.** It is not enough that no dialog was
+     recognised, since the host draws its dialogs anew (:need:`BUG_245`). Three things have to
+     be seen, and any other screen is refused:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 26 74
+
+        * - Where
+          - What has to stand there
+        * - the input line
+          - nothing at all; a hint Claude Code wrote there counts as text
+        * - right above it
+          - Claude's own line of being at rest or at work: "✻ Worked for 3s · done <time>",
+            "✻ Waiting for 1 background agent to finish", or "✽ Mustering… (4s)" with its tip.
+            Between the two stand blanks and two known hints at most, the effort and the one
+            about pasting deleted text
+        * - right under it
+          - the line with the mode, "⏸ manual mode on" and its like, with nothing after it but
+            the words Claude Code was seen to write there. Before it at most the status line
+            invariant installs, after it at most the list of background agents, and that only
+            where the mode says "↓ to manage"
+
+     So a conversation may hold boxes, tables, numbered lists and questions as it likes: they
+     stand above Claude's own line, and a dialog takes that line's place.
+   - **The look is at the one place the oracle's own lines are typed.** ``hosts/claude_code_line``
+     stands in front of the typers (``patterns.rst#gof.proxy``), and the CLI hands out nothing
+     else for a line of the oracle's own. So the health check, the waiting window's line, the
+     line about shared files, the pointer to an answered question and the hand-over's lines are
+     all held back by the same look. What a person sends from the page keeps its own
+     (:need:`DEC_ADR_029_D6`). ``Hands`` and ``Screens``, what the proxy asks of the typer and
+     the reader behind it, are two roles and no pattern of the catalogue: the typers and readers
+     were there with these operations, so nothing is adapted, and the CLI picks them, so they are
+     no strategies either.
+   - **A second sign beside the screen.** Right before a line of the chain's is typed, its project
+     is scanned once more, through the look the chain already has. Where the window waits on the
+     user by then, by the hooks' note or by Claude Code's own status, nothing is typed whatever
+     the screen shows. A window that cannot be found again counts as one that waits.
+   - **What is typed:**
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 46 54
+
+        * - The window
+          - What is typed
+        * - all three are seen, in tmux
+          - the line, then a Return
+        * - any window in Terminal
+          - nothing
+        * - a dialog, a permission prompt, a menu, known or not
+          - nothing
+        * - a screen that cannot be read, or that says none of this
+          - nothing
+        * - anything in the input line, whoever wrote it
+          - nothing
+        * - something else is drawn before the text goes out
+          - nothing
+        * - a dialog opens after the text went out
+          - the text may stand there; the Return is not sent
+
+   - **A dialog that opens in between.** tmux sends the text only while the cursor still stands
+     in the empty input line that was seen, asked and done in one call of tmux. The text goes
+     without its Return. The screen is read again, and the Return follows only once the line
+     itself stands in the input line, with Claude's own line above it.
+   - **What stays open, as measured.**
+
+     - For about ten milliseconds after a dialog opened, tmux has not drawn it yet and the text
+       can still go in. No Return follows. But in a question with several choices the text alone
+       ticks "Type something else" with the line in it, and in one with a single choice it stands
+       there. The user is told, and sends it only by going on without taking it out. In the
+       ``/model`` menu and in a permission prompt the text chose nothing.
+     - Between the second look and the Return lie two calls of tmux, about 20 milliseconds. There
+       Claude Code 2.1.358 holds a dialog back by itself: with text in the input line it opens
+       the dialog above it and says "Send or clear your message to answer", and a Return then
+       sends the message and answers nothing.
+     - A dialog that leaves Claude's own line right above an empty input line, and stands above
+       that line without an edge across the whole window, looks like the conversation.
+     - Of Claude's own lines the form is known, not the words. A dialog is taken for them that is
+       drawn as "✽ words…", as a line "⎿  Tip: words" without a question mark right under one, or
+       as an agent's row with its time and its tokens under "⏺ main".
+       So is one drawn like the line at rest, "✻ <word> for 3" and then no question mark.
+     - None of these was seen. For a line of the chain's the second sign is what is left there.
+       The hand-over's lines into the finished window and the pointer to an answer have the look
+       at the screen alone: the pointer goes by the scan of its own tick, and only the line that
+       tells a window to bind looks at the hooks' note first.
+   - **Nothing is typed into Terminal.** Its ``do script`` ends every text with a Return, so
+     there a line cannot be looked at before it is sent, and a dialog that opened in that moment
+     would be answered. On macOS 15.7 nothing is lost by it: the script that types there does
+     not compile ("Can't set line", -10003), so there no such line reaches a Terminal window. The
+     user is told, as for every window that could not be asked. A window invariant opens runs in
+     tmux unless ``host.launch`` says otherwise.
+   - **As measured** on Claude Code 2.1.358 on 2026-12-26, in a tmux server of its own with a
+     home of its own and a stand-in for the model's API. The screens are kept as
+     ``tests/fixtures/claude_screens``:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 50 50
+
+        * - What was done
+          - What Claude Code did
+        * - a text without a Return into a question with one choice
+          - it stood in "Type something else", and the last line said "enter to submit"
+        * - the same into a question with several choices
+          - it stood there too, and its box was ticked
+        * - the same into the ``/model`` menu, also with digits and beginning with "s"
+          - nothing changed
+        * - the same into a permission prompt, also with digits
+          - it stood in an input line under the prompt; nothing was answered
+        * - each of these as a paste instead of keys
+          - the same
+        * - text stands in the input line and a dialog of any of these kinds opens
+          - the dialog stands above the input line and waits; a Return sends the text as a
+            message and answers nothing
+        * - a question opened 26 times, the text sent 0 to 100 ms after the model asked it
+          - at 0, 4 and 8 ms the text went into the dialog; from 12 ms on tmux held it back
+        * - the finished typer, started 22 times around the opening of such a question
+          - 4 times it was done before; 4 times the text went out and no Return followed, 3 of
+            them into the dialog; 5 times tmux held the text back; 9 times the first look saw
+            the dialog. The question was answered in none
+        * - a line of 800 characters or more
+          - shown as "[Pasted text #1]", so the second look does not find it and no Return
+            is sent. No line of the oracle's own is that long
+
+   - **The health check waits** while the scan shows that the session waits on the user: a
+     question it filed, a dialog, or a latest report that says ``needs-user``, ``stuck`` or
+     ``blocked``. It does not ask again while that report is the latest. Its hours begin anew
+     once the dialog is closed or another report is there. Nothing more is said of it: a dialog
+     and such a report have an alert of their own.
+   - **What the user is told** where the scan showed nothing and the look refused: one notice, as
+     for every check that could not be asked, with the reason in words and when the session was
+     last active, and the next check comes after its hours. A waiting window's line says so once
+     and names the command. A line about shared files is heard at the session's next turn. A
+     pointer to an answer is tried again each minute. A hand-over says that a window was told
+     only once the line was typed, and else what to run there. Where tmux did not say what became
+     of a text, the notice says that it may stand there.
+   - **What this costs.** These ordinary windows are not asked, and the user is told:
+
+     - one with anything in its input line: a draft, a suggestion Claude Code wrote there, its
+       ``Try "…"`` hint, or "Press up to edit queued messages";
+     - one that does not say it is at rest or at work: nothing was asked in it yet, it was just
+       cleared or compacted, its last turn was broken off, a dialog in it was declined, or a slash
+       command came last;
+     - one with the help or the shell mode open, or with a status line that is not invariant's;
+     - one that shows more than was recorded: a list of tasks under Claude's own line, a tip over
+       two lines or with a question mark, more agents than the list has rows, or another mode or
+       another word beside it, as for skipped permissions.
+
+     A silent session whose user answered in its window and that never reports again is not asked
+     either; its stall is still said.
+   - *Not chosen:* a list of what dialogs look like, which fails at the next one; asking the
+     hooks alone, since a prompt they did not note is open all the same; clearing the text that
+     was left, which is a key into a window that shows a dialog.

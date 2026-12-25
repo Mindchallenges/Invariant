@@ -548,12 +548,12 @@ class TestInitAsks:
     def test_the_dry_run_lists_no_install_unless_asked(self, repo, capsys):
         code, text = run(capsys, "init", "--home", "repo", "--ecosystem", "python", "--dry-run")
         assert code == 0, text
-        assert "install 7 hook shims" not in text
+        assert "install 8 hook shims" not in text
         assert "invariant hooks install" in text
         code, text = run(
             capsys, "init", "--home", "repo", "--ecosystem", "python", "--dry-run", "--host-install"
         )
-        assert "install 7 hook shims" in text
+        assert "install 8 hook shims" in text
 
     @pytest.mark.parametrize(("answer", "installed"), [("yes", True), ("no", False), ("", False)])
     def test_an_interactive_init_asks_with_default_no(

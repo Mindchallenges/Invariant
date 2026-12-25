@@ -33,7 +33,8 @@
    :need:`DEC_ADR_042_I2`): at the end of the bind wait, ``busy_window``
    judges the successor's attention record (``HandOverHands.busy``, through
    ``HandOverParts.activity`` and ``host_of``); a busy window is told to
-   bind (``HandOverHands.nudge``, typed through the ``type`` hand), waited
+   bind (``HandOverHands.nudge``, typed through the ``type`` hand; the notice says it
+   was told only once it was, :need:`DEC_ADR_038_B198`), waited
    for once more, and, still unbound, left running with its entry failed
    ``ATTENTION_REASON``; only an idle window is closed and launched again.
    Since increment 3 (BUG_191, :need:`DEC_ADR_042_D10`,

@@ -57,6 +57,7 @@ What a rule asks, how the house rules are judged, and who is asked which ways pa
            CSETPROOF["settings_landing, settings_edit, settings_lines (ADR-045 I17)"]
            CACCEPTED["accepted: the Mac's own file, last accepted (ADR-045 I17)"]
            CQUESTION["questions: the record, its states (ADR-045 I8)"]
+           CDIALOGS["dialogs: a question in a host's own dialog (BUG_236)"]
            CQSTORE["questionstore: where questions are kept (ADR-045 I8)"]
            CROUTES["routes (ADR-044 D1): the ways past a block, Returns, Case, Choices"]
            CBLOCKED["blocked (ADR-044 D12): what stopped, as cases"]
@@ -126,6 +127,8 @@ What a rule asks, how the house rules are judged, and who is asked which ways pa
        RULES -- "coverage_by_ecosystem, last_tests, by_owner, asked: whose evidence judges a file (ADR-045 I3)" --> CSUITES
        RULES -- "questions.settled: settled, standing (ADR-045 I8)" --> CQUESTION
        RULES -- "questions.settled: question_store (ADR-045 I8)" --> CQSTORE
+       RULES -- "questions.filed: filed, standing (BUG_236)" --> CDIALOGS
+       CDIALOGS -- "Question, its states" --> CQUESTION
        RULES -- "config.rulings_by_user: is_config_file, changed_rulings; changed_ruled over the ruleset and catalogue (ADR-032 inc 2); is_user_config, changed_signing (ADR-037 inc 2)" --> CRULINGS
        RULES -- "config.changes_signed, config.rulings_by_user: Landing, judged; refused (ADR-045 I17)" --> CSETPROOF
        RULES -- "FILE: the list no edit writes" --> CACCEPTED

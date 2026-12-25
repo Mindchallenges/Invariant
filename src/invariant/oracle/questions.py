@@ -211,7 +211,7 @@ def _open(question: Filed) -> contract.OpenAnswer | None:
                                (best.answer or "") if best else "", best.why if best else "")
 
 
-def _answer(question: Filed, now: float) -> contract.Answered | None:
+def _answer(question: Filed, now: float, stays: bool) -> contract.Answered | None:
     given = question.answer
     if given is None:
         return None
@@ -220,6 +220,8 @@ def _answer(question: Filed, now: float) -> contract.Answered | None:
         given.choices, given.words, given.files, ANSWERED_WHERE.get(given.channel, "Answered"),
         given.at, until if now <= until else None,
         "The agent has it and goes on." if question.state == READ
+        else "Kept. If its dialog is still open in the conversation on the Mac, close it there: "
+        "then the agent reads this." if stays
         else "Kept. The agent reads it when it is back.")
 
 
@@ -338,7 +340,8 @@ class QuestionPage:
             later=tuple(contract.Reminder(when, words)  # type: ignore[arg-type]
                         for when, (_at, words) in reminders(now, self.zone).items()),
             put_off=put_off_says(one.until, now, self.zone) if one.state == PUT_OFF else None,
-            answer=_answer(one, now), taken_back=one.reason if one.state == TAKEN_BACK else None,
+            answer=_answer(one, now, self.steps.dialog_stays(one)),
+            taken_back=one.reason if one.state == TAKEN_BACK else None,
             speaking=contract.Speaking(why_not is None, why_not, one.language),
             technical=(Detail("Question", one.id), Detail("Task", one.session),
                        Detail("Project", one.project)),

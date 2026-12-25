@@ -1,0 +1,37 @@
+Bugs from BUG_236
+=================
+
+.. bug:: A question of an agent cannot be answered by tapping, in the conversation or on today's page
+   :id: BUG_236
+   :status: fixed
+   :severity: high
+   :priority: high
+   :area: oracle/panel,core/rules,hosts/claude_code
+   :affects: COMP_ORACLE_PANEL,COMP_CORE_RULES,COMP_HOSTS_CLAUDE_CODE,COMP_CLI_QUESTION_DESK
+   :residue: Owed: a look on the phone. With alerts on, a notice opens the question, and an answer there closes the dialog in a conversation started after 2026-12-25. Seen in a real window on 2026-12-26: a tap in the dialog was kept and closed the question in Oracle. Every other managed project has the hook\; its agents' copies are still of an older version.
+
+   **Symptom:** The user cannot answer an agent's question by tapping, neither in its conversation nor on the page they open. Reported by the user on 2026-12-25: "Claude Code cannot ask me interactive questions, and it says that it's blocked by tool, and I don't see a proper question in Oracle, so I have to just write the answers each time."
+
+   **What is so today:** (1) ``questions.filed`` refuses the host's own question dialog as soon as a device is paired and the app is built, whether or not the user can really be reached. (2) Today's page, which the address and the home-screen icon open, has a card for such a question that only says "Answer it in the new app, or in its Claude window." with no button that opens it. (3) No setting brings the dialog back: ``oracle.questions.where: window_first`` moves only the showing. (4) In the conversation the question is text, answered by typing.
+
+   **Expected:** Whoever is asked can always tap an answer in at least one place they are looking at, and every place that names a question opens it.
+
+   **Repro:** With a paired device, let an agent ask with its host's dialog: it is refused. File the question instead and open the page at its plain address: the card has no way to the question.
+
+   **Seen:** of the ten questions filed between 2026-12-24 22:39 and 2026-12-25 02:05 whose records were read, none was answered in the app or opened on a phone; those that were answered were answered in the conversation.
+
+   **Affected:** :need:`COMP_ORACLE_PANEL`, :need:`COMP_CORE_RULES`, :need:`COMP_HOSTS_CLAUDE_CODE`, :need:`COMP_CLI_QUESTION_DESK`
+
+   **Since:** the first landing of :need:`IDEA_097`, 2026-12-24 (:need:`DEC_ADR_045_D18`).
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'Repro proof: tests/test_bug_236_237_reaching_the_user.py, red before the fix'
+        forced: false
+        evidence: 1a8b7841e5c4a64d04ad572ac4a26940f7cda8bd
+      - from: reproduced
+        to: fixed
+        reason: 'Both landings are in: 07816b1 (today''s page opens a filed question, lost alerts are said) and df756a0 (the question stands in its dialog and in Oracle, the first answer counts)'
+        forced: false
+        evidence: df756a0416d9f73e91cfb6814b3bbb9d080eb689

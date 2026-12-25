@@ -54,6 +54,12 @@ class Ports:
     #: A question as its window shows it: in short, or whole with no page.
     form: Callable[[Any], str]
     whole: Callable[[Any], str]
+    #: The calls of the host's own question tool that ask some questions, with its name,
+    #: the ids they ask, and whether the window shows the whole text first.
+    dialogs: Callable[[Sequence[Any]], Any]
+    #: What was filed with a question and is still open: those a dialog may ask again,
+    #: and those the user asked back about, which wait for a reply first.
+    again: Callable[[Any], tuple[Sequence[Any], Sequence[Any]]]
     #: The text of a page of the project's documents.
     page: Callable[[str, str | None], bytes]
     #: Where a file of a question is.
@@ -95,10 +101,13 @@ def _file(args: Any, ports: Ports) -> int:
     done = ports.steps.file(ports.entries(_yaml(args.file)), ports.asker(),
                             _sources(args.file, ports))
     shown = [ports.form(one) for one in done.questions]
+    dialogs = ports.dialogs(done.questions)
     payload = {"questions": [
         {"id": one.id, "place": one.place, "shown": form, "lacks": list(one.lacks)}
-        for one, form in zip(done.questions, shown, strict=True)], "notes": list(done.notes)}
-    return ports.emit(args, payload, words.filed_lines(done.questions, shown, done.notes))
+        for one, form in zip(done.questions, shown, strict=True)], "notes": list(done.notes),
+        "dialogs": [dict(call) for call in dialogs.calls]}
+    return ports.emit(args, payload,
+                      words.filed_lines(done.questions, shown, done.notes, dialogs))
 
 
 def _wait(args: Any, ports: Ports) -> int:
@@ -137,8 +146,9 @@ def _reply(args: Any, ports: Ports) -> int:
                           "choices and attached, as in the question's file.")
     one = ports.steps.reply(args.question, more, _sources(args.file, ports),
                             session=ports.asker().session)
-    return ports.emit(args, {"id": one.id}, "Your user has the reply. Wait again: "
-                                            f"invariant ask wait {one.id}")
+    again, owed = ports.again(one)
+    dialogs = ports.dialogs(again) if again and not owed else None
+    return ports.emit(args, {"id": one.id}, words.replied_lines(one, again, owed, dialogs))
 
 
 def _answered(args: Any, ports: Ports) -> int:
@@ -172,8 +182,10 @@ def _show(args: Any, ports: Ports) -> int:
     payload = one.to_dict()
     if one.state == "answered":
         payload.pop("answers")
-    return ports.emit(args, payload, words.show_lines(
-        one, ports.whole(one), ports.path_of, ports.where))
+    lines = [words.show_lines(one, ports.whole(one), ports.path_of, ports.where)]
+    if one.state == "open":
+        lines += words.dialog_lines([one], ports.dialogs([one]))
+    return ports.emit(args, payload, "\n".join(lines))
 
 
 # -- the parser ------------------------------------------------------------------------

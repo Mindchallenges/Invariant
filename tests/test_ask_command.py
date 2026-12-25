@@ -20,11 +20,15 @@ from test_questions_steps import Window
 
 from invariant.cli.commands import ask
 from invariant.core import questions as q
+from invariant.core.dialogs import Dialogs
 from invariant.core.errors import InvariantError
 from invariant.core.questiondraft import entries
 from invariant.core.questions import QuestionSettings
 from invariant.core.questionstore import QuestionStore
 from invariant.domains.questions import PairedDevice, Questions, TypedInWindow
+
+#: A host with no question tool of its own.
+NO_DIALOG = Dialogs("", (), (), False)
 
 
 def emit(args, payload, text="") -> int:
@@ -58,6 +62,7 @@ class Desk:
     def ports(self) -> ask.Ports:
         return ask.Ports(
             steps=self.steps, asker=lambda: BILLING, get=self.store.get,
+            dialogs=lambda _questions: NO_DIALOG, again=lambda one: ((one,), ()),
             every=lambda: self.store.shelf().questions, entries=entries,
             form=lambda one: q.short(one, where=self.where) if self.page else q.whole(
                 one, lambda sha: str(self.store.file_path(one.id, sha))),

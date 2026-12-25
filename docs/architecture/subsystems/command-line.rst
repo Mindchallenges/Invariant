@@ -29,7 +29,7 @@ What the command line calls, each arrow with what it carries:
            CASK["commands/ask: invariant ask (ADR-045 I8)"]
            CCFG["commands/config: config set, config show (ADR-045 I17)"]
            CQVERBS["commands/queue: unwait, retry, remove (ADR-045 I7)"]
-           CDESK["question_desk: a question's steps put together (ADR-045 I8)"]
+           CDESK["question_desk, dialog_desk: a question's steps, its dialog (ADR-045 I8)"]
            CALERTS["alerts_wiring: the devices' alerts put together (BUG_237)"]
            CSETWIRE["setting_wiring, setting_facts, setting_allowing (ADR-045 I17)"]
            CSIGNWIRE["signoff_wiring, signer_removal (ADR-045 I13)"]
@@ -190,6 +190,7 @@ What the command line calls, each arrow with what it carries:
        CLI -. injects the record reader, ps, SIGTERM and the Terminal tab closer from .-> CCLAUNCH
        CLI -. injects TerminalTabs into plan_launch, and the self-closing reader and tab close from .-> CCTABS
        CLI -. "injects TmuxLauncher by host.launch (LAUNCH_HOSTS), and TmuxTyper and TmuxReader in front of Terminal's (ADR-042 inc 4); TmuxProgram as the tmux entry's program (inc 7)" .-> CCTMUX
+       CLI -. "LineTyper: the oracle's own lines (BUG_198)" .-> CCLINE["host: claude_code_line"]
        CLI -- "oracle attach: TmuxPanes.named, attach with Terminal's open_window handed in (ADR-042 inc 5)" --> CCTMUX
        CLI -- "open_window, handed to tmux.attach (ADR-042 inc 5)" --> CCTABS
        CLI -. "injects TmuxPanes as the WindowProbe of ScanCache (ADR-042 inc 5)" .-> OSCAN
@@ -313,6 +314,7 @@ What the command line calls, each arrow with what it carries:
        CLI --> CSPEECH
        CDESK -- "Questions, with the scan, the settings, the witnesses" --> QUESTD
        CDESK --> CQSTORE
+       CDESK -. "handed its dialog" .-> CC
        CSETWIRE --> SETDS
        CSETWIRE --> CSET
        CSETWIRE -- "SettingsPage over the command's own pieces" --> OSET

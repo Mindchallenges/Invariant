@@ -148,6 +148,8 @@ _ASKS = {
     _SIGNOFF: ("asks for your sign-off", "Its sign-off waits for your answer."),
     ("waiting", "filed"): ("asks you", "It has a question for you."),
     ("waiting", "question"): ("asks you", "Its agent has a question for you."),
+    ("waiting", "answered"): (
+        "answered", "You answered. If its dialog is still open on the Mac, close it there."),
     ("waiting", "permission"): ("asks for your permission",
                                 "Its agent wants to do something that needs your permission."),
     ("waiting", ""): (_CALL, "Its agent waits for an answer that can only be given on the Mac."),

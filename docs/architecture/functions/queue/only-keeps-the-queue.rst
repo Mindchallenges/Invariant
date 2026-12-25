@@ -147,6 +147,38 @@ ahead (``HostView.turn_end``), the check waits until 60 s past the reset.
 Each check is recorded on the ledger's ``health``, by session, once per
 window and interval.
 
+*Where nothing is typed* (:need:`DEC_ADR_038_B198`). A session that waits on the
+user is not checked, and its hours begin anew when it no longer does: it filed a
+question that is open, its window shows a dialog, or its latest report is
+``stuck``, ``blocked`` or ``needs-user``. For every other window the screen
+decides, for this line and for each line of the oracle's own:
+
+.. mermaid::
+
+   sequenceDiagram
+       participant S as chainstep
+       participant L as claude_code_line
+       participant W as the window
+       S->>S: look at the project once more: a window that waits on the user gets nothing
+       S->>L: type(tty, line), under the tab's typist lock
+       L->>W: read the screen
+       alt it does not say that a line may be typed
+           L-->>S: nothing was typed, and why
+       else an empty input line, Claude's own lines above and under it
+           L->>W: the text, without a Return, only while that line stands there empty
+           L->>W: read the screen again
+           alt the line stands in the input line, Claude's own lines around it
+               L->>W: Return
+               L-->>S: typed
+           else anything else
+               L-->>S: the line was not sent, and why
+           end
+       end
+       S->>S: not typed: one notice with the reason, but none for a health check the look at the project held back
+
+A Terminal tab takes no text without a Return, so nothing is typed there and the
+notice says why.
+
 **The crashed window** (:need:`DEC_ADR_038_D10`, :ref:`ruling 15
 <adr-038-ruling-15>`). A followed start whose session is live must have a
 window. Each tick ``startsession.job_window`` reads the ``assess`` document

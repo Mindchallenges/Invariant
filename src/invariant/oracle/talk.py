@@ -600,6 +600,14 @@ def host_ready(host: Mapping[str, Any]) -> bool:
                            else None)
 
 
+def filed_dialog(row: Mapping[str, Any]) -> bool:
+    """Whether what stands in the row's window is the dialog of a filed question of which
+    is known how it stands, so that it is spoken of and answered where the question is."""
+    host = current_host(row) or {}
+    waiting = (host.get("attention") or {}).get("waiting") or {}
+    return bool(waiting.get("filed") and (host.get("dialog") or row.get("asks")))
+
+
 def fingerprint(row: Mapping[str, Any] | None) -> Fingerprint | None:
     """The fingerprint of a document row's live window, ``None`` without one."""
     host = live_host(row or {})
@@ -607,7 +615,8 @@ def fingerprint(row: Mapping[str, Any] | None) -> Fingerprint | None:
         return None
     record = host.get("attention") if isinstance(host.get("attention"), dict) else {}
     waiting = record.get("waiting") if isinstance(record.get("waiting"), dict) else None
-    if waiting:
+    # The dialog of a filed question is answered where the question is (DEC_ADR_045_B236B).
+    if waiting and not filed_dialog(row or {}):
         kind, since = waiting.get("kind"), waiting.get("since")
     else:
         kind, since = f"turn:{record.get('turn')}", record.get("turn_since")

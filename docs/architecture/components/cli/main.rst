@@ -31,7 +31,8 @@
    ``_handoff_launcher``, which stands in for the launcher until a plan
    names its root and then launches it with that root's;
    and the tmux typer and reader composed in front of Terminal's for the
-   chain's lines (``_real_chain_typer``) and the page's talk path
+   chain's lines (``_real_chain_typer``, which puts ``hosts/claude_code_line``'s
+   ``LineTyper``, a ``patterns.rst#gof.proxy``, before them, :need:`DEC_ADR_038_B198`) and the page's talk path
    (``_real_oracle_talk``). Since ADR-042 increment 7
    (:need:`DEC_ADR_042_I7`) a ``LaunchHost`` also names the program it needs
    on this machine (``program``: ``tmux``'s ``TmuxProgram``, handed

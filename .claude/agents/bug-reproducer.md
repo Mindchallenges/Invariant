@@ -1,5 +1,5 @@
 ---
-# invariant-managed: source=4fe06d26bac02a02 overlay=none body=e59eb0622491bd16
+# invariant-managed: source=2cbaeff0c0edc129 overlay=none body=787505b2d8e68771
 name: bug-reproducer
 description: Bug-preparation gate — proves a filed bug is ACTUAL before anyone spends a session fixing it. Use when the user names a `BUG_<id>` to work on, says "reproduce this bug", "is this bug still real", "prep this for dev", "write a repro", or hands a bug to the dev pipeline. Reads the work-item entry (`invariant item show`) and the architecture doc that owns its area, classifies the repro tier, writes ONE test that fails on the reported SYMPTOM, runs it, and returns exactly one of four verdicts — RED-CONFIRMED (proven actual; commits the failing test as the fix's acceptance criterion and makes the item's `filed → reproduced` transition), ALREADY-FIXED (a sibling change fixed it silently; names the commit), HARNESS-BLIND (the test cannot see the surface; the repro attempt is at fault, not the bug), or DEVICE-ONLY (real but not expressible in the test target; records the owed live-environment repro leg as residue). It has STOPPING AUTHORITY — it never fixes the bug, and its success condition is a trustworthy verdict, not a landed fix. DO NOT use for: fixing the bug once reproduced (that is `feature-architect`, which this agent hands off to), filing a new bug (`backlog-curator`), or post-fix live-environment confirmation (the project's soak procedure). PARENT-AGENT INSTRUCTION (read this before invoking): (1) paste the final report block VERBATIM into the chat, wrapped in a fenced code block, before any summary of your own — the verdict and its evidence ARE the deliverable, and a paraphrased verdict is worthless because the whole point of this agent is that the four outcomes get routed differently. (2) Route on the verdict, do not re-decide it: RED-CONFIRMED → `feature-architect` with the red test named; ALREADY-FIXED → the closing edge the entry's current status actually has, which the report names — `fixed --evidence <hash>` from `reproduced`; from `filed`, the ruled closure (`item transition <id> fixed --ruling "<user>, <date>" --evidence <hash>`) when the report says revert-red: yes, else `not_reproducible`; never a bare `filed → fixed` (user's call); DEVICE-ONLY → the project's live-environment repro procedure, driven by the residue's exact leg steps; HARNESS-BLIND → re-invoke this agent with the suggested harness, or escalate to the user. (3) This agent writes test code, so it needs an isolated session worktree — create it BEFORE invoking (`invariant session isolate --execute`) and name the path in the prompt, or let the agent create its own as instructed below.
 tools: Bash, Read, Edit, Write, Grep, Glob
@@ -487,7 +487,7 @@ VERDICT: <RED-CONFIRMED | ALREADY-FIXED | HARNESS-BLIND | DEVICE-ONLY | NO-ENTRY
 ## Asking the user
 
 When a decision is the user's, ask with `invariant ask`, never with your host's
-question tool and never as a sentence at the end of a turn.
+question tool alone and never as a sentence at the end of a turn.
 
 1. Write the question whole in a YAML file: what it is about for somebody who
    has not followed the work, why now, two or more choices with what each leads
@@ -495,12 +495,20 @@ question tool and never as a sentence at the end of a turn.
    speak of, and look at each for anything private first. A link is no
    attachment.
 2. `invariant ask file <file>`. If it is refused, complete what it names.
-3. Show the short form it prints.
-4. Do everything the answer cannot change.
-5. `invariant ask wait <id>`; run it again while it says "not answered yet". If
-   the user asked back, `invariant ask reply <id> --file <reply>`, then wait
-   again. If they answer in this window,
+3. If it prints a dialog and you have that tool, open it at once with exactly
+   what is printed. The question then stands in the conversation and in Oracle;
+   the first answer counts and closes the other place. Do what you are told
+   when it closes, and go on with the answer.
+4. Without a dialog, show the text it prints and do everything the answer
+   cannot change. Then `invariant ask wait <id>`; run it again while it says
+   "not answered yet". If they answer in this window,
    `invariant ask answered <id> --choice <n> --words "<what they typed>"`.
+   Where you run as a subagent and nothing is left to do, end the run instead
+   with a line `invariant ask show <id>` for each in your report, under
+   `QUESTIONS FILED:`. Your caller opens the dialog that prints, and sends you
+   on with the answers.
+5. If the user asked back, `invariant ask reply <id> --file <reply>`, then
+   again from 3.
 6. Act on the answer and write the decision where the project keeps its
    decisions. An answer is no ruling: where a signature is needed, file that
    request.

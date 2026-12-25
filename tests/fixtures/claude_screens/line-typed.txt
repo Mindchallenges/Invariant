@@ -1,0 +1,32 @@
+ ▝▝   ▝▝   /work
+
+
+❯ LAB-TABLE
+
+⏺ Title
+
+  Before
+
+  ---
+
+  After
+
+  ┌─────┬─────┐
+  │  a  │  b  │
+  ├─────┼─────┤
+  │ 1   │ 2   │
+  └─────┴─────┘
+
+  1. one
+  2. two
+
+  ▎ quoted
+
+✻ Cooked for 0s · done 1:06 AM
+
+──────────────────────────────────────────────────────────────────────────────────────────
+❯ Health check from the oracle: are you still making progress, and are all running tasks
+  working? Reply with invariant session report --outcome working|stuck --note '<one
+  line>'.
+──────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on

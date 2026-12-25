@@ -11,6 +11,8 @@ One page per module of ``hosts/``.
    claude_code_launch
    tmux
    claude_code_talk
+   claude_code_dialog
+   claude_code_line
    claude_code_usage
    claude_code_wiring
    homebrew

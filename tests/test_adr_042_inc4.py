@@ -604,9 +604,9 @@ class TestTheWindowsInvariantOpens:
 
 class TestTheTypedLinesReachATmuxWindow:
     def test_the_chains_typer_is_tmux_before_terminal(self):
-        typer = cli_main._real_chain_typer()
-        assert isinstance(typer.__self__, tmux.TmuxTyper)
-        assert isinstance(typer.__self__.fallback, launch.TerminalTyper)
+        typer = cli_main._real_chain_typer().__self__.typer    # behind its look (BUG_198)
+        assert isinstance(typer, tmux.TmuxTyper)
+        assert isinstance(typer.fallback, launch.TerminalTyper)
 
     def test_the_talk_path_types_and_reads_tmux_before_terminal(self):
         talk = cli_main._real_oracle_talk()

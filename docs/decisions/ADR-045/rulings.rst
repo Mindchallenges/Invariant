@@ -1,7 +1,7 @@
 ADR-045: Rulings
 ================
 
-All 40 are the user's, of 2026-12-22 to 2026-12-24. Rulings 16 to 25 answer the user's
+All 41 are the user's, of 2026-12-22 to 2026-12-25. Rulings 16 to 25 answer the user's
 last ask of that day: an agent that can ask a question in its window can be set
 to file it to the oracle, with everything needed to decide, so that the user is
 never forced to go to the Mac or to look into the agent's window.
@@ -105,6 +105,7 @@ the repository.
 the oracle and the window shows it in short. The first answer counts and closes
 the other place. It is a setting of each project; the other values are the
 oracle only, and the window first with the oracle after some minutes.
+*Changed by* :ref:`ruling 41 <adr-045-ruling-41>`: the window asks with its own dialog.
 
 .. _adr-045-ruling-17:
 
@@ -118,6 +119,7 @@ recommends and why, and every picture, text or page it refers to attached.
 **Ruling 18 — while it waits** the agent does everything that does not depend on
 the answer, then waits. The queue still holds: no second task starts in that
 project.
+*Changed by* :ref:`ruling 41 <adr-045-ruling-41>`: while its dialog is open it stands still.
 
 .. _adr-045-ruling-19:
 
@@ -447,6 +449,19 @@ list for all features". The four features of the app are checked from now on. Th
 may use the same parts, so the rules are a little less strict for them until the user decides
 on their own list (IDEA_069). Not chosen: a list of their own for the app's features, which the
 house rules would first have to learn; leaving the features off the list.
+
+.. _adr-045-ruling-41:
+
+**Ruling 41 — the dialog and Oracle, both at once** (2026-12-25). They had reported: "Claude Code
+cannot ask me interactive questions, and it says that it's blocked by tool, and I don't see a
+proper question in Oracle, so I have to just write the answers each time." Asked "How should an
+agent's question reach you from now on?" (question a6d17f644a09), the user wrote "go ahead with
+your recommendation.", which was the first choice: "You tap an answer in the conversation, or in
+Oracle. The first answer counts and the other place closes. While the dialog is open the agent
+stands still, also with work that does not depend on your answer." It changes
+:ref:`ruling 16 <adr-045-ruling-16>` and :ref:`ruling 18 <adr-045-ruling-18>`. Not chosen: only
+Oracle, with a button that opens it; only the dialog in the conversation. How it is built is
+:need:`DEC_ADR_045_B236B`.
 
 .. invariant: allow-privacy
 

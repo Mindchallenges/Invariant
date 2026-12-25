@@ -1,0 +1,32 @@
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 with high effort · API Usage Billing
+ ▝▝   ▝▝   /work
+
+
+❯ LAB-TABLE
+
+⏺ Title
+
+  Before
+
+  ---
+
+  After
+
+  ┌─────┬─────┐
+  │  a  │  b  │
+  ├─────┼─────┤
+  │ 1   │ 2   │
+  └─────┴─────┘
+
+  1. one
+  2. two
+
+  ▎ quoted
+
+✻ Brewed for 0s · done 5:03 AM
+                                                                        ● high · /effort
+─────────────────────────────────────────────────────────────────────────── BUG_198-Q412 ─
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts · ← for agents

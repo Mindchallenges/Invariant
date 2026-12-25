@@ -1,0 +1,32 @@
+  21. point 21 of the list
+  22. point 22 of the list
+  23. point 23 of the list
+  24. point 24 of the list
+  25. point 25 of the list
+  26. point 26 of the list
+  27. point 27 of the list
+  28. point 28 of the list
+  29. point 29 of the list
+
+  ╭────╮
+  │ ok │
+  ╰────╯
+  ══════
+
+  ┌─────┬─────┐
+  │  a  │  b  │
+  ├─────┼─────┤
+  │ 1   │ 2   │
+  └─────┴─────┘
+
+  Shall I go on?
+
+  1. Yes
+  2. No
+
+✻ Cogitated for 0s · done 2:31 AM
+
+─────────────────────────────────────────────────────────────────────────── BUG_198-Q412 ─
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

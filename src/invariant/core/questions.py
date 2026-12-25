@@ -67,9 +67,10 @@ CHANGE_SECONDS = 60.0
 #: The places an answer comes from, as they are said.
 ORACLE = "oracle"
 WINDOW = "window"
+DIALOG = "dialog"
 VOICE = "voice"
 ANSWERED_WHERE = {ORACLE: "Answered in Oracle", WINDOW: "Answered at the Mac",
-                  VOICE: "Answered by speaking"}
+                  DIALOG: "Answered at the Mac", VOICE: "Answered by speaking"}
 
 YOU = "you"
 AGENT = "agent"
@@ -273,6 +274,9 @@ class Question(_Kept):
     waiting: dict | None = None
     #: The last wait that ended in vain, as ``first`` and ``until``.
     waited: dict | None = None
+    #: The open dialog of its host that asks it: which ``call`` of the host's tool, in
+    #: which ``window``, and ``since`` when (DEC_ADR_045_B236B).
+    dialog: dict | None = None
     #: What was said outside the page: when its notice went, which answer the
     #: window was told of.
     told: dict = field(default_factory=dict)

@@ -983,6 +983,22 @@ class TestFiledQuestions:
         # What a window heard is a witness's to read, and no reader's of a row.
         assert "heard" not in json.dumps([r.to_dict() for found in rows for r in found])
 
+    def test_a_window_says_how_what_its_dialog_asks_stands_where_that_is_known(self, tmp_path):
+        """DEC_ADR_045_B236B: a conversation no task is bound to as well."""
+        index = ProjectIndex(tmp_path / "home")
+        manifest = make_project(tmp_path, "alpha")
+        index.register(manifest, "manual")
+        put_session(manifest, id="s-1", name="one", state="working", host_session_id="h-1")
+        for window in ("h-1", "h-2", "h-3"):
+            put_attention(manifest, window, pid=os.getpid(), turn="running")
+        key = str(manifest.state_root)
+        known = {(key, "h-1"): "answered", (key, "h-2"): "open", ("/other", "h-3"): "open"}
+        cache = ScanCache(dialogs=lambda: known, pid_alive=lambda _pid: True)
+        [snapshot] = scan_all(index, cache=cache)
+        hosts = [host for row in snapshot.rows for host in row.to_dict()["hosts"]]
+        assert {host["host_session_id"]: host.get("dialog", "-") for host in hosts} == {
+            "h-1": "answered", "h-2": "open", "h-3": "-"}
+
     def test_questions_that_cannot_be_read_stop_no_scan(self, tmp_path):
         def broken():
             raise StateError("no")

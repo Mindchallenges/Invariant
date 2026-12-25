@@ -143,9 +143,11 @@
 
    Every source carries one block, "Asking the user" (:need:`DEC_ADR_045_D18`,
    :need:`DEC_ADR_045_I8`): a decision that is the user's is asked with
-   ``invariant ask``, whole, never with the host's question tool and never as a
-   sentence at the end of a turn; the agent shows the short form, does what the
-   answer cannot change, and waits. An answer is no ruling: where a signature is
+   ``invariant ask``, whole, and then at once with the host's own dialog, as ``ask file``
+   spells it (:need:`DEC_ADR_045_B236B`), never with the dialog alone and never as a
+   sentence at the end of a turn. Where there is no dialog, the agent shows the short form,
+   does what the answer cannot change, and waits; a subagent with nothing left to do hands its
+   questions back to its caller, who can open the dialog. An answer is no ruling: where a signature is
    needed, that request is filed.
 
    **Never does:** compute or write the gate receipt

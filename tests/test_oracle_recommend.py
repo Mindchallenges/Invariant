@@ -29,9 +29,11 @@ from invariant.oracle.recommend import Recommendation, assess, recommend
 from invariant.oracle.scan import (
     ROW_ERROR,
     ROW_HOST,
+    ROW_SESSION,
     ROW_WORKTREE,
     STAGE_LANDED,
     STAGE_REVIEWED,
+    HostView,
     PipelineView,
     ProjectSnapshot,
     Row,
@@ -588,3 +590,16 @@ class TestAttachIsUnique:
         row.adopt_rivals = 2
         advice = advise(row)
         assert advice.kind == rec.INFO and advice.argv == ()
+
+
+@pytest.mark.parametrize(("dialog", "says"), [
+    ("answered", "it is answered: close its dialog on the Mac if that is still open"),
+    (None, "answer it in its own terminal; the oracle never does")])
+def test_an_answered_question_is_not_to_be_answered_again(dialog, says):
+    """DEC_ADR_045_B236B: only where the scan knows that it is answered."""
+    waits = {"kind": "question", "since": "2026-07-01T10:00:00+00:00", "filed": True}
+    row = Row(kind=ROW_SESSION, project="/p/.git/invariant", project_name="one", session_id="s-1",
+              hosts=[HostView(host_session_id="h", alive=True, dialog=dialog,
+                              attention={"turn": "running", "waiting": waits})])
+    found = recommend(row, classify(row, 1_792_640_000.0))
+    assert (found.label, found.argv) == (says, ())

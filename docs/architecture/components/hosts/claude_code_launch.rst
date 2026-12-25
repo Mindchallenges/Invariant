@@ -219,3 +219,7 @@ both get Claude Code's seams from. Since ADR-031 increment 6 that close is
 the fallback for windows invariant did not launch: ``end_then_close_tab``
 reads the process's ``INVARIANT_TAB`` before the signal, and a window that
 closes itself is left to do so.
+
+``TerminalTyper.draft`` puts no line down (:need:`DEC_ADR_038_B198`): Terminal's ``do
+script`` ends every text with a Return, so none can be looked at before it is sent. It
+answers ``no_draft`` with the reason, and nothing is typed.

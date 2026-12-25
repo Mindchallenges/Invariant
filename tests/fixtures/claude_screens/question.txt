@@ -1,0 +1,32 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work
+
+
+❯ LAB-ONE
+
+
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Layout
+
+  Which layout?
+  ❯ 1. Wide
+       Uses the whole width
+    2. Narrow
+       Keeps to one column
+    3. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel
+─────────────────────────────────────────────────────────────────────────── BUG_198-Q412 ─

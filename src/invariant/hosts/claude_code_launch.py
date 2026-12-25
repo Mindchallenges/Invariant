@@ -1447,8 +1447,7 @@ class TerminalTabCloser:
 
 
 #: Types a line into the Terminal tab on a tty, as if typed there, then a lone
-#: Return a moment later: the chain's line to a waiting window and its health
-#: check (ADR-038 D8, D9; the stall's "continue" until then). Only a tab
+#: Return a moment later: a message a person sends from the page. Only a tab
 #: where something other than a shell runs is typed into, so the line never
 #: reaches a bare shell. ``do script ... in`` a tab sends its text as input to
 #: the program in the foreground; the second, empty one is a Return on its
@@ -1483,10 +1482,16 @@ TERMINAL_TYPE_SCRIPT = """on run argv
 end run"""
 
 
+#: What :meth:`TerminalTyper.draft` answers, and what the user is told by it.
+NO_DRAFT = (
+    "no_draft",
+    "it runs in Terminal, which sends a Return with every text, so nothing was typed into it")
+
+
 class TerminalTyper:
     """Types one line into the Terminal tab a Claude runs in (ADR-027 D7).
 
-    The chain's lines (ADR-038 D8, D9), and the page's talk path:
+    The page's talk path; the oracle's own lines are not typed here (:meth:`draft`):
     ``osascript`` gets :data:`TERMINAL_TYPE_SCRIPT`, the
     tty and the line as arguments, with no shell between, and runs without
     ``HOST_MARKERS``. :meth:`type` answers ``(code, detail)``: ``typed``,
@@ -1502,6 +1507,11 @@ class TerminalTyper:
 
     def type(self, tty: str, line: str) -> tuple[str, str]:
         return run_tab_script(self.run, TERMINAL_TYPE_SCRIPT, tty, line)
+
+    def draft(self, tty: str, line: str, row: int) -> tuple[str, str]:
+        """Nothing: ``do script`` ends every text with a Return, so none can be put down and
+        looked at before it is sent (DEC_ADR_038_B198)."""
+        return NO_DRAFT
 
     def key(self, tty: str, name: str) -> tuple[str, str]:
         """Type one named key (:data:`NAMED_KEYS`) into the tab, as :meth:`type`

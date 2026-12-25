@@ -1,0 +1,224 @@
+ADR-045: a question in the dialog and in Oracle at once
+=======================================================
+
+.. dec:: BUG_236: a filed question stands in the host's dialog and in Oracle at once; the first answer counts and closes the other
+   :id: DEC_ADR_045_B236B
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_045_D18, DEC_ADR_045_D20, DEC_ADR_045_D21, DEC_ADR_045_B236
+   :affects: COMP_CORE_DIALOGS, COMP_CORE_RULES, COMP_DOMAINS_QUESTIONS, COMP_CLI_DIALOG_DESK, COMP_CLI_ASK, COMP_ORACLE_SIGNALS, COMP_DATA_AGENTS
+
+   :ref:`Ruling 41 <adr-045-ruling-41>`. One record holds the question, ``invariant ask``'s.
+   The agent files it first and then opens its host's own dialog with what was filed.
+
+   .. mermaid::
+
+      sequenceDiagram
+          participant A as Agent
+          participant E as Engine
+          participant D as Dialog on the Mac
+          participant O as Oracle
+          actor U as You
+          A->>E: ask file, the question whole
+          E-->>A: its id, and the dialog to open, word for word
+          A->>E: opens it: questions.filed looks
+          Note over E: it asks what this task filed, that is still open,<br/>and Oracle can close it
+          E->>D: it opens, and a hook waits beside it
+          alt you tap in the dialog
+              U->>D: a choice, or your own words
+              D->>E: the host's result, never the agent's word
+              E-->>O: answered, and closed there
+              E-->>A: kept as the answer
+          else you answer in Oracle
+              U->>O: a choice, words, a photo
+              O->>E: the first answer counts
+              E->>D: closed within about a second
+              E-->>A: the whole answer
+          end
+
+   - **The first answer counts,** whichever place it came from: both go through
+     ``Questions.answer`` under the question's lock, so of two in one second one is let in. The
+     second changes nothing and is told so: Oracle says where the first was given, the
+     conversation shows its user "Answered in Oracle first" with what was answered, and the
+     agent reads the one that counts.
+   - **Who vouches for a tap.** The dialog is a channel of its own, ``dialog``, shown as
+     "Answered at the Mac". Its witness (``patterns.rst#gof.strategy``) takes an answer only
+     with the id of the call that was let through for this very question, and what was picked
+     is read from the host's own result of that call. An agent says nothing of it. A question
+     the user skipped has no answer and stays open, and the agent is told to wait for it.
+   - **What is read is read once.** The agent has the answer with the tool's result, so it is
+     marked read there; one that came from Oracle is told whole, pictures included, since a
+     dialog holds a line. Where the user changes it in Oracle within the minute, it is unread
+     again and the agent is told as for every changed answer.
+   - **The check, ``questions.filed``,** answers for a call of the host's question tool:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 62 38
+
+        * - The call
+          - Answer
+        * - asks what this task filed, all of it open
+          - passes
+        * - asks what was answered in the meantime
+          - refused: read it, ``ask wait``
+        * - asks what the user put off
+          - refused: go on, then ``ask wait``
+        * - asks what the user asked back about, without a reply
+          - refused: read it and reply first
+        * - asks what another conversation of the same task asks in a dialog now
+          - refused: wait for the answer given there
+        * - asks what was filed, in a project with ``where: oracle``
+          - refused where an alert reaches the user
+        * - asks what was filed, in a conversation whose dialog Oracle cannot close
+            (:need:`DEC_ADR_045_B236C`)
+          - refused where an alert reaches the user: text and Oracle, as before
+        * - asks something that was not filed
+          - refused where an alert reaches the user: file it first
+        * - no alert reaches the user, no task is there to file for, or the questions cannot
+            be read
+          - passes: the user must be askable somewhere
+
+     The same is asked by comparing the question's words, its choices in order and whether
+     several may be taken. Each has to be equal: the host's adapter first takes off the one
+     remark it adds itself. What the dialog says of a choice may be shorter. Each part of a
+     dialog stands for a question of its own, and that is noted with it: what comes back is
+     told apart by its place in the call, never by its words. Two questions with the same words
+     are asked in two dialogs, since a host tells its answers apart by them.
+   - **What a dialog cannot hold.** The host says it, in its own limits. Claude Code's takes one
+     to four questions with two to four choices each. An open question, one with five choices or
+     two choices of one name gets no dialog: the agent shows the text form and Oracle has it
+     whole, as before. More than four questions are asked in dialogs of four. The dialog shows
+     what each choice leads to and which is recommended; what it is about, why now, pictures
+     and pages are in Oracle, and its question ends with a line that says so. Several choices
+     and "Type something else" work in it. A choice that needs a sign-off says so, and a tap on
+     it is no signature.
+   - **What becomes of an open dialog:**
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 40 60
+
+        * - What happens
+          - Then
+        * - Both answer within a second
+          - the first one in counts; a dialog tapped second says "Answered in Oracle first"
+        * - Oracle's answer comes before the dialog opens
+          - the call is refused, and the agent reads the answer
+        * - It comes while the dialog opens
+          - the hook finds it at its first look and closes the dialog at once
+        * - The answer is changed in Oracle within the minute
+          - the dialog is closed already; the changed answer is unread, and the agent told
+        * - You ask back in Oracle
+          - the dialog closes; the agent reads it, replies, and asks again with the dialog
+        * - You put it off in Oracle
+          - the dialog closes; the agent does the rest, then waits
+        * - Several are asked, and you ask back about one
+          - the dialog closes; the agent replies first, since you wait for that. The reply prints
+            the dialog that asks everything of that filing which is still open, and only once
+            nothing you asked back waits for a reply
+        * - Several are asked, and you put one off, or one is taken back
+          - the dialog closes and the agent is handed the call that asks the others, to be made
+            at once
+        * - You press Esc
+          - the agent's turn is over, as the host has it. The question stays open in Oracle,
+            and an answer there reaches the agent by one line in its conversation
+        * - Several are asked and some are answered in Oracle
+          - the dialog stays until all are, or until you answer there too: each question keeps
+            the first answer it got
+        * - It stands open for 23 hours
+          - it closes, the question stays open, and the agent waits for it in turns
+        * - The conversation ends
+          - the question stays open, as before
+
+   - **One wait, not two.** The window's own wait for a dialog of a filed question is marked
+     ``filed`` in the attention record, and the oracle says it once: with the question, its
+     button and its notice. It counts one call, alerts once, and its conversation offers no
+     second way to answer. Where every question of the dialog that stands is known to be answered,
+     by the note that names its window and its call, the page says so and that a dialog still open
+     has to be closed on the Mac, and alerts nobody. A question that waits is never called
+     answered: the user would close the dialog they need. A window whose dialog asks one that is
+     open adds no card of its own, whether its task is bound to it or not. Where the question
+     cannot be read or found, or was taken back, the page says what it says of any dialog. The hook that waits beside the dialog is the question's wait
+     (``waiting``), so an open dialog counts as standing still for the offer aloud, and no line
+     is typed into it.
+   - **The setting** ``oracle.questions.where``, with no new value: ``both``, the default, is
+     this ruling. ``oracle`` keeps the agent from opening the dialog. ``window_first`` opens the
+     dialog at once and holds the notice back for ``window_minutes``.
+   - **Who was told the old way** goes on: a session that files and then only waits is answered
+     in Oracle, or in its window by what the user types.
+   - *Not chosen:* the agent hands in what the dialog brought, since then its word would be the
+     evidence; a dialog without a filed question, which away from the Mac nobody sees; asking
+     only once the rest is done, which keeps the user at the Mac waiting for what they could tap
+     now.
+
+.. dec:: BUG_236: an open dialog is closed by the hook that waits beside it, and no key is typed
+   :id: DEC_ADR_045_B236C
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_029_D8, DEC_ADR_045_B236, DEC_ADR_007_D5
+   :affects: COMP_HOSTS_CLAUDE_CODE, COMP_HOSTS_CLAUDE_CODE_DIALOG, COMP_CLI_DIALOG_DESK, COMP_ORACLE_ATTENTION
+
+   Claude Code runs the hook ``PermissionRequest`` *beside* its open question dialog and takes
+   the hook's word in place of the user's. So ``invariant hook permission-request`` waits there
+   on the filed question and answers when Oracle did. Nothing is typed, so nothing can land in
+   another prompt (BUG_198), and no terminal has to be found, read or allowed to be typed into.
+
+   - **As measured** on Claude Code 2.1.358 on 2026-12-25, with a stand-in for the model's API,
+     a home of its own and no real window; the 599 results of such calls recorded since
+     2.1.291 have the same shape:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 48 52
+
+        * - What was done
+          - What Claude Code did
+        * - the hook answers ``allow`` with ``answers`` in ``updatedInput``
+          - the dialog closes, ``PostToolUse`` carries the answers, the agent goes on
+        * - the hook answers ``deny`` with a message
+          - the dialog closes, the agent reads the message and goes on
+        * - the user answers in the dialog
+          - ``PostToolUse`` carries it. The waiting hook is not told and has to end itself
+        * - the user presses Esc, or the window ends
+          - the hook gets SIGTERM and has a second at least. No other hook runs, and after Esc
+            the turn is over
+        * - a question is skipped
+          - it has no entry in ``answers``
+        * - several choices, one with a comma in it
+          - joined with ", ", that one in quotes; earlier versions wrote none
+        * - ``PostToolUse`` answers ``systemMessage`` and ``additionalContext``
+          - the user is shown the first, the agent reads the second
+        * - the mode is auto, or skips permissions
+          - the same
+        * - the hook takes eleven minutes, wired with more time than that
+          - it is waited for
+        * - the hook is wired while a window runs
+          - that window does not run it; one started afterwards does
+
+   - **Which conversation Oracle can close.** A window runs the hooks it was started with. So
+     ``SessionStart`` notes on the attention record whether the hook was wired when this
+     process began (``closes_dialogs``); a process keeps what it began with, over ``/clear`` too.
+     Where it is not noted, ``questions.filed`` falls back to text and Oracle.
+   - **The keys of** :need:`DEC_ADR_029_D8` stay for a dialog that was not filed. They are not
+     used here: 2.1.358 draws its dialog anew, and the view those keys are typed by does not know
+     it, so they type nothing there.
+   - **The hook ends itself** when its dialog is gone: the question's note of its dialog was
+     cleared, or the program it runs beside is gone. On SIGTERM it clears the note and says that
+     the turn is over, which no other hook would. Where it was ended before it could, Claude
+     Code's own status still says that the turn is over, and the next prompt clears the note.
+   - **When something fails,** the call keeps its plain answer and the dialog stays the user's,
+     and the failure is recorded as ``degraded`` like that of any hook, so the page shows it.
+     Where what was tapped could not be kept, the agent is told so and what counts instead. A
+     look at the question that fails while the hook waits is made again each second; after a
+     minute of nothing else it is recorded, and the hook waits on. An answer given in Oracle to a
+     dialog nobody can close is kept, and the question's screen says that the dialog on the Mac
+     has to be closed first.
+   - **One conversation at a time.** While a dialog of one conversation asks a question, no other
+     conversation of its task may take it over: the check refuses it, and a note that is there is
+     not written over while its hook still waits.
+   - **Its time** is a day, so that a window nobody sits at keeps it; an hour before that it
+     closes the dialog itself.
+   - *Not chosen:* typing the answer, or Esc, into the terminal (above); waiting in
+     ``PreToolUse``, which runs before the dialog and would keep it from opening; a second
+     program that watches every window.

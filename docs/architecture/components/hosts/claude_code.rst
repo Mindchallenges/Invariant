@@ -113,5 +113,7 @@ disagree.
 ``build_context`` also names each question the session has asked its user that is open, or
 answered and not read, with the command to run (:need:`DEC_ADR_045_I8`). The lines are the
 CLI's (``Context.question_lines``). ``question_tool`` names ``AskUserQuestion`` as Claude Code's
-own way to ask, which ``questions.filed`` refuses where a paired device can show a filed one and an alert
-reaches one (:need:`DEC_ADR_045_B236`).
+own way to ask, which ``questions.filed`` lets through for a filed question and refuses for a bare one
+where an alert reaches the user (:need:`DEC_ADR_045_B236B`). ``dialog_wired`` says whether the
+``PermissionRequest`` hook that closes such a dialog is wired, which ``SessionStart`` notes for
+its process (:need:`DEC_ADR_045_B236C`).

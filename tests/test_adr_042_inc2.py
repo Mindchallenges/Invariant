@@ -231,6 +231,22 @@ class TestTheRealHandsJudgeTheWindow:
         hands, parts = self._hands(typed=typed, notices=notices, facts=(None, None))
         hands.nudge(_order(), _candidate(), {"name": "demo-IDEA_1", "pid": 7})
         assert typed == [] and any("tab cannot be found" in s for s in parts.said)
+        assert len(notices) == 1 and "could not be told" in notices[0]
+
+    @pytest.mark.parametrize("why", ["it runs in Terminal, so nothing was typed into it", ""])
+    def test_the_user_is_told_it_was_told_only_once_the_line_was_typed(self, why):
+        """BUG_198: the typer refuses what may show a dialog, and every Terminal window."""
+        notices = []
+        hands, parts = self._hands(notices=notices)
+        parts.type = lambda tty, line: ("no_draft", why)
+        hands.nudge(_order(), _candidate(), {"name": "demo-IDEA_1", "pid": 7})
+        [said] = notices
+        assert "told demo-IDEA_1" not in said and "could not be told" in said
+        assert (why or "no_draft") in said
+        assert "invariant session resume <its name>" in said and "invariant session start" in said
+
+    def test_what_is_recorded_does_not_say_that_the_window_was_told(self):
+        assert "told" not in ATTENTION_REASON and "left running" in ATTENTION_REASON
 
     def test_the_composition_root_reads_the_projects_attention_records(self, project,  # noqa: F811
                                                                       monkeypatch):

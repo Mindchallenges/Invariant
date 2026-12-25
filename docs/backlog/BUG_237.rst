@@ -159,3 +159,110 @@ Bugs from BUG_237
    **Repro:** Run the hook events through the real adapter and store: the question, then PostToolUse of a helper, then read the record. The judge did this on 2026-12-25; a permission notice after it writes the wrong kind, which Oracle shows rightly since ADR-045 increment 15.
 
    **Beside it, in the same reader:** ``answer_question`` still asks ``input_box`` where ``asks_nothing`` is meant, so an unknown numbered menu is reported as answered (no key is sent). The component page of the reader says that numbered choices between two rules are no input box; they are one that does not prove that nothing is asked. And where the program itself says that it waits, a prompt of another kind is still named by the kind in the record.
+
+.. bug:: Oracle cannot answer a dialog that was not filed: the reader of the window does not know the dialog the host draws now
+   :id: BUG_245
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: hosts/claude_code
+   :affects: COMP_HOSTS_CLAUDE_CODE
+
+   **Symptom:** With an open question dialog that no filed question stands behind, Oracle's way to answer it by keys does not work. It types nothing, so nothing wrong is answered.
+
+   **Expected:** The dialog is recognised and answered, or the page says at once that it can only be answered on the Mac.
+
+   **Repro:** Claude Code 2.1.358, seen in a sealed-off lab on 2026-12-25: ``question_screen`` answers ``None`` for the dialog it draws.
+
+   **Since:** a change of the host's dialog; found while building the second landing of BUG_236.
+
+.. bug:: An open question dialog has four rare gaps in how Oracle follows it
+   :id: BUG_246
+   :status: filed
+   :severity: low
+   :priority: medium
+   :area: cli/dialog_desk,core/dialogs,oracle/attention
+   :affects: COMP_CORE_DIALOGS,COMP_ORACLE_ATTENTION
+
+   **Symptom:** Left over from the second landing of BUG_236, each rare. Seen by the judge on 2026-12-25:
+
+   1. If a question cannot be read at the moment its dialog opens, the hook beside it ends at once, and Oracle cannot close that dialog (reproduced).
+   2. A conversation that died hard leaves its note on the question. A plain ``ask wait`` elsewhere is then taken for the hook of that dialog, and a new dialog is refused until the wait ends (reproduced).
+   3. In a build without the ``ask`` plug-in, every prompt and turn end records a failed hook (read in the code, not run).
+   4. A reused process id can make a new window count as one Oracle cannot close, so it asks by text (``_began_with``; read in the code). A damaged note on a question could stop the scan (``core/dialogs.shown``; read in the code).
+
+   **Expected:** Oracle follows and closes a dialog in each of these cases, or says why it does not.
+
+.. bug:: A conversation without a session row says to answer on the Mac, with no button to the question
+   :id: BUG_247
+   :status: filed
+   :severity: low
+   :priority: medium
+   :area: oracle/conversations,oracle/talkwords
+   :affects: COMP_ORACLE_CONVERSATIONS
+
+   **Symptom:** After ``/clear``, or in a second window, the conversation screen says "The agent has asked you a question. Answer it on the Mac." and offers no button, though the app can answer it and its own card does.
+
+   **Expected:** The screen has the way to the question, as for a conversation with a session row.
+
+   **Also there:** while a dialog is open the task screen says "It goes on once you have answered it" and the conversation screen "What hangs on it waits for your answer"; the first is right. The page of ``domains/questions`` does not name its use of ``core/dialogs``.
+
+   **Seen:** by the judge on 2026-12-25, at the second landing of BUG_236.
+
+.. bug:: A message from the page is refused in a window with a name: the reader does not know its input line
+   :id: BUG_248
+   :status: filed
+   :severity: high
+   :priority: high
+   :area: hosts/claude_code
+   :affects: COMP_HOSTS_CLAUDE_CODE_TALK
+
+   **Symptom:** The reader that decides whether a message from the page may be typed does not know the input line of a window with a name, nor text behind the no-break space the host draws after its prompt sign. ``input_box`` answers ``None`` for such a screen and ``asks_nothing`` answers no. By the code, a message from the page into such a window is refused as unreadable. Every window invariant launches has a name.
+
+   **Expected:** A window with a name and an empty input line is read like one without.
+
+   **Repro:** ``input_box`` and ``asks_nothing`` over ``tests/fixtures/claude_screens/named-idle.txt`` and ``idle.txt`` (Claude Code 2.1.358): the first gives ``None`` and ``False``, the second a box and ``True``. Measured on 2026-12-26 on the reader alone; the way from the page into a real window was not run.
+
+   **Fix sketch / next step:** Run the page's path against a named window first. ``hosts/claude_code_line`` already translates both (``_as_known``); the translation belongs into ``input_box``, so that both readers have it.
+
+   **Found:** 2026-12-26, while BUG_198 was fixed.
+
+   **Related:** BUG_198, BUG_245, ADR-029.
+
+.. bug:: The scripts that type into a Terminal tab do not compile on macOS 15.7
+   :id: BUG_249
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: hosts/claude_code
+   :affects: COMP_HOSTS_CLAUDE_CODE_LAUNCH
+
+   **Symptom:** The three scripts that type into a Terminal tab do not compile on macOS 15.7.9. ``TERMINAL_TYPE_SCRIPT`` stops at "Can't set line to item 2 of argv" (-10003), ``TERMINAL_KEY_SCRIPT`` and ``TERMINAL_KEYS_SCRIPT`` at "Expected expression but found property or key form" (-2741). So a message, a key or an answer from the page should not reach a window that runs in Terminal. Windows in tmux are not affected.
+
+   **Expected:** The scripts compile and type, or the page says at once that this window can only be used on the Mac.
+
+   **Repro:** Compile each constant of ``hosts/claude_code_launch`` with ``osacompile``. Measured on 2026-12-26; nothing was typed into a real tab.
+
+   **Suspected cause:** ``line`` and ``named`` are used as names and are words of the language or of Terminal's dictionary. ADR-042 D9 puts the same -10003 down to a missing permission; the compile error shows without one.
+
+   **Fix sketch / next step:** Rename the variables, add a test that compiles every script where ``osacompile`` is there, and correct ADR-042 D9.
+
+   **Found:** 2026-12-26, while BUG_198 was fixed.
+
+   **Related:** BUG_198, ADR-029, ADR-042 D9.
+
+.. bug:: The drawing of the command line's subsystem is at its size limit, so the next arrow breaks it
+   :id: BUG_250
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: docs
+   :affects: COMP_CLI_MAIN
+
+   **Symptom:** The drawing in ``docs/architecture/subsystems/command-line.rst`` is almost at the limit of 20,000 characters a drawing may have. While BUG_198 was fixed, one more arrow took it over and turned ``tests/test_plugin_removal.py::test_empty_`` red; the arrow's words were shortened to fit. The next arrow breaks it again.
+
+   **Expected:** The page has room for the next component.
+
+   **Fix sketch / next step:** Split the drawing by subsystem, as other pages do.
+
+   **Found:** 2026-12-26.

@@ -276,8 +276,8 @@ The next session, the brief and the report
        invariant session in the project bound to the launched window,
        polled every 5 s for oracle.chain.bind_wait seconds), launched once
        more after a launch that raised or did not bind (a busy window that
-       did not bind is never ended: it is told to bind, waited for once
-       more, then left running with its entry failed "unbound, needs
+       did not bind is never ended: it is told to bind where a line may
+       be typed (ADR-038 B198), else you are told; it is waited for once more, then left running with its entry failed "unbound, needs
        attention", ADR-042 D9), its entry marked
        failed with the reason after a second; then this window ends (the
        prompt stamp, the same claude, end_then_close_tab, a claude still
@@ -285,7 +285,8 @@ The next session, the brief and the report
        ADR-042 D2), or, when the
        person typed in it since, a line asks it to close with `invariant
        oracle close-host`. Withheld, nothing runnable or unbound, one
-       notice and one line typed into this window say why, and it stays.
+       notice and, where a line may be typed, one in this window say why,
+       and it stays.
        --keep-open launches and keeps this window. Which window: the pid
        the host kind's landing closer names (Claude Code: CLAUDE_PID, only
        for this session's own host); with none, the successor still

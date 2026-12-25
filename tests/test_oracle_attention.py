@@ -120,6 +120,7 @@ class TestRecord:
             "prompted": None,
             "received": None,
             "heard": None,
+            "closes_dialogs": None,
         }
 
     def test_keys_this_build_does_not_know_survive_a_round_trip(self):
@@ -412,6 +413,36 @@ class TestTheEndedConversation:
         assert attention.host_started(HOST, fixed(5151)) is False
         assert on_disk(store)["pid"] == 4242
 
+    def test_a_process_keeps_whether_it_began_with_the_hook_that_closes_a_dialog(
+            self, attention, store):
+        """DEC_ADR_045_B236C: a window runs the hooks it was started with."""
+        def closes(host):
+            return on_disk(store, host).get("closes_dialogs")
+
+        assert attention.host_started(HOST, fixed(4242), closes_dialogs=True) is True
+        assert closes(HOST) is True and on_disk(store)["pid"] == 4242
+        assert attention.host_started(HOST, fixed(4242), closes_dialogs=True) is False
+        attention.host_ended(HOST, fixed(4242))         # /clear: the same process goes on
+        attention.host_started("cleared", fixed(4242), closes_dialogs=False)
+        assert closes("cleared") is True
+        attention.prompt("old", fixed(5151))            # it began before there was such a hook
+        attention.host_started("old-cleared", fixed(5151), closes_dialogs=True)
+        assert store.read(AttentionStore.relpath("old-cleared")) is None
+        attention.host_started("nobody", fixed(None), closes_dialogs=True)
+        assert store.read(AttentionStore.relpath("nobody")) is None
+        attention.host_started(HOST, fixed(6161), closes_dialogs=False)
+        assert not closes(HOST)                         # reopened by another process
+
+    def test_a_question_that_was_filed_is_marked_on_its_wait_alone(self, attention, store):
+        attention.asks_filed(HOST)
+        assert store.read(AttentionStore.relpath(HOST)) is None
+        attention.wait(HOST, "permission", "x")
+        attention.asks_filed(HOST)
+        assert "filed" not in on_disk(store)["waiting"]
+        attention.wait(HOST, "question", "How?")
+        attention.asks_filed(HOST)
+        assert on_disk(store)["waiting"]["filed"] is True
+
     def test_through_the_hooks(self, governed, monkeypatch):
         monkeypatch.setenv("CLAUDE_PID", "4242")
         hook("session-start", {"session_id": HOST})
@@ -653,21 +684,21 @@ class TestHostSignals:
 # -- the hook wiring -------------------------------------------------------
 
 
-class TestSevenEvents:
-    def test_notification_is_the_seventh_event(self):
-        assert len(EVENTS) == 7
+class TestEveryEventIsWired:
+    def test_notification_is_one_of_eight_events(self):
+        assert len(EVENTS) == 8
         assert EVENTS["notification"] == "Notification"
         assert cc._PROBE_PAYLOADS["notification"][PROBE_KEY] is True
 
-    def test_hooks_install_wires_seven_events(self, project):
+    def test_hooks_install_wires_all_eight(self, project):
         host = ClaudeCodeHost(project)
         host.install_hooks()
         hooks = json.loads((project / ".claude" / "settings.json").read_text())["hooks"]
-        assert len(hooks) == 7
+        assert len(hooks) == 8
         assert "Notification" in hooks
         assert "matcher" not in hooks["Notification"][0]
         assert (project / ".claude" / "hooks" / "invariant-notification.sh").is_file()
-        assert "install 7 hook shims" in host.plan_install()[0]
+        assert "install 8 hook shims" in host.plan_install()[0]
 
 
 class TestHookWrites:

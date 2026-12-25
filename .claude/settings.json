@@ -11,6 +11,18 @@
         ]
       }
     ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "command": "${CLAUDE_PROJECT_DIR}/.claude/hooks/invariant-permission-request.sh",
+            "timeout": 86400,
+            "type": "command"
+          }
+        ],
+        "matcher": "AskUserQuestion"
+      }
+    ],
     "PostToolUse": [
       {
         "hooks": [

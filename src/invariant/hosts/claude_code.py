@@ -77,6 +77,7 @@ from ..domains.session import ambiguity_message
 from . import assets
 from . import claude_code_wiring as wiring
 from .assets import ABSENT, CURRENT, LOCAL, OLDER, TIER_MOVED, digest_of
+from .claude_code_dialog import QUESTION_DIALOG
 from .claude_code_launch import EFFORT_LEVELS, HANDOFF_ENV, require_known_effort
 from .claude_code_telemetry import TAIL_BLOCK_BYTES, scan_tail, subagent_model
 
@@ -90,6 +91,7 @@ EVENTS = {
     "stop": "Stop",
     "session-end": "SessionEnd",
     "notification": "Notification",
+    "permission-request": "PermissionRequest",
 }
 
 SHIM_TEMPLATE = """#!/usr/bin/env bash
@@ -135,6 +137,15 @@ DEGRADED_KEY = "invariantDegraded"
 
 #: What each installed hook is given before the host cancels it.
 HOOK_TIMEOUT_SECONDS = 15
+
+#: The one that waits beside an open question dialog, as long as a window nobody
+#: sits at may stand (DEC_ADR_045_B236C).
+BESIDE_A_DIALOG = "permission-request"
+DIALOG_TIMEOUT_SECONDS = 86_400
+
+#: The tools an event is wired for; an event that is not here is no tool's.
+_MATCHERS = {"pre-tool-use": "*", "post-tool-use": "*", BESIDE_A_DIALOG: QUESTION_DIALOG.name}
+_TIMEOUTS = {BESIDE_A_DIALOG: DIALOG_TIMEOUT_SECONDS}
 
 #: How long a hook waits for the lock of a session's or a pipeline's record,
 #: against the store's ten seconds. One tool call can reach up to four evidence
@@ -184,6 +195,7 @@ _PROBE_PAYLOADS = {
         "notification_type": "idle_prompt",
         "message": "invariant doctor probe",
     },
+    BESIDE_A_DIALOG: {PROBE_KEY: True},
 }
 
 
@@ -240,6 +252,8 @@ class AttentionSignal:
     see :attr:`ClaudeCodeHost.ended` (BUG_166).
     ``keeps`` accompanies ``waiting``: the kinds already waiting this wait
     does not replace (BUG_176).
+    ``closes_dialogs`` accompanies ``host-started``: whether the hook that can
+    close a question dialog is wired (DEC_ADR_045_B236C).
     """
 
     op: str
@@ -249,6 +263,7 @@ class AttentionSignal:
     tasks: tuple[str, ...] = ()
     received: str | None = None
     keeps: tuple[str, ...] = ()
+    closes_dialogs: bool = False
 
 
 #: ``notification_type`` values as Claude Code sends them.
@@ -268,7 +283,7 @@ _NOTIFICATION_PATTERNS = (
 )
 
 #: The tool whose call puts a question to the person.
-_QUESTION_TOOL = "AskUserQuestion"
+_QUESTION_TOOL = QUESTION_DIALOG.name
 
 #: The waits a notice of each kind does not replace (BUG_176). Claude Code
 #: puts the ``AskUserQuestion`` dialog up through its permission prompt and
@@ -656,6 +671,8 @@ class ClaudeCodeHost:
     #: The tool Claude Code puts a question to its user with, which
     #: ``questions.filed`` refuses where the page shows a filed one (ADR-045 I8).
     question_tool = _QUESTION_TOOL
+    #: How its dialog is spelled, both ways (DEC_ADR_045_B236C).
+    question_dialog = QUESTION_DIALOG
 
     def __init__(
         self, root: Path, manifest: Manifest | None = None, *, record: bool = True
@@ -828,11 +845,23 @@ class ClaudeCodeHost:
         entries = {}
         for event, host_event in EVENTS.items():
             command = f"${{CLAUDE_PROJECT_DIR}}/.claude/hooks/invariant-{event}.sh"
-            entry = {"hooks": [{"type": "command", "command": command, "timeout": HOOK_TIMEOUT_SECONDS}]}
-            if host_event in {"PreToolUse", "PostToolUse"}:
-                entry["matcher"] = "*"
+            entry = {"hooks": [{"type": "command", "command": command,
+                                "timeout": _TIMEOUTS.get(event, HOOK_TIMEOUT_SECONDS)}]}
+            if event in _MATCHERS:
+                entry["matcher"] = _MATCHERS[event]
             entries[host_event] = entry
         wiring.wire(plan, entries, receipt)
+
+    def dialog_wired(self) -> bool:
+        """Whether the hook that can close a question dialog is wired here now. A
+        window that begins now runs it; one that runs already does not."""
+        event = EVENTS[BESIDE_A_DIALOG]
+        try:
+            return any(_IS_OURS(entry) for name in wiring.SETTINGS_FILES.values()
+                       for entry in (wiring.read_settings(self.claude_dir / name, name).get(
+                           "hooks") or {}).get(event) or ())
+        except (InvariantError, OSError, AttributeError):
+            return False
 
     # -- removal -------------------------------------------------------
     #
@@ -2000,7 +2029,8 @@ class ClaudeCodeHost:
             return response
         if event == "session-start":
             response = _context_response("SessionStart", build_context(ctx, greeting=True))
-            self.attention = AttentionSignal(ATTENTION_HOST_STARTED)
+            self.attention = AttentionSignal(
+                ATTENTION_HOST_STARTED, closes_dialogs=self.dialog_wired())
             return response
         if event == "stop":
             return self._stop(payload, ctx)

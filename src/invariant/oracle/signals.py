@@ -28,6 +28,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Any
 
+from ..core.questions import ANSWERED, OPEN
 from .scan import (
     PID_CONFLICT,
     ROW_ERROR,
@@ -120,6 +121,10 @@ WAITING_INPUT = "input"
 #: filed with ``invariant ask`` (ADR-045 I8). A marker: the question has a
 #: notice of its own.
 WAITING_FILED = "filed"
+
+#: The ``waiting`` signal's cause when all that a window's dialog asks is known to be
+#: answered and it still stands (DEC_ADR_045_B236B). A marker: the user answered it.
+WAITING_ANSWERED = "answered"
 
 HIGH = "high"
 MEDIUM = "medium"
@@ -379,7 +384,13 @@ def _host_signals(row: Row, now: float, thresholds: Thresholds, add) -> None:
     waiting = _record_wait(host)
     wait_kind = waiting.get("kind") if waiting else None
 
-    if state == TURN_WAITING and wait_kind in _ASKING:
+    filed = bool(waiting and waiting.get("filed"))
+    if state == TURN_WAITING and filed and (row.asks or host.dialog == OPEN):
+        pass    # its dialog asks what was filed: one wait, which the question's own signal says
+    elif state == TURN_WAITING and filed and host.dialog == ANSWERED:
+        add(WAITING, HIGH, False, "answered in the oracle, and its dialog still stands",
+            WAITING_ANSWERED, WAITING_ANSWERED)
+    elif state == TURN_WAITING and wait_kind in _ASKING:
         since = waiting.get("since")
         age = _age(since, now)
         stale = age is not None and age > thresholds.stale_wait_hours * 3600

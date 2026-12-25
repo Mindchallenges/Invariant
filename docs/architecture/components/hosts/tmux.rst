@@ -48,7 +48,10 @@
    the reaper's ``ReapWindows`` over ``TmuxPanes`` and the ``Tmux`` runner:
    ``attachable`` as ``TmuxPanes`` answers it, and ``close``, which ends one
    session named ``invariant-`` by its exact name (``kill-session -t
-   =<name>``), answering whether one was ended.
+   =<name>``), answering whether one was ended. ``TmuxTyper.draft`` puts a text
+   into a pane without its Return, in one call of tmux and only while the cursor stands in the
+   empty input line it is told of: ``drafted``, or ``changed`` where nothing was typed
+   (:need:`DEC_ADR_038_B198`).
 
    **Never does:** import the oracle or the CLI; touch a tmux session not
    named ``invariant-``; end a session but when the reaper asks

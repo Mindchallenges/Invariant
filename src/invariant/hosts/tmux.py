@@ -122,6 +122,11 @@ KEY_NAMES: Mapping[str, str] = {"escape": "Escape", "up": "Up", "down": "Down"}
 #: to nest.
 TMUX_ENV = "TMUX"
 
+#: Where a text waits in tmux until it is put down, and the column of an empty input line's
+#: cursor: behind the prompt sign and its blank (seen on Claude Code 2.1.358).
+DRAFT_BUFFER = "invariant-line"
+INPUT_COLUMN = 2
+
 #: The answer of a link with nothing behind it, for a tty it does not hold.
 NO_TAB = ("no_tab", "")
 
@@ -129,6 +134,8 @@ NO_TAB = ("no_tab", "")
 _NOT_IN_A_NAME = re.compile(r"[^A-Za-z0-9_-]")
 
 _TYPED = ("typed", "")
+#: What tmux says of :meth:`TmuxTyper.draft`.
+_DRAFTS = {"drafted": ("drafted", ""), "changed": ("changed", "")}
 
 
 def exact(name: str) -> str:
@@ -383,6 +390,30 @@ class TmuxTyper(_Link):
             return failed
         self.sleep(TYPE_PAUSE_SECONDS)
         return self._send(pane, "Enter") or _TYPED
+
+    def draft(self, tty: str, line: str, row: int) -> tuple[str, str]:
+        """``line`` as text and no Return: ``drafted``, so whoever asked can look before
+        :meth:`keys` sends one (DEC_ADR_038_B198).
+
+        tmux itself asks whether the cursor still stands at the start of the input line in
+        ``row``, counted from 0, and pastes only then, both in one call: ``changed`` where it
+        does not, and nothing was typed. ``failed`` leaves it open whether the text went out.
+        """
+        pane = self.panes.find(tty)
+        if pane is None:
+            return self.fallback.draft(tty, line, row) if self.fallback is not None else NO_TAB
+        if pane.dead:
+            return "no_claude", pane.session
+        ran, failed = self._ask(
+            "set-buffer", "-b", DRAFT_BUFFER, "--", literal(line), ";",
+            "if-shell", "-F", "-t", pane.id,
+            f"#{{&&:#{{==:#{{cursor_x}},{INPUT_COLUMN}}},#{{==:#{{cursor_y}},{row}}}}}",
+            f"paste-buffer -p -d -b {DRAFT_BUFFER} -t {pane.id} ; display-message -p drafted",
+            f"delete-buffer -b {DRAFT_BUFFER} ; display-message -p changed")
+        if failed is not None:
+            return failed
+        said = ran.out.strip()
+        return _DRAFTS.get(said, ("failed", "tmux did not say whether it typed"))
 
     def key(self, tty: str, name: str) -> tuple[str, str]:
         """One named key (``NAMED_KEYS``), as tmux names it; any other runs nothing."""

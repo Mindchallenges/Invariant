@@ -1,0 +1,32 @@
+
+  ---
+
+  After
+
+  ┌─────┬─────┐
+  │  a  │  b  │
+  ├─────┼─────┤
+  │ 1   │ 2   │
+  └─────┴─────┘
+
+  1. one
+  2. two
+
+  ▎ quoted
+
+✻ Cooked for 0s · done 1:06 AM
+
+❯ LAB-SLOW
+
+❯ Health check from the oracle: are you still making progress, and are all running tasks
+  working? Reply with invariant session report --outcome working|stuck --note '<one
+  line>'.
+  ⎿  Queued · ctrl+x ctrl+s to send now
+
+✻ Shenaniganing…
+  ⎿  Tip: Use /permissions to pre-approve and pre-deny bash, edit, and MCP tools
+
+──────────────────────────────────────────────────────────────────────────────────────────
+❯ Press up to edit queued messages
+──────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · esc to interrupt

@@ -80,6 +80,8 @@ class Steps:
 class Desk:
     def __init__(self, folder: Path) -> None:
         self.folder, self.steps, self.held = folder, Steps(), []
+        self.dialogs = Value(tool="AskTheUser", calls=(), asks=(), after_the_form=False)
+        self.again = None
         (folder / "notes.md").write_text("What was tried\n", encoding="utf-8")
 
     def _emit(self, args, payload, text) -> int:
@@ -96,6 +98,7 @@ class Desk:
             entries=lambda document: document["questions"],
             form=lambda one: f"<{one.question}>", whole=lambda one: f"<<{one.question}>>",
             page=lambda name, section: b"page", path_of=lambda one, sha: f"/kept/{one}/{sha}",
+            dialogs=lambda questions: self.dialogs, again=lambda one: self.again or ((one,), ()),
             where={"oracle": "Answered in Oracle", "window": "Answered at the Mac"},
             emit=self._emit))
 
@@ -108,6 +111,71 @@ class Desk:
 @pytest.fixture
 def desk(tmp_path):
     return Desk(tmp_path)
+
+
+# -- the host's own dialog (BUG_236) ----------------------------------------------------------
+
+
+CALL = {"questions": [{"question": "How should it be drawn? “Klein”"}]}
+
+
+def test_filing_says_first_to_open_the_dialog_with_exactly_what_was_filed(desk, capsys):
+    desk.dialogs = Value(tool="AskTheUser", calls=(CALL,), asks=(ID,), after_the_form=False)
+    path = desk.write("questions: [{question: x}]")
+    assert desk.run("file", path) == 0
+    out = capsys.readouterr().out
+    assert json.dumps(CALL, ensure_ascii=False) in out.splitlines()
+    dialog, form = out.index("AskTheUser"), out.index("<How should it be drawn?>")
+    assert dialog < form < out.index(f"invariant ask wait {ID}")
+    assert desk.run("--json", "file", path) == 0
+    assert json.loads(capsys.readouterr().out)["dialogs"] == [CALL]
+
+
+def test_with_no_page_the_whole_text_is_shown_before_the_dialog(desk, capsys):
+    desk.dialogs = Value(tool="AskTheUser", calls=(CALL,), asks=(ID,), after_the_form=True)
+    assert desk.run("file", desk.write("questions: [{question: x}]")) == 0
+    out = capsys.readouterr().out
+    assert out.index("<How should it be drawn?>") < out.index("AskTheUser")
+
+
+def test_a_question_without_a_dialog_is_named(desk, capsys):
+    desk.steps.filed = Value(questions=(question(), question(id=OTHER)), notes=())
+    desk.dialogs = Value(tool="AskTheUser", calls=(CALL,), asks=(ID,), after_the_form=False)
+    assert desk.run("file", desk.write("questions: [{question: x}]")) == 0
+    assert f"no dialog holds {OTHER}" in capsys.readouterr().out
+
+
+def test_a_reply_prints_the_dialog_for_everything_that_is_still_open(desk, capsys):
+    desk.dialogs = Value(tool="AskTheUser", calls=(CALL,), asks=(ID, OTHER), after_the_form=False)
+    reply = desk.write("words: Nothing at all.", "reply.yaml")
+    desk.again = ((question(), question(id=OTHER)), ())
+    assert desk.run("reply", ID, "--file", reply) == 0
+    out = capsys.readouterr().out
+    assert json.dumps(CALL, ensure_ascii=False) in out and f"invariant ask wait {ID} {OTHER}" in out
+
+
+def test_and_not_while_the_user_waits_for_another_reply(desk, capsys):
+    desk.dialogs = Value(tool="AskTheUser", calls=(CALL,), asks=(ID,), after_the_form=False)
+    desk.again = ((question(),), (question(id=OTHER, question="Which colour?"),))
+    reply = desk.write("words: Nothing at all.", "reply.yaml")
+    assert desk.run("reply", ID, "--file", reply) == 0
+    out = capsys.readouterr().out
+    assert "AskTheUser" not in out
+    assert "Which colour?" in out and f"invariant ask wait {OTHER}" in out
+
+
+def test_without_a_dialog_nothing_is_said_of_one(desk, capsys):
+    assert desk.run("file", desk.write("questions: [{question: x}]")) == 0
+    out = capsys.readouterr().out
+    assert "dialog" not in out and "AskTheUser" not in out
+
+
+@pytest.mark.parametrize(("state", "shown"), [("open", True), ("read", False)])
+def test_a_question_that_is_open_is_shown_with_its_dialog(desk, capsys, state, shown):
+    desk.dialogs = Value(tool="AskTheUser", calls=(CALL,), asks=(ID,), after_the_form=False)
+    desk.held = [question(state=state, answers=(answer(words="x"),) if state == "read" else ())]
+    assert desk.run("show", ID) == 0
+    assert (json.dumps(CALL, ensure_ascii=False) in capsys.readouterr().out) is shown
 
 
 # -- its verbs --------------------------------------------------------------------------
@@ -151,7 +219,7 @@ def test_filing_prints_each_as_the_window_shows_it_and_what_to_run_next(desk, ca
 
 def test_as_a_value_filing_holds_the_same(desk, capsys):
     assert desk.run("--json", "file", desk.write("questions: [{question: x}]")) == 0
-    assert json.loads(capsys.readouterr().out) == {"notes": [], "questions": [
+    assert json.loads(capsys.readouterr().out) == {"notes": [], "dialogs": [], "questions": [
         {"id": ID, "place": "", "shown": "<How should it be drawn?>", "lacks": []}]}
 
 

@@ -473,8 +473,9 @@ QUESTION = """questions:
 """
 
 
-def _asked_the_user(bench) -> tuple[list[str], str]:
-    """A question put with the host's own tool, refused, and filed as its fix line says."""
+def _asked_the_user(bench) -> tuple[dict, str]:
+    """A question put with the host's own tool, refused, and filed as its fix line says:
+    the dialog that asks it then, and its id."""
     fixes = bench.refusal("questions.filed", bench.told(bench.hook(
         "pre-tool-use", tool_name="AskUserQuestion", tool_input={"questions": []})))["fixes"]
     path = bench.root.parent / "questions.yaml"
@@ -483,46 +484,36 @@ def _asked_the_user(bench) -> tuple[list[str], str]:
     code, text = bench.run(*shlex.split(line.partition(" #")[0].replace(
         "<questions.yaml>", str(path)))[1:], "--json")
     assert code == 0, text
-    return fixes, re.search(r"\b[0-9a-f]{12}\b", text).group(0)
+    said = json.loads(text)
+    return said["dialogs"][0], said["questions"][0]["id"]
 
 
 @pytest.fixture
 def heard(bench, monkeypatch) -> Bench:
     """A project whose page can show a question, and a conversation the hooks hear."""
-    from invariant.core.rules import QuestionTool
+    from invariant.core.rules import question_tool_of
+    from invariant.hosts.claude_code import ClaudeCodeHost
 
     monkeypatch.setattr("invariant.cli.main.host_question_tool",
-                        lambda manifest: QuestionTool("AskUserQuestion", lambda: True))
+                        lambda *_: question_tool_of(ClaudeCodeHost, lambda: True, lambda: True))
     bench.begin()
     bench.bound()
     return bench
 
 
-def _answered(bench, question: str) -> None:
-    time.sleep(1.1)              # what a conversation heard is kept to the second
-    bench.hook("user-prompt-submit", prompt="the smaller ones")
-    code, text = bench.run("ask", "answered", question, "--choice", "1", "--words",
-                           "the smaller ones")
-    assert code == 0, text
-
-
 @mended("questions.filed", on="heard")
 def _the_question_filed(bench):
-    def filed():
-        # What it asks for is there once a question of this task waits on the page.
-        if '"question"' in bench.run("ask", "list", "--json")[1]:
-            return bench.refusal("questions.filed", None)
-        return bench.refusal("questions.filed", bench.told(bench.hook(
-            "pre-tool-use", tool_name="AskUserQuestion", tool_input={"questions": []})))
+    """The dialog that filing prints is the one that opens (DEC_ADR_045_B236B)."""
+    calls = [{"questions": []}]
 
-    yield filed
-    fixes = yield
-    _said, question = _asked_the_user(bench)
-    _answered(bench, question)
-    (wait,) = [fix for fix in fixes if fix.startswith("invariant ask wait <id>")]
-    assert "maller" in bench.ok(*shlex.split(wait.partition(" #")[0].replace(
-        "<id>", question))[1:])
-    _asked_the_user(bench)
+    def asks():
+        return bench.refusal("questions.filed", bench.told(bench.hook(
+            "pre-tool-use", tool_name="AskUserQuestion", tool_input=calls[-1],
+            tool_use_id="toolu_1")))
+
+    yield asks
+    yield
+    calls.append(_asked_the_user(bench)[0])
 
 
 @mended("questions.settled", on="heard")

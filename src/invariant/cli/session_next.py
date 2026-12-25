@@ -84,8 +84,7 @@ POLL_SECONDS = 5
 LAUNCH_REASON = "the hand-over's launch failed twice"
 UNBOUND_REASON = "no invariant session was bound to the hand-over's window, twice"
 #: A busy successor window never bound, told and left running (ADR-042 D9).
-ATTENTION_REASON = ("unbound, needs attention: the hand-over's window was busy, was told to "
-                    "bind and was left running")
+ATTENTION_REASON = "unbound, needs attention: the hand-over's window was busy and was left running"
 
 #: The waits that typed text would answer, so a nudge is not typed into them.
 PROMPT_WAITS = ("permission", "question")
@@ -455,7 +454,7 @@ def _unbound_line(candidate, opened, reason: str, detail: str | None) -> str:
     if reason == ATTENTION_REASON:
         name = (opened or {}).get("name")
         return (f"{candidate.entry} {candidate.ref} runs in {name}, but no invariant session "
-                f"is bound to it ({detail}); it was told to bind and left running, and its "
+                f"is bound to it ({detail}); it was left running, and its "
                 f"entry is marked failed: unbound, needs attention. This window stays open")
     return (f"{candidate.entry} {candidate.ref} did not start: {reason}"
             + (f" ({detail})" if detail else "") + ". It is marked failed; this "
@@ -661,10 +660,16 @@ class CliHandOverHands:
                 f"(invariant session status names it), run invariant session resume <its "
                 f"name> as a command of its own; else run invariant session start "
                 f"{candidate.ref}-{candidate.entry}. Then carry on.")
-        self._notice(f"{candidate.entry} {candidate.ref}: told {name} (pid {pid}) to bind "
-                     f"its invariant session; it is left running")
-        if isinstance(pid, int):
-            self._type_into(pid, line)
+        why = self._type_into(pid, line) if isinstance(pid, int) else "its process is not known"
+        what = f"{candidate.entry} {candidate.ref}:"
+        if why is None:
+            self._notice(f"{what} told {name} (pid {pid}) to bind its invariant session; it is "
+                         f"left running")
+            return
+        self._notice(f"{what} {name} (pid {pid}) is not bound to an invariant session and could "
+                     f"not be told: {why}. It is left running. In that window, run invariant "
+                     f"session resume <its name>, or invariant session start "
+                     f"{candidate.ref}-{candidate.entry} where it has no session yet")
 
     def _waiting(self, pid) -> str | None:
         host = self.parts.host_of(pid) if isinstance(pid, int) else None
@@ -731,12 +736,12 @@ class CliHandOverHands:
             return
         self._type_into(order.pid, line)
 
-    def _type_into(self, pid: int, line: str) -> None:
-        """Type one line into ``pid``'s tab; what went wrong is said."""
+    def _type_into(self, pid: int, line: str) -> str | None:
+        """Type one line into ``pid``'s tab; why it was not typed, which is said, or ``None``."""
         _start, tty = self.parts.facts(pid)
         if not tty:
             self.parts.said.append("this window's tab cannot be found; nothing was typed")
-            return
+            return "its tab cannot be found"
         try:
             code, detail = self.parts.type(tty, line)
         except Exception as exc:  # noqa: BLE001 - a line that cannot be typed is said
@@ -744,6 +749,8 @@ class CliHandOverHands:
         if code != "typed":
             self.parts.said.append(f"the line was not typed ({code}"
                                    + (f": {detail})" if detail else ")"))
+            return detail or code
+        return None
 
     def record(self, order: HandOverOrder, outcome: str) -> None:
         try:

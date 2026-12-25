@@ -261,6 +261,14 @@ it. `invariant ask list` shows which. Answer it on the oracle's page or in the a
 window; the agent then runs `invariant ask wait <id>`. A question that is no longer
 needed is taken back by its agent: `invariant ask withdraw <id> --reason "<why>"`.
 
+### An agent's question comes as text, not as a dialog
+
+Oracle can close a dialog only in a conversation that was started with the hook for
+it, so without one the agent asks as text and in Oracle. Run `invariant hooks install`
+in the project, commit what it changed, and open a new conversation. `invariant doctor`
+says whether all hooks are wired. A question with no choices, or with more than four,
+always comes as text.
+
 ### `invariant ask file` refuses my agent's question
 
 It names everything that is missing: something it speaks of and does not attach, one

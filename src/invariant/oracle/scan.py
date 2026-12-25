@@ -347,12 +347,17 @@ class ScanCache:
         build: BuildWatch | None = None,
         windows: WindowProbe | None = None,
         asked: Callable[[], Mapping[tuple[str, str], int]] | None = None,
+        dialogs: Callable[[], Mapping[tuple[str, str], str]] | None = None,
     ) -> None:
         self.probe = probe
         #: How many filed questions each session waits on, by its project's key
         #: and its id (ADR-045 I8); ``None``, and none waits on any.
         self._asked = asked
         self.asks: Mapping[tuple[str, str], int] = {}
+        #: How what each window's dialog asks stands, by its project's key and the host
+        #: id (DEC_ADR_045_B236B); a window that is not in it is one nobody knows of.
+        self._dialogs = dialogs
+        self.dialogs: Mapping[tuple[str, str], str] = {}
         #: The attachable windows' port (ADR-042 increment 5); ``None``, and
         #: no window is attachable.
         self.windows = windows
@@ -368,12 +373,14 @@ class ScanCache:
 
     def look_at_questions(self) -> None:
         """Read who waits on a filed question, once for a pass over every
-        project. Questions that cannot be read count as none here: that is
+        project, and how those stand that a dialog asks. Questions that cannot be
+        read count as none here, and of no dialog is known how it stands: that is
         said where they are shown."""
         try:
             self.asks = dict(self._asked()) if self._asked is not None else {}
+            self.dialogs = dict(self._dialogs()) if self._dialogs is not None else {}
         except InvariantError:
-            self.asks = {}
+            self.asks, self.dialogs = {}, {}
 
     def _cached(self, kind: str, key: Any, compute: Callable[[], Any]) -> Any:
         now = self.monotonic()
@@ -625,6 +632,9 @@ class HostView:
     #: by, when the window runs where one can (``WindowProbe``, ADR-042
     #: increment 5), else ``None``.
     attach: str | None = None
+    #: How the filed questions its dialog asks stand, ``open`` or ``answered``;
+    #: ``None`` where it shows none, or nobody knows (DEC_ADR_045_B236B).
+    dialog: str | None = None
 
 
 @dataclass
@@ -739,6 +749,9 @@ class Row:
             del out["stall_after"]
         if not out["asks"]:
             del out["asks"]
+        for host in out["hosts"]:
+            if host["dialog"] is None:
+                del host["dialog"]
         return out
 
 
@@ -1149,6 +1162,7 @@ class _ProjectReader:
             attention_written=written,
             transcript_written=self._transcripts.get(host_id),
             turn_end=self._ends.get(host_id),
+            dialog=self.cache.dialogs.get((self.entry.key, host_id)),
         )
         self._liveness(view, pid, self._processes.get(host_id, []))
         self._inherited(view)

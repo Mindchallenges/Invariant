@@ -1,0 +1,32 @@
+  29. point 29 of the list
+
+  ╭────╮
+  │ ok │
+  ╰────╯
+  ══════
+
+  ┌─────┬─────┐
+  │  a  │  b  │
+  ├─────┼─────┤
+  │ 1   │ 2   │
+  └─────┴─────┘
+
+  Shall I go on?
+
+  1. Yes
+  2. No
+
+✻ Cogitated for 0s · done 2:31 AM
+
+❯ LAB-BGSH
+
+  Ran 1 shell command
+
+⏺ Done.
+
+✻ Churned for 0s · done 2:31 AM · 1 shell still running
+
+─────────────────────────────────────────────────────────────────────────── BUG_198-Q412 ─
+❯ 
+──────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · 1 shell · ↓ to manage

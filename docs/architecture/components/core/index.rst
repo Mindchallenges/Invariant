@@ -69,6 +69,7 @@ One page per module of ``core/``, or per family of modules that change together.
    accepted
    needviews
    questions
+   dialogs
    plainwords
    pictures
    spoken

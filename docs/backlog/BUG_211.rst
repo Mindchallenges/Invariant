@@ -1,0 +1,22 @@
+Bugs from BUG_211
+=================
+
+.. bug:: guidelines baseline --prune drops the findings about a plug-in's missing folder as if its file was deleted
+   :id: BUG_211
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: guidelines
+   :affects: COMP_CORE_RULES
+
+   **Symptom:** ``invariant guidelines baseline --prune`` dropped 51 of 87 entries, each with the reason "its file was deleted". They are findings of the structure rules ``plugins.<id>.entry`` and ``plugins.<id>.kit-tests`` about folders that are not there yet, such as ``src/invariant/cli/commands/agents``. The findings still hold, so ``guidelines.mechanical_clean`` would name every one of them as new at the next landing.
+
+   **Expected:** An entry of a rule that asks for a file or a folder is judged by whether its finding still holds. Only the entries the change fixed go.
+
+   **Cause (read in the code):** ``_prune_baseline`` in ``core/rules.py`` takes an entry whose path does not exist for a deleted file. For a finding that says something is missing, the missing path is the finding itself.
+
+   **Reproduce:** In this repository, with a change that touches ``src/invariant/cli/main.py``: ``invariant guidelines baseline --prune --dry-run``.
+
+   **Way around:** ``invariant guidelines baseline --record --rule <rule>`` for the one rule whose findings changed.
+
+   **Found:** 2026-12-23, while landing IDEA_101, whose baseline had one stale entry. The file was restored before anything was committed.

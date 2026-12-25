@@ -878,7 +878,7 @@ class Context:
             host_agent_plan=host_agent_plan(self.manifest),
             host_attribution_trailers=host_attribution_trailers(self.manifest),
             forbidden_models=host_forbidden_models(self.manifest),
-            question_tool=host_question_tool(self.manifest),
+            question_tool=host_question_tool(self.manifest, self.store, self.host_session_id),
             setting_facts=_setting_facts,
             mac_settings=_mac_settings_watched,
         )
@@ -9298,12 +9298,24 @@ def host_forbidden_models(manifest) -> tuple[str, ...]:
     return tuple(str(entry) for entry in manifest.get("host.forbidden_models") or ())
 
 
-def host_question_tool(manifest):
+def host_question_tool(manifest, store=None, window=None):
     """The host's own question tool, for ``questions.filed`` (DEC_ADR_045_I8), with
-    whether a filed question reaches the user on a paired device instead; ``None``
-    for a host that names none. That is asked only of a call of the tool."""
+    whether a filed question reaches the user on a paired device too, whether Oracle
+    can close a dialog of ``window``, and whether another window asks a question now;
+    ``None`` for a host that names none. All are asked only of a call of the tool."""
     from ..core.rules import question_tool_of
     from ..hosts.claude_code import ClaudeCodeHost
+
+    def closes() -> bool:
+        from .dialog_desk import window_closes
+
+        return window_closes(store, window)
+
+    def elsewhere(question) -> bool:
+        from ..core.dialogs import elsewhere as asked_elsewhere
+        from ..oracle.scan import pid_exists
+
+        return asked_elsewhere(question, window or "", pid_exists)
 
     def reaches() -> bool:
         from ..oracle.devices import DeviceStore
@@ -9315,7 +9327,7 @@ def host_question_tool(manifest):
         return shown_on_the_page(DeviceStore(home).devices) and alerts_wiring.reached(home)
 
     host = ClaudeCodeHost if manifest.get("host.kind") == "claude_code" else None
-    return question_tool_of(host, reaches)
+    return question_tool_of(host, reaches, closes, elsewhere)
 
 
 def host_model_line(manifest) -> tuple[tuple[str, ...], str | None]:
@@ -11011,9 +11023,10 @@ def _oracle_cache():
     """
     from ..hosts.claude_code_launch import ClaudeCodeProbe
     from ..oracle.scan import ScanCache
-    from .question_desk import waiting_counts
+    from .question_desk import dialogs_shown, waiting_counts
 
-    return ScanCache(probe=ClaudeCodeProbe(), windows=_oracle_windows(), asked=waiting_counts)
+    return ScanCache(probe=ClaudeCodeProbe(), windows=_oracle_windows(), asked=waiting_counts,
+                     dialogs=dialogs_shown)
 
 
 def _real_oracle_windows():
@@ -11706,17 +11719,21 @@ def _real_chain_hands(index):
 
 
 def _real_chain_typer():
-    from ..hosts.claude_code_launch import TerminalTyper
-    from ..hosts.tmux import TmuxTyper
+    """It types only into an empty input line it has seen (DEC_ADR_038_B198)."""
+    from ..hosts.claude_code_launch import TerminalReader, TerminalTyper
+    from ..hosts.claude_code_line import LineTyper
+    from ..hosts.tmux import TmuxReader, TmuxTyper
 
-    return TmuxTyper(fallback=TerminalTyper()).type
+    return LineTyper(TmuxTyper(fallback=TerminalTyper()),
+                     TmuxReader(fallback=TerminalReader())).type
 
 
 def _chain_typer():
     """What types a line into a window for the chain step: the waiting
     window's line and the health check (ADR-038 D8, D9), and the hand-over's
     lines and nudge. A pane of one of invariant's tmux sessions is typed
-    into with tmux, any other tty through Terminal (DEC_ADR_042_I4).
+    into with tmux (DEC_ADR_042_I4), where its input line was seen empty; a
+    Terminal tab is not (DEC_ADR_038_B198).
 
     A seam, like ``_oracle_host_seams``: the suite replaces it where a test
     types, so no test types into a terminal. Every line of the oracle's own
@@ -13775,6 +13792,7 @@ def _ask_ports(session_id: str | None):
     """What the ``ask`` plug-in's verbs are handed (ADR-045 I8). The project and
     the session are looked up by the verbs that need one, so that a question
     is waited for and shown from anywhere."""
+    from ..core.dialogs import still_asked
     from ..core.questiondraft import entries
     from ..core.questions import ANSWERED_WHERE, Asker
     from ..core.questionstore import question_store
@@ -13804,9 +13822,25 @@ def _ask_ports(session_id: str | None):
         except InvariantError as exc:
             raise ValueError(str(exc)) from exc
 
+    def dialogs(questions):
+        from .dialog_desk import dialogs_for
+
+        first, asks, tool = questions[0], None, None
+        # A question is shown from anywhere, and asked from its own project alone.
+        with contextlib.suppress(InvariantError):
+            ctx = Context(session_id=session_id)
+            if str(ctx.manifest.state_root) == first.project:
+                asks = _host_dialog(ctx.manifest)
+                tool = host_question_tool(ctx.manifest, ctx.store, first.host)
+        return dialogs_for(
+            asks, questions, shown=shown, where=steps.settings(first.project).where,
+            reaches=lambda: tool is not None and tool.reaches(),
+            closes=lambda: tool is not None and tool.closes())
+
     return Ports(
-        steps=steps, asker=asker, get=store.get, every=lambda: store.shelf().questions,
-        entries=entries,
+        steps=steps, asker=asker, dialogs=dialogs, get=store.get,
+        again=lambda one: still_asked(one, store.shelf().questions),
+        every=lambda: store.shelf().questions, entries=entries,
         form=lambda one: desk.window_form(one, shown=shown, path_of=path_of,
                                           where=steps.settings(one.project).where),
         whole=lambda one: desk.window_form(one, shown=False, path_of=path_of, where=""),
@@ -13818,6 +13852,55 @@ def cmd_ask(args) -> int:
     from .commands.ask import ask_command
 
     return ask_command(args, _ask_ports(args.id))
+
+
+def _host_dialog(manifest):
+    """The host's own question dialog, spelled both ways, or ``None``."""
+    from ..hosts.claude_code import ClaudeCodeHost
+
+    return ClaudeCodeHost.question_dialog if manifest.get("host.kind") == "claude_code" else None
+
+
+def _dialog_desk(ctx: Context, work: Context, event: str, body: object):
+    """What a hook does with the open dialog of a filed question (``cli/dialog_desk``,
+    DEC_ADR_045_B236B); ``None`` for a call that has none, which most are, and
+    where it cannot be put together, which is recorded: a hook that fails is a denial.
+    ``work`` is where the call is handled, and ``ctx`` the window's own project."""
+    dialog = _host_dialog(work.manifest)
+    window = body.get("session_id") if isinstance(body, dict) else None
+    if dialog is None or not window or (
+            event in {*_TOOL_EVENTS, "permission-request"}
+            and body.get("tool_name") != dialog.name):
+        return None
+    def failed(at: str, exc: Exception) -> None:
+        _record_attention(ctx, window, lambda store, host, pid: store.degraded(
+            host, at, f"{type(exc).__name__}: {exc}", pid_source=pid))
+
+    try:
+        return _made_dialog_desk(ctx, work, dialog, window, failed)
+    except Exception as exc:  # noqa: BLE001 - see the docstring
+        failed(event, exc)
+        return None
+
+
+def _made_dialog_desk(ctx: Context, work: Context, dialog, window: str, failed):
+    from ..core.questions import ANSWERED_WHERE
+    from ..core.questionstore import question_store
+    from ..core.rules import filed_here
+    from ..hosts.claude_code_launch import host_pid
+    from ..oracle.scan import pid_exists
+    from .commands.ask import news_lines
+    from .dialog_desk import DialogDesk
+    from .question_desk import path_in
+
+    pid = host_pid(os.environ)
+
+    return DialogDesk(
+        dialog, window, steps=lambda: _question_steps(_project_index()),
+        mine=lambda: filed_here(work.rule_context(), question_store().shelf().questions),
+        record=lambda write: _record_attention(ctx, window, write),
+        words=lambda news: news_lines(news, path_in(question_store()), ANSWERED_WHERE),
+        failed=failed, runs=lambda: pid is None or pid_exists(pid))
 
 
 # -- host bridge -------------------------------------------------------
@@ -13941,6 +14024,11 @@ def cmd_hook(args) -> int:
                 host_session_id,
                 lambda store, hid, pid, signal=signal: _apply_signal(store, hid, pid, signal),
             )
+        desk = _dialog_desk(ctx, work, args.event, body)
+        if desk is not None:
+            print(json.dumps(desk.heard(args.event, body, response)), flush=True)
+            desk.printed()
+            return EXIT_OK
     print(json.dumps(response))
     return EXIT_OK
 
@@ -14036,7 +14124,7 @@ def _signal_writes() -> dict:
         host.ATTENTION_HOST_ENDED: lambda store, hid, pid, s: store.host_ended(
             hid, pid_source=pid),
         host.ATTENTION_HOST_STARTED: lambda store, hid, pid, s: store.host_started(
-            hid, pid_source=pid),
+            hid, pid_source=pid, closes_dialogs=s.closes_dialogs),
         host.ATTENTION_BACKGROUND_STARTED: _write_background_started,
         host.ATTENTION_BACKGROUND_DONE: lambda store, hid, pid, s: store.background_done(
             hid, s.tasks, pid_source=pid),

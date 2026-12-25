@@ -17,6 +17,8 @@ What the host modules call, each arrow with what it carries:
            CCASSETS["assets: the managed-asset format and its one classifier"]
            CCUSAGE["claude_code_usage: the status line's plan_usage, its install (ADR-027 ruling 10)"]
            CCTALK["claude_code_talk: SessionTalk, a window's conversation read fail closed, tool lines (ADR-029 inc 1, 2)"]
+           CCDIALOG["claude_code_dialog: the question dialog, both ways (BUG_236)"]
+           CCLINE["claude_code_line: a line of the oracle's own, only into an empty input line it has seen (BUG_198)"]
            CCMACH["machine: this machine read, macOS and Linux (ADR-046 D19)"]
            CCWHISPER["whisper_cpp: WhisperCpp, speech written down (ADR-045 I11)"]
        end
@@ -24,6 +26,7 @@ What the host modules call, each arrow with what it carries:
        CAGENTS["core: agents"]
        CSPOKEN["core: spoken"]
        CGUIDE["core: guidelines"]
+       CDIALOGS["core: dialogs"]
        CLI["cli: invariant CLI"]
        CSHELL["core: shell"]
        CROOM["core: room"]
@@ -35,6 +38,8 @@ What the host modules call, each arrow with what it carries:
        STATS["core: stats"]
        CC --> CLI
        CC --> PLAN
+       CC -- "question_tool: its own dialog (BUG_236)" --> CCDIALOG
+       CCDIALOG -- "Asked, Tapped" --> CDIALOGS
        CCMACH -- "Reading: what it answers" --> CROOM
        CC --> RULES
        CC -. reads the claim token named by .-> CCLAUNCH
@@ -48,6 +53,7 @@ What the host modules call, each arrow with what it carries:
        CCTMUX -- "LaunchPlan, LAUNCH_UNSET, NAMED_KEYS, MOVE_KEYS, is_tty_name" --> CCLAUNCH
        CCLAUNCH --> CCTEL
        CCTALK -- "scan_tail, parse_timestamp: the tail reader" --> CCTEL
+       CCLINE -- "input_box: the input line on a screen" --> CCTALK
        CCWHISPER -- "Written, NotHeard: what a model answers" --> CSPOKEN
        CCTEL -- implements SampleSource --> STATS
        CCTEL --> GIT

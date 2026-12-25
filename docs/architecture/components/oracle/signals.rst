@@ -20,7 +20,13 @@
 
    A session that waits on a question it filed is ``waiting`` with the cause
    ``filed`` and no alert: the question has a notice of its own. Its silence is
-   neither stuck nor stalled (:need:`DEC_ADR_045_I8`)
+   neither stuck nor stalled (:need:`DEC_ADR_045_I8`). Where its program's own dialog
+   asks the same question, that is this wait and no second one
+   (:need:`DEC_ADR_045_B236B`). A dialog that still stands though all it asks is known to
+   be answered (``HostView.dialog``) is ``waiting`` with the cause ``answered``, and alerts
+   nobody: they answered it. One that is known to be open raises nothing on its window, since
+   the question's own card says it. Of any other the signal is a dialog's as ever, the cause
+   ``question``
 
    **Never does:** Read a store, a process table or the wall clock
 

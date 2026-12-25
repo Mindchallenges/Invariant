@@ -1,0 +1,32 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work
+
+
+❯ LAB-MULTI
+
+
+
+
+
+
+
+
+
+
+──────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Parts
+
+  Which parts?
+    1. [ ] Wide
+           Uses the whole width
+    2. [ ] Narrow
+           Keeps to one column
+  ❯ 3. [✔] Health check from the oracle: are you still making progress, and are all
+           running tasks working? Reply with invariant session report --outcome
+           working|stuck --note '<one line>'.
+       Submit
+
+  ↑/↓ to navigate · enter to confirm · ctrl+g to edit in VS Code · esc to cancel
+─────────────────────────────────────────────────────────────────────────── BUG_198-Q412 ─

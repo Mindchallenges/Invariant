@@ -57,7 +57,7 @@ from .history import Ended
 from .lostwords import LOST_WORDS, UNKNOWN
 from .scan import ROW_SESSION, row_key
 from .sessionreads import Facts, Sign, about, signs_of, window_of
-from .signals import TEARDOWN_PENDING
+from .signals import TEARDOWN_PENDING, WAITING_ANSWERED
 from .titles import (  # noqa: F401 - session_stop and stop_key are handed on to the features
     sentence,
     session_stop,
@@ -589,7 +589,7 @@ def _session(project: str, row: Mapping[str, Any], window: str, signoff: str | N
     report = (row.get("report") or {}) if asks == REPORT else {}
     since = (report.get("at") if asks == REPORT else (record.get("blocked") or {}).get("since")
              if asks == REFUSED else (record.get("waiting") or {}).get("since")
-             if asks not in (None, DOCS) else None)
+             if asks not in (None, DOCS, WAITING_ANSWERED) else None)
     return Session(
         project, row["session_id"], row_key(dict(row)), _session_title(row), window,
         row.get("turn_state"), asks, report.get("note") or None, _epoch(since),

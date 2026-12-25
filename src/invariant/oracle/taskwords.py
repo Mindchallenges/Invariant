@@ -20,7 +20,7 @@ from ..core.plainwords import plain
 from .contract.shared import CardKind
 from .reads import GONE, ITSELF, OPEN, REFUSED, REPLY, REPORT, RESUMED
 from .reads import UNTOLD as UNTOLD_
-from .slots import while_going
+from .slots import ANSWERED_THERE, while_going
 
 Tone = Literal["plain", "warn", "bad"]
 
@@ -224,6 +224,7 @@ FIRST: tuple[First, ...] = (
         lambda s, asked=asked: s.asks == asked, asked,  # type: ignore[misc]
         "The agent waits for your answer in its conversation{on}. Nothing more happens here "
         "until you give it.")),
+    First(lambda s: s.asks == "answered" and s.open, ANSWERED_THERE, there=True),
     # Only the program's own word says so, and nobody here can read what it asks.
     First(lambda s: s.open and s.asks not in (None, "filed", *REPLY),
           "The agent waits for an answer that can only be given on the Mac. Nothing more happens "
@@ -480,6 +481,8 @@ CAUSES: Mapping[tuple[str, str], Cause] = {
     ("waiting", "question"): Cause("permission", "{who} asks you something.", "Answer",
                                    talks=True, waits=True),
     ("waiting", "input"): Cause("input", _ON_THE_MAC, talks=True, waits=True),
+    ("waiting", "answered"): Cause("input", "You answered the question of {who}. If its dialog "
+                                   "is still open on the Mac, close it there."),
     ("stuck", "reported"): Cause("stuck", "{who} does not get on without you.", waits=True),
     ("waiting", ""): Cause("input", _ON_THE_MAC, talks=True, waits=True),
     ("finished", "reviewed"): Cause("finished", "{who} is finished and can land."),

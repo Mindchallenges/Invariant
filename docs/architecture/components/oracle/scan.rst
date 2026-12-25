@@ -27,7 +27,9 @@
    ``last_pid``: the ended flag alone never says so
 
    A session's row says how many filed questions it waits on (``asks``), read
-   once a pass through the callable the CLI hands in (:need:`DEC_ADR_045_I8`); and
+   once a pass through the callable the CLI hands in (:need:`DEC_ADR_045_I8`); a host
+   says how what its dialog asks stands (``dialog``, handed in alike), and nothing where that
+   is not known (:need:`DEC_ADR_045_B236B`); and
    in a project with several ecosystems the run a row tells is a red one of any
    of them until that one runs again (:need:`DEC_ADR_045_I3`)
 

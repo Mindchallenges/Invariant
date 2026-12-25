@@ -2385,6 +2385,23 @@ class TestHooksActuallyRun:
         assert checks[CHECK_HOOKS] is True
         assert checks[CHECK_HOOKS_RUN] is False
 
+    def test_the_hook_beside_a_question_dialog_is_wired_for_it_alone_and_for_a_day(
+            self, installed):
+        """DEC_ADR_045_B236C: it waits as long as a window may stand, and no other
+        prompt starts it."""
+        path = installed.claude_dir / "settings.json"
+        settings = json.loads(path.read_text(encoding="utf-8"))
+        (entry,) = settings["hooks"]["PermissionRequest"]
+        assert entry["matcher"] == "AskUserQuestion"
+        assert entry["hooks"][0]["timeout"] == 86_400
+        assert settings["hooks"]["Stop"][0]["hooks"][0]["timeout"] == 15
+        assert installed.dialog_wired() is True
+        del settings["hooks"]["PermissionRequest"]
+        path.write_text(json.dumps(settings), encoding="utf-8")
+        assert installed.dialog_wired() is False
+        path.write_text("{", encoding="utf-8")
+        assert installed.dialog_wired() is False        # a hook is never lost to it
+
     def test_the_probe_payloads_cover_every_event(self, installed):
         assert set(claude_code._PROBE_PAYLOADS) == set(claude_code.EVENTS)
 

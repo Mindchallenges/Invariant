@@ -24,6 +24,10 @@
    by which an answer typed in the window is known to be a person's
    (:need:`DEC_ADR_045_I8`). No row's document shows them
 
+   ``closes_dialogs``: whether this window's program began with the hook that can close its
+   question dialog. A process keeps what it began with, over ``/clear`` too
+   (:need:`DEC_ADR_045_B236C`)
+
    **Never does:** Decide what a hook event means (the host adapter does);
    lock; raise into a hook (the CLI guards every call)
 
@@ -54,7 +58,9 @@ format is specified in :doc:`state_model.md </architecture/state_model>`, "Atten
 liveness". In summary:
 
 - ``waiting`` is ``{kind, message, since}``, where ``kind`` is ``permission``,
-  ``question`` or ``idle``, and ``message`` is the host's raw text. ``blocked`` is
+  ``question`` or ``idle``, and ``message`` is the host's raw text. ``filed: true`` beside
+  them says that the question is one the task filed (:need:`DEC_ADR_045_B236B`), which the
+  session's own signal names already. ``blocked`` is
   ``{rules, surface, since}``, where ``surface`` is ``stop`` or ``cli``. Then ``turn``
   (``running`` or ``ended``) and ``turn_since``, ``ended``, ``pid``, ``degraded``
   (``{event, error, since}``), and ``background``, the ledger of work the main
@@ -105,7 +111,8 @@ evidence is applied first.
 | ``PreToolUse``,        | ``waiting``            | ``waiting: question``, with |
 | ``AskUserQuestion``    |                        | the first question's text.  |
 |                        |                        | Not when the hook denies    |
-|                        |                        | the call.                   |
+|                        |                        | the call. ``filed`` where   |
+|                        |                        | it asks a filed question.   |
 +------------------------+------------------------+-----------------------------+
 | ``PostToolUse``        | ``answered``           | ``waiting`` cleared. Reads  |
 |                        |                        | first, and writes only if   |
@@ -189,6 +196,21 @@ evidence is applied first.
 | (a ``claude            |                        | record (BUG_201).           |
 | --resume``)            |                        |                             |
 +------------------------+------------------------+-----------------------------+
+| ``SessionStart`` of a  | ``host-started`` with  | ``closes_dialogs`` and the  |
+| process nobody knew    | ``closes_dialogs``     | pid, where the hook that    |
+|                        |                        | closes a question dialog is |
+|                        |                        | wired. A process that was   |
+|                        |                        | known keeps what it had,    |
+|                        |                        | under a new host id too     |
+|                        |                        | (:need:`DEC_ADR_045_B236C`).|
++------------------------+------------------------+-----------------------------+
+| ``PermissionRequest``  | ``turn-stopped``, or   | The user left the dialog    |
+| beside a filed         | ``answered``           | with Esc: ``waiting``       |
+| question's dialog      |                        | cleared, ``turn: ended``,   |
+|                        |                        | which no other hook says.   |
+|                        |                        | Oracle closed it:           |
+|                        |                        | ``waiting`` cleared.        |
++------------------------+------------------------+-----------------------------+
 | ``invariant hook``     | —                      | ``degraded`` set, with the  |
 | handler raised         |                        | event and the error.        |
 +------------------------+------------------------+-----------------------------+
@@ -200,8 +222,8 @@ evidence is applied first.
 |                        |                        | succeeds.                   |
 +------------------------+------------------------+-----------------------------+
 
-Any other ``SessionStart`` writes nothing. The rule that a hook must not
-write on every start still holds.
+Any other ``SessionStart`` writes nothing: a process is noted once, when it
+begins. The rule that a hook must not write on every start still holds.
 
 **What a task-notification is** (BUG_094). Claude Code tells the main turn
 that background work ended with a user turn of its own, which fires

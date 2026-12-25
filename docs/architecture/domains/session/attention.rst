@@ -11,10 +11,10 @@ D5):
 .. code:: json
 
    {"host_session_id": "<id>", "pid": 4242,
-    "waiting": {"kind": "permission|question|idle", "message": "<raw>", "since": "<iso>"},
+    "waiting": {"kind": "permission|question|idle", "message": "<raw>", "since": "<iso>", "filed": true},
     "blocked": {"rules": ["<rule id>"], "surface": "stop|cli", "since": "<iso>"},
     "turn": "running|ended", "turn_since": "<iso>",
-    "ended": false, "last_pid": null,
+    "ended": false, "last_pid": null, "closes_dialogs": true,
     "degraded": {"event": "<hook>", "error": "<type: message>", "since": "<iso>"},
     "background": {"<task id>": {"kind": "agent|command", "since": "<iso>"}},
     "prompts": 3, "prompted": "<iso>",
@@ -61,6 +61,11 @@ notice can be the prompt for a question already recorded says it keeps
 nothing. The reader does not read ``waiting`` for a host whose pid sources
 disagree (:doc:`oracle.md </architecture/oracle>`, "A conflict is not read
 as waiting").
+
+``waiting.filed`` is there where the question dialog asks what the task filed with
+``invariant ask`` (:need:`DEC_ADR_045_B236B`): the oracle then says that wait once, with the
+question. ``closes_dialogs`` says that the window's program was started with the hook that can
+close such a dialog (:need:`DEC_ADR_045_B236C`).
 
 Every field may be ``null`` or absent. A record nobody has written means nothing
 is known about that host.

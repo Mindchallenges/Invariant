@@ -3,7 +3,7 @@ the hook refuses a call of it where a filed question can be shown."""
 
 from __future__ import annotations
 
-from test_oracle_scan import make_project
+from test_oracle_scan import make_project, put_session
 
 from invariant.cli.main import Context
 from invariant.core.rules import question_tool_of
@@ -14,8 +14,9 @@ ASKED = {"tool_name": "AskUserQuestion", "tool_input": {"questions": []}}
 
 def decision(tmp_path, monkeypatch, shown: bool) -> dict:
     manifest = make_project(tmp_path, "Billing")
+    put_session(manifest, id="s-1", name="ask", state="working", worktree=str(manifest.root))
     monkeypatch.chdir(manifest.root)
-    ctx = Context()
+    ctx = Context(session_id="s-1")
     built = ctx.rule_context
 
     def with_the_page(payload=None, extra=None):

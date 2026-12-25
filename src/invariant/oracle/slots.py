@@ -94,6 +94,12 @@ def while_going(says: str) -> str:
     return _UNTIL.sub(".", says)
 
 
+#: Of a question the user answered while its dialog may still stand, alike in every
+#: feature that says it (DEC_ADR_045_B236B).
+ANSWERED_THERE = ("You answered its question. If its dialog is still open on the Mac, close it "
+                  "there: then it goes on.")
+
+
 @dataclass(frozen=True)
 class Place:
     """Where a kind of card stands, and whether alike ones fold past
