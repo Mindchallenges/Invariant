@@ -1,0 +1,74 @@
+.screen {
+  display: flex;
+  flex-direction: column;
+  margin-block-start: calc(var(--gap-wide) * -1);
+  outline: none;
+}
+
+/* Between the head and the foot, though it comes last for the keyboard. */
+.screen > section,
+.column > section {
+  order: 1;
+}
+
+.none {
+  display: grid;
+  gap: var(--gap);
+}
+
+.warn {
+  color: var(--color-warn);
+  font-weight: var(--weight-700);
+}
+
+.head {
+  display: grid;
+  gap: var(--gap);
+}
+
+.columns {
+  align-items: stretch;
+  display: flex;
+  gap: var(--margin-side);
+  margin-block-start: var(--gap-wide);
+  min-height: 0;
+}
+
+.column {
+  border-top: thin solid var(--color-rule);
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  max-width: var(--page-width);
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  position: relative;
+}
+
+.short {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* It floats over what is read, and takes no room of it. */
+.over {
+  bottom: 100%;
+  display: grid;
+  inset-inline: 0;
+  justify-content: center;
+  padding-block-end: var(--gap);
+  pointer-events: none;
+  position: absolute;
+}
+
+.over:empty {
+  display: none;
+}
+
+.over button {
+  background: var(--color-panel);
+  pointer-events: auto;
+}

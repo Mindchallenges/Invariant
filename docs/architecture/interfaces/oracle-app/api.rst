@@ -239,10 +239,13 @@ assertion's four fields.
      - ``Stopping``: the turn
      - ``Change``: "Go back"
 
-``oracle-sessions``: a conversation
------------------------------------
+``oracle-sessions``: a task and its conversation
+------------------------------------------------
 
-Served, and asked by no screen yet. ``of`` is the row's key as today's page has it.
+``GET /task?key=`` answers ``Task``: how it stands, what stops it with the ways past it, and what may be done. ``key``
+is a stop's, or ``<project>|stop:session:<id>``, which finds a task by its session. 404 where no line has it any more.
+A conversation's screen asks all of the others; the task's asks the first, ``/send`` and ``/undo``.
+``of`` is the row's key as today's page has it, and a task's ``conversation``.
 
 .. list-table::
    :header-rows: 1
@@ -272,6 +275,10 @@ Served, and asked by no screen yet. ``of`` is the row's key as today's page has 
    * - ``POST /conversation/undo``
      - ``Undoing``
      - ``Sent``
+
+A ``Conversation`` says its first line whole (``says``), in a few words for a head that is folded (``short``), and whether it
+calls (``tone``). ``answer`` is the way to what waits for the user outside of it, ``asks`` what is asked in it. ``Sent.text`` is
+what is typed there, in the answer to a sending alone: the Mac keeps none, so a read has null.
 
 ``today``, the cards of what only today's page can act on, has no route of its own.
 

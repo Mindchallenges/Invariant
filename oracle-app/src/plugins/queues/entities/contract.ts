@@ -1,6 +1,6 @@
 /*
  * Written by scripts/generate.mjs, never by hand. Made from, each with its SHA-256:
- * oracle-app/contract/lines.schema.json 22859e3e3defd81854ad7f6d65ff6bd7e460e9599a10796e3953ddcb68ef4cd6
+ * oracle-app/contract/lines.schema.json 39bb5c241e841925e0bc05e83a3039c0a979bb4aee57c81440b73a40e11c3eb1
  * oracle-app/scripts/lib/schema.mjs 1455ef915bd3c2d00dd95be15cbdfbf9e3dcb3a8cf91e7f4c7c24cd0ee86f8a8
  */
 import type { Route } from "../../../sdk/entities";
@@ -115,17 +115,22 @@ export type Project = {
 /**
  * One task on a line, or several alike as one.
  *
- * ``key`` names the task and never its state, so it stays through a move and the task's own end; nobody takes it apart. ``count`` is 1, or how many tasks it folds. ``says`` is how it stands.
+ * ``key`` names the task and never its state, so it stays through a move and the task's own end; nobody takes it apart. ``count`` is 1, or how many tasks it folds. ``says`` is how it stands. ``opens`` is ``task`` for one that has a conversation, whose screen ``/task`` answers for under the same key.
  */
 export type Stop = {
   readonly count: number;
   readonly key: string;
   readonly kind: "asks" | "reopening" | "stuck" | "running" | "quiet" | "never" | "held" | "waits" | "offer" | "ready" | "failed" | "finished";
+  readonly opens: "sheet" | "task";
   readonly says: string;
   readonly title: string;
 };
 
-/** One stop, tapped: how it stands, what that means and what happens if nothing is done, then what may be done, the first of it as the main button. */
+/**
+ * One stop, tapped: how it stands, what that means and what happens if nothing is done, then what may be done, the first of it as the main button.
+ *
+ * ``opens`` turns ``task`` when it gets its conversation while the sheet is open.
+ */
 export type StopSheet = {
   readonly actions: ReadonlyArray<Action>;
   readonly facts: ReadonlyArray<Detail>;
@@ -133,6 +138,7 @@ export type StopSheet = {
   readonly kind: "asks" | "reopening" | "stuck" | "running" | "quiet" | "never" | "held" | "waits" | "offer" | "ready" | "failed" | "finished";
   readonly means: ReadonlyArray<string>;
   readonly name: string;
+  readonly opens: "sheet" | "task";
   readonly project: string;
   readonly stands: string;
   readonly technical: ReadonlyArray<Detail>;

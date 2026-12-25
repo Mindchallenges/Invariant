@@ -45,9 +45,9 @@ from ..core.manifest import (
     project_relative,
     read_in_repo,
 )
+from ..core.routes import AN_ACTION, HELD, Step, next_step, task_moves_to, withdraw_line
 from ..core.routes import drawn as ways_drawn
 from ..core.routes import lines as way_lines
-from ..core.routes import next_step, withdraw_line
 from ..core.rules import (
     HELD_OUT_OF_STANDDOWN,
     RuleContext,
@@ -166,7 +166,7 @@ def verdict_text(verdict, choices=()) -> str:
     the command that does."""
     if any(verdict.rule_id in found.case.gates for found in choices):
         return replace(verdict, verdict=replace(verdict.verdict, fixes=())).render()
-    if verdict.blocks and verdict.verdict.stopped:
+    if verdict.blocks:
         return (f"{verdict.render()}\n"
                 f"        to see how it can be settled: invariant check {verdict.rule_id}")
     return verdict.render()
@@ -3866,6 +3866,7 @@ def _oracle_web_checks(warned: set[str]) -> list[tuple[str, bool, str]]:
         talk_text,
         web_status,
     )
+    from . import alerts_wiring
 
     interpreter = _oracle_web_installer().interpreter_check()
     if interpreter is None:
@@ -3880,6 +3881,11 @@ def _oracle_web_checks(warned: set[str]) -> list[tuple[str, bool, str]]:
     rows = [("oracle web interpreter",
              *_with_dependencies(interpreter, _oracle_web_installer().remedy)),
             ("oracle web page", page_ok(status), detail)]
+    said = alerts_wiring.check(oracle_home())
+    if said is not None:
+        rows.append((alerts_wiring.ROW, True, said[0]))
+        if said[1]:
+            warned.add(alerts_wiring.ROW)
     build = _web_build(status, stamp())
     if build["text"] is not None:
         rows.append(("oracle web build", not build["older"], build["text"]))
@@ -5296,7 +5302,8 @@ def cmd_session_isolate(args) -> int:
     try:
         plan = ctx.sessions.isolate(session.id, execute=args.execute)
     except GateFailure as exc:
-        _report_refusal(exc.verdicts, args)
+        _report_refusal(exc.verdicts, args,
+                        ctx.sessions.ways_past(session, exc.verdicts, "isolated", cwd=ctx.cwd))
         raise
     if args.execute:
         rendered = _render_local_wiring(ctx, Path(plan["worktree"]))
@@ -5579,12 +5586,13 @@ def cmd_standdown(args) -> int:
     return emit(args, updated.to_dict(), "\n".join(lines))
 
 
-def _report_refusal(verdicts, args) -> None:
-    """The gates that refused a session command, on stderr or, under ``--json``, as
-    the document a script reads them from."""
-    report_verdicts(verdicts, args)
+def _report_refusal(verdicts, args, choices) -> None:
+    """The gates that refused a step, with the ways past them: on stderr or,
+    under ``--json``, as the document a script reads them from."""
+    report_verdicts(verdicts, args, choices)
     if getattr(args, "json", False):
-        print(json.dumps({"advanced": False, "gates": verdicts_payload(verdicts)}, indent=2))
+        print(json.dumps(
+            {"advanced": False, "gates": verdicts_payload(verdicts, choices)}, indent=2))
 
 
 def cmd_session_transition(args) -> int:
@@ -5598,7 +5606,8 @@ def cmd_session_transition(args) -> int:
     except GateFailure as exc:
         # The domain evaluates the machine's gates on EVERY route (AUD-05);
         # this command's job is only to show the verdicts it was refused on.
-        _report_refusal(exc.verdicts, args)
+        _report_refusal(exc.verdicts, args, ctx.sessions.ways_past(
+            session, exc.verdicts, args.state, cwd=ctx.cwd, step=task_moves_to(args.state)))
         _record_cli_refusal(ctx, session, exc.verdicts)
         raise
     _lift_cli_refusal(ctx, session)
@@ -6817,8 +6826,9 @@ def _handoff_steps(ctx: Context, session, main_checkout, args) -> None:
         pipeline=_pipeline_dict(ctx, session.id),
     )
     verdicts = evaluate([step.rule_id for step in due], rule_ctx)
-    report_verdicts(verdicts, args)
-    if any(v.blocks for v in verdicts):
+    blocked = any(v.blocks for v in verdicts)
+    report_verdicts(verdicts, args, _ways_past(rule_ctx, verdicts, HELD) if blocked else ())
+    if blocked:
         _record_cli_refusal(ctx, session, verdicts)
         raise GateFailure(
             "a project step refused the handoff — nothing was recorded or "
@@ -7011,7 +7021,8 @@ def cmd_session_review(args) -> int:
             force=args.force, cwd=ctx.cwd,
         )
     except GateFailure as exc:
-        _report_refusal(exc.verdicts, args)
+        _report_refusal(exc.verdicts, args,
+                        ctx.sessions.ways_past(session, exc.verdicts, "reviewed", cwd=ctx.cwd))
         _record_cli_refusal(ctx, session, exc.verdicts)
         raise GateFailure(
             "the review gates refused this session", verdicts=exc.verdicts
@@ -7184,7 +7195,8 @@ def _land_in_turn(
     verdicts = ctx.sessions.pending_gates(session, "merged", cwd=ctx.cwd)
     blocking = [v for v in verdicts if v.blocks]
     if blocking and not force:
-        _report_refusal(verdicts, args)
+        _report_refusal(verdicts, args,
+                        ctx.sessions.ways_past(session, verdicts, "merged", cwd=ctx.cwd))
         _record_cli_refusal(ctx, session, verdicts)
         raise GateFailure(
             "the merge gates refused this session — nothing has been merged",
@@ -7398,7 +7410,8 @@ def cmd_session_push(args) -> int:
     verdicts = ctx.sessions.pending_gates(session, "pushed", cwd=ctx.cwd)
     blocking = [v for v in verdicts if v.blocks]
     if blocking and not args.force:
-        report_verdicts(verdicts, args)
+        _report_refusal(verdicts, args,
+                        ctx.sessions.ways_past(session, verdicts, "pushed", cwd=ctx.cwd))
         raise GateFailure("the push gates refused this push", verdicts=verdicts)
 
     if not ctx.sessions.machine.can(session.state, "pushed") and not args.force:
@@ -7583,7 +7596,8 @@ def cmd_session_teardown(args) -> int:
     except GateFailure as exc:
         # `torn_down`'s gates, asked before anything was removed (ADR-021 D2):
         # a project's `session.before_teardown` step among them.
-        report_verdicts(exc.verdicts, args)
+        _report_refusal(exc.verdicts, args,
+                        ctx.sessions.ways_past(session, exc.verdicts, "torn_down", cwd=ctx.cwd))
         _record_cli_refusal(ctx, session, exc.verdicts)
         raise
     removed = []
@@ -7680,7 +7694,9 @@ def _ask_before_a_full_run(ctx, session, kind: str) -> None:
             spent = session and ctx.sessions.consume_override(
                 session.id, FULL_RUN_RULE, surface="cli")
             if spent is None:
-                print(verdict.render(), file=sys.stderr)
+                choices = _ways_past(rule_ctx, [verdict], AN_ACTION)
+                print("\n".join([verdict_text(verdict, choices), "", *way_lines(choices)]),
+                      file=sys.stderr)
                 raise GateFailure(
                     f"{FULL_RUN_RULE} refused this run; nothing was run or recorded",
                     verdicts=verdicts,
@@ -7856,10 +7872,7 @@ def cmd_pipeline_advance(args) -> int:
     except GateFailure as exc:
         choices = ctx.pipelines.ways_past(
             session.id, exc.verdicts, args.state, session=session.to_dict(), cwd=ctx.cwd)
-        report_verdicts(exc.verdicts, args, choices)
-        if getattr(args, "json", False):
-            print(json.dumps(
-                {"advanced": False, "gates": verdicts_payload(exc.verdicts, choices)}, indent=2))
+        _report_refusal(exc.verdicts, args, choices)
         _record_cli_refusal(ctx, session, exc.verdicts)
         raise
     _lift_cli_refusal(ctx, session)
@@ -8646,7 +8659,7 @@ def cmd_item_new(args) -> int:
             after=args.after,
         )
     except GateFailure as exc:
-        report_verdicts(exc.verdicts, args)
+        _report_refusal(exc.verdicts, args, items.ways_past(exc.verdicts))
         raise
     _item_warnings(items)
     return emit(args, item.to_dict(), f"{item.id}  {item.status}  {item.title}")
@@ -8706,7 +8719,8 @@ def cmd_item_transition(args) -> int:
             evidence=args.evidence,
         )
     except GateFailure as exc:
-        report_verdicts(exc.verdicts, args)
+        _report_refusal(exc.verdicts, args, items.ways_past(
+            exc.verdicts, cwd=ctx.cwd, moving=(args.id, args.status)))
         raise
     _item_warnings(items)
     text = f"{item.id} -> {item.status}"
@@ -8730,7 +8744,7 @@ def cmd_item_set(args) -> int:
             args.id, changes, reason=args.reason, evidence=args.evidence, cwd=ctx.cwd
         )
     except GateFailure as exc:
-        report_verdicts(exc.verdicts, args)
+        _report_refusal(exc.verdicts, args, items.ways_past(exc.verdicts, cwd=ctx.cwd))
         raise
     _item_warnings(items)
     text = "\n".join(f"{item.id}  {_field_change(row)}" for row in rows) or (
@@ -8787,7 +8801,7 @@ def cmd_item_residue(args) -> int:
         try:
             item = items.add_residue(args.id, args.add)
         except GateFailure as exc:
-            report_verdicts(exc.verdicts, args)
+            _report_refusal(exc.verdicts, args, items.ways_past(exc.verdicts, cwd=ctx.cwd))
             raise
         _item_warnings(items)
     elif args.clear:
@@ -9286,20 +9300,22 @@ def host_forbidden_models(manifest) -> tuple[str, ...]:
 
 def host_question_tool(manifest):
     """The host's own question tool, for ``questions.filed`` (DEC_ADR_045_I8), with
-    whether a paired device could open a filed question instead; ``None`` for a
-    host that names none. That is asked only of a call of the tool."""
+    whether a filed question reaches the user on a paired device instead; ``None``
+    for a host that names none. That is asked only of a call of the tool."""
     from ..core.rules import question_tool_of
     from ..hosts.claude_code import ClaudeCodeHost
 
-    def shown() -> bool:
+    def reaches() -> bool:
         from ..oracle.devices import DeviceStore
         from ..oracle.home import oracle_home
+        from . import alerts_wiring
         from .question_desk import shown_on_the_page
 
-        return shown_on_the_page(DeviceStore(oracle_home()).devices)
+        home = oracle_home()
+        return shown_on_the_page(DeviceStore(home).devices) and alerts_wiring.reached(home)
 
     host = ClaudeCodeHost if manifest.get("host.kind") == "claude_code" else None
-    return question_tool_of(host, shown)
+    return question_tool_of(host, reaches)
 
 
 def host_model_line(manifest) -> tuple[tuple[str, ...], str | None]:
@@ -9724,12 +9740,12 @@ def _ways_about(ctx: Context, target: str, way: str | None,
     fingerprint: the way is named only where it offers that. It answers ``None``,
     and says so, where that cannot be judged: what the user signs does not rest on it."""
     from ..core.blocked import asked_about
-    from ..core.rules import TELLING_GATES
+    from ..core.rules import RULING_GATES
 
     def ways() -> dict | None:
         try:
             rule_ctx = ctx.rule_context()
-            found = _choices_here(ctx, rule_ctx, evaluate(sorted(TELLING_GATES), rule_ctx))
+            found = _choices_here(ctx, rule_ctx, evaluate(RULING_GATES, rule_ctx))
         except InvariantError as exc:
             print(f"the other ways cannot be shown: {exc}", file=sys.stderr)
             return None
@@ -9836,6 +9852,16 @@ def declined_text(declined) -> str:
     return said if declined.route is None else f"{said} {next_step(declined.route)}"
 
 
+def _app_addresses():
+    """Where a notice leads in the app (ADR-045 I14): to the screens of the features that
+    have a line in :data:`_ORACLE_FEATURES` and are in the built app."""
+    from ..oracle.appaddress import Addresses
+    from ..oracle.appfiles import built_in
+    from .task_wiring import screens
+
+    return Addresses(lambda: screens(_ORACLE_FEATURES, built_in))
+
+
 def _signing_announce(request) -> None:
     """Tell the phone a signature is wanted (ADR-037 D1), through the
     oracle's notifier: the Mac banner and web push, never a path."""
@@ -9845,7 +9871,8 @@ def _signing_announce(request) -> None:
     _oracle_notifier().notify(Notification(
         title=f"invariant: {plan.get('project', '')}",
         subtitle="signature wanted",
-        message=f"{plan.get('command', '')}: {plan.get('question', '')}"))
+        message=f"{plan.get('command', '')}: {plan.get('question', '')}",
+        opens=_app_addresses().of("signoff", id=request.id)))
 
 
 def _project_identity(ctx: Context) -> str:
@@ -10816,15 +10843,26 @@ def _write_ruling_plan(args, manifest, plan, what: str, lines: list[str]) -> int
     return EXIT_OK
 
 
-def _choices_here(ctx: Context, rule_ctx: RuleContext, verdicts) -> tuple:
-    """The ways past what ``check`` found to stop the work, with the step each
-    gate holds from here where a pipeline runs."""
+def _ways_past(rule_ctx: RuleContext, verdicts, step: Step) -> tuple:
+    """The ways past what stopped ``step``, where no domain owns it."""
     from ..core import blocked
 
-    session = rule_ctx.session or {}
+    return blocked.choices(rule_ctx, verdicts, lambda gate: step)
 
-    def step_of(gate: str):
-        return ctx.pipelines.step_held(str(session["id"]), gate) if session.get("id") else None
+
+def _choices_here(ctx: Context, rule_ctx: RuleContext, verdicts) -> tuple:
+    """The ways past what ``check`` found to stop the work. Each gate is of the
+    first step from here that it holds, a pipeline's or the session's own, else of
+    the actions a host asks it about."""
+    from ..core import blocked
+
+    sid = str((rule_ctx.session or {}).get("id") or "")
+    session = ctx.sessions.get(sid) if sid else None
+
+    def step_of(gate: str) -> Step | None:
+        held = None if session is None else (
+            ctx.pipelines.step_held(sid, gate) or ctx.sessions.step_held(session, gate))
+        return held or blocked.at_an_action(gate)
 
     return blocked.choices(rule_ctx, verdicts, step_of)
 
@@ -11833,7 +11871,8 @@ def _oracle_chain_step(index, notifier):
     config = load_user_config()
     return ChainStep(index.home, _chain_hands(index), notifier,
                      usage=_oracle_plan_usage(index), weekly_max=weekly_max(config), machine_cap=machine_cap(config),
-                     unallowed=unallowed, ended=_oracle_history(index).note)
+                     unallowed=unallowed, ended=_oracle_history(index).note,
+                     addresses=_app_addresses())
 
 
 def _real_oracle_reaper(index):
@@ -11890,13 +11929,16 @@ def _oracle_question_step(index, notifier):
     from ..oracle.chainstep import type_line
     from ..oracle.devices import DeviceStore
     from ..oracle.questionstep import QuestionStep
+    from . import alerts_wiring
     from .question_desk import shown_on_the_page
 
     return QuestionStep(
         _question_steps(index), notifier,
         type=lambda tty, line: type_line(index.home, _chain_typer(), tty, line),
         shown=lambda: shown_on_the_page(DeviceStore(index.home).devices),
-        speaks=lambda: _oracle_transcriber().ready() is None)
+        speaks=lambda: _oracle_transcriber().ready() is None,
+        paired=lambda: alerts_wiring.paired(index.home),
+        reaches=lambda: alerts_wiring.reached(index.home))
 
 
 def _oracle_plan_usage(index):
@@ -12379,13 +12421,14 @@ def _real_oracle_notifier():
     from ..oracle import push
     from ..oracle.devices import DeviceStore
     from ..oracle.home import oracle_home
-    from ..oracle.notify import FanOutNotifier, OsascriptNotifier
+    from ..oracle.notify import MAC, PUSH, FanOutNotifier, OsascriptNotifier
+    from . import alerts_wiring
 
-    channels = [("mac", OsascriptNotifier(quote=applescript_string))]
+    channels = [(MAC, OsascriptNotifier(quote=applescript_string))]
     if push.unavailable() is None:
         home = oracle_home()
-        channels.append(("push", push.PushNotifier(push.PushBook(home), DeviceStore(home),
-                                                   _oracle_push_post())))
+        channels.append((PUSH, push.PushNotifier(alerts_wiring.book(home), DeviceStore(home),
+                                                 _oracle_push_post())))
     return FanOutNotifier(channels)
 
 
@@ -12476,6 +12519,7 @@ def cmd_oracle_watch(args) -> int:
         chain=None if args.no_chain else _oracle_chain_step(index, notifier),
         reaper=_oracle_reaper(index),
         questions=_oracle_question_step(index, notifier),
+        addresses=_app_addresses(),
     )
     if args.once:
         result = watcher.tick()
@@ -13049,9 +13093,10 @@ def _oracle_talker(index, talk, scan, notifier):
 
     devices = DeviceStore(index.home)
 
-    def alert(project: str, title: str) -> None:
+    def alert(project: str, title: str, row: str) -> None:
         notifier.notify(Notification(title=f"invariant: {project}" if project else "invariant",
-                                     subtitle=title, message=panel.WORDS["talk_alert"]))
+                                     subtitle=title, message=panel.WORDS["talk_alert"],
+                                     opens=_app_addresses().conversation(row)))
 
     def paired(device: str) -> bool:
         return any(d.id == device for d in devices.devices())
@@ -13109,6 +13154,7 @@ class _OracleParts:
     sender: Any
     signing: Any
     devices: Any
+    remote: Any
     #: Every contribution, filled once all are made: the first screen asks each.
     features: list = field(default_factory=list)
 
@@ -13151,11 +13197,15 @@ def _documents_checks() -> list[tuple[str, bool, str]]:
 
 
 def _sessions_feature(parts: _OracleParts):
-    from ..oracle.conversations import ConversationPage
-    from ..oracle.slots import Contribution
+    """One task's screen and its conversation (ADR-045 I14, I15)."""
+    from ..oracle import tasks
+    from .task_wiring import task_page
 
-    page = ConversationPage(parts.document, parts.reader.read, parts.talk, parts.sender)
-    return Contribution("oracle-sessions", routes=page.routes())
+    return task_page(
+        tasks, document=parts.document, last=parts.document.last, reads=parts.reader.read,
+        talk=parts.talk,
+        sender=parts.sender, remote=parts.remote,
+        features=lambda: parts.features)
 
 
 def _settings_feature(parts: _OracleParts):
@@ -13194,6 +13244,13 @@ def _signoffs_feature(parts: _OracleParts):
         reads=parts.reader.read, registered=parts.index.list).contribution()
 
 
+def _host_feature(parts: _OracleParts):
+    """What is wrong with the Mac or a project, and with no task (ADR-045 I14)."""
+    from ..oracle.hostcards import HostCards
+
+    return HostCards(parts.document.last).contribution()
+
+
 def _today_feature(parts: _OracleParts):
     from ..oracle.todaycards import TodayCards
 
@@ -13204,11 +13261,12 @@ def _today_feature(parts: _OracleParts):
 
 @dataclass(frozen=True)
 class _OracleFeature:
-    """A feature as it is registered: what makes its half here, and ``doctor``'s
-    rows about it, where it has any."""
+    """A feature as it is registered: what makes its half here, ``doctor``'s rows about
+    it, where it has any, and which of its screens a notice may open."""
 
     made: Callable[[_OracleParts], Any]
     checks: Callable[[], list[tuple[str, bool, str]]] | None = None
+    opened: tuple[str, ...] = ()
 
 
 #: Each feature of the new app under its id (ADR-045 I5), and all that leads to
@@ -13216,13 +13274,14 @@ class _OracleFeature:
 #: The order is that of a task's one card, where two features speak of it.
 _ORACLE_FEATURES = {
     "oracle-questions": _OracleFeature(_questions_feature),
-    "oracle-queues": _OracleFeature(_lines_feature),
+    "oracle-queues": _OracleFeature(_lines_feature, opened=("project",)),
+    "oracle-sessions": _OracleFeature(_sessions_feature, opened=("task", "conversation")),
+    "host": _OracleFeature(_host_feature),
     "today": _OracleFeature(_today_feature),
     "oracle-documents": _OracleFeature(_documents_feature, checks=_documents_checks),
     "oracle-settings": _OracleFeature(_settings_feature),
     # After the settings: each says which requests its own page is looking at.
-    "oracle-signing": _OracleFeature(_signoffs_feature),
-    "oracle-sessions": _OracleFeature(_sessions_feature),
+    "oracle-signing": _OracleFeature(_signoffs_feature, opened=("signoff",)),
 }
 
 
@@ -13306,8 +13365,9 @@ def _oracle_builds(index, reader):
     return _real_oracle_builds(index, reader)
 
 
-def _oracle_reader(index, document, reviews):
-    """The machine as the new app's features read it (ADR-045 I5)."""
+def _oracle_reader(index, document, reviews, **more):
+    """The machine as the new app's features read it (ADR-045 I5); ``more`` is what is
+    known of it beside the scan (``task_wiring.reads_more``)."""
     from ..oracle.reads import Reader
     from .setting_wiring import mac_settings
 
@@ -13319,7 +13379,7 @@ def _oracle_reader(index, document, reviews):
 
     return Reader(document, _oracle_chain_reader(index).read, ended=_oracle_history(index).of,
                   landings=landings, clock=time.time,
-                  loosened=lambda: [one.key for one in mac_settings().problems()])
+                  loosened=lambda: [one.key for one in mac_settings().problems()], **more)
 
 
 def cmd_oracle_web(args) -> int:
@@ -13341,6 +13401,9 @@ def cmd_oracle_web(args) -> int:
     from ..oracle.tls import Certificates
     from ..oracle.web import LOOPBACK, WebApp, choose_bind
     from ..oracle.webactions import AuditLog
+    from . import alerts_wiring
+    from .question_desk import filed_questions
+    from .task_wiring import reads_more
 
     port = _web_port(args.port)
     if args.wait and args.allow_loopback:
@@ -13374,19 +13437,19 @@ def cmd_oracle_web(args) -> int:
                           AuditLog(index.home).record)
     # Web push (ADR-027 increment 4): the book where cryptography is installed,
     # else the reason the page gives for offering none.
-    book = push.PushBook(index.home) if push.unavailable() is None else None
+    book = alerts_wiring.book(index.home) if push.unavailable() is None else None
     signing = _oracle_signing_page(AuditLog(index.home).record)
     # The new app (ADR-045): its built files, read once, None where there are none,
     # and the features' halves, which answer the app and add nothing to today's page.
     files = appfiles.shipped()
     document = _LastRead(scan)
-    reader = _oracle_reader(index, document, reviews)
+    reader = _oracle_reader(index, document, reviews, **reads_more(talk, sender, signing))
     features = _oracle_features(_OracleParts(
         index=index, document=document, reader=reader, reviews=reviews, talk=talk, sender=sender,
-        signing=signing, devices=devices))
+        signing=signing, devices=devices, remote=remote))
     # What was read is dropped once something was changed, whichever feature changed it.
     groups = actionroutes.dropping(
-        (actionroutes.group(remote, reader.drop),
+        (actionroutes.group(remote, reader.drop, reader.read),
          *(feature.routes for feature in features if feature.routes is not None)), reader.drop)
 
     def listener(bound: list[str], served=None):
@@ -13398,7 +13461,8 @@ def cmd_oracle_web(args) -> int:
                      remote=remote, served=served, insecure=insecure, push=book,
                      push_why=None if book is not None else "extra", talk=talk,
                      sender=sender, rules=rules, signing=signing, reviews=reviews,
-                     app=files, groups=groups)
+                     app=files, groups=groups,
+                     asked=lambda: filed_questions(files.plugins if files is not None else ()))
         return _oracle_web_server()(app, bound, port, served=served)
 
     if args.wait:
@@ -13640,12 +13704,12 @@ def cmd_oracle_web_revoke(args) -> int:
     from ..oracle.devices import DeviceStore
     from ..oracle.home import oracle_home
     from ..oracle.phonerules import PhoneRules
-    from ..oracle.push import PushBook
+    from . import alerts_wiring
 
     device = DeviceStore(oracle_home()).revoke(args.id)
     # Its push subscriptions go with it; a send skips an unpaired device anyway.
     try:
-        dropped = PushBook(oracle_home()).drop_device(device.id)
+        dropped = alerts_wiring.book(oracle_home(), known=device).drop_device(device.id)
     except StateError:
         dropped = 0
     # Its phone rules are listed, never removed: a rule the person relies on is

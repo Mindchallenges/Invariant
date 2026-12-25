@@ -1,0 +1,32 @@
+.route {
+  list-style: none;
+}
+
+/* The rail in the 38 px at the left, as on one project's screen. */
+.part {
+  align-items: center;
+  column-gap: calc(var(--gap) * 14 / 11);
+  display: grid;
+  grid-template-columns: calc(var(--target-min) * 19 / 22) minmax(0, 1fr);
+  min-height: calc(var(--target-min) * 12 / 11);
+}
+
+.words {
+  color: var(--color-ink);
+  display: grid;
+  font-size: var(--type-row-most);
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  padding: var(--gap-tight) 0;
+}
+
+.says {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+}
+
+.here,
+.here .says {
+  color: var(--color-ink);
+  font-weight: var(--weight-700);
+}

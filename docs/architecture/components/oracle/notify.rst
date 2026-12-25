@@ -12,7 +12,11 @@
 
    A ``Notification`` says where a tap on it leads (``opens``), an address on
    the page's own origin; a channel that opens nothing passes over it
-   (:need:`DEC_ADR_045_I9`)
+   (:need:`DEC_ADR_045_I9`). Whoever sends one asks ``oracle/appaddress`` for it, which answers the front
+   for a screen that is not there (:need:`DEC_ADR_045_I14B`)
+
+   It may be for one channel ``only``: the fan-out passes over the others, so its answer is what
+   became of that one (:need:`DEC_ADR_045_B237`)
 
    **Never does:** Import ``hosts/``; decide what deserves a notification
 
@@ -30,7 +34,8 @@ optional ``sound``.
   delivered, so the ledgers do not owe a notification the Mac showed; a
   channel that failed beside one that delivered is reported through its
   ``log`` (``oracle watch``'s stderr) and its ``last`` outcomes, and is not
-  retried. A channel with nobody to send to raises ``NobodyToNotify``, which
+  retried. A question is the exception: it is told once a device received its
+  notice (:need:`DEC_ADR_045_B237`). A channel with nobody to send to raises ``NobodyToNotify``, which
   is neither a delivery nor a failure. Without ``cryptography`` it is the Mac
   alone.
 - ``OsascriptNotifier`` runs ``osascript -e 'display notification … with title … subtitle … sound name …'``. The script is one argument, with no shell in

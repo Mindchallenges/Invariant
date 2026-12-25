@@ -1,0 +1,15 @@
+/* At the left, though it comes last for the keyboard: what is asked comes first. */
+.beside {
+  align-content: start;
+  display: grid;
+  flex: 1 1 0;
+  gap: calc(var(--gap-wide) * 1.5);
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  order: -1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-block: var(--gap-wide);
+  padding-inline-end: var(--gap);
+  position: relative;
+}

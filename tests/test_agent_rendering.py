@@ -3449,6 +3449,203 @@ ADR_044_I4 = {
 }
 
 
+#: ADR-044 increment 2 (DEC_ADR_044_I2): the agents hold no list of ruling commands; they
+#: paste the block the engine prints.
+ADR_044_I2 = {
+    'feature-architect': (
+        (
+            (
+                'There are three routes past it, and only the first is yours:\n'
+                '\n'
+                '1. **Fix the code.**\n'
+                '2. **A user-ruled exception.** Put it under `PROPOSED EXCEPTIONS` in the report: the rule, the path, the finding, why an exception is right here, and the exact line for the user to run, with `--by` left for the user:\n'
+                '\n'
+                '   ```\n'
+                '   invariant guidelines except <rule-id> <path> [--fingerprint <fp>] --by <who> --reason <why>\n'
+                '   ```\n'
+                '\n'
+                '3. **The user changes the rule**, where the rule itself looks wrong for this project rather than for this one path. Propose it the same way, naming the line, and leave it to the user:\n'
+                '\n'
+                '   ```\n'
+                '   invariant guidelines loosen <rule-id> --level warn|off --by <who> --reason <why>\n'
+                '   invariant guidelines retire <rule-id> --by <who> --reason <why>\n'
+                '   ```\n'
+                '\n'
+            ),
+            (
+                'There are two routes past it, and only the first is yours:\n'
+                '\n'
+                '1. **Fix the code.**\n'
+                '2. **A ruling the user gives**, on this path or on the rule itself. The engine knows which there are. Ask it:\n'
+                '\n'
+                '   ```\n'
+                '   invariant check guidelines.mechanical_clean guidelines.blocking_verdicts plugins.removal_proven\n'
+                '   ```\n'
+                '\n'
+                "   For each finding that stops the work it prints a block: every way past it with what that reaches, records and costs, who may take it and the line to type, then the ways that are not open, each with why. Paste that block whole under `PROPOSED EXCEPTIONS`, and say beside it which way you propose, by its title, and why it is right here. Write no ruling command of your own: a way the block does not offer does not work there. A finding that stops nothing has no block; then the rule, the path, the finding and the way by its title stand there. A check of the engine's own that stops the step and that you cannot meet is proposed the same way: `invariant check <check>`.\n"
+                '\n'
+            ),
+        ),
+        (
+            (
+                '**A rule derived from the plugins map** (`guidelines show` says "Derived from the plugins map") is the block\'s, not its own, and `guidelines except`, `loosen` and `retire` refuse it, so never propose those lines for one. `plugins.features-are-plugins` itself is an ordinary user-owned rule and takes the three routes above. Past a finding on a derived rule, fixing the code is yours, a map change that describes the design included (Phase 2, item 3d); everything else is the user\'s, proposed under `PROPOSED EXCEPTIONS` with the line for the user to run:\n'
+                '\n'
+                '```\n'
+                'invariant guidelines plugins essential <plugin-id> --reason <why> --by <who>\n'
+                'invariant guidelines plugins approve <plugin-id> --by <who> --reason <why>\n'
+                'invariant guidelines baseline --record --rule <rule-id>\n'
+                '```\n'
+                '\n'
+                "The first where a plug-in should be in every build, the second where an external plug-in's declared capabilities await approval, the third only for findings older than the change: a baseline never holds a finding the change introduces, and you record none yourself. "
+            ),
+            '**A rule derived from the plugins map** (`guidelines show` says "Derived from the plugins map") is the block\'s, not its own, so a pass, a lowering or a removal of its own is no way past it, and the engine\'s block says so. `plugins.features-are-plugins` itself is an ordinary user-owned rule and takes the two routes above. Past a finding on a derived rule, fixing the code is yours, a map change that describes the design included (Phase 2, item 3d); everything else is the user\'s, from the block. Keeping a plug-in in every build is right where no build should leave it out, approving one where an external plug-in\'s declared capabilities await it, and recording today\'s findings as known only for findings older than the change: a baseline never holds a finding the change introduces, and you record none yourself. ',
+        ),
+        (
+            'Only a blocking ruling is asked for by you, and only through `invariant guidelines except`, `loosen`, `retire`, `plugins essential` or `plugins approve`; every other proposal stays a line under `PROPOSED EXCEPTIONS`, and a baseline',
+            'Only a blocking ruling is asked for by you, and only with the line of a way whose block says "You sign it"; every other proposal stays a line under `PROPOSED EXCEPTIONS`, and a baseline',
+        ),
+        (
+            'exactly as `signer list` prints the name, on every ruling command (`loosen` takes its severity as `--level warn|off`). Never pass',
+            "exactly as `signer list` prints the name; the block's line has it filled in. Never pass",
+        ),
+        (
+            (
+                '  - solid.open-closed  src/legacy/Router.<ext>: <the finding>; <why an exception is right here>\n'
+                '      invariant guidelines except solid.open-closed src/legacy/Router.<ext> --by <who> --reason "<why>"\n'
+                '  - plugins.example-settings.removal-test  <the finding, older than the change>; <why>\n'
+                '      invariant guidelines baseline --record --rule plugins.example-settings.removal-test\n'
+            ),
+            (
+                '  - solid.open-closed  src/legacy/Router.<ext>: <the finding>; <the way, by its title, and why it is right here>\n'
+                '      <the block the engine printed for it, whole>\n'
+            ),
+        ),
+        (
+            '      invariant guidelines except solid.open-closed src/legacy/Router.<ext> --to <signer> --reason "<why>" --json\n',
+            '      <the line, as run>\n',
+        ),
+    ),
+    'compliance-reviewer': (
+        (
+            'each finding with its line for the user (`invariant guidelines except`, or for a rule derived from the plugins map the `guidelines plugins` or baseline line, or the ruled edit), or "none"',
+            'each finding with the block the engine printed for it, or the ruled edit it needs, or "none"',
+        ),
+        (
+            (
+                'never left out of the report. There are three routes past it, and only\n'
+                '   the first is yours:\n'
+                '\n'
+                '   1. **Fix the code** (Phase 3).\n'
+                '   2. **A user-ruled exception.** Put it under `PROPOSED EXCEPTIONS` in the\n'
+                '      report: the rule, the path, the finding, why an exception is right\n'
+                '      here, and the exact line for the user to run, with `--by` left for the\n'
+                '      user:\n'
+                '\n'
+                '      ```\n'
+                '      invariant guidelines except <rule-id> <path> [--fingerprint <fp>] --by <who> --reason <why>\n'
+                '      ```\n'
+                '\n'
+                '   3. **The user changes the rule**, where the rule itself looks wrong for\n'
+                '      this project rather than for this one path. Propose it the same way:\n'
+                '\n'
+                '      ```\n'
+                '      invariant guidelines loosen <rule-id> --level warn|off --by <who> --reason <why>\n'
+                '      invariant guidelines retire <rule-id> --by <who> --reason <why>\n'
+                '      ```\n'
+                '\n'
+            ),
+            (
+                'never left out of the report. There are two routes past it, and only\n'
+                '   the first is yours:\n'
+                '\n'
+                '   1. **Fix the code** (Phase 3).\n'
+                '   2. **A ruling the user gives**, on this path or on the rule itself. The\n'
+                '      engine knows which there are. Ask it:\n'
+                '\n'
+                '      ```\n'
+                '      invariant check guidelines.mechanical_clean guidelines.blocking_verdicts plugins.removal_proven\n'
+                '      ```\n'
+                '\n'
+                '      For each finding that stops the work it prints a block: every way past\n'
+                '      it with what that reaches, records and costs, who may take it and the\n'
+                '      line to type, then the ways that are not open, each with why. Paste\n'
+                '      that block whole under `PROPOSED EXCEPTIONS`, and say beside it which\n'
+                '      way you propose, by its title, and why it is right here. Write no\n'
+                '      ruling command of your own: a way the block does not offer does not\n'
+                '      work there. A finding that stops nothing has no block; then the rule,\n'
+                '      the path, the finding and the way by its title stand there. A check of\n'
+                "      the engine's own that stops the step and that you cannot meet is\n"
+                '      proposed the same way: `invariant check <check>`; a refused step has\n'
+                '      printed its block already.\n'
+                '\n'
+            ),
+        ),
+        (
+            (
+                '   **A rule derived from the plugins map** (`guidelines show` says "Derived\n'
+                '   from the plugins map") is the block\'s, not its own, and `guidelines\n'
+                '   except`, `loosen` and `retire` refuse it, so never propose those lines\n'
+                '   for one. `plugins.features-are-plugins` itself takes the three routes\n'
+                '   above. Past a finding on a derived rule, fixing the code is yours, a map\n'
+                '   change that describes the design included; everything else is the\n'
+                "   user's, proposed under `PROPOSED EXCEPTIONS` the same way:\n"
+                '\n'
+                '   ```\n'
+                '   invariant guidelines plugins essential <plugin-id> --reason <why> --by <who>\n'
+                '   invariant guidelines plugins approve <plugin-id> --by <who> --reason <why>\n'
+                '   invariant guidelines baseline --record --rule <rule-id>\n'
+                '   ```\n'
+                '\n'
+                '   The first where a plug-in should be in every build, the second where an\n'
+                "   external plug-in's declared capabilities await approval, the third only\n"
+                '   for findings older than the change: a baseline never holds a finding the\n'
+                '   change introduces, and you record none yourself. '
+            ),
+            (
+                '   **A rule derived from the plugins map** (`guidelines show` says "Derived\n'
+                '   from the plugins map") is the block\'s, not its own, so a pass, a lowering\n'
+                "   or a removal of its own is no way past it, and the engine's block says\n"
+                '   so. `plugins.features-are-plugins` itself takes the two routes above.\n'
+                '   Past a finding on a derived rule, fixing the code is yours, a map change\n'
+                "   that describes the design included; everything else is the user's, from\n"
+                '   the block. Keeping a plug-in in every build is right where no build\n'
+                "   should leave it out, approving one where an external plug-in's declared\n"
+                "   capabilities await it, and recording today's findings as known only for\n"
+                '   findings older than the change: a baseline never holds a finding the\n'
+                '   change introduces, and you record none yourself. '
+            ),
+        ),
+        (
+            (
+                'Only a blocking ruling is asked for by you, and only through\n'
+                '   `invariant guidelines except`, `loosen`, `retire`, `plugins essential` or\n'
+                '   `plugins approve`; every other proposal stays a line under `PROPOSED\n'
+                '   EXCEPTIONS`'
+            ),
+            (
+                'Only a blocking ruling is asked for by you, and only with\n'
+                '   the line of a way whose block says "You sign it"; every other proposal\n'
+                '   stays a line under `PROPOSED EXCEPTIONS`'
+            ),
+        ),
+        (
+            (
+                'exactly as `signer list` prints the name, on every ruling command\n'
+                '      (`loosen` takes its severity as `--level warn|off`). Never pass `--by`\n'
+            ),
+            (
+                "exactly as `signer list` prints the name; the block's line has it\n"
+                '      filled in. Never pass `--by`\n'
+            ),
+        ),
+        (
+            'list it under `PROPOSED EXCEPTIONS` with its `invariant guidelines except` line (Phase 2, step 5)',
+            'list it under `PROPOSED EXCEPTIONS` with the block the engine prints for it (Phase 2, step 5)',
+        ),
+    ),
+}
+
+
 def expected_render(name):
     """What A6.1 installed, minus its model line, with the declared rewrites."""
     lines = a6_1_text(name).split("\n")
@@ -3490,6 +3687,7 @@ def expected_render(name):
         *ADR_046_I7.get(name, ()),
         *ADR_045_I8.get(name, ()),
         *ADR_044_I4.get(name, ()),
+        *ADR_044_I2.get(name, ()),
     ):
         assert text.count(old) == 1, f"{name}: the rewrite no longer matches {old!r}"
         text = text.replace(old, new)

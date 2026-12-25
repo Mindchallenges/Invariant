@@ -516,9 +516,9 @@ class TestTheTemplates:
         assert "--by <signer>" not in text
 
     @pytest.mark.parametrize("name", ["compliance-reviewer", "feature-architect"])
-    def test_loosen_is_spelled_with_level(self, name):
+    def test_a_level_is_never_spelled_as_a_signer(self, name):
         for text in (source_text(name), (AGENTS / f"{name}.md").read_text(encoding="utf-8")):
-            assert "guidelines loosen <rule-id> --level warn|off" in text
+            assert "the block's line has it filled in" in flat(text)
             assert "--to warn" not in text and "--to off" not in text
             assert "whose `--to` is the severity" not in flat(text)
 

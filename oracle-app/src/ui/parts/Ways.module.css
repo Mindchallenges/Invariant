@@ -40,3 +40,10 @@
   color: var(--color-dim);
   font-size: var(--type-second-line-most);
 }
+
+.take {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  outline: none;
+}

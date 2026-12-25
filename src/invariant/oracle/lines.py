@@ -19,7 +19,6 @@ from .linewords import headed, many
 from .reads import OPEN, Reads, Usage
 from .reads import Project as Machine
 from .stopkinds import (
-    ANSWERED,
     DONE,
     ENDED,
     NOW,
@@ -28,8 +27,10 @@ from .stopkinds import (
     Case,
     Cause,
     Kind,
+    answered,
     cause_of,
     judged_stops,
+    opened,
     reopening_says,
     still_for,
     stuck_says,
@@ -43,11 +44,11 @@ PAST = "past"
 NEXT = "next"
 
 
-def _stop(case: Case, kind: Kind) -> Stop:
-    return Stop(case.key, kind.id, 1, case.title, kind.says(case))  # type: ignore[arg-type]
+def _stop(case: Case, kind: Kind, tasks: bool) -> Stop:
+    return Stop(case.key, kind.id, 1, case.title, kind.says(case), opened(case, tasks))  # type: ignore[arg-type]
 
 
-def _folded(judged: Sequence[tuple[Case, Kind]]) -> list[Stop]:
+def _folded(judged: Sequence[tuple[Case, Kind]], tasks: bool) -> list[Stop]:
     """Neighbours of one kind and one cause as one stop."""
     groups: list[list[tuple[Case, Kind]]] = []
     for case, kind in judged:
@@ -61,7 +62,7 @@ def _folded(judged: Sequence[tuple[Case, Kind]]) -> list[Stop]:
     for group in groups:
         case, kind = group[0]
         if len(group) == 1:
-            stops.append(_stop(case, kind))
+            stops.append(_stop(case, kind, tasks))
             continue
         cause = cause_of(case)
         key = behind_key(case.project, cause)
@@ -69,7 +70,7 @@ def _folded(judged: Sequence[tuple[Case, Kind]]) -> list[Stop]:
             key = f"{key}:{case.task.id}"  # type: ignore[union-attr]
         seen.add(key)
         stops.append(Stop(key, kind.id, len(group), many(len(group), "task"),  # type: ignore[arg-type]
-                          kind.says(case)))
+                          kind.says(case), "sheet"))
     return stops
 
 
@@ -84,15 +85,16 @@ def behind_key(project: Machine, cause: Cause) -> str:
     return f"{project.key}|stop:behind:{cause.id}"
 
 
-def _parted(judged: Sequence[tuple[Case, Kind]]) -> tuple[list[Stop], list[Stop], list[Stop]]:
+def _parted(judged: Sequence[tuple[Case, Kind]],
+            tasks: bool) -> tuple[list[Stop], list[Stop], list[Stop]]:
     """The stops behind now, at now and before it."""
     past = [(c, k) for c, k in judged if k.id in ENDED]
     # Those whose end is known stand by it, those from before in the queue's order.
     past.sort(key=lambda found: found[0].task.ended.ended  # type: ignore[union-attr]
               if found[0].task.ended is not None else float("-inf"))  # type: ignore[union-attr]
-    now = [_stop(c, k) for c, k in judged if k.id in NOW]
-    return (_folded(past), now,
-            _folded([(c, k) for c, k in judged if k.id not in NOW | ENDED]))
+    now = [_stop(c, k, tasks) for c, k in judged if k.id in NOW]
+    return (_folded(past, tasks), now,
+            _folded([(c, k) for c, k in judged if k.id not in NOW | ENDED], tasks))
 
 
 def _end(stops: Sequence[Stop], at: str, word: str) -> End | None:
@@ -107,13 +109,14 @@ _UNREAD = {
 }
 
 
-def line(reads: Reads, project: Machine, around: int = AROUND) -> Line:
-    """One project's line, ``around`` stops each way of now."""
+def line(reads: Reads, project: Machine, around: int = AROUND, *, tasks: bool = False) -> Line:
+    """One project's line, ``around`` stops each way of now. ``tasks`` says that a task has
+    a screen of its own in this app."""
     if project.unread is not None:
         return Line(project.key, project.name, project.tint, "Cannot be read", "bad", "", (), (),
                     (), None, None, False, _UNREAD.get(project.unread, _UNREAD["scan"]))
     judged = judged_stops(project, reads.usage, reads.at)
-    past, now, coming = _parted(judged)
+    past, now, coming = _parted(judged, tasks)
     drawn, left = past[-around:], past[:-around]
     ahead, rest = coming[:around], coming[around:]
     says, tone = _says(project, reads.usage, judged)
@@ -136,10 +139,11 @@ def _totals(project: Machine) -> str:
         (offered, many(offered, "suggestion"))) if n)
 
 
-def more(reads: Reads, project: Machine, side: str, at: str) -> Stops | None:
+def more(reads: Reads, project: Machine, side: str, at: str, *,
+         tasks: bool = False) -> Stops | None:
     """The stops of ``side`` beyond the one with the key ``at``; ``None`` where the
     line has no such stop there any more."""
-    past, _, coming = _parted(judged_stops(project, reads.usage, reads.at))
+    past, _, coming = _parted(judged_stops(project, reads.usage, reads.at), tasks)
     stops = past if side == PAST else coming
     place = next((n for n, stop in enumerate(stops) if stop.key == at), None)
     if place is None:
@@ -207,8 +211,7 @@ def _head(project: Machine, usage: Usage,
         return [case for case, found in judged if found.id == kind]
 
     for case in of("asks"):
-        answered = case.session.asks in ANSWERED  # type: ignore[union-attr]
-        return "Your call: it needs your answer" if answered else "Your call", "warn"
+        return "Your call: it needs your answer" if answered(case) else "Your call", "warn"
     for case in of("stuck"):
         if not case.paused_loss:
             return headed(stuck_says(case)), "bad"

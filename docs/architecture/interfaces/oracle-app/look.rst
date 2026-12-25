@@ -83,6 +83,17 @@ Every colour has a dark and a light value; the device chooses
 - **A row that opens in place** has its name in bold, one line under it in ``dim``, a mark at its
   right where it has one ("Recommended", "Only at the Mac"), and a sign that turns when it is
   open. A line in ``rule`` stands above each, and nothing else moves.
+- **A row that acts** is as high and has the same name and line, and a sign that points on instead of
+  one that turns (*design reading*: board 21).
+- **How far something is** stands down a rail in the project's colour, with the marks of a line's stops
+  (:doc:`line`): 8 px through what is behind, 4 px through what is to come.
+- **What folds at an edge of the page** (:doc:`conversation`) becomes one row on ``panel`` across the whole width, 52 px high,
+  with a sign at its right that points to where it opens. Open, it stands on ``bg`` with a line in ``rule`` between it and what
+  is read. *Design reading.*
+- **A button with a sign in place of words,** the arrow that sends and the square that stops, is as wide as it is high
+  and says its name to a screen reader (*design reading*).
+- **A line that is run or allowed,** wherever one stands, breaks at its spaces and inside no word, at a hyphen or a slash
+  neither. A word longer than the line breaks where the line ends. What is copied is the exact text (*design reading*).
 - **What follows** from a choice stands in a frame of its own where it is permanent, 14 px round,
   in ``warn``, its first sentence bold and in ``warn`` too; where it comes back, it is plain text
   whose first sentence is bold. It is never folded.

@@ -1,4 +1,4 @@
-.. invariant-managed: f6b81fb5c963
+.. invariant-managed: 8a094ca14a96
 
 Plug-in map
 ===========
@@ -49,6 +49,7 @@ From the ruleset's ``plugins`` block (ADR-033): change the block, not this page.
 - ``oracle-settings``: the Oracle app's Settings; paths ``oracle-app/src/plugins/settings/**``, ``src/invariant/oracle/settings.py``
 - ``oracle-questions``: the Oracle app's questions; paths ``oracle-app/src/plugins/questions/**``, ``src/invariant/oracle/questions.py``
 - ``oracle-signing``: the Oracle app's sign-offs; paths ``oracle-app/src/plugins/signing/**``, ``src/invariant/oracle/signoffs.py``, ``src/invariant/oracle/signoffwords.py``, ``src/invariant/oracle/signerkeys.py``
+- ``oracle-sessions``: the Oracle app's tasks and conversations; paths ``oracle-app/src/plugins/sessions/**``, ``src/invariant/oracle/tasks.py``, ``src/invariant/oracle/taskscreen.py``, ``src/invariant/oracle/taskwords.py``, ``src/invariant/oracle/taskcards.py``
 
 - Presence registry: ``src/invariant/cli/main.py``, entries found by ``(?<![\w.])sub\.add_parser\(\s*"(?P<id>[a-z0-9]+(?:-[a-z0-9]+)*)"``; ``oracle-app/src/plugins/registry.ts``, entries found by ``^ {2}"(?P<id>[a-z0-9]+(?:-[a-z0-9]+)*)": \w+,$``
 - Tier registry: none named, so ``plugins.tier-registry`` is not derived

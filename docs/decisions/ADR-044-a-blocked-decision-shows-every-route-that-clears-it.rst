@@ -194,7 +194,9 @@ Decisions
 - :need:`D11 <DEC_ADR_044_D11>`: No configuration key is added
 - :need:`D12 <DEC_ADR_044_D12>`: Owners: core/routes declares and derives, core/blocked reads the case, the surfaces draw
 - :need:`I1 <DEC_ADR_044_I1>`: Increment 1 as built: the ways past a block, and the three guideline gates that show them
+- :need:`I2 <DEC_ADR_044_I2>`: Increment 2 as built: every check says what must hold and whether it comes back, and shows the ways past it wherever it stops something
 - :need:`I4 <DEC_ADR_044_I4>`: Increment 4 as built, but for its screen: a request carries the ways of its case, and a decline can name one
+- :need:`I5 <DEC_ADR_044_I5>`: Increment 5 as built, the engine's half: the gate cache carries the ways, a refusal is named by its title, and a choice becomes one message
 
 .. toctree::
    :maxdepth: 1
@@ -203,7 +205,9 @@ Decisions
    ADR-044/D3
    ADR-044/D8
    ADR-044/I1
+   ADR-044/I2
    ADR-044/I4
+   ADR-044/I5
 
 .. invariant: allow-privacy
 
@@ -224,6 +228,11 @@ of a check, through ``config set``. 3 and the rest of 6 keep their own entries.
 
 *Note of 2026-12-24:* increment 1 is built as :need:`DEC_ADR_044_I1` says, and increment 4 but for its
 screen as :need:`DEC_ADR_044_I4` says; the screen is :need:`DEC_ADR_045_I13`'s.
+
+*Note of 2026-12-25:* increment 5 is built as :need:`DEC_ADR_044_I5` says; its screen is
+:need:`DEC_ADR_045_I14`'s.
+
+*Note of 2026-12-25:* increment 2 is built as :need:`DEC_ADR_044_I2` says.
 
 .. list-table::
    :header-rows: 1

@@ -1,0 +1,6 @@
+.word {
+  display: inline-block;
+  line-break: anywhere;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}

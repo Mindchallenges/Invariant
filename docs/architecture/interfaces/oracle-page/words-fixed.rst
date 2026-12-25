@@ -297,3 +297,43 @@ Its fixed words
 |                                  | install, and invariant oracle     |
 |                                  | install --web for this page       |
 +----------------------------------+-----------------------------------+
+| Alerts that reach no device      | Card: kicker Session Oracle ·     |
+| (BUG_237)                        | Alerts reach no device · Alerts   |
+|                                  | lost · Lost on ``<names>``. Open  |
+|                                  | this page there and turn them on  |
+|                                  | again in Settings. · Settings.    |
+|                                  | Row: Alerts · No device gets      |
+|                                  | them. Turn them on in Settings. / |
+|                                  | You turned them off on every      |
+|                                  | device. / The last one did not    |
+|                                  | arrive on ``<names>``. Where the  |
+|                                  | Mac cannot offer them, its reason |
+|                                  | above in place of the way to      |
+|                                  | Settings; the card and its screen |
+|                                  | then add: To see why, run on the  |
+|                                  | Mac: invariant oracle status. (or |
+|                                  | invariant doctor). Screen: The    |
+|                                  | service that brings alerts to     |
+|                                  | ``<names>`` ended them. · Nothing |
+|                                  | on the Mac can turn them on       |
+|                                  | again: that is done on the        |
+|                                  | device. (not where the Mac cannot |
+|                                  | offer them)                       |
++----------------------------------+-----------------------------------+
+| Settings, on a device that lost  | This device stopped getting       |
+| its alerts (BUG_237)             | alerts. If you do nothing, what   |
+|                                  | asks for you shows here only when |
+|                                  | you open this page. Turn them on  |
+|                                  | again below. (Or the Mac's reason |
+|                                  | above.)                           |
++----------------------------------+-----------------------------------+
+| A filed question (BUG_236)       | Its own words · Answer… · Answer  |
+|                                  | ``<n>``… · And ``<n>`` more,      |
+|                                  | under Details. · Its window waits |
+|                                  | for your answer too: <the prompt> |
+|                                  | · Conversation. Step: Answer      |
+|                                  | its question · Opens it whole in  |
+|                                  | the new app. / Answer its         |
+|                                  | questions · Each opens whole in   |
+|                                  | the new app.                      |
++----------------------------------+-----------------------------------+

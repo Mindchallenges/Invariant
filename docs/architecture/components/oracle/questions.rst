@@ -25,13 +25,15 @@ Questions, on the page and in the watcher
 
    **Owns:** what each of the watcher's ticks owes the questions (:need:`DEC_ADR_045_I8`): the
    notice of a new one and of a reminder, which names the project and never the question, and
-   opens it; one line typed into the agent's window, "Your question is answered. Run
+   opens it, and which is told only once a paired device received it, while this Mac's banner
+   shows it once (:need:`DEC_ADR_045_B237`); one line typed into the agent's window, "Your question is answered. Run
    ``invariant ask wait`` …", only while that window is open, its turn is over and nothing is
    asked there; the end of a question whose task is over; and deleting what is past its
    days. A duty that fails is logged and owed again. The offer to ask aloud
    (:need:`DEC_ADR_045_I11`) is the exception: one alert that opens the question ready to be
    heard, noted before it is sent, so that it never comes twice. It goes out only where a
-   paired device can show the question and an answer can be spoken on this Mac.
+   paired device receives alerts and can show the question, and an answer can be spoken on
+   this Mac.
 
    **Never does:** type into a window that is gone; decide when a question may be asked aloud
    (``domains/questions`` does); say in a notice what is asked.

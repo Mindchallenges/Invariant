@@ -1,5 +1,55 @@
 {
   "$defs": {
+    "Action": {
+      "additionalProperties": false,
+      "description": "One thing that may be done, as a button.\n\n``confirm`` is the key to ask about before it runs, ``opens`` what it only shows; exactly one of them is set. ``note`` names a field that must be filled first, or null.",
+      "properties": {
+        "confirm": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "opens": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Opens"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "words": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "words",
+        "confirm",
+        "opens",
+        "note"
+      ],
+      "type": "object"
+    },
     "Change": {
       "additionalProperties": false,
       "description": "A change that was begun, and how it stands.\n\n``working`` until its request is filed or it is over, ``asks`` with ``ask`` while the passkey is waited for, ``done`` once at least one project was changed, ``not_done`` where none was: it was declined, too late, or could not be written, and ``says`` why. ``says`` is one sentence in every state, \"Changed to 85 %.\" when done. ``holds`` is \"In Billing, from the next task on.\" when done, else null. ``steps`` are there once it is over.",
@@ -109,6 +159,35 @@
         "permanent",
         "says",
         "adds"
+      ],
+      "type": "object"
+    },
+    "Opens": {
+      "additionalProperties": false,
+      "description": "What a tap shows: a screen of the app, a screen of today's page, or a stop.\n\n``to`` is the screen's name, or the stop's key; ``query`` is what the screen is told beside it.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "screen",
+            "today",
+            "stop"
+          ],
+          "type": "string"
+        },
+        "query": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "to": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "to",
+        "query"
       ],
       "type": "object"
     },

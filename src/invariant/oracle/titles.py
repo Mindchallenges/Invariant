@@ -1,4 +1,5 @@
-"""What a task goes by, for a line, a sheet and an action alike (ADR-045 I5, I7).
+"""What a task goes by, for a line, a sheet and an action alike (ADR-045 I5, I7), and how
+its stop is named (I14).
 
 A task is named by words and never by an id. ``oracle/reads`` names a line's
 tasks with it and ``oracle/chainview`` what an action is about, and neither may
@@ -14,6 +15,31 @@ from typing import Any
 from ..core.plainwords import plain
 
 TITLE_LETTERS = 80
+
+#: What stands between a project's key and what a stop of it is of.
+STOP = "|stop:"
+_BY_SESSION = "session:"
+
+
+def stop_key(project: str, name: str) -> str:
+    """The key of a stop: ``name`` is an entry's id, or a kind and an id of it. It says
+    whose stop it is and never how it stands, so it stays through a move and an end."""
+    return f"{project}{STOP}{name}"
+
+
+def session_stop(project: str, session: str) -> str:
+    """The key of a task by its session, which finds one that has an entry as well."""
+    return stop_key(project, f"{_BY_SESSION}{session}")
+
+
+def stop_of(key: str) -> tuple[str, str | None, str | None]:
+    """The project a stop's key names with the session it names, or else the entry."""
+    project, sep, name = key.rpartition(STOP)
+    if not sep:
+        return "", None, None
+    if name.startswith(_BY_SESSION):
+        return project, name.removeprefix(_BY_SESSION), None
+    return project, None, name
 
 
 def titled(entry: Mapping[str, Any], titles: Mapping[str, str]) -> str | None:

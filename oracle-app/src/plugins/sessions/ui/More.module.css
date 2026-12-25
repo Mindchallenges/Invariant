@@ -1,0 +1,20 @@
+.rows {
+  list-style: none;
+}
+
+/* A row with nothing to open: as high as the others, and not as strong. */
+.happened {
+  align-content: center;
+  border-top: thin solid var(--color-rule);
+  display: grid;
+  font-size: var(--type-row-most);
+  line-height: 1.375;
+  min-height: calc(var(--target-min) * 1.25);
+  overflow-wrap: anywhere;
+  padding: var(--gap-tight) 0;
+}
+
+.when {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+}

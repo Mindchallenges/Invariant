@@ -123,6 +123,10 @@ invariant session: start to merge
        --force, naming the declared states or the legal ones, and nothing is
        written. A record that already holds an undeclared state is taken to a
        declared one with --force --reason (DEC_ADR_001_B138).
+       A refused transition, review, merge, push or teardown prints the block
+       `pipeline advance` does: what stops it and each way past it, a line that
+       pushes the step through among them where the command takes one
+       (DEC_ADR_044_I2). With --json it is `choices` on each such gate.
        `isolated -> working` normally needs no command: the first edit tool call
        completing inside the session's own worktree walks it from the
        PostToolUse hook (BUG_062). Naming it here is for a session that edits

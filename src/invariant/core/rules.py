@@ -69,6 +69,7 @@ from .docformat import rst_directives, rst_increments
 from .errors import InvariantError, ManifestError, StateError
 from .items import backend_for
 from .machines import (
+    ABANDON_ROLE,
     DESIGN_ROLE,
     LANDING_ROLE,
     OVER_STATES,
@@ -90,7 +91,7 @@ from .manifest import (
 from .modelline import forbidden_entry
 from .privacy import EXEMPTION_MARKER, AttributionTrailer, PrivacyScanner
 from .questionstore import question_store
-from .routes import Against, Place, Refusal, Stopped
+from .routes import Against, Place, Plugin, Refusal, Returns, Stopped
 from .store import JsonStore
 
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
@@ -261,6 +262,10 @@ class Verdict:
 class RuleSpec:
     id: str
     summary: str
+    #: What must hold, in plain words: how a surface names the rule (ADR-044 D3).
+    title: str
+    #: Whether what it lets through comes back.
+    returns: Returns
     events: tuple[str, ...]
     fn: Callable[[RuleContext], Verdict]
 
@@ -414,27 +419,28 @@ def _forbidden_runs(pipeline: dict | None, entries: Sequence[str]) -> dict[str, 
 @dataclass(frozen=True)
 class QuestionTool:
     """The host's own way to put a question to its user, and whether there is a
-    better one (DEC_ADR_045_I8). A value object
+    better one (DEC_ADR_045_I8, DEC_ADR_045_B236). A value object
     (``patterns.rst#domain.value-object``)."""
 
     #: The tool's name, as the payload of a call carries it.
     name: str
-    #: Whether a paired device can open a question whole. Asked only of a call
-    #: of the tool, since it reads the page's devices and what the app is
-    #: built with.
-    shown: Callable[[], bool]
+    #: Whether a filed question reaches the user another way: an alert reaches a
+    #: paired device, which can open it whole. Asked only of a call of the tool,
+    #: since it reads the page's devices, their alerts and what the app is built
+    #: with. No, where that is not known.
+    reaches: Callable[[], bool]
 
 
-def question_tool_of(host: Any, shown: Callable[[], bool]) -> QuestionTool | None:
+def question_tool_of(host: Any, reaches: Callable[[], bool]) -> QuestionTool | None:
     """The fact ``questions.filed`` reads, for whoever builds a rule context.
 
     ``host`` is the host adapter, or ``None``: it says its tool's name as
-    ``question_tool``, and one that says none has nothing to refuse. ``shown``
+    ``question_tool``, and one that says none has nothing to refuse. ``reaches``
     is the page's answer. Neither can be asked for here: no rule imports a host
     or the oracle.
     """
     name = getattr(host, "question_tool", None)
-    return QuestionTool(str(name), shown) if name else None
+    return QuestionTool(str(name), reaches) if name else None
 
 
 @dataclass
@@ -564,10 +570,15 @@ def dispatched_agent(payload: Mapping[str, Any]) -> str | None:
 _REGISTRY: dict[str, RuleSpec] = {}
 
 
-def rule(rule_id: str, *, summary: str, events: Iterable[str] = ()) -> Callable:
+def rule(rule_id: str, *, summary: str, title: str, returns: Returns,
+         events: Iterable[str] = ()) -> Callable:
+    """Register a rule. What must hold in plain words, and whether what it lets
+    through comes back, have no default: a rule that says neither does not load
+    (ADR-044 D3)."""
     def decorate(fn: Callable[[RuleContext], Verdict]) -> Callable:
         _REGISTRY[rule_id] = RuleSpec(
-            id=rule_id, summary=summary, events=tuple(events), fn=fn
+            id=rule_id, summary=summary, title=title, returns=returns,
+            events=tuple(events), fn=fn,
         )
         return fn
 
@@ -603,6 +614,8 @@ def step_spec(manifest: Manifest, rule_id: str) -> RuleSpec | None:
     return RuleSpec(
         id=step.rule_id,
         summary=step.summary,
+        title=step.summary.rstrip(".") or "The project's own step must pass",
+        returns=Returns.CHANGE,
         events=(),
         fn=lambda ctx, step=step: _step_verdict(ctx, step),
     )
@@ -968,6 +981,8 @@ _NOT_AN_EDIT = "not screened: this call is not an Edit or a Write"
 @rule(
     "session.isolated_before_edit",
     summary="No file edits until the session has its own worktree.",
+    title="A task must have its own copy before it changes a file",
+    returns=Returns.STEP,
     events=("pre-tool-use",),
 )
 def _isolated_before_edit(ctx: RuleContext) -> Verdict:
@@ -1025,6 +1040,8 @@ def _isolated_before_edit(ctx: RuleContext) -> Verdict:
 @rule(
     "session.no_edit_in_main_checkout",
     summary="Edits land in a linked worktree, never the shared main checkout.",
+    title="The main copy must be left alone",
+    returns=Returns.STEP,
     events=("pre-tool-use",),
 )
 def _no_edit_in_main_checkout(ctx: RuleContext) -> Verdict:
@@ -1075,6 +1092,8 @@ def _no_edit_in_main_checkout(ctx: RuleContext) -> Verdict:
 @rule(
     "session.push_barrier",
     summary="One push per session, and only once the work is merged.",
+    title="Work may be sent out once, after it has landed",
+    returns=Returns.STEP,
     events=("pre-tool-use",),
 )
 def _push_barrier(ctx: RuleContext) -> Verdict:
@@ -1140,6 +1159,8 @@ def _push_barrier(ctx: RuleContext) -> Verdict:
 @rule(
     "session.no_machine_wide_kill",
     summary="No shell command signals processes picked by name or command line.",
+    title="An agent may not end programs by their name",
+    returns=Returns.STEP,
     events=("pre-tool-use",),
 )
 def _no_machine_wide_kill(ctx: RuleContext) -> Verdict:
@@ -1162,7 +1183,8 @@ def _no_machine_wide_kill(ctx: RuleContext) -> Verdict:
         detail=(f"{found.note}. " if found.note else "")
         + "Several sessions run on this machine, and other sessions' windows are among "
         "what a name or a command line matches: one such kill has ended them all. End "
-        "only what you started, by its pid.",
+        "only what you started, by its pid. Where only a name can reach it, the user is "
+        "asked first.",
         fixes=(
             (
                 "record the pid at the start, then end that one: "
@@ -1173,10 +1195,6 @@ def _no_machine_wide_kill(ctx: RuleContext) -> Verdict:
                 "pkill -P <pid>"
             ),
             "see what a pattern matches, which signals nothing: pgrep -fl <pattern>",
-            (
-                "only a name can reach it? ask the user first, then: invariant override "
-                "session.no_machine_wide_kill --reason '<why>'"
-            ),
         ),
     )
 
@@ -1193,6 +1211,8 @@ _HEAVY_KINDS = {
     "session.heavy_run_in_turn",
     summary="No shell command starts the project's own tests, coverage or build outside "
     "the turn all heavy runs wait for.",
+    title="A big run must wait for its turn",
+    returns=Returns.STEP,
     events=("pre-tool-use",),
 )
 def _heavy_run_in_turn(ctx: RuleContext) -> Verdict:
@@ -1252,6 +1272,11 @@ def _own_heavy_commands(manifest: Manifest) -> list[heavy_reader.OwnCommand]:
 _NO_BATCH = "no tasks run side by side in this project now"
 
 
+def _mended(rule_id: str) -> tuple[str, ...]:
+    """What a rule says that could not read what it judges: the message names it."""
+    return (f"mend what cannot be read, then: invariant check {rule_id}",)
+
+
 def _shared(ctx: RuleContext) -> sharing_reader.Sharing | None:
     """What the running tasks share, settled as their sessions stand now; ``None`` with no
     batch on. One that cannot be read raises :class:`StateError`."""
@@ -1261,6 +1286,8 @@ def _shared(ctx: RuleContext) -> sharing_reader.Sharing | None:
 @rule(
     "session.shared_file_asked",
     summary="In a batch, a file another running task holds is asked for before it is changed.",
+    title="A file another task is changing must be asked for",
+    returns=Returns.STEP,
     events=("pre-tool-use",),
 )
 def _shared_file_asked(ctx: RuleContext) -> Verdict:
@@ -1300,6 +1327,8 @@ def _shared_file_asked(ctx: RuleContext) -> Verdict:
     "session.patches_settled",
     summary="In a batch, a session lands once every change sent to it is answered and the "
     "tasks before it have landed.",
+    title="Changes sent between tasks must be answered first",
+    returns=Returns.ONCE,
     events=(),
 )
 def _patches_settled(ctx: RuleContext) -> Verdict:
@@ -1317,6 +1346,7 @@ def _patches_settled(ctx: RuleContext) -> Verdict:
         return Verdict.fail(
             f"what the running tasks share cannot be read: {exc}",
             detail="Nobody can say whether this session changed a file another task holds.",
+            fixes=_mended("session.patches_settled"),
         )
     if shared is None:
         return Verdict.na(_NO_BATCH)
@@ -1409,6 +1439,8 @@ def _untested_patches(
     "session.parts_declared",
     summary="In a batch, a task that has not said which files it changes says it before it "
     "has a worktree.",
+    title="A task on parallel tracks must say what it changes",
+    returns=Returns.ONCE,
     events=(),
 )
 def _parts_declared(ctx: RuleContext) -> Verdict:
@@ -1418,7 +1450,8 @@ def _parts_declared(ctx: RuleContext) -> Verdict:
     try:
         shared = _shared(ctx)
     except StateError as exc:
-        return Verdict.fail(f"what the running tasks share cannot be read: {exc}")
+        return Verdict.fail(f"what the running tasks share cannot be read: {exc}",
+                            fixes=_mended("session.parts_declared"))
     task = shared.task_of(str(ctx.session.get("id"))) if shared is not None else None
     if shared is None or task is None:
         return Verdict.na(_NO_BATCH if shared is None else "this session runs no task of the batch")
@@ -1443,6 +1476,8 @@ def _parts_declared(ctx: RuleContext) -> Verdict:
 @rule(
     "session.no_window_close",
     summary="No agent closes the window of a session that is still open.",
+    title="An agent may not break off another task",
+    returns=Returns.STEP,
     events=("pre-tool-use",),
 )
 def _no_window_close(ctx: RuleContext) -> Verdict:
@@ -1470,22 +1505,26 @@ def _no_window_close(ctx: RuleContext) -> Verdict:
 @rule(
     "questions.filed",
     summary="A question to the user is filed, not put with the host's own tool.",
+    title="A question must reach you where you can see it",
+    returns=Returns.STEP,
     events=("pre-tool-use",),
 )
 def _questions_filed(ctx: RuleContext) -> Verdict:
     """DEC_ADR_045_D18: a dialog in a window is seen by nobody away from it, stops
     the agent from doing the rest, and is gone with the window.
 
-    Only where a paired device can show the question whole: elsewhere the
-    host's tool is the better one, and works as it always did.
+    Only where the user is reached another way, by an alert on a paired device
+    that can show the question whole (DEC_ADR_045_B236): elsewhere the host's
+    tool is the better one, and works as it always did.
     """
     tool = ctx.question_tool
     if tool is None:
         return Verdict.na("this host has no question tool of its own")
     if ctx.tool_name != tool.name:
         return Verdict.na("this call asks the user nothing")
-    if not tool.shown():
-        return Verdict.na("no paired device can show a question, so the window asks it")
+    if not tool.reaches():
+        return Verdict.na("no alert is known to reach a device that can show a question, so the "
+                          "window asks it")
     return Verdict.fail(
         "a question put with the window's own dialog is seen only at this window",
         detail="It also stops you from doing what the answer cannot change, and it is lost "
@@ -1500,6 +1539,8 @@ def _questions_filed(ctx: RuleContext) -> Verdict:
 @rule(
     "questions.settled",
     summary="A session lands with every question it asked answered and read.",
+    title="Your answers must be read before the work lands",
+    returns=Returns.ONCE,
     events=(),
 )
 def _questions_settled(ctx: RuleContext) -> Verdict:
@@ -1519,6 +1560,7 @@ def _questions_settled(ctx: RuleContext) -> Verdict:
         return Verdict.fail(
             f"this machine's questions could not be read: {exc}",
             detail="Whether this session still waits for an answer is not known.",
+            fixes=_mended("questions.settled"),
         )
     asker = (str(ctx.manifest.state_root), str(ctx.session.get("id") or ""))
     mine = [one for one in shelf.questions if (one.project, one.session) == asker]
@@ -1553,6 +1595,8 @@ def _questions_settled(ctx: RuleContext) -> Verdict:
 @rule(
     "session.push_enabled",
     summary="A session only publishes where the project asks it to.",
+    title="Work may be sent out only where the project allows it",
+    returns=Returns.STEP,
     events=(),
 )
 def _push_enabled(ctx: RuleContext) -> Verdict:
@@ -1571,7 +1615,7 @@ def _push_enabled(ctx: RuleContext) -> Verdict:
         "project, so it is left to whoever is making that decision.",
         fixes=(
             "invariant session teardown  # the normal end of a session",
-            "set session.push: true in the manifest to make it a session step",
+            "invariant config set session.push true --to <signer>  # to make it a session step",
         ),
     )
 
@@ -1597,6 +1641,8 @@ def _unanswerable_worktree_question(ctx: RuleContext) -> Verdict:
 @rule(
     "session.ff_merge_target",
     summary="A fast-forward merge must be run from the main checkout.",
+    title="Work must land from the main copy",
+    returns=Returns.STEP,
     events=("pre-tool-use",),
 )
 def _ff_merge_target(ctx: RuleContext) -> Verdict:
@@ -1651,6 +1697,8 @@ def _ff_merge_target(ctx: RuleContext) -> Verdict:
 @rule(
     "session.own_file_set_only",
     summary="Commits touch only the files this session declared.",
+    title="A task may land only the files it named",
+    returns=Returns.STEP,
     events=("pre-tool-use",),
 )
 def _own_file_set_only(ctx: RuleContext) -> Verdict:
@@ -1689,6 +1737,8 @@ def _own_file_set_only(ctx: RuleContext) -> Verdict:
 @rule(
     "session.named_after_isolating",
     summary="An isolated session carries a task-derived name.",
+    title="The task must have a name first",
+    returns=Returns.ONCE,
     events=(),
 )
 def _named_after_isolating(ctx: RuleContext) -> Verdict:
@@ -1786,6 +1836,8 @@ def _plan_cold_days(ctx: RuleContext) -> float | None:
 @rule(
     "session.work_would_be_stranded",
     summary="A turn does not end with finished work stranded on an unmerged branch, unless an open plan says it is parked.",
+    title="Finished work may not be left behind",
+    returns=Returns.STEP,
     events=("stop",),
 )
 def _work_would_be_stranded(ctx: RuleContext) -> Verdict:
@@ -1933,6 +1985,8 @@ def _work_would_be_stranded(ctx: RuleContext) -> Verdict:
 @rule(
     "session.deliverables_complete",
     summary="A session lands only once the deliverables it recorded are done.",
+    title="The plan of the task must be finished first",
+    returns=Returns.ONCE,
     events=(),
 )
 def _deliverables_complete(ctx: RuleContext) -> Verdict:
@@ -1986,19 +2040,12 @@ def _deliverables_complete(ctx: RuleContext) -> Verdict:
             detail="This session said what it was for and has not finished "
             "saying it. Open: "
             + ", ".join(f"{e['n']} {e['title']!r}" for e in progress.remaining[:5]),
-            # Both recorded routes are named before the forced one: `plan
-            # remove` retires the entry and its number permanently, so the
-            # checklist itself carries the decision, while forcing the merge
-            # records only that somebody went past a gate. Between the two
-            # recorded routes, `plan done` leads: this gate fires most often
-            # because work is genuinely finished but unticked, so `plan done`
-            # is the commoner and more honest answer. The reflex being guarded
-            # against is `--force`, and both of the first two avoid it, so the
-            # ordering between them follows frequency rather than ceremony.
+            # `plan done` leads: this gate fires most often because work is
+            # genuinely finished but unticked. `plan remove` retires the entry and
+            # its number for good, so the checklist itself carries the decision.
             fixes=(
                 "invariant session plan done <n>     # it is finished",
                 "invariant session plan remove <n>   # it is not going to happen",
-                "invariant session merge --force     # the override is recorded",
             ),
         )
 
@@ -2042,6 +2089,8 @@ def base_holds_the_work(ctx: RuleContext) -> bool:
     "session.tested_as_landed",
     summary="What came in from the base branch is tested, and documents built, over the "
     "tree that lands.",
+    title="What lands must be tested as it lands",
+    returns=Returns.ONCE,
     events=(),
 )
 def _tested_as_landed(ctx: RuleContext) -> Verdict:
@@ -2297,6 +2346,8 @@ def _documents(ctx: RuleContext, names: Iterable[str]) -> list[str]:
 @rule(
     "session.branch_is_current",
     summary="A session branch has not fallen behind the base it will merge into.",
+    title="A task must keep up with what has landed",
+    returns=Returns.STEP,
     events=("stop",),
 )
 def _branch_is_current(ctx: RuleContext) -> Verdict:
@@ -2353,6 +2404,8 @@ def _branch_is_current(ctx: RuleContext) -> Verdict:
 @rule(
     "session.teardown_complete",
     summary="A finished session's worktree is removed.",
+    title="The copy of a finished task must be removed",
+    returns=Returns.STEP,
     events=("stop",),
 )
 def _teardown_complete(ctx: RuleContext) -> Verdict:
@@ -2379,6 +2432,8 @@ def _teardown_complete(ctx: RuleContext) -> Verdict:
 @rule(
     "pipeline.started_before_edit",
     summary="Editing happens inside a started pipeline.",
+    title="Work must begin with the first step of its route",
+    returns=Returns.STEP,
     events=("pre-tool-use",),
 )
 def _pipeline_started_before_edit(ctx: RuleContext) -> Verdict:
@@ -2405,6 +2460,8 @@ LOCKED_TOOLS = frozenset({"Read"}) | frozenset(EDIT_TOOLS)
 @rule(
     "store.docs_lock_held",
     summary="A store's policy docs are read and written only under the session's docs lock.",
+    title="Shared docs may be changed by one task at a time",
+    returns=Returns.STEP,
     events=("pre-tool-use",),
 )
 def _store_docs_lock_held(ctx: RuleContext) -> Verdict:
@@ -2482,6 +2539,8 @@ def _store_docs_lock_held(ctx: RuleContext) -> Verdict:
 @rule(
     "store.docs_lock_released",
     summary="A store's docs lock is released before the change leaves design.",
+    title="The docs must be given back first",
+    returns=Returns.STEP,
     events=(),
 )
 def _store_docs_lock_released(ctx: RuleContext) -> Verdict:
@@ -2535,6 +2594,8 @@ def _store_docs_lock_released(ctx: RuleContext) -> Verdict:
 @rule(
     "pipeline.complete",
     summary="The methodology ran to its end before the work lands.",
+    title="Every step of the route must be taken first",
+    returns=Returns.ONCE,
     events=(),
 )
 def _pipeline_complete(ctx: RuleContext) -> Verdict:
@@ -2645,6 +2706,21 @@ def gated_roles_of(manifest: Manifest, agent: str) -> list[str]:
     ]
 
 
+def _begun_again(ctx: RuleContext) -> tuple[str, str]:
+    """The lines that end this run and start it anew on the same branch: what
+    mends a check of how the work was done, which later work cannot."""
+    pipeline = ctx.pipeline or {}
+    methodology = str(pipeline.get("methodology") or "")
+    try:
+        machine = load_pipeline_machine(ctx.manifest, methodology or None)
+        ended = next(iter(machine.states_with_role(ABANDON_ROLE)), "abandoned")
+    except InvariantError:
+        ended = "abandoned"
+    return (f"invariant pipeline advance {ended}",
+            f"invariant pipeline start --methodology {methodology} --task '<what you are doing>'"
+            if methodology else "invariant pipeline start --task '<what you are doing>'")
+
+
 def _forbidden_model_verdict(
     ctx: RuleContext, agents: Sequence[str], message: str, rule_id: str
 ) -> Verdict:
@@ -2652,8 +2728,7 @@ def _forbidden_model_verdict(
 
     DEC_ADR_030_D4, D5: the agents' work is in this pipeline whatever ran
     after it, so another run does not clear it. It blocks whatever level the
-    gate is configured at (ruling 4, the floor), and the way past a run the
-    operator stands by is a forced advance, whose reason is recorded.
+    gate is configured at (ruling 4, the floor). Its fix is another pipeline.
     """
     named = "; ".join(f"{agent} on {ctx.forbidden_agents[agent]}" for agent in agents)
     failed = Verdict.fail(
@@ -2665,9 +2740,8 @@ def _forbidden_model_verdict(
             f"does not undo it."
         ),
         fixes=(
-            "invariant pipeline advance <state> --force --reason '<why this work stands>'",
-            "or abandon this pipeline and redo the work on an allowed model",
-            "change host.forbidden_models if the list is wrong",
+            *_begun_again(ctx),
+            "do the work again there on an allowed model; the list is host.forbidden_models",
         ),
     )
     return replace(failed, floor=Level.BLOCK)
@@ -2708,6 +2782,8 @@ def _agent_role_gate(ctx: RuleContext, role: str, purpose: str) -> Verdict:
 @rule(
     "agents.design_agent_ran",
     summary="A design agent was dispatched before the design state was left.",
+    title="The design agent must run",
+    returns=Returns.ONCE,
     events=(),
 )
 def _agents_design_ran(ctx: RuleContext) -> Verdict:
@@ -2722,6 +2798,8 @@ def _agents_design_ran(ctx: RuleContext) -> Verdict:
 @rule(
     "agents.review_agent_ran",
     summary="A review agent was dispatched before the review state was left.",
+    title="The inspection agent must run",
+    returns=Returns.ONCE,
     events=(),
 )
 def _agents_review_ran(ctx: RuleContext) -> Verdict:
@@ -2736,6 +2814,8 @@ def _agents_review_ran(ctx: RuleContext) -> Verdict:
 @rule(
     "agents.judge_agent_ran",
     summary="A guideline judge was dispatched before the change landed.",
+    title="The judge agent must run",
+    returns=Returns.ONCE,
     events=(),
 )
 def _agents_judge_ran(ctx: RuleContext) -> Verdict:
@@ -2758,6 +2838,8 @@ def _agents_judge_ran(ctx: RuleContext) -> Verdict:
 @rule(
     "agents.gated_dispatch_has_pipeline",
     summary="A design or review agent is dispatched into a running pipeline.",
+    title="Design and inspection must belong to a task",
+    returns=Returns.STEP,
     events=("pre-tool-use",),
 )
 def _agents_gated_dispatch_has_pipeline(ctx: RuleContext) -> Verdict:
@@ -2902,6 +2984,8 @@ def agents_currency(plan: Callable[[], Sequence[AgentCopy]]) -> Verdict:
 @rule(
     "agents.rendered_current",
     summary="Every library agent's installed copy is what the host would render now.",
+    title="The installed agents must be up to date",
+    returns=Returns.CHANGE,
     events=(),
 )
 def _agents_rendered_current(ctx: RuleContext) -> Verdict:
@@ -2933,6 +3017,8 @@ DOCTOR_ROW_RULES = frozenset({"docs.assessment", "docs.plan_current"})
     "docs.assessment",
     summary="The architecture docs have every required section, name every "
     "source area, and link only to files that exist.",
+    title="The architecture docs must be complete",
+    returns=Returns.CHANGE,
     events=(),
 )
 def _docs_assessment(ctx: RuleContext) -> Verdict:
@@ -2954,13 +3040,15 @@ def _docs_assessment(ctx: RuleContext) -> Verdict:
     return Verdict.fail(
         assessment.summary(),
         detail=assessment.row_detail(),
-        fixes=("invariant docs assess",),
+        fixes=("close each gap it names: invariant docs assess",),
     )
 
 
 @rule(
     "docs.read_architecture",
     summary="The architecture docs were read before designing the change.",
+    title="The architecture docs must be read first",
+    returns=Returns.ONCE,
     events=(),
 )
 def _docs_read_architecture(ctx: RuleContext) -> Verdict:
@@ -3109,6 +3197,8 @@ def _structural_change(ctx: RuleContext, changed: Iterable[Path]) -> _Structural
 @rule(
     "docs.updated",
     summary="A structural change updates the architecture docs.",
+    title="The architecture docs must follow the change",
+    returns=Returns.ONCE,
     events=(),
 )
 def _docs_updated(ctx: RuleContext) -> Verdict:
@@ -3139,12 +3229,9 @@ def _docs_updated(ctx: RuleContext) -> Verdict:
     return Verdict.fail(
         "source changed but no architecture doc did",
         detail="If this change adds a component, a dependency, or a data flow, "
-        "the diagram is now wrong. If it genuinely changes no structure, say so "
-        "and override.",
-        fixes=(
-            f"update the relevant doc under {_rel(docs_root, root)}",
-            "invariant pipeline advance <state> --force --reason 'no structural change'",
-        ),
+        "the diagram is now wrong. Where it changes no structure, only the user "
+        "can say so.",
+        fixes=(f"update the relevant doc under {_rel(docs_root, root)}",),
     )
 
 
@@ -3230,7 +3317,6 @@ def _docs_updated_in_store(ctx: RuleContext, docs_root: Path) -> Verdict:
         fixes=(
             f"invariant docs lock <area or path under {where}> --id {sid}",
             "then read the doc, update it and commit it in the store under that lock",
-            "invariant pipeline advance <state> --force --reason 'no structural change'",
         ),
     )
 
@@ -3399,6 +3485,8 @@ def design_snapshot_notice(snapshot: Mapping[str, Any]) -> list[str]:
 @rule(
     "docs.ahead_of_code",
     summary="A structural change's design documents changed before the build began.",
+    title="The design must be written before the code",
+    returns=Returns.ONCE,
     events=(),
 )
 def _docs_ahead_of_code(ctx: RuleContext) -> Verdict:
@@ -3422,6 +3510,7 @@ def _docs_ahead_of_code(ctx: RuleContext) -> Verdict:
             f"the pipeline's methodology {methodology!r} does not load, so its "
             "design state cannot be told",
             detail=str(exc),
+            fixes=_mended("docs.ahead_of_code"),
         )
     design = set(machine.states_with_role(DESIGN_ROLE))
     if not design:
@@ -3478,12 +3567,11 @@ def _judge_snapshots(
     """The snapshots in order: the first naming a design document passes,
     unless an earlier one found source differing with none."""
     where = _rel(_docs_root(ctx), _repo_root(ctx))
+    # Nothing written now changes what stood there when the build began: only a
+    # run that begins with the documents as they are mends it (ADR-044 D6).
     fixes = (
-        (
-            f"update the design documents under {where} now: docs.updated still "
-            "owes them at the landing"
-        ),
-        "invariant pipeline advance <state> --force --reason '<why the docs followed>'",
+        f"write the design under {where} as it now stands, then start the run again:",
+        *_begun_again(ctx),
     )
     source_first: str | None = None
     for snapshot in snapshots:
@@ -3494,7 +3582,7 @@ def _judge_snapshots(
                 "the design led the build is not known",
                 detail=f"{snapshot.get('problem')}. An unanswered question is not a "
                 "negative answer.",
-                fixes=fixes[1:],
+                fixes=("mend what git cannot read, then start the run again:", *fixes[1:]),
             )
         docs = [
             str(doc.get("path"))
@@ -3531,6 +3619,8 @@ def _judge_snapshots(
 @rule(
     "docs.area_documented",
     summary="Each source area the change touches is named in an architecture doc.",
+    title="Each touched part must be named in the docs",
+    returns=Returns.CHANGE,
     events=(),
 )
 def _docs_area_documented(ctx: RuleContext) -> Verdict:
@@ -3787,6 +3877,8 @@ def _over_the_limit(
 @rule(
     "docs.page_size",
     summary="A page of the docs keeps to the length limit, or gets no longer than it was.",
+    title="A page of the docs may not outgrow its length",
+    returns=Returns.MAIN,
     events=(),
 )
 def _docs_page_size(ctx: RuleContext) -> Verdict:
@@ -3879,6 +3971,8 @@ def _too_long(
 @rule(
     "docs.page_level",
     summary="A new architecture page lies on one of the project's levels.",
+    title="A new page of the docs must lie on a level",
+    returns=Returns.MAIN,
     events=(),
 )
 def _docs_page_level(ctx: RuleContext) -> Verdict:
@@ -3937,6 +4031,8 @@ DIAGRAM_MARKERS: dict[str, tuple[re.Pattern[str], ...]] = {
 @rule(
     "docs.diagrams_current",
     summary="A doc whose structure changed has its diagram updated too.",
+    title="The drawings of the docs must follow the change",
+    returns=Returns.ONCE,
     events=(),
 )
 def _docs_diagrams_current(ctx: RuleContext) -> Verdict:
@@ -4119,6 +4215,8 @@ def _no_build_recorded(build: _DocsBuild) -> Verdict:
 @rule(
     "docs.builds_strict",
     summary="A change touching the docs project builds strictly.",
+    title="The docs must build cleanly",
+    returns=Returns.CHANGE,
     events=(),
 )
 def _docs_builds_strict(ctx: RuleContext) -> Verdict:
@@ -4150,6 +4248,8 @@ def _docs_builds_strict(ctx: RuleContext) -> Verdict:
 @rule(
     "docs.needs_traceable",
     summary="Every need is of a declared type and meets the required-link rules.",
+    title="The entries of the docs must link cleanly",
+    returns=Returns.CHANGE,
     events=(),
 )
 def _docs_needs_traceable(ctx: RuleContext) -> Verdict:
@@ -4291,6 +4391,8 @@ def _refused_home(ctx: RuleContext, forms: Sequence[str], tree: Path) -> str | N
 @rule(
     "docs.design_home",
     summary="Design is written as needs in the docs project, never in a refused home.",
+    title="Design must be written in its one place",
+    returns=Returns.STEP,
     events=("pre-tool-use",),
 )
 def _docs_design_home(ctx: RuleContext) -> Verdict:
@@ -4420,6 +4522,8 @@ def _in_store(rel: str, stores: Sequence[str]) -> bool:
 @rule(
     "items.decisions_linked",
     summary="An item names only decisions, requirements, screens and rules that exist as needs.",
+    title="A backlog item may name only decisions that exist",
+    returns=Returns.MAIN,
     events=("pre-tool-use",),
 )
 def _items_decisions_linked(ctx: RuleContext) -> Verdict:
@@ -4520,6 +4624,8 @@ def _item_lines_before(tree: Path, touched: _ChangedSet, stores: Sequence[str]) 
     "config.rulings_by_user",
     summary="What loosens a locked setting, and the word that allows it, is the user's, never "
     "written by an agent.",
+    title="Only you may loosen what is locked",
+    returns=Returns.STEP,
     events=("pre-tool-use",),
 )
 def _rulings_by_user(ctx: RuleContext) -> Verdict:
@@ -4559,7 +4665,8 @@ def _rulings_by_user(ctx: RuleContext) -> Verdict:
     except FileNotFoundError:
         before = ""
     except (OSError, UnicodeDecodeError) as exc:
-        return Verdict.fail(f"{target} cannot be read to judge the edit: {exc}")
+        return Verdict.fail(f"{target} cannot be read to judge the edit: {exc}",
+                            fixes=("mend the file, then make the edit again",))
     after = _edited(ctx, before)
     if after is None:
         return Verdict.na("the edit does not apply to the file as it stands")
@@ -4581,17 +4688,15 @@ def _rulings_by_user(ctx: RuleContext) -> Verdict:
         f"this edit writes the ruling(s) {', '.join(changed)} in {Path(target).name}, "
         f"and only the user records a ruling (ADR-021 ruling 3, D7)",
         detail="A ruling lowers a rule for every session after it, so the agent "
-        "cannot give it. The user records one with a command that asks for "
-        "confirmation at a terminal of their own.",
-        fixes=(
-            *_lines_for_rulings(changed),
-            (
-                "ask the user to run: invariant rules loosen <rule-id> --to <level> "
-                "--by <who> --reason <why>"
-            ),
-            "for lowerings the configuration already had: invariant rules carry-over",
-        ),
+        "cannot give it. The command that changes the setting asks the user and "
+        "writes the ruling with it.",
+        fixes=("leave the ruling out of the edit",
+               *(_lines_for_rulings(changed) or [_SETTING_ASKED])),
     )
+
+
+#: How a locked setting is changed: the command asks the user, and writes what records it.
+_SETTING_ASKED = "invariant config set <key> <value> --to <signer>"
 
 
 def _lines_for_rulings(keys: Sequence[str]) -> list[str]:
@@ -4687,7 +4792,7 @@ def _log_refused(target: Path) -> Verdict:
             f"this edit writes {target.name}, the list of what the user accepted in their own "
             f"settings, which only the command that sets one writes, once they said yes",
             detail=settings_lines.LOCKED,
-            fixes=("invariant config set <key> <value> --to <signer>",),
+            fixes=(_SETTING_ASKED,),
         )
     return Verdict.fail(
         f"this edit writes {target.name}, the log of signed rulings, which only a ruling "
@@ -4697,8 +4802,8 @@ def _log_refused(target: Path) -> Verdict:
         "but the signed command writes it, an append included.",
         fixes=(
             (
-                "ask the user to run the ruling command (invariant guidelines except, "
-                "loosen, retire, plugins essential or approve) and sign it on the oracle page"
+                "leave the log as it is: the command that gives a ruling appends its record "
+                "once the user has signed it on the oracle page"
             ),
             "undo any change to the log: git checkout -- <the log>",
         ),
@@ -4750,10 +4855,10 @@ def _ruled_by_user(target: Path, before: str, after: str) -> Verdict:
         "at a terminal of their own.",
         fixes=(
             (
-                "ask the user to run: invariant guidelines except <rule-id> <path> "
-                "--by <who> --reason <why>"
+                "leave the entry out of the edit: the command that gives the ruling asks the "
+                "user and writes it, and invariant check <the gate that stopped the work> "
+                "names that command"
             ),
-            "or: invariant guidelines loosen <rule-id> --level warn --by <who> --reason <why>",
         ),
     )
 
@@ -4790,6 +4895,8 @@ def _edited(ctx: RuleContext, before: str) -> str | None:
     "config.changes_signed",
     summary="A locked setting gets looser only with the user's word: their passkey, or their "
     "typed yes at the Mac.",
+    title="Nothing locked may get looser without your yes",
+    returns=Returns.MAIN,
     events=(),
 )
 def _config_changes_signed(ctx: RuleContext) -> Verdict:
@@ -4848,6 +4955,8 @@ def _session_commit_messages(ctx: RuleContext, tree: Path) -> str:
 @rule(
     "docs.decisions_recorded",
     summary="Every decision a session made is a need before it lands.",
+    title="Every decision must be written down",
+    returns=Returns.ONCE,
     events=(),
 )
 def _docs_decisions_recorded(ctx: RuleContext) -> Verdict:
@@ -4887,8 +4996,8 @@ def _docs_decisions_recorded(ctx: RuleContext) -> Verdict:
             'invariant docs decision new "<title>"',
             "invariant session decisions resolve <n> <DEC_id>",
         ]
-    if missing:
-        fixes.append("invariant docs build")
+    # A draft resolved names a need too, and only a build says that it is one.
+    fixes.append("invariant docs build")
     return Verdict.fail(
         f"{len(drafts)} draft decision(s) and {len(missing)} id(s) not held"
         + (f" ({why})" if held is None and missing else ""),
@@ -4937,6 +5046,8 @@ def _open_item_increments(ctx: RuleContext) -> dict[str, str]:
 @rule(
     "session.brief_accounted",
     summary="A session a started queue entry names has said what of its brief landed.",
+    title="The task must say what it did of its order",
+    returns=Returns.ONCE,
     events=(),
 )
 def _session_brief_accounted(ctx: RuleContext) -> Verdict:
@@ -4954,7 +5065,8 @@ def _session_brief_accounted(ctx: RuleContext) -> Verdict:
     except queue_reader.QueueUnavailable as exc:
         return Verdict.na(str(exc))
     except (InvariantError, OSError) as exc:
-        return Verdict.fail(f"the queue could not be read: {exc}")
+        return Verdict.fail(f"the queue could not be read: {exc}",
+                            fixes=_mended("session.brief_accounted"))
     entry = queue_reader.serving_session(queue, sid)
     if entry is None:
         return Verdict.na("no started queue entry names this session")
@@ -4975,7 +5087,8 @@ def _session_brief_accounted(ctx: RuleContext) -> Verdict:
     try:
         open_items = _open_item_ids(ctx) if wanted else set()
     except (InvariantError, OSError) as exc:
-        return Verdict.fail(f"the backlog could not be read: {exc}")
+        return Verdict.fail(f"the backlog could not be read: {exc}",
+                            fixes=_mended("session.brief_accounted"))
     problems = queue_reader.carrier_problems(queue, open_items, carriers, entry.id)
     if problems:
         return Verdict.fail(
@@ -4997,6 +5110,8 @@ def _uncarried_note(increment) -> str:
 @rule(
     "docs.increments_carried",
     summary="An accepted decision record lands only when each of its increments is carried.",
+    title="Every planned increment must have a place",
+    returns=Returns.CHANGE,
     events=(),
 )
 def _docs_increments_carried(ctx: RuleContext) -> Verdict:
@@ -5055,7 +5170,8 @@ def _docs_increments_carried(ctx: RuleContext) -> Verdict:
     except queue_reader.QueueUnavailable as exc:
         return Verdict.na(str(exc))
     except (InvariantError, OSError) as exc:
-        return Verdict.fail(f"the queue could not be read: {exc}")
+        return Verdict.fail(f"the queue could not be read: {exc}",
+                            fixes=_mended("docs.increments_carried"))
     on_queue = {ref: e.id for e in queue.entries
                 if e.state in (queue_reader.QUEUED, queue_reader.STARTED, queue_reader.DONE)
                 for ref in queue_reader.increments_of(e.increment)}
@@ -5102,6 +5218,8 @@ def _docs_increments_carried(ctx: RuleContext) -> Verdict:
 @rule(
     "docs.mandate_kept",
     summary="A change does not move docs.needs.state back from enforced.",
+    title="The docs must stay held strictly",
+    returns=Returns.MAIN,
     events=(),
 )
 def _docs_mandate_kept(ctx: RuleContext) -> Verdict:
@@ -5163,7 +5281,7 @@ def _docs_mandate_kept(ctx: RuleContext) -> Verdict:
         f"this change moves docs.needs.state from enforced to {now}",
         detail="The mandate is not optional (ADR-018 ruling 1). A project leaves "
         "it only by a recorded, reasoned route (D10).",
-        fixes=("invariant pipeline advance <state> --force --reason '<why>'",),
+        fixes=(f"set docs.needs.state back to enforced in {location.relpath}",),
     )
 
 
@@ -5188,6 +5306,8 @@ class RenderRefused(InvariantError):
 @rule(
     "guidelines.ruleset_valid",
     summary="The project's guidelines ruleset loads and validates.",
+    title="The house rules must load",
+    returns=Returns.CHANGE,
     events=(),
 )
 def _guidelines_ruleset_valid(ctx: RuleContext) -> Verdict:
@@ -5909,6 +6029,8 @@ def _part_files(tree: Path, rel: str, fmt: str) -> list[tuple[str, str]]:
 @rule(
     "docs.plan_current",
     summary="The plan page's queue part matches the queue record it renders.",
+    title="The plan page must match the line",
+    returns=Returns.CHANGE,
     events=(),
 )
 def _docs_plan_current(ctx: RuleContext) -> Verdict:
@@ -6233,6 +6355,8 @@ def _page_findings(kind: PagesPlan) -> list[tuple[int, str]]:
 @rule(
     "guidelines.generated_current",
     summary="Every generated guidelines output matches what render would write now.",
+    title="Copies of the house rules must be fresh",
+    returns=Returns.CHANGE,
     events=(),
 )
 def _guidelines_generated_current(ctx: RuleContext) -> Verdict:
@@ -6320,6 +6444,8 @@ def _guidelines_generated_current(ctx: RuleContext) -> Verdict:
         "No new or unanswerable blocker finding of a pattern, boundary, cochange, "
         "exists or listed guideline."
     ),
+    title="No change may break a house rule",
+    returns=Returns.CHANGE,
     events=(),
 )
 def _guidelines_mechanical_clean(ctx: RuleContext) -> Verdict:
@@ -6485,9 +6611,10 @@ def _passed_findings(
 #: guideline, and the verdict of a judgement guideline (A4 increment 5).
 MECHANICAL_GATE = "guidelines.mechanical_clean"
 VERDICTS_GATE = "guidelines.verdicts_complete"
-#: The gates whose failure says what stopped (``Verdict.stopped``), so the ways
-#: past it can be shown. ADR-044 increment 2 makes it every gate.
-TELLING_GATES = frozenset({MECHANICAL_GATE, VERDICTS_GATE, "guidelines.blocking_verdicts"})
+#: The gates a ruling on a house rule or a plug-in settles: what is judged for the
+#: ways a signing request carries (ADR-044 I4).
+RULING_GATES = (MECHANICAL_GATE, VERDICTS_GATE, "guidelines.blocking_verdicts",
+                "plugins.removal_proven")
 
 
 def guideline_family_gate(guideline: guidelines_reader.Guideline) -> str | None:
@@ -6663,6 +6790,23 @@ def grant_outcomes(evaluated: Evaluated) -> tuple[GrantOutcome, ...]:
             spent=stopped_on is not None and decided, passed=stopped_on, why=why,
         ))
     return tuple(out)
+
+
+#: What keeps the user's own word: a pass over it would be an agent giving it.
+_KEEPS_YOUR_WORD = frozenset({"config.rulings_by_user"})
+
+
+def check_override_refusal(rule_id: str) -> Refusal | None:
+    """Why no one-time pass goes over the registered rule ``rule_id``, or
+    ``None`` (ADR-044 I2). ``invariant override`` and the list of ways ask it."""
+    if rule_id not in _KEEPS_YOUR_WORD:
+        return None
+    return Refusal(
+        "This checkpoint keeps your own word, so only you can give it.",
+        f"{rule_id} keeps an agent from writing what only the user allows, so no override "
+        f"passes it (ADR-021 ruling 3). Ask for it instead: {_SETTING_ASKED}",
+        _SETTING_ASKED,
+    )
 
 
 def guideline_override_refusal(
@@ -7886,6 +8030,8 @@ def _follow_renames(
     "guidelines.baseline_only_shrinks",
     summary="The guidelines baseline only shrinks against the base branch's copy, "
     "and no stale entry is left in a touched file.",
+    title="The list of known findings may only shrink",
+    returns=Returns.MAIN,
     events=(),
 )
 def _guidelines_baseline_only_shrinks(ctx: RuleContext) -> Verdict:
@@ -7985,7 +8131,12 @@ def _guidelines_baseline_only_shrinks(ctx: RuleContext) -> Verdict:
                 + "; ".join(s.describe() for s in stale)
             )
             fixes.append(PRUNE_FIX)
-        return Verdict.fail(". ".join(parts), detail=detail, fixes=tuple(fixes))
+        # An entry added is never asked about again once it is on the main branch; one that
+        # holds nothing is, by the next change to its file (ADR-044 D3).
+        return replace(
+            Verdict.fail(". ".join(parts), detail=detail, fixes=tuple(fixes)),
+            stopped=(Stopped((Against.UNMET,), fixes=tuple(fixes),
+                             returns=Returns.MAIN if refused else Returns.FILE),))
     return Verdict.clean(
         f"the baseline only shrank: {len(entries)} {_entries_noun(len(entries))} against "
         f"{len(copy.entries)} on the base branch, none stale",
@@ -8203,8 +8354,7 @@ def _base_baseline(ctx: RuleContext, bases: _BaseTrees) -> _BaseCopy | Verdict:
             f"the base branch's baseline {rel} does not exist at {policy.named}",
             "The base branch's manifest names a baseline its tree does not hold, and a "
             "configured file that does not exist is an error, never an empty baseline.",
-            f"restore {rel} on the base branch, or pass this landing deliberately, "
-            f"recorded: {_FORCED_LANDING}",
+            f"restore {rel} on the base branch",
         )
     try:
         entries = guidelines_reader.parse_baseline(data.decode("utf-8"))
@@ -8215,8 +8365,7 @@ def _base_baseline(ctx: RuleContext, bases: _BaseTrees) -> _BaseCopy | Verdict:
             f"the base branch's baseline {rel} does not parse "
             f"({len(exc.problems)} problem(s))",
             "; ".join(exc.problems) + ".",
-            f"repair {rel} on the base branch, or pass this landing deliberately, "
-            f"recorded: {_FORCED_LANDING}",
+            f"repair {rel} on the base branch",
         )
     return _BaseCopy(rel, entries, paths["ruleset"], policy.named)
 
@@ -8243,8 +8392,7 @@ def _base_guidelines_paths(
                 "In a store project the base's own manifest is the store's, and it says "
                 "where the guidelines records are: none there is not a base with none "
                 "configured (ADR-014 D9).",
-                "check the store's history, or pass this landing deliberately, "
-                f"recorded: {_FORCED_LANDING}",
+                f"restore {location.relpath} on the store's main line",
             )
         return None
     fail = functools.partial(_base_manifest_fail, location.relpath)
@@ -8290,16 +8438,8 @@ def _base_manifest_fail(relpath: str, why: str) -> Verdict:
     return _base_fail(
         f"the base branch's manifest {relpath} {why}",
         "The base's own manifest says where its baseline is.",
-        "repair the manifest on the base branch, or pass this landing deliberately, "
-        f"recorded: {_FORCED_LANDING}",
+        "repair the manifest on the base branch",
     )
-
-
-#: The route past ``guidelines.baseline_only_shrinks``. It gates a pipeline
-#: transition and fires at no hook, so no ``invariant override`` grant is ever
-#: spent on it; and its failures concern the baseline, not a guideline, so no
-#: grant naming a guideline reaches it either (A3.7).
-_FORCED_LANDING = "invariant pipeline advance <state> --force --reason '<why>'"
 
 
 def _base_rules(
@@ -8706,6 +8846,8 @@ def _note_findings(scanner: PrivacyScanner, note: str) -> list[str]:
 @rule(
     "guidelines.verdicts_complete",
     summary="Every judgement guideline the change owes a verdict has one that still holds.",
+    title="Every house rule must have its finding",
+    returns=Returns.CHANGE,
     events=(),
 )
 def _guidelines_verdicts_complete(ctx: RuleContext) -> Verdict:
@@ -8908,6 +9050,8 @@ def standings_verdict(read: StandingsRead) -> Verdict:
     "guidelines.blocking_verdicts",
     summary="Every judgement guideline at blocker the change owes has a verdict that "
     "holds and does not fail.",
+    title="The strictest house rules must hold",
+    returns=Returns.CHANGE,
     events=(),
 )
 def _guidelines_blocking_verdicts(ctx: RuleContext) -> Verdict:
@@ -9041,6 +9185,8 @@ def blocking_verdict(read: StandingsRead, passed: Mapping[str, str] | None = Non
     "guidelines.user_rules_ruled",
     summary="A guideline only the user changes is changed with a new ruling, "
     "against the base branch's copy.",
+    title="A rule of yours may change only by your ruling",
+    returns=Returns.MAIN,
     events=(),
 )
 def _guidelines_user_rules_ruled(ctx: RuleContext) -> Verdict:
@@ -9107,17 +9253,8 @@ def _guidelines_user_rules_ruled(ctx: RuleContext) -> Verdict:
             "{by, date, reason} (ADR-032 D7).",
             fixes=(
                 (
-                    "undo the change, or ask the user to record it at a terminal: invariant "
-                    "guidelines loosen <rule-id> --level warn --by <who> --reason <why>"
-                ),
-                (
-                    "for an exception, the user runs: invariant guidelines except "
-                    "<rule-id> <path> --by <who> --reason <why>"
-                ),
-                (
-                    "for a plug-in, the user runs: invariant guidelines plugins essential "
-                    "<id> --reason <why> --by <who>, or invariant guidelines plugins "
-                    "approve <id> --by <who> --reason <why> (ADR-033 D21, D23)"
+                    "take the change out of the ruleset: the command that makes such a change "
+                    "asks the user, and writes the ruling with it"
                 ),
                 *(_UNVERIFIED_FIXES if unverified else ()),
             ),
@@ -9215,6 +9352,8 @@ def _signed_ruling_fault(
     "build.passes",
     summary="Each ecosystem whose commands.build the project's configuration sets has a "
     "passing build recorded over the tree in hand.",
+    title="The build must pass",
+    returns=Returns.CHANGE,
     events=(),
 )
 def _build_passes(ctx: RuleContext) -> Verdict:
@@ -9287,6 +9426,8 @@ def _last_swept(ctx: RuleContext) -> str:
     "lint.clean",
     summary="Each ecosystem whose commands.lint the project's configuration sets has a "
     "lint run over the tree in hand with no finding in a file the change touches.",
+    title="The changed files must pass the style check",
+    returns=Returns.FILE,
     events=(),
 )
 def _lint_clean(ctx: RuleContext) -> Verdict:
@@ -9418,6 +9559,8 @@ def _outside_code(ctx: RuleContext, tree: Path) -> Callable[[str], bool]:
     "plugins.removal_proven",
     summary="Every removal run the change owes has a recorded run of its filled "
     "selector over the final tree that passed.",
+    title="The build must work without each touched plug-in",
+    returns=Returns.CHANGE,
     events=(),
 )
 def _plugins_removal_proven(ctx: RuleContext) -> Verdict:
@@ -9459,7 +9602,7 @@ def _plugins_removal_proven(ctx: RuleContext) -> Verdict:
         block, touched, sources=_source_globs(_ecosystem_adapters(ctx)),
         edited_profiles=edited,
     )
-    return removal_verdict(owed, _fitness_reads(ctx, tree), note=note)
+    return removal_verdict(owed, _fitness_reads(ctx, tree), note=note, block=block)
 
 
 def removal_verdict(
@@ -9467,6 +9610,7 @@ def removal_verdict(
     answer: findings_reader.Fitness,
     *,
     note: str | None = None,
+    block: guidelines_reader.PluginMap | None = None,
 ) -> Verdict:
     """``plugins.removal_proven``'s verdict over the owed runs, each asked of
     ``answer`` by its filled selector (DEC_ADR_033_I4)."""
@@ -9493,7 +9637,7 @@ def removal_verdict(
             + f"invariant pipeline test --selector {quoted[run.key]}"
             for run, a in bad
         )
-        return Verdict.fail(
+        failed = Verdict.fail(
             f"{len(bad)} of {len(answered)} owed removal run(s) are red or not recorded "
             f"over the final tree: "
             + "; ".join(
@@ -9503,6 +9647,9 @@ def removal_verdict(
             detail=detail,
             fixes=fixes,
         )
+        only = kept_by_ruling([run for run, _a in bad], block)
+        return failed if only is None else replace(failed, stopped=(
+            Stopped((Against.UNMET,), fixes=fixes, plugin=Plugin(only, essential=True)),))
     if not answered:
         return Verdict.clean(
             "no owed removal run can be filled, so none is owed here", detail=detail,
@@ -9512,6 +9659,21 @@ def removal_verdict(
         + ", ".join(run.key for run, _a in answered),
         detail=detail,
     )
+
+
+def kept_by_ruling(
+    runs: Sequence[guidelines_reader.RemovalRun], block: guidelines_reader.PluginMap | None
+) -> str | None:
+    """The plug-in that owes all of ``runs`` only while a build may lock it, or
+    ``None``: a ruling that keeps it in every build answers them all (ADR-044 D4)."""
+    owing = {run.plugin for run in runs}
+    plugin = block.by_id(owing.pop()) if block is not None and len(owing) == 1 else None
+    if plugin is None or plugin.entitlements or plugin.essential is not None:
+        return None
+    locked = {guidelines_reader.LOCKED, guidelines_reader.RESOLVED}
+    left_out = any(profile.plugins is not None and plugin.id not in profile.plugins
+                   for profile in block.build_profiles)
+    return None if left_out or not all(run.mode in locked for run in runs) else plugin.id
 
 
 def _owed_why(owed: guidelines_reader.RemovalOwed) -> str:
@@ -9700,15 +9862,13 @@ def _verdict_fix(s: verdicts_reader.Standing) -> str:
     verdict, or the code its fail cites."""
     if s.fix:
         return s.fix
+    passes = (f"invariant guidelines verdict {s.rule} --status pass --note '<why>' "
+              f"--cite <path> <first> <last>")
     if s.standing == verdicts_reader.CURRENT:
-        return (
-            f"fix what the fail on {s.rule} cites, then answer it again: "
-            f"invariant guidelines verdict {s.rule} --status pass"
-        )
+        return f"fix what the fail on {s.rule} cites, then answer it again: {passes}"
     return (
-        f"invariant guidelines verdict {s.rule} --status pass  # or fail, "
-        f"or na; with the evidence the rule declares: --cite <path> <first> "
-        f"<last>, --test <selector>, or --na-condition <id>"
+        f"{passes}  # or fail, or na; with the evidence the rule declares: --cite <path> "
+        f"<first> <last>, --test <selector>, or --na-condition <id>"
     )
 
 
@@ -9783,6 +9943,8 @@ def _why_not_proof(run: Mapping[str, Any]) -> str:
 @rule(
     "test.new_test_fails",
     summary="A new test failed before the fix existed.",
+    title="A new test must fail first",
+    returns=Returns.ONCE,
     events=(),
 )
 def _test_new_test_fails(ctx: RuleContext) -> Verdict:
@@ -9876,7 +10038,13 @@ def _test_new_test_fails(ctx: RuleContext) -> Verdict:
     )
 
 
-@rule("test.all_pass", summary="The suite is green.", events=())
+@rule(
+    "test.all_pass",
+    summary="The suite is green.",
+    title="The tests must pass",
+    returns=Returns.CHANGE,
+    events=(),
+)
 def _test_all_pass(ctx: RuleContext) -> Verdict:
     # On a sweep cadence (ADR-010 D1) the logic below is unchanged and only
     # the claim narrows: a red scoped run is a real red, not an under-reading,
@@ -9900,18 +10068,14 @@ def _test_all_pass(ctx: RuleContext) -> Verdict:
                 if scheduled
                 else ""
             ),
-            fixes=(
-                ("invariant pipeline test --selector <test>",)
-                if scheduled
-                else ("invariant pipeline test",)
-            ),
+            fixes=(_NEXT_RUN[scheduled],),
         )
     touched = touched_sources(ctx, tests=True) if len(declared) > 1 else {}
     failures = [
         (eco, failure)
         for eco in suites_reader.asked(declared, runs, touched)
         if (failure := (
-            _untrusted_run(runs[eco]) if eco in runs
+            _untrusted_run(runs[eco], scheduled) if eco in runs
             else _suite_never_ran(eco, touched[eco], scheduled)
         )) is not None
     ]
@@ -9922,7 +10086,12 @@ def _test_all_pass(ctx: RuleContext) -> Verdict:
     return Verdict.clean("suite is green and the pass is trustworthy")
 
 
-def _untrusted_run(last: Mapping[str, Any]) -> Verdict | None:
+#: What records the next run of the tests: a few of them where the whole suite is on
+#: the sweep's cadence, else all.
+_NEXT_RUN = {True: "invariant pipeline test --selector <test>", False: "invariant pipeline test"}
+
+
+def _untrusted_run(last: Mapping[str, Any], scheduled: bool) -> Verdict | None:
     """Why an ecosystem's last run is no proof that its suite is green."""
     if not last.get("passed"):
         failed = last.get("failed")
@@ -9933,7 +10102,7 @@ def _untrusted_run(last: Mapping[str, Any]) -> Verdict | None:
         return Verdict.fail(
             f"the last test run failed ({count} failing)",
             detail=str(last.get("note") or "") or "",
-            fixes=("fix the failures, then re-run",),
+            fixes=(f"fix the failures, then: {_NEXT_RUN[scheduled]}",),
         )
     if last.get("executed") == 0:
         return Verdict.fail(
@@ -9941,7 +10110,7 @@ def _untrusted_run(last: Mapping[str, Any]) -> Verdict | None:
             detail="A filter that matches nothing exits zero. 'The suite is "
             "green' and 'the suite did not run' are the same exit status, and "
             "only the executed count separates them.",
-            fixes=("check the test selector",),
+            fixes=("name a test that is there: invariant pipeline test --selector <test>",),
         )
     hazards = last.get("hazards") or []
     if hazards:
@@ -9949,7 +10118,7 @@ def _untrusted_run(last: Mapping[str, Any]) -> Verdict | None:
             "the last run passed but carries a hazard that makes the pass "
             "untrustworthy",
             detail="; ".join(str(h) for h in hazards),
-            fixes=("re-run without the hazard condition",),
+            fixes=(f"end the hazard it names, then: {_NEXT_RUN[scheduled]}",),
         )
     return None
 
@@ -10069,6 +10238,8 @@ def _run_of(command: str, declared: Sequence[str], ecosystem: str) -> str:
 @rule(
     "coverage.meets_floor",
     summary="Touched files meet the configured coverage floor.",
+    title="Tests must cover the changed files",
+    returns=Returns.FILE,
     events=(),
 )
 def _coverage_meets_floor(ctx: RuleContext) -> Verdict:
@@ -10080,6 +10251,12 @@ def _coverage_meets_floor(ctx: RuleContext) -> Verdict:
     advisory: list[tuple[str, str]] = []
     held = _held_files_floor(ctx, advisory)
     return _with_advisory_report(ctx, held, advisory)
+
+
+def _measured_again(ctx: RuleContext) -> str:
+    """The line that records the next coverage run a change makes."""
+    line = "invariant pipeline coverage"
+    return f"{line} --selector <test>" if _scheduled(ctx, "coverage.meets_floor") else line
 
 
 def _held_files_floor(ctx: RuleContext, advisory: list[tuple[str, str]]) -> Verdict:
@@ -10376,7 +10553,7 @@ def _held_files_floor(ctx: RuleContext, advisory: list[tuple[str, str]]) -> Verd
                 "pass here would be the gate approving work it has no evidence "
                 "about. A hazard that can only understate is annotated instead."
             ),
-            fixes=("re-measure once the hazard is resolved",),
+            fixes=(f"end the hazard it names, then: {_measured_again(ctx)}",),
         )
 
     caveats = []
@@ -10431,10 +10608,7 @@ def _held_files_floor(ctx: RuleContext, advisory: list[tuple[str, str]]) -> Verd
             "lower the recorded baseline in the same commit, where the reason "
             "is reviewable."
             + (f"  {aside}" if aside else ""),
-            fixes=(
-                "restore the coverage the baseline recorded",
-                "or lower the recorded baseline deliberately, with the reason",
-            ),
+            fixes=(f"add tests until it covers what it did, then: {_measured_again(ctx)}",),
         )
 
     if not below:
@@ -10458,7 +10632,7 @@ def _held_files_floor(ctx: RuleContext, advisory: list[tuple[str, str]]) -> Verd
         "it while making the suite more honest, so read a drop before acting "
         "on it."
         + (f"  {aside}" if aside else ""),
-        fixes=("add tests for the uncovered branches",),
+        fixes=(f"add tests for the uncovered branches, then: {_measured_again(ctx)}",),
     )
 
 
@@ -10469,6 +10643,8 @@ def _held_files_floor(ctx: RuleContext, advisory: list[tuple[str, str]]) -> Verd
     "sweep.no_full_run",
     summary="Under a sweep cadence, a change does not run the whole suite or "
     "whole-scheme coverage.",
+    title="One change may not start the full test run",
+    returns=Returns.STEP,
     events=("pre-tool-use",),
 )
 def _sweep_no_full_run(ctx: RuleContext) -> Verdict:
@@ -10522,10 +10698,7 @@ def _sweep_no_full_run(ctx: RuleContext) -> Verdict:
         detail="This project moved whole-suite and whole-scheme evidence to a "
         "scheduled sweep; a change records the suites it affects, and the "
         "sweep runs everything and files what broke.",
-        fixes=(
-            scoped,
-            "invariant override sweep.no_full_run --reason '<why>'  # one deliberate full run",
-        ),
+        fixes=(scoped,),
     )
 
 
@@ -10533,6 +10706,8 @@ def _sweep_no_full_run(ctx: RuleContext) -> Verdict:
     "sweep.fresh",
     summary="Under a sweep cadence, the last committed sweep is no older than "
     "the cadence plus its grace.",
+    title="The last full test run must be recent",
+    returns=Returns.CHANGE,
     events=(),
 )
 def _sweep_fresh(ctx: RuleContext) -> Verdict:
@@ -10759,6 +10934,8 @@ def _after_template(template: list[str], tokens: list[str]) -> list[str] | None:
 @rule(
     "privacy.clean",
     summary="No personal or operational data in what is being written down.",
+    title="No personal data may be written down",
+    returns=Returns.HISTORY,
     events=("pre-tool-use",),
 )
 def _privacy_clean(ctx: RuleContext) -> Verdict:
@@ -10817,13 +10994,7 @@ def _privacy_clean(ctx: RuleContext) -> Verdict:
             detail=redirection
             + " A verdict naming the option it will not follow is the honest "
             "floor here; a clean scan of the wrong tree is not.",
-            fixes=(
-                "commit from that repository's own directory",
-                (
-                    "or record the exception: invariant override privacy.clean "
-                    "--reason '<why>'"
-                ),
-            ),
+            fixes=("commit from that repository's own directory",),
         )
     # A tree this project does not own. Privacy scope is spelled
     # project-relative (`_in_privacy_scope`), so it describes no path in
@@ -10947,23 +11118,24 @@ def _privacy_clean(ctx: RuleContext) -> Verdict:
         )
 
     shown = "; ".join(f.describe() for f in findings[:6])
-    return Verdict.fail(
+    fixes = (
+        "describe by characteristics rather than identity",
+        "resolve operational identifiers at runtime instead of writing them down",
+    )
+    failed = Verdict.fail(
         f"{len(findings)} personal-data match(es) in content being written down",
         detail=shown
         + ". Matches are shown redacted on purpose: a report that quotes what "
         "it found is a second copy of it."
         + (f" {aside}" if aside else ""),
-        fixes=(
-            "describe by characteristics rather than identity",
-            "resolve operational identifiers at runtime instead of writing them down",
-            (
-                f"if this is a false positive, add '{EXEMPTION_MARKER}' on the "
-                "line — or, in markup with no inline comment, on a comment line "
-                "of its own, which covers the rest of that line's block and the "
-                "whole of the next one, and nothing beyond"
-            ),
-        ),
+        fixes=fixes,
     )
+    # A note beside the text settles it only where there is a file to hold one:
+    # in a commit's message there is none.
+    return replace(failed, stopped=(Stopped(
+        (Against.NEW,), fixes=fixes, markable=all(f.path is not None for f in findings),
+        places=tuple(dict.fromkeys(
+            Place(str(f.path), f.line) for f in findings if f.path is not None))),))
 
 
 # -- memory rules ------------------------------------------------------
@@ -10981,7 +11153,13 @@ def _privacy_clean(ctx: RuleContext) -> Verdict:
 # is when drift is worth naming and cheap to fix.
 
 
-@rule("memory.schema_valid", summary="Every memory file parses.", events=("stop",))
+@rule(
+    "memory.schema_valid",
+    summary="Every memory file parses.",
+    title="Every note must be readable",
+    returns=Returns.STEP,
+    events=("stop",),
+)
 def _memory_schema_valid(ctx: RuleContext) -> Verdict:
     return _memory_check(ctx, "schema")
 
@@ -10989,13 +11167,21 @@ def _memory_schema_valid(ctx: RuleContext) -> Verdict:
 @rule(
     "memory.index_current",
     summary="The memory index matches the directory.",
+    title="The list of notes must be complete",
+    returns=Returns.STEP,
     events=("stop",),
 )
 def _memory_index_current(ctx: RuleContext) -> Verdict:
     return _memory_check(ctx, "index")
 
 
-@rule("memory.no_dead_links", summary="Every memory link resolves.", events=("stop",))
+@rule(
+    "memory.no_dead_links",
+    summary="Every memory link resolves.",
+    title="Every link in a note must lead somewhere",
+    returns=Returns.STEP,
+    events=("stop",),
+)
 def _memory_no_dead_links(ctx: RuleContext) -> Verdict:
     return _memory_check(ctx, "links")
 
@@ -11003,6 +11189,8 @@ def _memory_no_dead_links(ctx: RuleContext) -> Verdict:
 @rule(
     "memory.no_duplicates",
     summary="No two memories cover the same fact.",
+    title="No note may stand twice",
+    returns=Returns.STEP,
     events=("stop",),
 )
 def _memory_no_duplicates(ctx: RuleContext) -> Verdict:
@@ -11026,7 +11214,8 @@ def _memory_check(ctx: RuleContext, aspect: str) -> Verdict:
     return Verdict.fail(
         f"{aspect}: {len(problems)} problem(s)",
         detail="; ".join(problems[:6]),
-        fixes=("invariant memory check", "invariant memory index"),
+        fixes=(("invariant memory index",) if aspect == "index"
+               else ("mend each note it names, then: invariant memory check",)),
     )
 
 
@@ -11036,6 +11225,8 @@ def _memory_check(ctx: RuleContext, aspect: str) -> Verdict:
 @rule(
     "item.bug_reproduced_before_fix",
     summary="A bug is proven real before it is fixed.",
+    title="A bug must be proven before it is fixed",
+    returns=Returns.ONCE,
     events=(),
 )
 def _bug_reproduced_before_fix(ctx: RuleContext) -> Verdict:
@@ -11060,6 +11251,8 @@ def _bug_reproduced_before_fix(ctx: RuleContext) -> Verdict:
 @rule(
     "item.residue_matches_status",
     summary="A 'done' item does not still owe work.",
+    title="A finished item may owe nothing",
+    returns=Returns.ONCE,
     events=(),
 )
 def _residue_matches_status(ctx: RuleContext) -> Verdict:
@@ -11085,6 +11278,8 @@ def _residue_matches_status(ctx: RuleContext) -> Verdict:
 @rule(
     "item.history_matches_status",
     summary="An item's status is explained by its own recorded history.",
+    title="How an item stands must follow from its history",
+    returns=Returns.STEP,
     events=("stop",),
 )
 def _history_matches_status(ctx: RuleContext) -> Verdict:
@@ -13329,13 +13524,7 @@ def _review_boundary_content_in_scope(
                     "question is not a pass, and nothing un-writes an "
                     "identifier out of a published history."
                 ),
-                fixes=(
-                    "invariant privacy scan <path>",
-                    (
-                        "or record the exception: invariant override "
-                        "privacy.clean --reason '<why>'"
-                    ),
-                ),
+                fixes=("make it readable, then: invariant check privacy.clean",),
             )
     return found, None
 

@@ -303,6 +303,7 @@ details.card.verdict-row > summary { min-height: 44px; padding: 0; }
 .buttons { display: flex; gap: 8px; margin-top: 4px; }
 .btn { height: 44px; border-radius: 12px; font-size: 16px; font-weight: 600; display: flex;
        align-items: center; justify-content: center; padding: 0 12px; flex: 1; }
+a.btn { text-decoration: none; }
 .btn.narrow { flex: 0 0 92px; }
 .btn.tall { height: 48px; font-size: 17px; }
 .btn.square { flex: 0 0 48px; height: 48px; padding: 0; }
@@ -637,6 +638,14 @@ const ORACLE = (function () {
                          on: {toggle: (event, node) => on.toggle(id, node.open)}},
              [h("summary", {text: summary}), h("div", {cls: "disclosure-body"}, body)]);
   }
+  // A way out of a card or a detail: a link to a screen of the app (``href``,
+  // BUG_236), or a button that opens one of this page's (``opens``).
+  function linkButton(h, on, link, cls) {
+    return link.href
+      ? h("a", {cls: cls, text: link.text, attrs: {href: link.href}})
+      : h("button", {cls: cls, text: link.text,
+                     on: {click: (event) => on.screen(link.opens, event)}});
+  }
   // A card of a row, or of the chain (ADR-027 increment 3): a chain card's
   // Details opens its project's Chain screen, and its buttons name the
   // chain action they confirm.
@@ -654,7 +663,8 @@ const ORACLE = (function () {
       return h("div", {cls: "card tap", attrs: {role: "button", tabindex: "0"},
                        on: {click: open}}, parts);
     }
-    const buttons = [];
+    const links = card.links || [];
+    const buttons = links.map((link) => linkButton(h, on, link, "btn primary"));
     const actions = card.actions || [];
     if (card.reply) {
       buttons.push(h("button", {cls: "btn primary", text: card.reply.text,
@@ -675,7 +685,8 @@ const ORACLE = (function () {
     buttons.push(h("button", {
       cls: "btn secondary" + (card.button && !actions.length ? " narrow" : ""),
       text: WORDS.details, on: {click: open}}));
-    parts.push(h("div", {cls: actions.length ? "buttons grid" : "buttons"}, buttons));
+    parts.push(h("div", {cls: actions.length || links.length > 1 ? "buttons grid" : "buttons"},
+                 buttons));
     return h("div", {cls: card.kind === "chain" ? "card chain-card" : "card"}, parts);
   }
   // The row a project's further proposals fold into (ADR-043 increment 5): a
@@ -813,7 +824,7 @@ const ORACLE = (function () {
   function settingsScreen(view, ui, h, on) {
     const nodes = [back(h, on), h("div", {cls: "detail-head"}, [
       h("h1", {cls: "detail-title", text: WORDS.settings}),
-      h("p", {cls: "note", text: WORDS.settings_intro})])];
+      h("p", {cls: "note", text: view.settings.intro})])];
     if (view.signing) nodes.push(signingSection(h, on, view.signing, ui.signing || {}));
     if (view.push) nodes.push(pushSection(h, on, view.push, ui.push || {}));
     if (view.phone_rules) nodes.push(phoneRulesSection(h, on, view.phone_rules));
@@ -1239,7 +1250,7 @@ const ORACLE = (function () {
         line = WORDS.push_blocked;
       } else {
         line = local.error ? fill(WORDS.push_failed, {error: local.error})
-                           : here ? push.line_on : WORDS.push_off;
+                           : here ? push.line_on : push.line_off;
         pill = here ? {text: WORDS.push_turn_off, act: on.pushOff}
                     : {text: WORDS.push_turn_on, act: on.pushOn};
       }
@@ -1302,22 +1313,28 @@ const ORACLE = (function () {
       nodes.push(h("button", {cls: "btn secondary tall attach-open", text: d.attach.text,
                               on: {click: () => on.confirm(d.attach.row)}}));
     }
+    // The step's button runs its command, and Copy copies it. A step that runs none
+    // has its ways instead, in the card button grid from two on (BUG_236).
     if (d.step) {
-      const target = h("div", {cls: "mono scroll copy-text", text: d.step.copy, hidden: true});
-      const buttons = [];
+      const target = d.step.copy
+        ? h("div", {cls: "mono scroll copy-text", text: d.step.copy, hidden: true}) : null;
+      const links = d.step.links || [];
+      const buttons = links.map((link) => linkButton(h, on, link, "btn primary tall"));
       if (d.step.button) {
         buttons.push(h("button", {cls: "btn primary tall", text: d.step.button.text,
                                   on: {click: () => on.confirm(d.row)}}));
       }
-      buttons.push(h("button", {cls: "btn secondary square",
-                                attrs: {"aria-label": WORDS.copy_command},
-                                on: {click: (event, node) => on.copy(d.step.copy, node, target)}},
-                     [icon(h, "copy", 20)]));
+      if (d.step.copy) {
+        buttons.push(h("button", {cls: "btn secondary square",
+                                  attrs: {"aria-label": WORDS.copy_command},
+                                  on: {click: (event, node) => on.copy(d.step.copy, node, target)}},
+                       [icon(h, "copy", 20)]));
+      }
       nodes.push(h("div", {cls: "card"}, [
         h("span", {cls: "label", text: WORDS.next_step}),
         h("div", {cls: "step"}, [h("span", {cls: "step-name", text: d.step.name}),
                                  h("span", {cls: "note", text: d.step.sentence})]),
-        h("div", {cls: "buttons"}, buttons), target]));
+        h("div", {cls: links.length > 1 ? "buttons grid" : "buttons"}, buttons), target]));
     }
     if (d.recent.length) {
       nodes.push(h("span", {cls: "section-label", text: WORDS.recent}));
@@ -3275,6 +3292,15 @@ self.addEventListener("notificationclick", (event) => {
   const url = (event.notification.data || {}).url || "/";
   event.waitUntil(self.clients.matchAll({type: "window", includeUncontrolled: true})
     .then((windows) => {
+      // A screen of the app: the open app is told, and goes there itself, or not while
+      // something is typed or signed in it.
+      if (url.startsWith("/app/")) {
+        const app = windows.find((client) => "focus" in client && client.url
+          && /^\\/app(\\/|$)/.test(new URL(client.url).pathname));
+        if (app) {
+          return Promise.resolve(app.focus()).then(() => app.postMessage({opens: url}));
+        }
+      }
       // The front is any open window; another screen is the window that shows it,
       // so nothing typed in one is lost under it.
       for (const client of windows) {

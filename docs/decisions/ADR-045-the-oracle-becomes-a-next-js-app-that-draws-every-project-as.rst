@@ -111,7 +111,9 @@ Decisions
 - :need:`I13 <DEC_ADR_045_I13>`: ADR-045 increment 13: a sign-off's screen, one list of ways for two screens, who can sign, and the passkey step every feature uses
 - :need:`I13B <DEC_ADR_045_I13B>`: ADR-045 increment 13 as built, the engine's half: a request in plain words, which device holds a passkey, and one removed on the word of another
 - :need:`I14 <DEC_ADR_045_I14>`: ADR-045 increment 14: a task's screen from the reads, its steps and their results, and what stops it with the ways to answer
+- :need:`I14B <DEC_ADR_045_I14B>`: ADR-045 increment 14 as built, the engine's half: a task whole, its steps in one table of words, each card drawn once, and every notice at a screen that is there
 - :need:`I15 <DEC_ADR_045_I15>`: ADR-045 increment 15: a conversation read in pieces, one send for everything typed, and a head and a foot that fold while the user reads
+- :need:`I15B <DEC_ADR_045_I15B>`: ADR-045 increment 15 as built, the engine's half: every way to a conversation opens its own screen, one table for its first line, and a yes that says what it allows, for how long and where
 - :need:`I16 <DEC_ADR_045_I16>`: ADR-045 increment 16: the catalogue of settings, what an entry says, how the orders compare, and who may ask it
 - :need:`I17 <DEC_ADR_045_I17>`: ADR-045 increment 17: a change is planned as a value, asked of whoever may allow it, written line by line and committed; the landing walks two whole configurations
 - :need:`I18 <DEC_ADR_045_I18>`: ADR-045 increment 18: the settings' routes, the four boards, the passkey as a part of the host, alerts on this phone, and a task's own model and effort
@@ -123,6 +125,8 @@ Decisions
 - :need:`I24 <DEC_ADR_045_I24>`: ADR-045 increment 24: a note is a record first, filed by one command that can be repeated, tried until it is in, and marked where it was made
 - :need:`I26 <DEC_ADR_045_I26>`: ADR-045 increment 26: inspections, leftovers, a new conversation, a task added words first, the week's budget, and the line that splits
 - :need:`I27 <DEC_ADR_045_I27>`: ADR-045 increment 27: a table that names every old thing's new place, the list shown on the phone and answered there, then the swap in one change
+- :need:`B236 <DEC_ADR_045_B236>`: BUG_236: a filed question has its way to it on today's page, and the host's own dialog is refused only where an alert reaches the user
+- :need:`B237 <DEC_ADR_045_B237>`: BUG_237: a question is told once a device received its notice; the Mac's banner shows it once and counts only where no device is paired
 
 .. toctree::
    :maxdepth: 1
@@ -132,9 +136,12 @@ Decisions
    ADR-045/I8
    ADR-045/I13
    ADR-045/I13B
+   ADR-045/I14B
+   ADR-045/I15B
    ADR-045/I17
    ADR-045/I21
    ADR-045/I26
+   ADR-045/B236
 
 .. _adr-045-increments:
 

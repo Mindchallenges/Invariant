@@ -104,3 +104,6 @@
    ``setting_facts`` and ``mac_settings``, which the CLI injects, go to the
    gates' ``RuleContext`` for ``config.changes_signed`` at a merge
    (:need:`DEC_ADR_045_I17`).
+   ``ways_past`` and ``step_held`` (:need:`DEC_ADR_044_I2`): the ways past what refused a step of the
+   session's own, and the first step from here that a gate holds. ``grant_override`` refuses a pass
+   over a check as ``core/rules.check_override_refusal`` answers.

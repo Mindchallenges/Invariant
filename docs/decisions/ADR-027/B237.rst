@@ -1,0 +1,49 @@
+ADR-027: alerts that reach nobody
+=================================
+
+.. dec:: BUG_237: why a device's alerts ended is kept and audited, and the page and doctor say when no paired device has them
+   :id: DEC_ADR_027_B237
+   :status: accepted
+   :part_of: DEC_ADR_027
+   :amends: DEC_ADR_027_D39
+   :affects: COMP_ORACLE_ALERTS, COMP_ORACLE_PUSH, COMP_ORACLE_PANEL, COMP_ORACLE_WEB, COMP_CLI_ALERTS_WIRING, COMP_ORACLE_WEBACTIONS
+
+   BUG_237. A subscription the push service answered 404 or 410 for was dropped without a
+   word, and with it gone nothing said that alerts reached no device.
+
+   - **Each way a subscription ends** is one word: ``gone`` (the push service dropped it),
+     ``off`` (turned off on the device), ``revoked`` (the device was removed), ``moved`` (the
+     same browser was paired anew) and ``full`` (a fifth one took the oldest's place). Each
+     leaves one line in ``web/actions.log``: ``event`` ``alerts-ended``, the device by id and
+     name, ``why``, how many it has ``left``, and the push service's status where it gave one.
+     Never the endpoint, which is a secret address, or a key. A line that cannot be written
+     costs the drop nothing, and is said on the process's own log.
+   - **Why a device's last one ended** stays in ``web/push.json``, ``ended``: per device
+     ``why`` and ``at``, gone when it subscribes again or is revoked. The file's version stays
+     1: an older build keeps the key and passes over it, and a file without it reads as before.
+   - **How a device stands** is one table in ``oracle/alerts``, read by the page, by doctor and
+     by ``questions.filed`` (:need:`DEC_ADR_045_B236`): *on*; *failing*, on but the last alert did
+     not arrive; *lost*, the push service ended them; *off*, the user turned them off;
+     *moved*, its browser was paired anew and took them along; *never*, no alerts and no
+     record of any. An alert reaches the user where one is *on*.
+   - **On the page,** while no paired device is *on*:
+
+     - one *lost* them: something is broken, so a card under Problems, "Alerts reach no
+       device", in the pattern of the oracle's own card (BUG_089), naming the device, with a
+       button to Settings, where "Turn on" is;
+     - else the quiet list "Nothing here needs you" has a row, "Alerts", that says how it is and
+       opens Settings. Turning them off is the user's choice, and never having had them may be.
+       It says that the user turned them off only where each device's record says so.
+
+     Where the Mac cannot offer alerts, card and row give that reason in place of the way to
+     Settings, which could not help. The card and its screen then say where to act, which is on
+     the Mac, and no longer that it is done on the device: over plain HTTP ``invariant oracle
+     status``, in the words of the page's own warning; where a package is missing or the store
+     cannot be read ``invariant doctor``, which names either. On the device that lost its own,
+     Settings begins with that and with what follows, and the row says it too.
+   - **Doctor** has the row ``oracle alerts`` beside ``oracle web page`` where a device is paired. It
+     never fails. It warns where no device is *on*, unless each was turned off on purpose.
+   - **What cannot be told:** a loss from before this has no record, and reads *never*.
+   - *Not chosen:* a banner of its own under the header, a new kind of row
+     (``oracle.new-surface-gets-a-mockup``); keeping a dropped subscription with a mark, which a
+     send would have to pass over.

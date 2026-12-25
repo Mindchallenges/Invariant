@@ -50,8 +50,8 @@ From the agent
 ``invariant ask file`` reads a YAML file (:doc:`/architecture/interfaces/commands/ask`), reads
 what it attaches, and files all of its questions or none. The agent shows its user the short
 form, does the rest of its work and waits. A question put with the host's own dialog is
-refused before the tool runs, where a paired device could show it whole
-(``questions.filed``): a dialog is seen by nobody away from the Mac, stops the agent from
+refused before the tool runs, where a paired device could show it whole and an alert reaches
+one (``questions.filed``, :need:`DEC_ADR_045_B236`): a dialog is seen by nobody away from the Mac, stops the agent from
 doing the rest, and is gone with its window. The turn's own lines name each question that is
 open, or answered and not read, with the command to run.
 
@@ -60,7 +60,10 @@ To the user
 
 The watcher sends one notice for questions filed together, at once or, under
 ``oracle.questions.where: window_first``, after ``window_minutes``. It names the project,
-never the question, and a tap opens it. The question's card stands second on the first
+never the question, and a tap opens it. This Mac shows it once. It counts as told when a
+paired device received it: with alerts on nowhere it stays owed, and goes to the devices as
+soon as one has them, if the question is still open (:need:`DEC_ADR_045_B237`). Today's page
+has it on its session's card, with a button that opens it. The question's card stands second on the first
 screen, after a sign-off, and its stop on the line says "asks you". The session waits on
 purpose: it is not called stuck, and the oracle's health check leaves it alone.
 
@@ -96,5 +99,5 @@ When it goes wrong
 - The Mac did not answer: the page looks whether the answer arrived before it says anything.
 - Speaking is not installed: the button says why, and everything else works.
 - A question whose task is over is closed, and the user is shown that.
-- The offer to be asked aloud cannot be sent: it is lost and not repeated. The notice went
-  out before it.
+- No device receives alerts: the offer to be asked aloud waits. One that is sent and does not
+  arrive is lost and not repeated. The notice went out before it.

@@ -27,10 +27,7 @@ export const WORDS = {
 
   stop: "A task",
   readingStop: "Reading it.",
-  /** What a field asks, by the name the engine has for it. */
-  notes: { reason: { label: "Why is it done?", hint: "One sentence. It is kept with the task." } },
-  note: { label: "Say why", hint: "One sentence." },
-  goOn: "Go on",
+  openTask: "Open the task",
   elsewhere: "Look at it on the Mac.",
 } as const;
 
@@ -43,6 +40,3 @@ export function wordsOfSince(since: Since): string {
   const { date, isThisYear } = since;
   return `Since ${date.getDate()} ${MONTHS[date.getMonth()]}${isThisYear ? "" : ` ${date.getFullYear()}`}`;
 }
-
-export const wordsOfNote = (name: string): { readonly label: string; readonly hint: string } =>
-  name === "reason" ? WORDS.notes.reason : WORDS.note;

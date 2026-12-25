@@ -12,11 +12,6 @@
   grid-template-columns: repeat(auto-fit, minmax(min(calc(var(--target-min) * 3), 100%), 1fr));
 }
 
-.note {
-  display: grid;
-  gap: var(--gap);
-}
-
 .leads {
   align-items: center;
   background: none;

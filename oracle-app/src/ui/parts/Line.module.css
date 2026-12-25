@@ -7,7 +7,6 @@
   font-weight: var(--weight-700);
 }
 
-/* A long word may break: a line that runs out of the sheet cannot be read. */
 .line {
   background: var(--sheet-inset);
   border-radius: var(--radius-card);
@@ -15,6 +14,7 @@
   overflow-wrap: anywhere;
   padding: var(--gap);
   user-select: all;
+  white-space: pre-wrap;
 }
 
 .foot {

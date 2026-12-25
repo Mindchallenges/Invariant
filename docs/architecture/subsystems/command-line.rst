@@ -30,8 +30,10 @@ What the command line calls, each arrow with what it carries:
            CCFG["commands/config: config set, config show (ADR-045 I17)"]
            CQVERBS["commands/queue: unwait, retry, remove (ADR-045 I7)"]
            CDESK["question_desk: a question's steps put together (ADR-045 I8)"]
+           CALERTS["alerts_wiring: the devices' alerts put together (BUG_237)"]
            CSETWIRE["setting_wiring, setting_facts, setting_allowing (ADR-045 I17)"]
            CSIGNWIRE["signoff_wiring, signer_removal (ADR-045 I13)"]
+           CTASKWIRE["task_wiring (ADR-045 I14)"]
            CSPEECH["speech_install: oracle speech (ADR-045 I11)"]
        end
        CAGENTS["core: agents"]
@@ -77,7 +79,7 @@ What the command line calls, each arrow with what it carries:
        QUESTD["domains: questions"]
        SETDS["domains: settings, settingplaces, settingread, settingsigned, macsettings"]
        OAPP["oracle: the app's features, appfiles, reads, documents/builds"]
-       OSET["oracle: settings, signoffs, signedruns"]
+       OSET["oracle: settings, signoffs, signedruns, tasks"]
        OQSTEP["oracle: questionstep, typed"]
        OHIST["oracle: history"]
        GDOM["domains: guidelines"]
@@ -155,7 +157,7 @@ What the command line calls, each arrow with what it carries:
        CLI -. "injects the sharing domain of a project with a batch on into ChainHands (ADR-046 D13)" .-> OCHAINSTEP
        CLI -- "pipeline run: as_it_is, injected into the plug-in's handler (ADR-046 D18)" --> HEAVYRUND
        CLI --> RULES
-       CLI -- "choices: check, for a rule named on its line (ADR-044 I1)" --> CBLOCKED
+       CLI -- "choices: check, for a rule named on its line; a full run on a change (ADR-044 I1, I2)" --> CBLOCKED
        CLI -- "lines: the block a refused step prints (ADR-044 I1)" --> CROUTES
        CLI --> MANIFEST
        CLI --> PLAN
@@ -203,7 +205,11 @@ What the command line calls, each arrow with what it carries:
        CLI -- "oracle next, chain start: decide, read_inputs, by_hand" --> OCHAIN
        CLI -. "injects TmuxSessions as ReapWindows, cli/host_close's ReapEnder as WindowEnder and AuditLog.record (ADR-042 inc 6)" .-> OREAPER
        CLI -- "_oracle_reaper: TmuxSessions (ADR-042 inc 6)" --> CCTMUX
-       CLI -- "fans the notifier out to the Mac and push; revoke drops a device's subscriptions" --> OPUSH
+       CLI -- "fans the notifier out to the Mac and push" --> OPUSH
+       CLI -- "the book the notifier, the page and revoke are given; doctor's row (BUG_237)" --> CALERTS
+       CALERTS -- "PushBook, each ending audited; how the devices stand" --> OPUSH
+       CALERTS -- "who is paired" --> ODEV
+       CALERTS -- "AuditLog: alerts-ended" --> OWACT
        CLI -. "injects the POST (urllib_post) into" .-> OPUSH
        CLI -- "oracle chain status, pause, resume, start; watch --no-chain" --> OCHAINSTEP
        CLI -. "injects ChainHands: start-session's launch, domains/queue's begin, mark, fail; start and resume carry the entry's id, whose model the CLI resolves (ADR-037 D26)" .-> OCHAINSTEP

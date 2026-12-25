@@ -17,7 +17,8 @@ export type ActionState =
   | { readonly step: "asking" }
   | { readonly step: "asked" | "sending"; readonly confirm: Confirm }
   | { readonly step: "running"; readonly job: Job | null }
-  | { readonly step: "done"; readonly job: Job }
+  /** `again`: it is known what was asked, so it can be asked once more. */
+  | { readonly step: "done"; readonly job: Job; readonly again: boolean }
   | { readonly step: "stopped"; readonly why: Problem | { readonly kind: "gone" | "unsure" } };
 
 /**
@@ -36,6 +37,8 @@ export interface Actions {
   run(): Promise<void>;
   /** Puts it away. What already runs goes on, on the Mac. */
   dismiss(): void;
+  /** Shows how an action stands or ended, by its job's id, for as long as the Mac knows it. */
+  look(job: string): void;
   /** Follows an action that ran when the page was loaded again. */
   resume(): void;
 }
@@ -100,15 +103,15 @@ export function createActions({ reader, sender, clock, busy, kept }: ActionParts
   function show(job: Job, mine: number): void {
     if (job.state === "done") {
       kept.write(null);
-      become({ step: "done", job });
+      become({ step: "done", job, again: asked !== null });
       return;
     }
     kept.write(job.id);
     become({ step: "running", job });
-    next = clock.after(LOOK * 1000, () => void look(job.id, mine, 0));
+    next = clock.after(LOOK * 1000, () => void follow(job.id, mine, 0));
   }
 
-  async function look(id: string, mine: number, failures: number): Promise<void> {
+  async function follow(id: string, mine: number, failures: number): Promise<void> {
     const answer = await reader.read(getJob, { query: { id } });
     if (mine !== turn) return;
     if (answer.ok) return show(answer.data, mine);
@@ -119,7 +122,14 @@ export function createActions({ reader, sender, clock, busy, kept }: ActionParts
       become({ step: "stopped", why: gone ? { kind: "gone" } : problem });
       return;
     }
-    next = clock.after(pauseAfter(failures + 1) * 1000, () => void look(id, mine, failures + 1));
+    next = clock.after(pauseAfter(failures + 1) * 1000, () => void follow(id, mine, failures + 1));
+  }
+
+  function look(id: string): void {
+    asked = null;
+    const mine = begin();
+    become({ step: "running", job: null });
+    void follow(id, mine, 0);
   }
 
   function dismiss(): void {
@@ -139,12 +149,10 @@ export function createActions({ reader, sender, clock, busy, kept }: ActionParts
     },
     run,
     dismiss,
+    look,
     resume() {
       const id = kept.read();
-      if (id === null || state.get().step !== "none") return;
-      const mine = begin();
-      become({ step: "running", job: null });
-      void look(id, mine, 0);
+      if (id !== null && state.get().step === "none") look(id);
     },
   };
 }

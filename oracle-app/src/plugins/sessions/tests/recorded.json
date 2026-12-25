@@ -1,0 +1,4884 @@
+{
+ "tasks": {
+  "at_work": {
+   "key": "/work/billing/.git|stop:Q1",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "title": "Round the sums",
+   "route": null,
+   "says": "No calls for you here. The agent is at work.",
+   "tone": "plain",
+   "going": [
+    "The agent is at work in its conversation on the Mac."
+   ],
+   "stopped": [],
+   "stopped_more": 0,
+   "signoff": null,
+   "answer": null,
+   "step": null,
+   "last": [
+    {
+     "by": "you",
+     "text": "Yes, the dates first.",
+     "at": 1797422400.0
+    },
+    {
+     "by": "agent",
+     "text": "The dates are right now.",
+     "at": 1797422400.0
+    }
+   ],
+   "conversation": "/work/billing/.git|s1",
+   "closed": null,
+   "can_tell": true,
+   "why_not": null,
+   "far": null,
+   "more": [
+    {
+     "title": "Show it on the line",
+     "says": "Where it stands on Billing’s line.",
+     "action": {
+      "id": "line",
+      "words": "Show it on the line",
+      "confirm": null,
+      "opens": {
+       "kind": "screen",
+       "to": "project",
+       "query": {
+        "project": "/work/billing/.git"
+       }
+      },
+      "note": null
+     }
+    }
+   ],
+   "recent": [
+    {
+     "says": "The agent began to work",
+     "at": 1795168800.0,
+     "job": null
+    }
+   ],
+   "facts": [],
+   "technical": [
+    {
+     "name": "Task",
+     "value": "s1"
+    },
+    {
+     "name": "Place on the line",
+     "value": "Q1"
+    },
+    {
+     "name": "Work",
+     "value": "BUG_1"
+    },
+    {
+     "name": "Conversation",
+     "value": "/work/billing/.git|s1"
+    }
+   ]
+  },
+  "tests_fail": {
+   "key": "/work/billing/.git|stop:Q1",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "title": "Round the sums",
+   "route": "a new feature",
+   "says": "It needs you to look. If you do nothing, it stays as it is.",
+   "tone": "bad",
+   "going": [
+    "The last test run had 3 failures.",
+    "The agent has stopped and waits in its conversation on the Mac."
+   ],
+   "stopped": [],
+   "stopped_more": 0,
+   "signoff": null,
+   "answer": null,
+   "step": {
+    "title": "Run the tests again",
+    "says": "It runs the tests this task last ran, in its own folder, and writes down the result. Nothing else changes.",
+    "action": {
+     "id": "next",
+     "words": "Run the tests again",
+     "confirm": "/work/billing/.git|s1",
+     "opens": null,
+     "note": null
+    }
+   },
+   "last": [
+    {
+     "by": "you",
+     "text": "Yes, the dates first.",
+     "at": 1797422400.0
+    },
+    {
+     "by": "agent",
+     "text": "The dates are right now.",
+     "at": 1797422400.0
+    }
+   ],
+   "conversation": "/work/billing/.git|s1",
+   "closed": null,
+   "can_tell": true,
+   "why_not": null,
+   "far": {
+    "says": "5 of 7 parts of its plan are done.",
+    "parts": [
+     {
+      "title": "Design",
+      "says": "done",
+      "here": false
+     },
+     {
+      "title": "Tests first, then the code",
+      "says": "done",
+      "here": false
+     },
+     {
+      "title": "Checking",
+      "says": "here now, 3 tests fail",
+      "here": true
+     },
+     {
+      "title": "Landing",
+      "says": "comes last",
+      "here": false
+     }
+    ]
+   },
+   "more": [
+    {
+     "title": "Open in Terminal",
+     "says": "Shows its conversation on the Mac’s screen.",
+     "action": {
+      "id": "terminal",
+      "words": "Open in Terminal",
+      "confirm": "/work/billing/.git|s1|attach",
+      "opens": null,
+      "note": null
+     }
+    },
+    {
+     "title": "Pause after this task",
+     "says": "It goes on, and nothing else starts in Billing until you resume it.",
+     "action": {
+      "id": "pause",
+      "words": "Pause after this task",
+      "confirm": "/work/billing/.git|chain:pause",
+      "opens": null,
+      "note": null
+     }
+    },
+    {
+     "title": "Show it on the line",
+     "says": "Where it stands on Billing’s line.",
+     "action": {
+      "id": "line",
+      "words": "Show it on the line",
+      "confirm": null,
+      "opens": {
+       "kind": "screen",
+       "to": "project",
+       "query": {
+        "project": "/work/billing/.git"
+       }
+      },
+      "note": null
+     }
+    }
+   ],
+   "recent": [
+    {
+     "says": "Its plan was changed",
+     "at": 1797415200.0,
+     "job": null
+    },
+    {
+     "says": "The test run failed",
+     "at": 1795172400.0,
+     "job": "j1"
+    },
+    {
+     "says": "The agent finished its turn",
+     "at": 1795168800.0,
+     "job": null
+    }
+   ],
+   "facts": [
+    {
+     "name": "Runs on",
+     "value": "large"
+    }
+   ],
+   "technical": [
+    {
+     "name": "Task",
+     "value": "s1"
+    },
+    {
+     "name": "Place on the line",
+     "value": "Q1"
+    },
+    {
+     "name": "Work",
+     "value": "BUG_1"
+    },
+    {
+     "name": "Route",
+     "value": "tdd"
+    },
+    {
+     "name": "State",
+     "value": "reviewing"
+    },
+    {
+     "name": "Folder",
+     "value": "/work/billing-s1"
+    },
+    {
+     "name": "Branch",
+     "value": "session/s1"
+    },
+    {
+     "name": "Conversation",
+     "value": "/work/billing/.git|s1"
+    }
+   ]
+  },
+  "stopped": {
+   "key": "/work/billing/.git|stop:Q1",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "title": "Round the sums",
+   "route": null,
+   "says": "The agent waits for you to choose. Nothing more happens here until you do.",
+   "tone": "warn",
+   "going": [
+    "A checkpoint refused its last step.",
+    "The agent has stopped and waits in its conversation on the Mac."
+   ],
+   "stopped": [
+    {
+     "title": "Billing keeps to itself",
+     "rule": "billing.no-leak",
+     "found": "It found a place that breaks this rule.",
+     "follows": {
+      "permanent": true,
+      "says": "Permanent. Each change is asked about once. After this one lands, nobody is asked about it again, and later changes are inspected only on what they change themselves.",
+      "adds": null
+     },
+     "ways": {
+      "open": [
+       {
+        "id": "fix",
+        "title": "Fix the cause",
+        "when": "The agent fixes it. You sign nothing.",
+        "recommended": true,
+        "at_mac": false,
+        "does": "The agent changes the work until the rule holds. Nothing is let through and no rule changes.",
+        "follows": null,
+        "reach": "This change.",
+        "skips": "Nothing.",
+        "recorded": "In the change itself. No ruling is needed.",
+        "undo": "Nothing to undo.",
+        "good": "The rule keeps its meaning, and the next change starts clean.",
+        "cost": "It takes the agent more time, and sometimes a change of design.",
+        "note": null,
+        "line": null,
+        "then": "The agent goes on and fixes it. You sign nothing."
+       },
+       {
+        "id": "once",
+        "title": "Give it a one-time pass",
+        "when": "Right when the rule is right and this one change has to go first.",
+        "recommended": false,
+        "at_mac": false,
+        "does": "Lets this change pass this one rule, once. The rule stays as it is.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. Each change is asked about once. After this one lands, nobody is asked about it again, and later changes are inspected only on what they change themselves.",
+         "adds": null
+        },
+        "reach": "This rule, in this one landing. Every other rule still holds.",
+        "skips": "What this rule found, or its missing or failed inspection. What nobody could read or run is never let through.",
+        "recorded": "With the task, on this Mac, and named under Inspections once the work lands. When you sign it, the project’s log of signed rulings keeps it too. The house rules do not show it.",
+        "undo": "Before the landing it can be taken back. After it, only a new change repairs the work.",
+        "good": "It is the smallest step: one landing, and no rule changes.",
+        "cost": "The house rules do not show it. If the rule is wrong it stays wrong and stops the next change too.",
+        "note": null,
+        "line": null,
+        "then": "A choice that needs your signature comes back here for you to sign."
+       },
+       {
+        "id": "line",
+        "title": "Give this line a standing pass",
+        "when": "Right when the rule is right and this one line really is different.",
+        "recommended": false,
+        "at_mac": false,
+        "does": "The rule stops asking about this exact text in this file.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. You can take the pass out later, but the rule will not ask about this change again: it has landed by then.",
+         "adds": null
+        },
+        "reach": "This rule, this text, this file, in every change from now on, wherever in the file the text stands. If the text changes, the rule asks again.",
+        "skips": "This finding only.",
+        "recorded": "In the house rules, with your name, the date and your reason. It lands with this change.",
+        "undo": "A later change takes it out, with no signature.",
+        "good": "The narrowest pass that stays on record where everyone reads the rules.",
+        "cost": "The pass outlives its reason until somebody takes it out.",
+        "note": null,
+        "line": null,
+        "then": "A choice that needs your signature comes back here for you to sign."
+       },
+       {
+        "id": "file",
+        "title": "Give this file a standing pass",
+        "when": "Right when the rule does not fit what this file is for.",
+        "recommended": false,
+        "at_mac": false,
+        "does": "The rule stops asking about this file.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. You can take the pass out later, but the rule will not ask about this change again: it has landed by then.",
+         "adds": null
+        },
+        "reach": "This rule, the whole file (or every file a pattern names), in every change from now on.",
+        "skips": "Everything this rule would find there, later findings included.",
+        "recorded": "In the house rules, with your name, the date and your reason. It lands with this change.",
+        "undo": "A later change takes it out, with no signature.",
+        "good": "It says openly that the rule does not fit this file.",
+        "cost": "It also hides mistakes nobody has made yet.",
+        "note": null,
+        "line": null,
+        "then": "A choice that needs your signature comes back here for you to sign."
+       },
+       {
+        "id": "warn",
+        "title": "Make the rule only warn",
+        "when": "Right when the rule is too strict as it stands, for this project and not only for this change.",
+        "recommended": false,
+        "at_mac": false,
+        "does": "The rule still looks and still reports, but stops nothing.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. This holds from now on, until it is raised again, and what lands in the meantime is never asked about.",
+         "adds": null
+        },
+        "reach": "The whole project, every change from now on.",
+        "skips": "Nothing is hidden; nothing is held either.",
+        "recorded": "On the rule in the house rules, with your name, the date and your reason. It lands with this change.",
+        "undo": "Raise the rule again in a later change, with no signature.",
+        "good": "The rule keeps reporting, so you can see what it would have stopped.",
+        "cost": "Every change may now break it. A warning is easy to pass by.",
+        "note": "A rule can also be switched off and kept. To have that instead, say so when you ask.",
+        "line": null,
+        "then": "A choice that needs your signature comes back here for you to sign."
+       },
+       {
+        "id": "retire",
+        "title": "Remove the rule",
+        "when": "Right when the rule itself is wrong for this project.",
+        "recommended": false,
+        "at_mac": false,
+        "does": "Takes the rule out of the house rules.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. No later change is asked about this rule.",
+         "adds": null
+        },
+        "reach": "The whole project, for good.",
+        "skips": "Everything the rule asked, in every change.",
+        "recorded": "In the project’s list of removed rules, with your name, the date and your reason. It lands with this change.",
+        "undo": "Only by adding it again as a new rule.",
+        "good": "A rule that is wrong stops costing time.",
+        "cost": "Nothing asks the question any more.",
+        "note": null,
+        "line": null,
+        "then": "A choice that needs your signature comes back here for you to sign."
+       },
+       {
+        "id": "baseline",
+        "title": "Record today’s findings as known",
+        "when": "Right when this change adds or rewrites the rule and the code is older than it.",
+        "recommended": false,
+        "at_mac": true,
+        "does": "Writes down what this rule finds today, so only new findings stop the work.",
+        "follows": {
+         "permanent": false,
+         "says": "They stay known until each is fixed. The list can only shrink.",
+         "adds": null
+        },
+        "reach": "This rule, every finding in the project today.",
+        "skips": "The findings written down, until each is fixed.",
+        "recorded": "In the project’s list of known findings. It lands with this change, and the list can only shrink after it.",
+        "undo": "Each entry goes when its finding is fixed.",
+        "good": "A new rule can start on old code without a clean-up first.",
+        "cost": "The old findings stay until somebody touches them.",
+        "note": null,
+        "line": "invariant guidelines baseline --record --rule billing.no-leak --id s1",
+        "then": "Once it has run at the Mac, write to the agent that it can go on."
+       },
+       {
+        "id": "force",
+        "title": "Pass every checkpoint, this once",
+        "when": "Right when a checkpoint is itself broken and the work cannot wait.",
+        "recommended": false,
+        "at_mac": true,
+        "does": "Takes this one step past every checkpoint that stops it.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. Each change is asked about once. After this one lands, nobody is asked about it again, and later changes are inspected only on what they change themselves.",
+         "adds": null
+        },
+        "reach": "Every checkpoint of this step, not only this one. The project’s own steps due there do not run at all.",
+        "skips": "All of them, also what stops this step beside this.",
+        "recorded": "With the run, on this Mac, with your reason and each checkpoint it passed, and named under Inspections once the work lands. The house rules do not show it.",
+        "undo": "None. Only a new change repairs the work.",
+        "good": "It always works, even when a checkpoint is itself broken.",
+        "cost": "It lets through what you were not asked about too.",
+        "note": null,
+        "line": "invariant pipeline advance committed --force --reason '<why>' --id s1",
+        "then": "Once it has run at the Mac, write to the agent that it can go on."
+       }
+      ],
+      "withheld": [
+       {
+        "title": "Switch every rule off for a while",
+        "why": "It would let through far more than this."
+       },
+       {
+        "title": "Make the checkpoint of all house rules only warn",
+        "why": "No rule would stop anything any more."
+       }
+      ]
+     },
+     "copies": [],
+     "technical": [
+      {
+       "name": "Rule",
+       "value": "billing.no-leak"
+      },
+      {
+       "name": "Checkpoint",
+       "value": "guidelines.mechanical_clean"
+      },
+      {
+       "name": "What it said",
+       "value": "1 new finding: billing.no-leak src/billing/secret_door.py:3"
+      }
+     ]
+    }
+   ],
+   "stopped_more": 0,
+   "signoff": null,
+   "answer": null,
+   "step": null,
+   "last": [
+    {
+     "by": "you",
+     "text": "Yes, the dates first.",
+     "at": 1797422400.0
+    },
+    {
+     "by": "agent",
+     "text": "The dates are right now.",
+     "at": 1797422400.0
+    }
+   ],
+   "conversation": "/work/billing/.git|s1",
+   "closed": null,
+   "can_tell": true,
+   "why_not": null,
+   "far": null,
+   "more": [
+    {
+     "title": "Show it on the line",
+     "says": "Where it stands on Billing’s line.",
+     "action": {
+      "id": "line",
+      "words": "Show it on the line",
+      "confirm": null,
+      "opens": {
+       "kind": "screen",
+       "to": "project",
+       "query": {
+        "project": "/work/billing/.git"
+       }
+      },
+      "note": null
+     }
+    }
+   ],
+   "recent": [
+    {
+     "says": "A checkpoint refused its last step",
+     "at": 1797421800.0,
+     "job": null
+    },
+    {
+     "says": "The agent finished its turn",
+     "at": 1795168800.0,
+     "job": null
+    }
+   ],
+   "facts": [
+    {
+     "name": "Runs on",
+     "value": "large"
+    }
+   ],
+   "technical": [
+    {
+     "name": "Task",
+     "value": "s1"
+    },
+    {
+     "name": "Place on the line",
+     "value": "Q1"
+    },
+    {
+     "name": "Work",
+     "value": "BUG_1"
+    },
+    {
+     "name": "Conversation",
+     "value": "/work/billing/.git|s1"
+    }
+   ]
+  },
+  "stopped_twice": {
+   "key": "/work/billing/.git|stop:Q1",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "title": "Round the sums",
+   "route": null,
+   "says": "The agent waits for you to choose. Nothing more happens here until you do.",
+   "tone": "warn",
+   "going": [
+    "A checkpoint refused its last step.",
+    "The agent has stopped and waits in its conversation on the Mac."
+   ],
+   "stopped": [
+    {
+     "title": "Billing keeps to itself",
+     "rule": "billing.no-leak",
+     "found": "It found a place that breaks this rule.",
+     "follows": {
+      "permanent": true,
+      "says": "Permanent. Each change is asked about once. After this one lands, nobody is asked about it again, and later changes are inspected only on what they change themselves.",
+      "adds": null
+     },
+     "ways": {
+      "open": [
+       {
+        "id": "fix",
+        "title": "Fix the cause",
+        "when": "The agent fixes it. You sign nothing.",
+        "recommended": true,
+        "at_mac": false,
+        "does": "The agent changes the work until the rule holds. Nothing is let through and no rule changes.",
+        "follows": null,
+        "reach": "This change.",
+        "skips": "Nothing.",
+        "recorded": "In the change itself. No ruling is needed.",
+        "undo": "Nothing to undo.",
+        "good": "The rule keeps its meaning, and the next change starts clean.",
+        "cost": "It takes the agent more time, and sometimes a change of design.",
+        "note": null,
+        "line": null,
+        "then": "The agent goes on and fixes it. You sign nothing."
+       },
+       {
+        "id": "once",
+        "title": "Give it a one-time pass",
+        "when": "Right when the rule is right and this one change has to go first.",
+        "recommended": false,
+        "at_mac": false,
+        "does": "Lets this change pass this one rule, once. The rule stays as it is.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. Each change is asked about once. After this one lands, nobody is asked about it again, and later changes are inspected only on what they change themselves.",
+         "adds": null
+        },
+        "reach": "This rule, in this one landing. Every other rule still holds.",
+        "skips": "What this rule found, or its missing or failed inspection. What nobody could read or run is never let through.",
+        "recorded": "With the task, on this Mac, and named under Inspections once the work lands. When you sign it, the project’s log of signed rulings keeps it too. The house rules do not show it.",
+        "undo": "Before the landing it can be taken back. After it, only a new change repairs the work.",
+        "good": "It is the smallest step: one landing, and no rule changes.",
+        "cost": "The house rules do not show it. If the rule is wrong it stays wrong and stops the next change too.",
+        "note": null,
+        "line": null,
+        "then": "A choice that needs your signature comes back here for you to sign."
+       },
+       {
+        "id": "line",
+        "title": "Give this line a standing pass",
+        "when": "Right when the rule is right and this one line really is different.",
+        "recommended": false,
+        "at_mac": false,
+        "does": "The rule stops asking about this exact text in this file.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. You can take the pass out later, but the rule will not ask about this change again: it has landed by then.",
+         "adds": null
+        },
+        "reach": "This rule, this text, this file, in every change from now on, wherever in the file the text stands. If the text changes, the rule asks again.",
+        "skips": "This finding only.",
+        "recorded": "In the house rules, with your name, the date and your reason. It lands with this change.",
+        "undo": "A later change takes it out, with no signature.",
+        "good": "The narrowest pass that stays on record where everyone reads the rules.",
+        "cost": "The pass outlives its reason until somebody takes it out.",
+        "note": null,
+        "line": null,
+        "then": "A choice that needs your signature comes back here for you to sign."
+       },
+       {
+        "id": "file",
+        "title": "Give this file a standing pass",
+        "when": "Right when the rule does not fit what this file is for.",
+        "recommended": false,
+        "at_mac": false,
+        "does": "The rule stops asking about this file.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. You can take the pass out later, but the rule will not ask about this change again: it has landed by then.",
+         "adds": null
+        },
+        "reach": "This rule, the whole file (or every file a pattern names), in every change from now on.",
+        "skips": "Everything this rule would find there, later findings included.",
+        "recorded": "In the house rules, with your name, the date and your reason. It lands with this change.",
+        "undo": "A later change takes it out, with no signature.",
+        "good": "It says openly that the rule does not fit this file.",
+        "cost": "It also hides mistakes nobody has made yet.",
+        "note": null,
+        "line": null,
+        "then": "A choice that needs your signature comes back here for you to sign."
+       },
+       {
+        "id": "warn",
+        "title": "Make the rule only warn",
+        "when": "Right when the rule is too strict as it stands, for this project and not only for this change.",
+        "recommended": false,
+        "at_mac": false,
+        "does": "The rule still looks and still reports, but stops nothing.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. This holds from now on, until it is raised again, and what lands in the meantime is never asked about.",
+         "adds": null
+        },
+        "reach": "The whole project, every change from now on.",
+        "skips": "Nothing is hidden; nothing is held either.",
+        "recorded": "On the rule in the house rules, with your name, the date and your reason. It lands with this change.",
+        "undo": "Raise the rule again in a later change, with no signature.",
+        "good": "The rule keeps reporting, so you can see what it would have stopped.",
+        "cost": "Every change may now break it. A warning is easy to pass by.",
+        "note": "A rule can also be switched off and kept. To have that instead, say so when you ask.",
+        "line": null,
+        "then": "A choice that needs your signature comes back here for you to sign."
+       },
+       {
+        "id": "retire",
+        "title": "Remove the rule",
+        "when": "Right when the rule itself is wrong for this project.",
+        "recommended": false,
+        "at_mac": false,
+        "does": "Takes the rule out of the house rules.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. No later change is asked about this rule.",
+         "adds": null
+        },
+        "reach": "The whole project, for good.",
+        "skips": "Everything the rule asked, in every change.",
+        "recorded": "In the project’s list of removed rules, with your name, the date and your reason. It lands with this change.",
+        "undo": "Only by adding it again as a new rule.",
+        "good": "A rule that is wrong stops costing time.",
+        "cost": "Nothing asks the question any more.",
+        "note": null,
+        "line": null,
+        "then": "A choice that needs your signature comes back here for you to sign."
+       },
+       {
+        "id": "baseline",
+        "title": "Record today’s findings as known",
+        "when": "Right when this change adds or rewrites the rule and the code is older than it.",
+        "recommended": false,
+        "at_mac": true,
+        "does": "Writes down what this rule finds today, so only new findings stop the work.",
+        "follows": {
+         "permanent": false,
+         "says": "They stay known until each is fixed. The list can only shrink.",
+         "adds": null
+        },
+        "reach": "This rule, every finding in the project today.",
+        "skips": "The findings written down, until each is fixed.",
+        "recorded": "In the project’s list of known findings. It lands with this change, and the list can only shrink after it.",
+        "undo": "Each entry goes when its finding is fixed.",
+        "good": "A new rule can start on old code without a clean-up first.",
+        "cost": "The old findings stay until somebody touches them.",
+        "note": null,
+        "line": "invariant guidelines baseline --record --rule billing.no-leak --id s1",
+        "then": "Once it has run at the Mac, write to the agent that it can go on."
+       },
+       {
+        "id": "force",
+        "title": "Pass every checkpoint, this once",
+        "when": "Right when a checkpoint is itself broken and the work cannot wait.",
+        "recommended": false,
+        "at_mac": true,
+        "does": "Takes this one step past every checkpoint that stops it.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. Each change is asked about once. After this one lands, nobody is asked about it again, and later changes are inspected only on what they change themselves.",
+         "adds": null
+        },
+        "reach": "Every checkpoint of this step, not only this one. The project’s own steps due there do not run at all.",
+        "skips": "All of them, also what stops this step beside this.",
+        "recorded": "With the run, on this Mac, with your reason and each checkpoint it passed, and named under Inspections once the work lands. The house rules do not show it.",
+        "undo": "None. Only a new change repairs the work.",
+        "good": "It always works, even when a checkpoint is itself broken.",
+        "cost": "It lets through what you were not asked about too.",
+        "note": null,
+        "line": "invariant pipeline advance committed --force --reason '<why>' --id s1",
+        "then": "Once it has run at the Mac, write to the agent that it can go on."
+       }
+      ],
+      "withheld": [
+       {
+        "title": "Switch every rule off for a while",
+        "why": "It would let through far more than this."
+       },
+       {
+        "title": "Make the checkpoint of all house rules only warn",
+        "why": "No rule would stop anything any more."
+       }
+      ]
+     },
+     "copies": [],
+     "technical": [
+      {
+       "name": "Rule",
+       "value": "billing.no-leak"
+      },
+      {
+       "name": "Checkpoint",
+       "value": "guidelines.mechanical_clean"
+      },
+      {
+       "name": "What it said",
+       "value": "1 new finding: billing.no-leak src/billing/secret_door.py:3"
+      }
+     ]
+    },
+    {
+     "title": "The core stands alone",
+     "rule": "layers.core",
+     "found": "It found a place that breaks this rule.",
+     "follows": {
+      "permanent": false,
+      "says": "It comes back. The rule reads the whole file, so the same finding stops the next change that touches it.",
+      "adds": null
+     },
+     "ways": {
+      "open": [
+       {
+        "id": "fix",
+        "title": "Fix the cause",
+        "when": "The agent fixes it. You sign nothing.",
+        "recommended": true,
+        "at_mac": false,
+        "does": "The agent changes the work until the rule holds. Nothing is let through and no rule changes.",
+        "follows": null,
+        "reach": "This change.",
+        "skips": "Nothing.",
+        "recorded": "In the change itself. No ruling is needed.",
+        "undo": "Nothing to undo.",
+        "good": "The rule keeps its meaning, and the next change starts clean.",
+        "cost": "It takes the agent more time, and sometimes a change of design.",
+        "note": null,
+        "line": null,
+        "then": "The agent goes on and fixes it. You sign nothing."
+       },
+       {
+        "id": "once",
+        "title": "Give it a one-time pass",
+        "when": "Right when the rule is right and this one change has to go first.",
+        "recommended": false,
+        "at_mac": true,
+        "does": "Lets this change pass this one rule, once. The rule stays as it is.",
+        "follows": {
+         "permanent": false,
+         "says": "It comes back. The rule reads the whole file, so the same finding stops the next change that touches it.",
+         "adds": null
+        },
+        "reach": "This rule, in this one landing. Every other rule still holds.",
+        "skips": "What this rule found, or its missing or failed inspection. What nobody could read or run is never let through.",
+        "recorded": "With the task, on this Mac, and named under Inspections once the work lands. When you sign it, the project’s log of signed rulings keeps it too. The house rules do not show it.",
+        "undo": "Before the landing it can be taken back. After it, only a new change repairs the work.",
+        "good": "It is the smallest step: one landing, and no rule changes.",
+        "cost": "The house rules do not show it. If the rule is wrong it stays wrong and stops the next change too.",
+        "note": null,
+        "line": "invariant override billing.no-leak --by <who> --reason '<why>' --id s1",
+        "then": "Once it has run at the Mac, write to the agent that it can go on."
+       },
+       {
+        "id": "line",
+        "title": "Give this line a standing pass",
+        "when": "Right when the rule is right and this one line really is different.",
+        "recommended": false,
+        "at_mac": true,
+        "does": "The rule stops asking about this exact text in this file.",
+        "follows": {
+         "permanent": false,
+         "says": "It stays until somebody takes it out. Then the rule asks there again.",
+         "adds": null
+        },
+        "reach": "This rule, this text, this file, in every change from now on, wherever in the file the text stands. If the text changes, the rule asks again.",
+        "skips": "This finding only.",
+        "recorded": "In the house rules, with your name, the date and your reason. It lands with this change.",
+        "undo": "A later change takes it out, with no signature.",
+        "good": "The narrowest pass that stays on record where everyone reads the rules.",
+        "cost": "The pass outlives its reason until somebody takes it out.",
+        "note": null,
+        "line": "invariant guidelines except billing.no-leak src/billing/secret_door.py --fingerprint 0a1b2c3d4e5f --by <who> --reason '<why>' --id s1",
+        "then": "Once it has run at the Mac, write to the agent that it can go on."
+       },
+       {
+        "id": "file",
+        "title": "Give this file a standing pass",
+        "when": "Right when the rule does not fit what this file is for.",
+        "recommended": false,
+        "at_mac": true,
+        "does": "The rule stops asking about this file.",
+        "follows": {
+         "permanent": false,
+         "says": "It stays until somebody takes it out. Then the rule asks there again.",
+         "adds": null
+        },
+        "reach": "This rule, the whole file (or every file a pattern names), in every change from now on.",
+        "skips": "Everything this rule would find there, later findings included.",
+        "recorded": "In the house rules, with your name, the date and your reason. It lands with this change.",
+        "undo": "A later change takes it out, with no signature.",
+        "good": "It says openly that the rule does not fit this file.",
+        "cost": "It also hides mistakes nobody has made yet.",
+        "note": null,
+        "line": "invariant guidelines except billing.no-leak src/billing/secret_door.py --by <who> --reason '<why>' --id s1",
+        "then": "Once it has run at the Mac, write to the agent that it can go on."
+       },
+       {
+        "id": "warn",
+        "title": "Make the rule only warn",
+        "when": "Right when the rule is too strict as it stands, for this project and not only for this change.",
+        "recommended": false,
+        "at_mac": true,
+        "does": "The rule still looks and still reports, but stops nothing.",
+        "follows": {
+         "permanent": false,
+         "says": "It holds from now on. That ends when it is raised again.",
+         "adds": null
+        },
+        "reach": "Every rule about which layer may use which, not only this one. The whole project, every change from now on.",
+        "skips": "Nothing is hidden; nothing is held either.",
+        "recorded": "On the rule in the house rules, with your name, the date and your reason. It lands with this change.",
+        "undo": "Raise the rule again in a later change, with no signature.",
+        "good": "The rule keeps reporting, so you can see what it would have stopped.",
+        "cost": "Every change may now break it. A warning is easy to pass by.",
+        "note": "A rule can also be switched off and kept. To have that instead, say so when you ask.",
+        "line": "invariant guidelines loosen layers --level warn --by <who> --reason '<why>' --id s1",
+        "then": "Once it has run at the Mac, write to the agent that it can go on."
+       },
+       {
+        "id": "baseline",
+        "title": "Record today’s findings as known",
+        "when": "Right when this change adds or rewrites the rule and the code is older than it.",
+        "recommended": false,
+        "at_mac": true,
+        "does": "Writes down what this rule finds today, so only new findings stop the work.",
+        "follows": {
+         "permanent": false,
+         "says": "They stay known until each is fixed. The list can only shrink.",
+         "adds": null
+        },
+        "reach": "This rule, every finding in the project today.",
+        "skips": "The findings written down, until each is fixed.",
+        "recorded": "In the project’s list of known findings. It lands with this change, and the list can only shrink after it.",
+        "undo": "Each entry goes when its finding is fixed.",
+        "good": "A new rule can start on old code without a clean-up first.",
+        "cost": "The old findings stay until somebody touches them.",
+        "note": null,
+        "line": "invariant guidelines baseline --record --rule billing.no-leak --id s1",
+        "then": "Once it has run at the Mac, write to the agent that it can go on."
+       },
+       {
+        "id": "force",
+        "title": "Pass every checkpoint, this once",
+        "when": "Right when a checkpoint is itself broken and the work cannot wait.",
+        "recommended": false,
+        "at_mac": true,
+        "does": "Takes this one step past every checkpoint that stops it.",
+        "follows": {
+         "permanent": false,
+         "says": "It comes back. The rule reads the whole file, so the same finding stops the next change that touches it.",
+         "adds": null
+        },
+        "reach": "Every checkpoint of this step, not only this one. The project’s own steps due there do not run at all.",
+        "skips": "All of them, also what stops this step beside this.",
+        "recorded": "With the run, on this Mac, with your reason and each checkpoint it passed, and named under Inspections once the work lands. The house rules do not show it.",
+        "undo": "None. Only a new change repairs the work.",
+        "good": "It always works, even when a checkpoint is itself broken.",
+        "cost": "It lets through what you were not asked about too.",
+        "note": null,
+        "line": "invariant pipeline advance committed --force --reason '<why>' --id s1",
+        "then": "Once it has run at the Mac, write to the agent that it can go on."
+       }
+      ],
+      "withheld": [
+       {
+        "title": "Remove the rule",
+        "why": "This rule comes from the layer map. Lower the map, or switch it off."
+       },
+       {
+        "title": "Switch every rule off for a while",
+        "why": "It would let through far more than this."
+       },
+       {
+        "title": "Make the checkpoint of all house rules only warn",
+        "why": "No rule would stop anything any more."
+       }
+      ]
+     },
+     "copies": [],
+     "technical": [
+      {
+       "name": "Rule",
+       "value": "layers.core"
+      },
+      {
+       "name": "Checkpoint",
+       "value": "guidelines.mechanical_clean"
+      },
+      {
+       "name": "What it said",
+       "value": "1 new finding: billing.no-leak src/billing/secret_door.py:3"
+      }
+     ]
+    }
+   ],
+   "stopped_more": 0,
+   "signoff": null,
+   "answer": null,
+   "step": null,
+   "last": [
+    {
+     "by": "you",
+     "text": "Yes, the dates first.",
+     "at": 1797422400.0
+    },
+    {
+     "by": "agent",
+     "text": "The dates are right now.",
+     "at": 1797422400.0
+    }
+   ],
+   "conversation": "/work/billing/.git|s1",
+   "closed": null,
+   "can_tell": true,
+   "why_not": null,
+   "far": null,
+   "more": [
+    {
+     "title": "Show it on the line",
+     "says": "Where it stands on Billing’s line.",
+     "action": {
+      "id": "line",
+      "words": "Show it on the line",
+      "confirm": null,
+      "opens": {
+       "kind": "screen",
+       "to": "project",
+       "query": {
+        "project": "/work/billing/.git"
+       }
+      },
+      "note": null
+     }
+    }
+   ],
+   "recent": [
+    {
+     "says": "A checkpoint refused its last step",
+     "at": 1797421800.0,
+     "job": null
+    },
+    {
+     "says": "The agent finished its turn",
+     "at": 1795168800.0,
+     "job": null
+    }
+   ],
+   "facts": [
+    {
+     "name": "Runs on",
+     "value": "large"
+    }
+   ],
+   "technical": [
+    {
+     "name": "Task",
+     "value": "s1"
+    },
+    {
+     "name": "Place on the line",
+     "value": "Q1"
+    },
+    {
+     "name": "Work",
+     "value": "BUG_1"
+    },
+    {
+     "name": "Conversation",
+     "value": "/work/billing/.git|s1"
+    }
+   ]
+  },
+  "stopped_unread": {
+   "key": "/work/billing/.git|stop:Q1",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "title": "Round the sums",
+   "route": null,
+   "says": "The agent waits for you to choose. Nothing more happens here until you do.",
+   "tone": "warn",
+   "going": [
+    "A checkpoint refused its last step.",
+    "The agent has stopped and waits in its conversation on the Mac."
+   ],
+   "stopped": [
+    {
+     "title": "The tests must pass",
+     "rule": "test.all_pass",
+     "found": null,
+     "follows": {
+      "permanent": false,
+      "says": "It comes back. The next change that needs this checkpoint meets the same problem.",
+      "adds": null
+     },
+     "ways": {
+      "open": [
+       {
+        "id": "fix",
+        "title": "Fix the cause",
+        "when": "The agent fixes it. You sign nothing.",
+        "recommended": true,
+        "at_mac": false,
+        "does": "The agent changes the work until the rule holds. Nothing is let through and no rule changes.",
+        "follows": null,
+        "reach": "This change.",
+        "skips": "Nothing.",
+        "recorded": "In the change itself. No ruling is needed.",
+        "undo": "Nothing to undo.",
+        "good": "The rule keeps its meaning, and the next change starts clean.",
+        "cost": "It takes the agent more time, and sometimes a change of design.",
+        "note": null,
+        "line": null,
+        "then": "The agent goes on and fixes it. You sign nothing."
+       }
+      ],
+      "withheld": []
+     },
+     "copies": [],
+     "technical": [
+      {
+       "name": "Checkpoint",
+       "value": "test.all_pass"
+      }
+     ]
+    }
+   ],
+   "stopped_more": 0,
+   "signoff": null,
+   "answer": null,
+   "step": null,
+   "last": [
+    {
+     "by": "you",
+     "text": "Yes, the dates first.",
+     "at": 1797422400.0
+    },
+    {
+     "by": "agent",
+     "text": "The dates are right now.",
+     "at": 1797422400.0
+    }
+   ],
+   "conversation": "/work/billing/.git|s1",
+   "closed": null,
+   "can_tell": true,
+   "why_not": null,
+   "far": null,
+   "more": [
+    {
+     "title": "Show it on the line",
+     "says": "Where it stands on Billing’s line.",
+     "action": {
+      "id": "line",
+      "words": "Show it on the line",
+      "confirm": null,
+      "opens": {
+       "kind": "screen",
+       "to": "project",
+       "query": {
+        "project": "/work/billing/.git"
+       }
+      },
+      "note": null
+     }
+    }
+   ],
+   "recent": [
+    {
+     "says": "A checkpoint refused its last step",
+     "at": 1797421800.0,
+     "job": null
+    },
+    {
+     "says": "The agent finished its turn",
+     "at": 1795168800.0,
+     "job": null
+    }
+   ],
+   "facts": [
+    {
+     "name": "Runs on",
+     "value": "large"
+    }
+   ],
+   "technical": [
+    {
+     "name": "Task",
+     "value": "s1"
+    },
+    {
+     "name": "Place on the line",
+     "value": "Q1"
+    },
+    {
+     "name": "Work",
+     "value": "BUG_1"
+    },
+    {
+     "name": "Conversation",
+     "value": "/work/billing/.git|s1"
+    }
+   ]
+  },
+  "cannot_tell": {
+   "key": "/work/billing/.git|stop:Q1",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "title": "Round the sums",
+   "route": null,
+   "says": "The agent waits for you to choose. Tell it on the Mac: nothing more happens here until you do.",
+   "tone": "warn",
+   "going": [
+    "A checkpoint refused its last step.",
+    "The agent has stopped and waits in its conversation on the Mac."
+   ],
+   "stopped": [
+    {
+     "title": "Billing keeps to itself",
+     "rule": "billing.no-leak",
+     "found": "It found a place that breaks this rule.",
+     "follows": {
+      "permanent": true,
+      "says": "Permanent. Each change is asked about once. After this one lands, nobody is asked about it again, and later changes are inspected only on what they change themselves.",
+      "adds": null
+     },
+     "ways": {
+      "open": [
+       {
+        "id": "fix",
+        "title": "Fix the cause",
+        "when": "The agent fixes it. You sign nothing.",
+        "recommended": true,
+        "at_mac": false,
+        "does": "The agent changes the work until the rule holds. Nothing is let through and no rule changes.",
+        "follows": null,
+        "reach": "This change.",
+        "skips": "Nothing.",
+        "recorded": "In the change itself. No ruling is needed.",
+        "undo": "Nothing to undo.",
+        "good": "The rule keeps its meaning, and the next change starts clean.",
+        "cost": "It takes the agent more time, and sometimes a change of design.",
+        "note": null,
+        "line": null,
+        "then": "The agent goes on and fixes it. You sign nothing."
+       },
+       {
+        "id": "once",
+        "title": "Give it a one-time pass",
+        "when": "Right when the rule is right and this one change has to go first.",
+        "recommended": false,
+        "at_mac": false,
+        "does": "Lets this change pass this one rule, once. The rule stays as it is.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. Each change is asked about once. After this one lands, nobody is asked about it again, and later changes are inspected only on what they change themselves.",
+         "adds": null
+        },
+        "reach": "This rule, in this one landing. Every other rule still holds.",
+        "skips": "What this rule found, or its missing or failed inspection. What nobody could read or run is never let through.",
+        "recorded": "With the task, on this Mac, and named under Inspections once the work lands. When you sign it, the project’s log of signed rulings keeps it too. The house rules do not show it.",
+        "undo": "Before the landing it can be taken back. After it, only a new change repairs the work.",
+        "good": "It is the smallest step: one landing, and no rule changes.",
+        "cost": "The house rules do not show it. If the rule is wrong it stays wrong and stops the next change too.",
+        "note": null,
+        "line": null,
+        "then": "A choice that needs your signature comes back here for you to sign."
+       },
+       {
+        "id": "line",
+        "title": "Give this line a standing pass",
+        "when": "Right when the rule is right and this one line really is different.",
+        "recommended": false,
+        "at_mac": false,
+        "does": "The rule stops asking about this exact text in this file.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. You can take the pass out later, but the rule will not ask about this change again: it has landed by then.",
+         "adds": null
+        },
+        "reach": "This rule, this text, this file, in every change from now on, wherever in the file the text stands. If the text changes, the rule asks again.",
+        "skips": "This finding only.",
+        "recorded": "In the house rules, with your name, the date and your reason. It lands with this change.",
+        "undo": "A later change takes it out, with no signature.",
+        "good": "The narrowest pass that stays on record where everyone reads the rules.",
+        "cost": "The pass outlives its reason until somebody takes it out.",
+        "note": null,
+        "line": null,
+        "then": "A choice that needs your signature comes back here for you to sign."
+       },
+       {
+        "id": "file",
+        "title": "Give this file a standing pass",
+        "when": "Right when the rule does not fit what this file is for.",
+        "recommended": false,
+        "at_mac": false,
+        "does": "The rule stops asking about this file.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. You can take the pass out later, but the rule will not ask about this change again: it has landed by then.",
+         "adds": null
+        },
+        "reach": "This rule, the whole file (or every file a pattern names), in every change from now on.",
+        "skips": "Everything this rule would find there, later findings included.",
+        "recorded": "In the house rules, with your name, the date and your reason. It lands with this change.",
+        "undo": "A later change takes it out, with no signature.",
+        "good": "It says openly that the rule does not fit this file.",
+        "cost": "It also hides mistakes nobody has made yet.",
+        "note": null,
+        "line": null,
+        "then": "A choice that needs your signature comes back here for you to sign."
+       },
+       {
+        "id": "warn",
+        "title": "Make the rule only warn",
+        "when": "Right when the rule is too strict as it stands, for this project and not only for this change.",
+        "recommended": false,
+        "at_mac": false,
+        "does": "The rule still looks and still reports, but stops nothing.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. This holds from now on, until it is raised again, and what lands in the meantime is never asked about.",
+         "adds": null
+        },
+        "reach": "The whole project, every change from now on.",
+        "skips": "Nothing is hidden; nothing is held either.",
+        "recorded": "On the rule in the house rules, with your name, the date and your reason. It lands with this change.",
+        "undo": "Raise the rule again in a later change, with no signature.",
+        "good": "The rule keeps reporting, so you can see what it would have stopped.",
+        "cost": "Every change may now break it. A warning is easy to pass by.",
+        "note": "A rule can also be switched off and kept. To have that instead, say so when you ask.",
+        "line": null,
+        "then": "A choice that needs your signature comes back here for you to sign."
+       },
+       {
+        "id": "retire",
+        "title": "Remove the rule",
+        "when": "Right when the rule itself is wrong for this project.",
+        "recommended": false,
+        "at_mac": false,
+        "does": "Takes the rule out of the house rules.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. No later change is asked about this rule.",
+         "adds": null
+        },
+        "reach": "The whole project, for good.",
+        "skips": "Everything the rule asked, in every change.",
+        "recorded": "In the project’s list of removed rules, with your name, the date and your reason. It lands with this change.",
+        "undo": "Only by adding it again as a new rule.",
+        "good": "A rule that is wrong stops costing time.",
+        "cost": "Nothing asks the question any more.",
+        "note": null,
+        "line": null,
+        "then": "A choice that needs your signature comes back here for you to sign."
+       },
+       {
+        "id": "baseline",
+        "title": "Record today’s findings as known",
+        "when": "Right when this change adds or rewrites the rule and the code is older than it.",
+        "recommended": false,
+        "at_mac": true,
+        "does": "Writes down what this rule finds today, so only new findings stop the work.",
+        "follows": {
+         "permanent": false,
+         "says": "They stay known until each is fixed. The list can only shrink.",
+         "adds": null
+        },
+        "reach": "This rule, every finding in the project today.",
+        "skips": "The findings written down, until each is fixed.",
+        "recorded": "In the project’s list of known findings. It lands with this change, and the list can only shrink after it.",
+        "undo": "Each entry goes when its finding is fixed.",
+        "good": "A new rule can start on old code without a clean-up first.",
+        "cost": "The old findings stay until somebody touches them.",
+        "note": null,
+        "line": "invariant guidelines baseline --record --rule billing.no-leak --id s1",
+        "then": "Once it has run at the Mac, write to the agent that it can go on."
+       },
+       {
+        "id": "force",
+        "title": "Pass every checkpoint, this once",
+        "when": "Right when a checkpoint is itself broken and the work cannot wait.",
+        "recommended": false,
+        "at_mac": true,
+        "does": "Takes this one step past every checkpoint that stops it.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. Each change is asked about once. After this one lands, nobody is asked about it again, and later changes are inspected only on what they change themselves.",
+         "adds": null
+        },
+        "reach": "Every checkpoint of this step, not only this one. The project’s own steps due there do not run at all.",
+        "skips": "All of them, also what stops this step beside this.",
+        "recorded": "With the run, on this Mac, with your reason and each checkpoint it passed, and named under Inspections once the work lands. The house rules do not show it.",
+        "undo": "None. Only a new change repairs the work.",
+        "good": "It always works, even when a checkpoint is itself broken.",
+        "cost": "It lets through what you were not asked about too.",
+        "note": null,
+        "line": "invariant pipeline advance committed --force --reason '<why>' --id s1",
+        "then": "Once it has run at the Mac, write to the agent that it can go on."
+       }
+      ],
+      "withheld": [
+       {
+        "title": "Switch every rule off for a while",
+        "why": "It would let through far more than this."
+       },
+       {
+        "title": "Make the checkpoint of all house rules only warn",
+        "why": "No rule would stop anything any more."
+       }
+      ]
+     },
+     "copies": [
+      {
+       "way": "fix",
+       "text": "Fix what stops the landing.",
+       "run": false
+      },
+      {
+       "way": "once",
+       "text": "invariant override billing.no-leak --to Ada --reason '<why>' --json --id s1",
+       "run": true
+      },
+      {
+       "way": "line",
+       "text": "invariant guidelines except billing.no-leak src/billing/secret_door.py --fingerprint 0a1b2c3d4e5f --to Ada --reason '<why>' --json --id s1",
+       "run": true
+      },
+      {
+       "way": "file",
+       "text": "invariant guidelines except billing.no-leak src/billing/secret_door.py --to Ada --reason '<why>' --json --id s1",
+       "run": true
+      },
+      {
+       "way": "warn",
+       "text": "invariant guidelines loosen billing.no-leak --level warn --to Ada --reason '<why>' --json --id s1",
+       "run": true
+      },
+      {
+       "way": "retire",
+       "text": "invariant guidelines retire billing.no-leak --to Ada --reason '<why>' --json --id s1",
+       "run": true
+      },
+      {
+       "way": "baseline",
+       "text": "invariant guidelines baseline --record --rule billing.no-leak --id s1",
+       "run": true
+      },
+      {
+       "way": "force",
+       "text": "invariant pipeline advance committed --force --reason '<why>' --id s1",
+       "run": true
+      }
+     ],
+     "technical": [
+      {
+       "name": "Rule",
+       "value": "billing.no-leak"
+      },
+      {
+       "name": "Checkpoint",
+       "value": "guidelines.mechanical_clean"
+      },
+      {
+       "name": "What it said",
+       "value": "1 new finding: billing.no-leak src/billing/secret_door.py:3"
+      }
+     ]
+    }
+   ],
+   "stopped_more": 0,
+   "signoff": null,
+   "answer": null,
+   "step": null,
+   "last": [
+    {
+     "by": "you",
+     "text": "Yes, the dates first.",
+     "at": 1797422400.0
+    },
+    {
+     "by": "agent",
+     "text": "The dates are right now.",
+     "at": 1797422400.0
+    }
+   ],
+   "conversation": "/work/billing/.git|s1",
+   "closed": null,
+   "can_tell": false,
+   "why_not": "This page cannot write to the task’s conversation. Answer it on the Mac.",
+   "far": null,
+   "more": [
+    {
+     "title": "Show it on the line",
+     "says": "Where it stands on Billing’s line.",
+     "action": {
+      "id": "line",
+      "words": "Show it on the line",
+      "confirm": null,
+      "opens": {
+       "kind": "screen",
+       "to": "project",
+       "query": {
+        "project": "/work/billing/.git"
+       }
+      },
+      "note": null
+     }
+    }
+   ],
+   "recent": [
+    {
+     "says": "A checkpoint refused its last step",
+     "at": 1797421800.0,
+     "job": null
+    },
+    {
+     "says": "The agent finished its turn",
+     "at": 1795168800.0,
+     "job": null
+    }
+   ],
+   "facts": [
+    {
+     "name": "Runs on",
+     "value": "large"
+    }
+   ],
+   "technical": [
+    {
+     "name": "Task",
+     "value": "s1"
+    },
+    {
+     "name": "Place on the line",
+     "value": "Q1"
+    },
+    {
+     "name": "Work",
+     "value": "BUG_1"
+    },
+    {
+     "name": "Conversation",
+     "value": "/work/billing/.git|s1"
+    }
+   ]
+  },
+  "signoff": {
+   "key": "/work/billing/.git|stop:Q1",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "title": "Round the sums",
+   "route": null,
+   "says": "The agent waits for your sign-off. What it asks for is not done before you answer.",
+   "tone": "warn",
+   "going": [
+    "A checkpoint refused its last step.",
+    "The agent has stopped and waits in its conversation on the Mac."
+   ],
+   "stopped": [],
+   "stopped_more": 0,
+   "signoff": {
+    "kind": "screen",
+    "to": "signoff",
+    "query": {
+     "id": "0123456789ab"
+    }
+   },
+   "answer": null,
+   "step": null,
+   "last": [
+    {
+     "by": "you",
+     "text": "Yes, the dates first.",
+     "at": 1797422400.0
+    },
+    {
+     "by": "agent",
+     "text": "The dates are right now.",
+     "at": 1797422400.0
+    }
+   ],
+   "conversation": "/work/billing/.git|s1",
+   "closed": null,
+   "can_tell": true,
+   "why_not": null,
+   "far": null,
+   "more": [
+    {
+     "title": "Show it on the line",
+     "says": "Where it stands on Billing’s line.",
+     "action": {
+      "id": "line",
+      "words": "Show it on the line",
+      "confirm": null,
+      "opens": {
+       "kind": "screen",
+       "to": "project",
+       "query": {
+        "project": "/work/billing/.git"
+       }
+      },
+      "note": null
+     }
+    }
+   ],
+   "recent": [
+    {
+     "says": "A checkpoint refused its last step",
+     "at": 1797421800.0,
+     "job": null
+    },
+    {
+     "says": "The agent finished its turn",
+     "at": 1795168800.0,
+     "job": null
+    }
+   ],
+   "facts": [
+    {
+     "name": "Runs on",
+     "value": "large"
+    }
+   ],
+   "technical": [
+    {
+     "name": "Task",
+     "value": "s1"
+    },
+    {
+     "name": "Place on the line",
+     "value": "Q1"
+    },
+    {
+     "name": "Work",
+     "value": "BUG_1"
+    },
+    {
+     "name": "Conversation",
+     "value": "/work/billing/.git|s1"
+    }
+   ]
+  },
+  "asks": {
+   "key": "/work/billing/.git|stop:Q1",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "title": "Round the sums",
+   "route": null,
+   "says": "The agent waits for your answer in its conversation. Nothing more happens here until you give it.",
+   "tone": "warn",
+   "going": [
+    "The agent has stopped and waits in its conversation on the Mac."
+   ],
+   "stopped": [],
+   "stopped_more": 0,
+   "signoff": null,
+   "answer": {
+    "title": "Answer the agent",
+    "says": "It asks for your permission in its conversation, where you see exactly what for.",
+    "action": {
+     "id": "conversation",
+     "words": "Open the conversation",
+     "confirm": null,
+     "opens": {
+      "kind": "screen",
+      "to": "conversation",
+      "query": {
+       "of": "/work/billing/.git|s1"
+      }
+     },
+     "note": null
+    }
+   },
+   "step": null,
+   "last": [
+    {
+     "by": "you",
+     "text": "Yes, the dates first.",
+     "at": 1797422400.0
+    },
+    {
+     "by": "agent",
+     "text": "The dates are right now.",
+     "at": 1797422400.0
+    }
+   ],
+   "conversation": "/work/billing/.git|s1",
+   "closed": null,
+   "can_tell": true,
+   "why_not": null,
+   "far": null,
+   "more": [
+    {
+     "title": "Show it on the line",
+     "says": "Where it stands on Billing’s line.",
+     "action": {
+      "id": "line",
+      "words": "Show it on the line",
+      "confirm": null,
+      "opens": {
+       "kind": "screen",
+       "to": "project",
+       "query": {
+        "project": "/work/billing/.git"
+       }
+      },
+      "note": null
+     }
+    }
+   ],
+   "recent": [
+    {
+     "says": "The agent asked for your permission",
+     "at": 1795168860.0,
+     "job": null
+    },
+    {
+     "says": "The agent finished its turn",
+     "at": 1795168800.0,
+     "job": null
+    }
+   ],
+   "facts": [
+    {
+     "name": "Runs on",
+     "value": "large"
+    }
+   ],
+   "technical": [
+    {
+     "name": "Task",
+     "value": "s1"
+    },
+    {
+     "name": "Place on the line",
+     "value": "Q1"
+    },
+    {
+     "name": "Work",
+     "value": "BUG_1"
+    },
+    {
+     "name": "Conversation",
+     "value": "/work/billing/.git|s1"
+    }
+   ]
+  },
+  "asks_while_stopped": {
+   "key": "/work/billing/.git|stop:Q1",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "title": "Round the sums",
+   "route": null,
+   "says": "The agent waits for your answer in its conversation. Nothing more happens here until you give it.",
+   "tone": "warn",
+   "going": [
+    "The agent has stopped and waits in its conversation on the Mac."
+   ],
+   "stopped": [
+    {
+     "title": "Billing keeps to itself",
+     "rule": "billing.no-leak",
+     "found": "It found a place that breaks this rule.",
+     "follows": {
+      "permanent": true,
+      "says": "Permanent. Each change is asked about once. After this one lands, nobody is asked about it again, and later changes are inspected only on what they change themselves.",
+      "adds": null
+     },
+     "ways": {
+      "open": [
+       {
+        "id": "fix",
+        "title": "Fix the cause",
+        "when": "The agent fixes it. You sign nothing.",
+        "recommended": true,
+        "at_mac": false,
+        "does": "The agent changes the work until the rule holds. Nothing is let through and no rule changes.",
+        "follows": null,
+        "reach": "This change.",
+        "skips": "Nothing.",
+        "recorded": "In the change itself. No ruling is needed.",
+        "undo": "Nothing to undo.",
+        "good": "The rule keeps its meaning, and the next change starts clean.",
+        "cost": "It takes the agent more time, and sometimes a change of design.",
+        "note": null,
+        "line": null,
+        "then": "The agent goes on and fixes it. You sign nothing."
+       },
+       {
+        "id": "once",
+        "title": "Give it a one-time pass",
+        "when": "Right when the rule is right and this one change has to go first.",
+        "recommended": false,
+        "at_mac": false,
+        "does": "Lets this change pass this one rule, once. The rule stays as it is.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. Each change is asked about once. After this one lands, nobody is asked about it again, and later changes are inspected only on what they change themselves.",
+         "adds": null
+        },
+        "reach": "This rule, in this one landing. Every other rule still holds.",
+        "skips": "What this rule found, or its missing or failed inspection. What nobody could read or run is never let through.",
+        "recorded": "With the task, on this Mac, and named under Inspections once the work lands. When you sign it, the project’s log of signed rulings keeps it too. The house rules do not show it.",
+        "undo": "Before the landing it can be taken back. After it, only a new change repairs the work.",
+        "good": "It is the smallest step: one landing, and no rule changes.",
+        "cost": "The house rules do not show it. If the rule is wrong it stays wrong and stops the next change too.",
+        "note": null,
+        "line": null,
+        "then": "A choice that needs your signature comes back here for you to sign."
+       },
+       {
+        "id": "line",
+        "title": "Give this line a standing pass",
+        "when": "Right when the rule is right and this one line really is different.",
+        "recommended": false,
+        "at_mac": false,
+        "does": "The rule stops asking about this exact text in this file.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. You can take the pass out later, but the rule will not ask about this change again: it has landed by then.",
+         "adds": null
+        },
+        "reach": "This rule, this text, this file, in every change from now on, wherever in the file the text stands. If the text changes, the rule asks again.",
+        "skips": "This finding only.",
+        "recorded": "In the house rules, with your name, the date and your reason. It lands with this change.",
+        "undo": "A later change takes it out, with no signature.",
+        "good": "The narrowest pass that stays on record where everyone reads the rules.",
+        "cost": "The pass outlives its reason until somebody takes it out.",
+        "note": null,
+        "line": null,
+        "then": "A choice that needs your signature comes back here for you to sign."
+       },
+       {
+        "id": "file",
+        "title": "Give this file a standing pass",
+        "when": "Right when the rule does not fit what this file is for.",
+        "recommended": false,
+        "at_mac": false,
+        "does": "The rule stops asking about this file.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. You can take the pass out later, but the rule will not ask about this change again: it has landed by then.",
+         "adds": null
+        },
+        "reach": "This rule, the whole file (or every file a pattern names), in every change from now on.",
+        "skips": "Everything this rule would find there, later findings included.",
+        "recorded": "In the house rules, with your name, the date and your reason. It lands with this change.",
+        "undo": "A later change takes it out, with no signature.",
+        "good": "It says openly that the rule does not fit this file.",
+        "cost": "It also hides mistakes nobody has made yet.",
+        "note": null,
+        "line": null,
+        "then": "A choice that needs your signature comes back here for you to sign."
+       },
+       {
+        "id": "warn",
+        "title": "Make the rule only warn",
+        "when": "Right when the rule is too strict as it stands, for this project and not only for this change.",
+        "recommended": false,
+        "at_mac": false,
+        "does": "The rule still looks and still reports, but stops nothing.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. This holds from now on, until it is raised again, and what lands in the meantime is never asked about.",
+         "adds": null
+        },
+        "reach": "The whole project, every change from now on.",
+        "skips": "Nothing is hidden; nothing is held either.",
+        "recorded": "On the rule in the house rules, with your name, the date and your reason. It lands with this change.",
+        "undo": "Raise the rule again in a later change, with no signature.",
+        "good": "The rule keeps reporting, so you can see what it would have stopped.",
+        "cost": "Every change may now break it. A warning is easy to pass by.",
+        "note": "A rule can also be switched off and kept. To have that instead, say so when you ask.",
+        "line": null,
+        "then": "A choice that needs your signature comes back here for you to sign."
+       },
+       {
+        "id": "retire",
+        "title": "Remove the rule",
+        "when": "Right when the rule itself is wrong for this project.",
+        "recommended": false,
+        "at_mac": false,
+        "does": "Takes the rule out of the house rules.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. No later change is asked about this rule.",
+         "adds": null
+        },
+        "reach": "The whole project, for good.",
+        "skips": "Everything the rule asked, in every change.",
+        "recorded": "In the project’s list of removed rules, with your name, the date and your reason. It lands with this change.",
+        "undo": "Only by adding it again as a new rule.",
+        "good": "A rule that is wrong stops costing time.",
+        "cost": "Nothing asks the question any more.",
+        "note": null,
+        "line": null,
+        "then": "A choice that needs your signature comes back here for you to sign."
+       },
+       {
+        "id": "baseline",
+        "title": "Record today’s findings as known",
+        "when": "Right when this change adds or rewrites the rule and the code is older than it.",
+        "recommended": false,
+        "at_mac": true,
+        "does": "Writes down what this rule finds today, so only new findings stop the work.",
+        "follows": {
+         "permanent": false,
+         "says": "They stay known until each is fixed. The list can only shrink.",
+         "adds": null
+        },
+        "reach": "This rule, every finding in the project today.",
+        "skips": "The findings written down, until each is fixed.",
+        "recorded": "In the project’s list of known findings. It lands with this change, and the list can only shrink after it.",
+        "undo": "Each entry goes when its finding is fixed.",
+        "good": "A new rule can start on old code without a clean-up first.",
+        "cost": "The old findings stay until somebody touches them.",
+        "note": null,
+        "line": "invariant guidelines baseline --record --rule billing.no-leak --id s1",
+        "then": "Once it has run at the Mac, write to the agent that it can go on."
+       },
+       {
+        "id": "force",
+        "title": "Pass every checkpoint, this once",
+        "when": "Right when a checkpoint is itself broken and the work cannot wait.",
+        "recommended": false,
+        "at_mac": true,
+        "does": "Takes this one step past every checkpoint that stops it.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. Each change is asked about once. After this one lands, nobody is asked about it again, and later changes are inspected only on what they change themselves.",
+         "adds": null
+        },
+        "reach": "Every checkpoint of this step, not only this one. The project’s own steps due there do not run at all.",
+        "skips": "All of them, also what stops this step beside this.",
+        "recorded": "With the run, on this Mac, with your reason and each checkpoint it passed, and named under Inspections once the work lands. The house rules do not show it.",
+        "undo": "None. Only a new change repairs the work.",
+        "good": "It always works, even when a checkpoint is itself broken.",
+        "cost": "It lets through what you were not asked about too.",
+        "note": null,
+        "line": "invariant pipeline advance committed --force --reason '<why>' --id s1",
+        "then": "Once it has run at the Mac, write to the agent that it can go on."
+       }
+      ],
+      "withheld": [
+       {
+        "title": "Switch every rule off for a while",
+        "why": "It would let through far more than this."
+       },
+       {
+        "title": "Make the checkpoint of all house rules only warn",
+        "why": "No rule would stop anything any more."
+       }
+      ]
+     },
+     "copies": [],
+     "technical": [
+      {
+       "name": "Rule",
+       "value": "billing.no-leak"
+      },
+      {
+       "name": "Checkpoint",
+       "value": "guidelines.mechanical_clean"
+      },
+      {
+       "name": "What it said",
+       "value": "1 new finding: billing.no-leak src/billing/secret_door.py:3"
+      }
+     ]
+    }
+   ],
+   "stopped_more": 0,
+   "signoff": null,
+   "answer": {
+    "title": "Answer the agent",
+    "says": "It asks for your permission in its conversation, where you see exactly what for.",
+    "action": {
+     "id": "conversation",
+     "words": "Open the conversation",
+     "confirm": null,
+     "opens": {
+      "kind": "screen",
+      "to": "conversation",
+      "query": {
+       "of": "/work/billing/.git|s1"
+      }
+     },
+     "note": null
+    }
+   },
+   "step": null,
+   "last": [
+    {
+     "by": "you",
+     "text": "Yes, the dates first.",
+     "at": 1797422400.0
+    },
+    {
+     "by": "agent",
+     "text": "The dates are right now.",
+     "at": 1797422400.0
+    }
+   ],
+   "conversation": "/work/billing/.git|s1",
+   "closed": null,
+   "can_tell": true,
+   "why_not": null,
+   "far": null,
+   "more": [
+    {
+     "title": "Show it on the line",
+     "says": "Where it stands on Billing’s line.",
+     "action": {
+      "id": "line",
+      "words": "Show it on the line",
+      "confirm": null,
+      "opens": {
+       "kind": "screen",
+       "to": "project",
+       "query": {
+        "project": "/work/billing/.git"
+       }
+      },
+      "note": null
+     }
+    }
+   ],
+   "recent": [
+    {
+     "says": "A checkpoint refused its last step",
+     "at": 1797421800.0,
+     "job": null
+    },
+    {
+     "says": "The agent asked for your permission",
+     "at": 1795168860.0,
+     "job": null
+    },
+    {
+     "says": "The agent finished its turn",
+     "at": 1795168800.0,
+     "job": null
+    }
+   ],
+   "facts": [
+    {
+     "name": "Runs on",
+     "value": "large"
+    }
+   ],
+   "technical": [
+    {
+     "name": "Task",
+     "value": "s1"
+    },
+    {
+     "name": "Place on the line",
+     "value": "Q1"
+    },
+    {
+     "name": "Work",
+     "value": "BUG_1"
+    },
+    {
+     "name": "Conversation",
+     "value": "/work/billing/.git|s1"
+    }
+   ]
+  },
+  "reported": {
+   "key": "/work/billing/.git|stop:Q1",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "title": "Round the sums",
+   "route": null,
+   "says": "The agent does not get on without you. Nothing more happens here until you write to it.",
+   "tone": "warn",
+   "going": [
+    "It says: “No key for the bank.”",
+    "The agent has stopped and waits in its conversation on the Mac."
+   ],
+   "stopped": [],
+   "stopped_more": 0,
+   "signoff": null,
+   "answer": {
+    "title": "Write to the agent",
+    "says": "Tell it in its conversation how to go on.",
+    "action": {
+     "id": "conversation",
+     "words": "Open the conversation",
+     "confirm": null,
+     "opens": {
+      "kind": "screen",
+      "to": "conversation",
+      "query": {
+       "of": "/work/billing/.git|s1"
+      }
+     },
+     "note": null
+    }
+   },
+   "step": {
+    "title": "Show what it was told",
+    "says": "It shows what the task’s agent was told to do.",
+    "action": {
+     "id": "next",
+     "words": "Show what it was told",
+     "confirm": "/work/billing/.git|s1",
+     "opens": null,
+     "note": null
+    }
+   },
+   "last": [
+    {
+     "by": "you",
+     "text": "Yes, the dates first.",
+     "at": 1797422400.0
+    },
+    {
+     "by": "agent",
+     "text": "The dates are right now.",
+     "at": 1797422400.0
+    }
+   ],
+   "conversation": "/work/billing/.git|s1",
+   "closed": null,
+   "can_tell": true,
+   "why_not": null,
+   "far": null,
+   "more": [
+    {
+     "title": "Show it on the line",
+     "says": "Where it stands on Billing’s line.",
+     "action": {
+      "id": "line",
+      "words": "Show it on the line",
+      "confirm": null,
+      "opens": {
+       "kind": "screen",
+       "to": "project",
+       "query": {
+        "project": "/work/billing/.git"
+       }
+      },
+      "note": null
+     }
+    }
+   ],
+   "recent": [
+    {
+     "says": "The agent finished its turn",
+     "at": 1795168800.0,
+     "job": null
+    }
+   ],
+   "facts": [
+    {
+     "name": "Runs on",
+     "value": "large"
+    }
+   ],
+   "technical": [
+    {
+     "name": "Task",
+     "value": "s1"
+    },
+    {
+     "name": "Place on the line",
+     "value": "Q1"
+    },
+    {
+     "name": "Work",
+     "value": "BUG_1"
+    },
+    {
+     "name": "Conversation",
+     "value": "/work/billing/.git|s1"
+    }
+   ]
+  },
+  "stopped_closed": {
+   "key": "/work/billing/.git|stop:Q1",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "title": "Round the sums",
+   "route": null,
+   "says": "Its conversation is closed, so nothing is under way. If you do nothing, it stays as it is.",
+   "tone": "warn",
+   "going": [
+    "A checkpoint refused its last step."
+   ],
+   "stopped": [
+    {
+     "title": "Billing keeps to itself",
+     "rule": "billing.no-leak",
+     "found": "It found a place that breaks this rule.",
+     "follows": {
+      "permanent": true,
+      "says": "Permanent. Each change is asked about once. After this one lands, nobody is asked about it again, and later changes are inspected only on what they change themselves.",
+      "adds": null
+     },
+     "ways": {
+      "open": [
+       {
+        "id": "fix",
+        "title": "Fix the cause",
+        "when": "The agent fixes it. You sign nothing.",
+        "recommended": true,
+        "at_mac": false,
+        "does": "The agent changes the work until the rule holds. Nothing is let through and no rule changes.",
+        "follows": null,
+        "reach": "This change.",
+        "skips": "Nothing.",
+        "recorded": "In the change itself. No ruling is needed.",
+        "undo": "Nothing to undo.",
+        "good": "The rule keeps its meaning, and the next change starts clean.",
+        "cost": "It takes the agent more time, and sometimes a change of design.",
+        "note": null,
+        "line": null,
+        "then": "The agent goes on and fixes it. You sign nothing."
+       },
+       {
+        "id": "once",
+        "title": "Give it a one-time pass",
+        "when": "Right when the rule is right and this one change has to go first.",
+        "recommended": false,
+        "at_mac": false,
+        "does": "Lets this change pass this one rule, once. The rule stays as it is.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. Each change is asked about once. After this one lands, nobody is asked about it again, and later changes are inspected only on what they change themselves.",
+         "adds": null
+        },
+        "reach": "This rule, in this one landing. Every other rule still holds.",
+        "skips": "What this rule found, or its missing or failed inspection. What nobody could read or run is never let through.",
+        "recorded": "With the task, on this Mac, and named under Inspections once the work lands. When you sign it, the project’s log of signed rulings keeps it too. The house rules do not show it.",
+        "undo": "Before the landing it can be taken back. After it, only a new change repairs the work.",
+        "good": "It is the smallest step: one landing, and no rule changes.",
+        "cost": "The house rules do not show it. If the rule is wrong it stays wrong and stops the next change too.",
+        "note": null,
+        "line": null,
+        "then": "A choice that needs your signature comes back here for you to sign."
+       },
+       {
+        "id": "line",
+        "title": "Give this line a standing pass",
+        "when": "Right when the rule is right and this one line really is different.",
+        "recommended": false,
+        "at_mac": false,
+        "does": "The rule stops asking about this exact text in this file.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. You can take the pass out later, but the rule will not ask about this change again: it has landed by then.",
+         "adds": null
+        },
+        "reach": "This rule, this text, this file, in every change from now on, wherever in the file the text stands. If the text changes, the rule asks again.",
+        "skips": "This finding only.",
+        "recorded": "In the house rules, with your name, the date and your reason. It lands with this change.",
+        "undo": "A later change takes it out, with no signature.",
+        "good": "The narrowest pass that stays on record where everyone reads the rules.",
+        "cost": "The pass outlives its reason until somebody takes it out.",
+        "note": null,
+        "line": null,
+        "then": "A choice that needs your signature comes back here for you to sign."
+       },
+       {
+        "id": "file",
+        "title": "Give this file a standing pass",
+        "when": "Right when the rule does not fit what this file is for.",
+        "recommended": false,
+        "at_mac": false,
+        "does": "The rule stops asking about this file.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. You can take the pass out later, but the rule will not ask about this change again: it has landed by then.",
+         "adds": null
+        },
+        "reach": "This rule, the whole file (or every file a pattern names), in every change from now on.",
+        "skips": "Everything this rule would find there, later findings included.",
+        "recorded": "In the house rules, with your name, the date and your reason. It lands with this change.",
+        "undo": "A later change takes it out, with no signature.",
+        "good": "It says openly that the rule does not fit this file.",
+        "cost": "It also hides mistakes nobody has made yet.",
+        "note": null,
+        "line": null,
+        "then": "A choice that needs your signature comes back here for you to sign."
+       },
+       {
+        "id": "warn",
+        "title": "Make the rule only warn",
+        "when": "Right when the rule is too strict as it stands, for this project and not only for this change.",
+        "recommended": false,
+        "at_mac": false,
+        "does": "The rule still looks and still reports, but stops nothing.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. This holds from now on, until it is raised again, and what lands in the meantime is never asked about.",
+         "adds": null
+        },
+        "reach": "The whole project, every change from now on.",
+        "skips": "Nothing is hidden; nothing is held either.",
+        "recorded": "On the rule in the house rules, with your name, the date and your reason. It lands with this change.",
+        "undo": "Raise the rule again in a later change, with no signature.",
+        "good": "The rule keeps reporting, so you can see what it would have stopped.",
+        "cost": "Every change may now break it. A warning is easy to pass by.",
+        "note": "A rule can also be switched off and kept. To have that instead, say so when you ask.",
+        "line": null,
+        "then": "A choice that needs your signature comes back here for you to sign."
+       },
+       {
+        "id": "retire",
+        "title": "Remove the rule",
+        "when": "Right when the rule itself is wrong for this project.",
+        "recommended": false,
+        "at_mac": false,
+        "does": "Takes the rule out of the house rules.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. No later change is asked about this rule.",
+         "adds": null
+        },
+        "reach": "The whole project, for good.",
+        "skips": "Everything the rule asked, in every change.",
+        "recorded": "In the project’s list of removed rules, with your name, the date and your reason. It lands with this change.",
+        "undo": "Only by adding it again as a new rule.",
+        "good": "A rule that is wrong stops costing time.",
+        "cost": "Nothing asks the question any more.",
+        "note": null,
+        "line": null,
+        "then": "A choice that needs your signature comes back here for you to sign."
+       },
+       {
+        "id": "baseline",
+        "title": "Record today’s findings as known",
+        "when": "Right when this change adds or rewrites the rule and the code is older than it.",
+        "recommended": false,
+        "at_mac": true,
+        "does": "Writes down what this rule finds today, so only new findings stop the work.",
+        "follows": {
+         "permanent": false,
+         "says": "They stay known until each is fixed. The list can only shrink.",
+         "adds": null
+        },
+        "reach": "This rule, every finding in the project today.",
+        "skips": "The findings written down, until each is fixed.",
+        "recorded": "In the project’s list of known findings. It lands with this change, and the list can only shrink after it.",
+        "undo": "Each entry goes when its finding is fixed.",
+        "good": "A new rule can start on old code without a clean-up first.",
+        "cost": "The old findings stay until somebody touches them.",
+        "note": null,
+        "line": "invariant guidelines baseline --record --rule billing.no-leak --id s1",
+        "then": "Once it has run at the Mac, write to the agent that it can go on."
+       },
+       {
+        "id": "force",
+        "title": "Pass every checkpoint, this once",
+        "when": "Right when a checkpoint is itself broken and the work cannot wait.",
+        "recommended": false,
+        "at_mac": true,
+        "does": "Takes this one step past every checkpoint that stops it.",
+        "follows": {
+         "permanent": true,
+         "says": "Permanent. Each change is asked about once. After this one lands, nobody is asked about it again, and later changes are inspected only on what they change themselves.",
+         "adds": null
+        },
+        "reach": "Every checkpoint of this step, not only this one. The project’s own steps due there do not run at all.",
+        "skips": "All of them, also what stops this step beside this.",
+        "recorded": "With the run, on this Mac, with your reason and each checkpoint it passed, and named under Inspections once the work lands. The house rules do not show it.",
+        "undo": "None. Only a new change repairs the work.",
+        "good": "It always works, even when a checkpoint is itself broken.",
+        "cost": "It lets through what you were not asked about too.",
+        "note": null,
+        "line": "invariant pipeline advance committed --force --reason '<why>' --id s1",
+        "then": "Once it has run at the Mac, write to the agent that it can go on."
+       }
+      ],
+      "withheld": [
+       {
+        "title": "Switch every rule off for a while",
+        "why": "It would let through far more than this."
+       },
+       {
+        "title": "Make the checkpoint of all house rules only warn",
+        "why": "No rule would stop anything any more."
+       }
+      ]
+     },
+     "copies": [
+      {
+       "way": "fix",
+       "text": "Fix what stops the landing.",
+       "run": false
+      },
+      {
+       "way": "once",
+       "text": "invariant override billing.no-leak --to Ada --reason '<why>' --json --id s1",
+       "run": true
+      },
+      {
+       "way": "line",
+       "text": "invariant guidelines except billing.no-leak src/billing/secret_door.py --fingerprint 0a1b2c3d4e5f --to Ada --reason '<why>' --json --id s1",
+       "run": true
+      },
+      {
+       "way": "file",
+       "text": "invariant guidelines except billing.no-leak src/billing/secret_door.py --to Ada --reason '<why>' --json --id s1",
+       "run": true
+      },
+      {
+       "way": "warn",
+       "text": "invariant guidelines loosen billing.no-leak --level warn --to Ada --reason '<why>' --json --id s1",
+       "run": true
+      },
+      {
+       "way": "retire",
+       "text": "invariant guidelines retire billing.no-leak --to Ada --reason '<why>' --json --id s1",
+       "run": true
+      },
+      {
+       "way": "baseline",
+       "text": "invariant guidelines baseline --record --rule billing.no-leak --id s1",
+       "run": true
+      },
+      {
+       "way": "force",
+       "text": "invariant pipeline advance committed --force --reason '<why>' --id s1",
+       "run": true
+      }
+     ],
+     "technical": [
+      {
+       "name": "Rule",
+       "value": "billing.no-leak"
+      },
+      {
+       "name": "Checkpoint",
+       "value": "guidelines.mechanical_clean"
+      },
+      {
+       "name": "What it said",
+       "value": "1 new finding: billing.no-leak src/billing/secret_door.py:3"
+      }
+     ]
+    }
+   ],
+   "stopped_more": 0,
+   "signoff": null,
+   "answer": {
+    "title": "Reopen the conversation",
+    "says": "Its last conversation ended without a word. A new one opens on the Mac and takes the task over.",
+    "action": {
+     "id": "next",
+     "words": "Reopen the conversation",
+     "confirm": "/work/billing/.git|s1",
+     "opens": null,
+     "note": null
+    }
+   },
+   "step": null,
+   "last": [],
+   "conversation": null,
+   "closed": "Its conversation is closed.",
+   "can_tell": false,
+   "why_not": "Its conversation is closed, so nothing can be sent to its agent.",
+   "far": null,
+   "more": [
+    {
+     "title": "Show it on the line",
+     "says": "Where it stands on Billing’s line.",
+     "action": {
+      "id": "line",
+      "words": "Show it on the line",
+      "confirm": null,
+      "opens": {
+       "kind": "screen",
+       "to": "project",
+       "query": {
+        "project": "/work/billing/.git"
+       }
+      },
+      "note": null
+     }
+    }
+   ],
+   "recent": [
+    {
+     "says": "A checkpoint refused its last step",
+     "at": 1797421800.0,
+     "job": null
+    },
+    {
+     "says": "The agent finished its turn",
+     "at": 1795168800.0,
+     "job": null
+    }
+   ],
+   "facts": [
+    {
+     "name": "Runs on",
+     "value": "large"
+    }
+   ],
+   "technical": [
+    {
+     "name": "Task",
+     "value": "s1"
+    },
+    {
+     "name": "Place on the line",
+     "value": "Q1"
+    },
+    {
+     "name": "Work",
+     "value": "BUG_1"
+    },
+    {
+     "name": "Conversation",
+     "value": "/work/billing/.git|s1"
+    }
+   ]
+  },
+  "not_known": {
+   "key": "/work/billing/.git|stop:Q1",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "title": "Round the sums",
+   "route": null,
+   "says": "It cannot be told whether its conversation is still open. Look on the Mac.",
+   "tone": "warn",
+   "going": [],
+   "stopped": [],
+   "stopped_more": 0,
+   "signoff": null,
+   "answer": null,
+   "step": null,
+   "last": [],
+   "conversation": null,
+   "closed": "It cannot be told whether its conversation is still open. Look on the Mac.",
+   "can_tell": false,
+   "why_not": "It cannot be told whether its conversation is still open. Look on the Mac.",
+   "far": null,
+   "more": [
+    {
+     "title": "Show it on the line",
+     "says": "Where it stands on Billing’s line.",
+     "action": {
+      "id": "line",
+      "words": "Show it on the line",
+      "confirm": null,
+      "opens": {
+       "kind": "screen",
+       "to": "project",
+       "query": {
+        "project": "/work/billing/.git"
+       }
+      },
+      "note": null
+     }
+    }
+   ],
+   "recent": [
+    {
+     "says": "The agent finished its turn",
+     "at": 1795168800.0,
+     "job": null
+    }
+   ],
+   "facts": [
+    {
+     "name": "Runs on",
+     "value": "large"
+    }
+   ],
+   "technical": [
+    {
+     "name": "Task",
+     "value": "s1"
+    },
+    {
+     "name": "Place on the line",
+     "value": "Q1"
+    },
+    {
+     "name": "Work",
+     "value": "BUG_1"
+    },
+    {
+     "name": "Conversation",
+     "value": "/work/billing/.git|s1"
+    }
+   ]
+  },
+  "reopens": {
+   "key": "/work/billing/.git|stop:Q1",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "title": "Round the sums",
+   "route": null,
+   "says": "No calls for you here. Its conversation closed, and it reopens by itself.",
+   "tone": "plain",
+   "going": [],
+   "stopped": [],
+   "stopped_more": 0,
+   "signoff": null,
+   "answer": null,
+   "step": null,
+   "last": [],
+   "conversation": null,
+   "closed": "Its conversation is closed.",
+   "can_tell": false,
+   "why_not": "Its conversation is closed, so nothing can be sent to its agent.",
+   "far": null,
+   "more": [
+    {
+     "title": "Show it on the line",
+     "says": "Where it stands on Billing’s line.",
+     "action": {
+      "id": "line",
+      "words": "Show it on the line",
+      "confirm": null,
+      "opens": {
+       "kind": "screen",
+       "to": "project",
+       "query": {
+        "project": "/work/billing/.git"
+       }
+      },
+      "note": null
+     }
+    }
+   ],
+   "recent": [
+    {
+     "says": "The agent finished its turn",
+     "at": 1795168800.0,
+     "job": null
+    }
+   ],
+   "facts": [
+    {
+     "name": "Runs on",
+     "value": "large"
+    }
+   ],
+   "technical": [
+    {
+     "name": "Task",
+     "value": "s1"
+    },
+    {
+     "name": "Place on the line",
+     "value": "Q1"
+    },
+    {
+     "name": "Work",
+     "value": "BUG_1"
+    },
+    {
+     "name": "Conversation",
+     "value": "/work/billing/.git|s1"
+    }
+   ]
+  },
+  "closed": {
+   "key": "/work/billing/.git|stop:Q1",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "title": "Round the sums",
+   "route": null,
+   "says": "Its conversation is closed, so nothing is under way. If you do nothing, it stays as it is.",
+   "tone": "warn",
+   "going": [],
+   "stopped": [],
+   "stopped_more": 0,
+   "signoff": null,
+   "answer": {
+    "title": "Reopen the conversation",
+    "says": "Its last conversation ended without a word. A new one opens on the Mac and takes the task over.",
+    "action": {
+     "id": "next",
+     "words": "Reopen the conversation",
+     "confirm": "/work/billing/.git|s1",
+     "opens": null,
+     "note": null
+    }
+   },
+   "step": null,
+   "last": [],
+   "conversation": null,
+   "closed": "Its conversation is closed.",
+   "can_tell": false,
+   "why_not": "Its conversation is closed, so nothing can be sent to its agent.",
+   "far": null,
+   "more": [
+    {
+     "title": "Show it on the line",
+     "says": "Where it stands on Billing’s line.",
+     "action": {
+      "id": "line",
+      "words": "Show it on the line",
+      "confirm": null,
+      "opens": {
+       "kind": "screen",
+       "to": "project",
+       "query": {
+        "project": "/work/billing/.git"
+       }
+      },
+      "note": null
+     }
+    }
+   ],
+   "recent": [
+    {
+     "says": "The agent finished its turn",
+     "at": 1795168800.0,
+     "job": null
+    }
+   ],
+   "facts": [
+    {
+     "name": "Runs on",
+     "value": "large"
+    }
+   ],
+   "technical": [
+    {
+     "name": "Task",
+     "value": "s1"
+    },
+    {
+     "name": "Place on the line",
+     "value": "Q1"
+    },
+    {
+     "name": "Work",
+     "value": "BUG_1"
+    },
+    {
+     "name": "Conversation",
+     "value": "/work/billing/.git|s1"
+    }
+   ]
+  },
+  "can_land": {
+   "key": "/work/billing/.git|stop:Q1",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "title": "Round the sums",
+   "route": null,
+   "says": "It is finished and can land. If you do nothing, it stays as it is.",
+   "tone": "warn",
+   "going": [
+    "The agent has stopped and waits in its conversation on the Mac."
+   ],
+   "stopped": [],
+   "stopped_more": 0,
+   "signoff": null,
+   "answer": null,
+   "step": {
+    "title": "Land it",
+    "says": "It puts the task’s work into the project. Its folder and its branch stay for now.",
+    "action": {
+     "id": "next",
+     "words": "Land it",
+     "confirm": "/work/billing/.git|s1",
+     "opens": null,
+     "note": null
+    }
+   },
+   "last": [
+    {
+     "by": "you",
+     "text": "Yes, the dates first.",
+     "at": 1797422400.0
+    },
+    {
+     "by": "agent",
+     "text": "The dates are right now.",
+     "at": 1797422400.0
+    }
+   ],
+   "conversation": "/work/billing/.git|s1",
+   "closed": null,
+   "can_tell": true,
+   "why_not": null,
+   "far": null,
+   "more": [
+    {
+     "title": "Show it on the line",
+     "says": "Where it stands on Billing’s line.",
+     "action": {
+      "id": "line",
+      "words": "Show it on the line",
+      "confirm": null,
+      "opens": {
+       "kind": "screen",
+       "to": "project",
+       "query": {
+        "project": "/work/billing/.git"
+       }
+      },
+      "note": null
+     }
+    }
+   ],
+   "recent": [
+    {
+     "says": "The agent finished its turn",
+     "at": 1795168800.0,
+     "job": null
+    }
+   ],
+   "facts": [
+    {
+     "name": "Runs on",
+     "value": "large"
+    }
+   ],
+   "technical": [
+    {
+     "name": "Task",
+     "value": "s1"
+    },
+    {
+     "name": "Place on the line",
+     "value": "Q1"
+    },
+    {
+     "name": "Work",
+     "value": "BUG_1"
+    },
+    {
+     "name": "Conversation",
+     "value": "/work/billing/.git|s1"
+    }
+   ]
+  }
+ },
+ "conversations": {
+  "idle": {
+   "answer": null,
+   "asks": null,
+   "boot": "made-up",
+   "commands": [
+    {
+     "command": "/clear",
+     "does": "Start the conversation anew"
+    },
+    {
+     "command": "/compact",
+     "does": "Make the conversation shorter"
+    }
+   ],
+   "earlier": null,
+   "joins": null,
+   "mark": "3b12c37b89f24469fc57cd80~k4",
+   "may": {
+    "answer": false,
+    "hint": "Message the agent",
+    "stop": false,
+    "why_not": null,
+    "write": true
+   },
+   "name": "Billing",
+   "of": "/work/billing/.git|s1",
+   "project": "/work/billing/.git",
+   "says": "No calls for you here. The agent has ended its turn and goes on when you write to it.",
+   "sends": [],
+   "short": "Idle",
+   "task": "/work/billing/.git|stop:session:s1",
+   "tint": 0,
+   "title": "Round the sums",
+   "tone": "plain",
+   "turn": "made-up",
+   "turns": [
+    {
+     "at": 1797422000.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k1",
+     "steps": [],
+     "text": "Yes, the dates first."
+    },
+    {
+     "at": 1797422200.0,
+     "by": "steps",
+     "cut": false,
+     "going": false,
+     "key": "k2",
+     "steps": [
+      "Read sums.py",
+      "Ran npm test"
+     ],
+     "text": "2 steps on the Mac"
+    },
+    {
+     "at": 1797422300.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k4",
+     "steps": [],
+     "text": "The dates are **right** now.\n\n- one\n- two"
+    }
+   ],
+   "unread": null
+  },
+  "under_way": {
+   "answer": null,
+   "asks": null,
+   "boot": "made-up",
+   "commands": [
+    {
+     "command": "/clear",
+     "does": "Start the conversation anew"
+    },
+    {
+     "command": "/compact",
+     "does": "Make the conversation shorter"
+    }
+   ],
+   "earlier": null,
+   "joins": null,
+   "mark": "3419ecc5f56b6a5f865023ab~k3",
+   "may": {
+    "answer": false,
+    "hint": "Message the agent, for when it is done",
+    "stop": true,
+    "why_not": null,
+    "write": true
+   },
+   "name": "Billing",
+   "of": "/work/billing/.git|s1",
+   "project": "/work/billing/.git",
+   "says": "No calls for you here. The agent is under way; what you write is sent when it is done with this turn.",
+   "sends": [],
+   "short": "Under way",
+   "task": "/work/billing/.git|stop:session:s1",
+   "tint": 0,
+   "title": "Round the sums",
+   "tone": "plain",
+   "turn": "made-up",
+   "turns": [
+    {
+     "at": 1797422000.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k1",
+     "steps": [],
+     "text": "Yes, the dates first."
+    },
+    {
+     "at": 1797422200.0,
+     "by": "steps",
+     "cut": false,
+     "going": true,
+     "key": "k2",
+     "steps": [
+      "Read sums.py",
+      "Ran npm test"
+     ],
+     "text": "2 steps on the Mac, one is under way now"
+    }
+   ],
+   "unread": null
+  },
+  "calls": {
+   "answer": null,
+   "asks": null,
+   "boot": "made-up",
+   "commands": [
+    {
+     "command": "/clear",
+     "does": "Start the conversation anew"
+    },
+    {
+     "command": "/compact",
+     "does": "Make the conversation shorter"
+    }
+   ],
+   "earlier": null,
+   "joins": null,
+   "mark": "3b12c37b89f24469fc57cd80~k4",
+   "may": {
+    "answer": false,
+    "hint": "Message the agent",
+    "stop": false,
+    "why_not": null,
+    "write": true
+   },
+   "name": "Billing",
+   "of": "/work/billing/.git|s1",
+   "project": "/work/billing/.git",
+   "says": "The agent waits for your reply. Nothing more happens here until you write.",
+   "sends": [],
+   "short": "Your call",
+   "task": "/work/billing/.git|stop:session:s1",
+   "tint": 0,
+   "title": "Round the sums",
+   "tone": "warn",
+   "turn": "made-up",
+   "turns": [
+    {
+     "at": 1797422000.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k1",
+     "steps": [],
+     "text": "Yes, the dates first."
+    },
+    {
+     "at": 1797422200.0,
+     "by": "steps",
+     "cut": false,
+     "going": false,
+     "key": "k2",
+     "steps": [
+      "Read sums.py",
+      "Ran npm test"
+     ],
+     "text": "2 steps on the Mac"
+    },
+    {
+     "at": 1797422300.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k4",
+     "steps": [],
+     "text": "The dates are **right** now.\n\n- one\n- two"
+    }
+   ],
+   "unread": null
+  },
+  "calls_elsewhere": {
+   "answer": null,
+   "asks": null,
+   "boot": "made-up",
+   "commands": [],
+   "earlier": null,
+   "joins": null,
+   "mark": "3b12c37b89f24469fc57cd80~k4",
+   "may": {
+    "answer": false,
+    "hint": "Message the agent",
+    "stop": false,
+    "why_not": "You can read here, but not write: Oracle does not reach the place where this conversation is open. Write to the agent there.",
+    "write": false
+   },
+   "name": "Billing",
+   "of": "/work/billing/.git|s1",
+   "project": "/work/billing/.git",
+   "says": "The agent waits for your reply. Write to it on the Mac: nothing more happens here until you do.",
+   "sends": [],
+   "short": "Your call",
+   "task": "/work/billing/.git|stop:session:s1",
+   "tint": 0,
+   "title": "Round the sums",
+   "tone": "warn",
+   "turn": null,
+   "turns": [
+    {
+     "at": 1797422000.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k1",
+     "steps": [],
+     "text": "Yes, the dates first."
+    },
+    {
+     "at": 1797422200.0,
+     "by": "steps",
+     "cut": false,
+     "going": false,
+     "key": "k2",
+     "steps": [
+      "Read sums.py",
+      "Ran npm test"
+     ],
+     "text": "2 steps on the Mac"
+    },
+    {
+     "at": 1797422300.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k4",
+     "steps": [],
+     "text": "The dates are **right** now.\n\n- one\n- two"
+    }
+   ],
+   "unread": null
+  },
+  "permission": {
+   "answer": null,
+   "asks": {
+    "choices": [
+     {
+      "more": null,
+      "number": 1,
+      "says": "Yes, this once"
+     },
+     {
+      "more": "It adds the rule “python3 *”.",
+      "number": 2,
+      "says": "Yes, and do not ask again for this"
+     },
+     {
+      "more": "In its own words: “Yes, and switch to auto mode”.",
+      "number": 3,
+      "says": "Yes, until this conversation closes"
+     },
+     {
+      "more": null,
+      "number": 4,
+      "says": "No"
+     }
+    ],
+    "kind": "permission",
+    "line": "npm install date-tools",
+    "questions": [],
+    "says": "The agent asks to use the terminal",
+    "short": "Your call: it asks to use the terminal"
+   },
+   "boot": "made-up",
+   "commands": [
+    {
+     "command": "/clear",
+     "does": "Start the conversation anew"
+    },
+    {
+     "command": "/compact",
+     "does": "Make the conversation shorter"
+    }
+   ],
+   "earlier": null,
+   "joins": null,
+   "mark": "3b12c37b89f24469fc57cd80~k4",
+   "may": {
+    "answer": true,
+    "hint": "Message the agent, for when it is done",
+    "stop": false,
+    "why_not": null,
+    "write": true
+   },
+   "name": "Billing",
+   "of": "/work/billing/.git|s1",
+   "project": "/work/billing/.git",
+   "says": "The agent waits for your yes or no. Nothing more happens here until you answer.",
+   "sends": [],
+   "short": "Your call",
+   "task": "/work/billing/.git|stop:session:s1",
+   "tint": 0,
+   "title": "Round the sums",
+   "tone": "warn",
+   "turn": "made-up",
+   "turns": [
+    {
+     "at": 1797422000.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k1",
+     "steps": [],
+     "text": "Yes, the dates first."
+    },
+    {
+     "at": 1797422200.0,
+     "by": "steps",
+     "cut": false,
+     "going": false,
+     "key": "k2",
+     "steps": [
+      "Read sums.py",
+      "Ran npm test"
+     ],
+     "text": "2 steps on the Mac"
+    },
+    {
+     "at": 1797422300.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k4",
+     "steps": [],
+     "text": "The dates are **right** now.\n\n- one\n- two"
+    }
+   ],
+   "unread": null
+  },
+  "permission_and_sign_off": {
+   "answer": {
+    "action": {
+     "confirm": null,
+     "id": "signoff",
+     "note": null,
+     "opens": {
+      "kind": "screen",
+      "query": {
+       "id": "0123456789ab"
+      },
+      "to": "signoff"
+     },
+     "words": "Look at it"
+    },
+    "says": "What it asks you to sign, what follows, and what else you could choose.",
+    "title": "Look at the sign-off"
+   },
+   "asks": {
+    "choices": [
+     {
+      "more": null,
+      "number": 1,
+      "says": "Yes, this once"
+     },
+     {
+      "more": "It adds the rule “python3 *”.",
+      "number": 2,
+      "says": "Yes, and do not ask again for this"
+     },
+     {
+      "more": "In its own words: “Yes, and switch to auto mode”.",
+      "number": 3,
+      "says": "Yes, until this conversation closes"
+     },
+     {
+      "more": null,
+      "number": 4,
+      "says": "No"
+     }
+    ],
+    "kind": "permission",
+    "line": "npm install date-tools",
+    "questions": [],
+    "says": "The agent asks to use the terminal",
+    "short": "Your call: it asks to use the terminal"
+   },
+   "boot": "made-up",
+   "commands": [
+    {
+     "command": "/clear",
+     "does": "Start the conversation anew"
+    },
+    {
+     "command": "/compact",
+     "does": "Make the conversation shorter"
+    }
+   ],
+   "earlier": null,
+   "joins": null,
+   "mark": "3b12c37b89f24469fc57cd80~k4",
+   "may": {
+    "answer": true,
+    "hint": "Message the agent, for when it is done",
+    "stop": false,
+    "why_not": null,
+    "write": true
+   },
+   "name": "Billing",
+   "of": "/work/billing/.git|s1",
+   "project": "/work/billing/.git",
+   "says": "The agent waits for your yes or no. Nothing more happens here until you answer. It waits for your sign-off, too.",
+   "sends": [],
+   "short": "Your call",
+   "task": "/work/billing/.git|stop:session:s1",
+   "tint": 0,
+   "title": "Round the sums",
+   "tone": "warn",
+   "turn": "made-up",
+   "turns": [
+    {
+     "at": 1797422000.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k1",
+     "steps": [],
+     "text": "Yes, the dates first."
+    },
+    {
+     "at": 1797422200.0,
+     "by": "steps",
+     "cut": false,
+     "going": false,
+     "key": "k2",
+     "steps": [
+      "Read sums.py",
+      "Ran npm test"
+     ],
+     "text": "2 steps on the Mac"
+    },
+    {
+     "at": 1797422300.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k4",
+     "steps": [],
+     "text": "The dates are **right** now.\n\n- one\n- two"
+    }
+   ],
+   "unread": null
+  },
+  "questions": {
+   "answer": null,
+   "asks": {
+    "choices": [],
+    "kind": "question",
+    "line": null,
+    "questions": [
+     {
+      "choices": [
+       {
+        "more": "red",
+        "number": 1,
+        "says": "Crimson"
+       },
+       {
+        "more": null,
+        "number": 2,
+        "says": "Teal"
+       },
+       {
+        "more": null,
+        "number": 3,
+        "says": "Amber"
+       }
+      ],
+      "header": "Hue",
+      "many": false,
+      "other": true,
+      "text": "Pick one hue"
+     },
+     {
+      "choices": [
+       {
+        "more": null,
+        "number": 1,
+        "says": "Cheese"
+       },
+       {
+        "more": null,
+        "number": 2,
+        "says": "Olives"
+       },
+       {
+        "more": null,
+        "number": 3,
+        "says": "Basil"
+       }
+      ],
+      "header": "Toppings",
+      "many": true,
+      "other": true,
+      "text": "Pick toppings"
+     }
+    ],
+    "says": "The agent asks you 2 questions",
+    "short": "Your call: it asks you 2 questions"
+   },
+   "boot": "made-up",
+   "commands": [
+    {
+     "command": "/clear",
+     "does": "Start the conversation anew"
+    },
+    {
+     "command": "/compact",
+     "does": "Make the conversation shorter"
+    }
+   ],
+   "earlier": null,
+   "joins": null,
+   "mark": "3b12c37b89f24469fc57cd80~k4",
+   "may": {
+    "answer": true,
+    "hint": "Message the agent, for when it is done",
+    "stop": false,
+    "why_not": null,
+    "write": true
+   },
+   "name": "Billing",
+   "of": "/work/billing/.git|s1",
+   "project": "/work/billing/.git",
+   "says": "The agent waits for your answer. Nothing more happens here until you give it.",
+   "sends": [],
+   "short": "Your call",
+   "task": "/work/billing/.git|stop:session:s1",
+   "tint": 0,
+   "title": "Round the sums",
+   "tone": "warn",
+   "turn": "made-up",
+   "turns": [
+    {
+     "at": 1797422000.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k1",
+     "steps": [],
+     "text": "Yes, the dates first."
+    },
+    {
+     "at": 1797422200.0,
+     "by": "steps",
+     "cut": false,
+     "going": false,
+     "key": "k2",
+     "steps": [
+      "Read sums.py",
+      "Ran npm test"
+     ],
+     "text": "2 steps on the Mac"
+    },
+    {
+     "at": 1797422300.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k4",
+     "steps": [],
+     "text": "The dates are **right** now.\n\n- one\n- two"
+    }
+   ],
+   "unread": null
+  },
+  "permission_read_only": {
+   "answer": null,
+   "asks": {
+    "choices": [
+     {
+      "more": null,
+      "number": 1,
+      "says": "Yes, this once"
+     },
+     {
+      "more": "It adds the rule “python3 *”.",
+      "number": 2,
+      "says": "Yes, and do not ask again for this"
+     },
+     {
+      "more": "In its own words: “Yes, and switch to auto mode”.",
+      "number": 3,
+      "says": "Yes, until this conversation closes"
+     },
+     {
+      "more": null,
+      "number": 4,
+      "says": "No"
+     }
+    ],
+    "kind": "permission",
+    "line": "npm install date-tools",
+    "questions": [],
+    "says": "The agent asks to use the terminal",
+    "short": "Your call: it asks to use the terminal"
+   },
+   "boot": "made-up",
+   "commands": [],
+   "earlier": null,
+   "joins": null,
+   "mark": "3b12c37b89f24469fc57cd80~k4",
+   "may": {
+    "answer": false,
+    "hint": "Message the agent, for when it is done",
+    "stop": false,
+    "why_not": "You can read here, but not write: Oracle does not reach the place where this conversation is open. Write to the agent there.",
+    "write": false
+   },
+   "name": "Billing",
+   "of": "/work/billing/.git|s1",
+   "project": "/work/billing/.git",
+   "says": "The agent waits for your yes or no. Answer it on the Mac: nothing more happens here until you do.",
+   "sends": [],
+   "short": "Your call",
+   "task": "/work/billing/.git|stop:session:s1",
+   "tint": 0,
+   "title": "Round the sums",
+   "tone": "warn",
+   "turn": null,
+   "turns": [
+    {
+     "at": 1797422000.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k1",
+     "steps": [],
+     "text": "Yes, the dates first."
+    },
+    {
+     "at": 1797422200.0,
+     "by": "steps",
+     "cut": false,
+     "going": false,
+     "key": "k2",
+     "steps": [
+      "Read sums.py",
+      "Ran npm test"
+     ],
+     "text": "2 steps on the Mac"
+    },
+    {
+     "at": 1797422300.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k4",
+     "steps": [],
+     "text": "The dates are **right** now.\n\n- one\n- two"
+    }
+   ],
+   "unread": null
+  },
+  "asks_unread": {
+   "answer": null,
+   "asks": null,
+   "boot": "made-up",
+   "commands": [
+    {
+     "command": "/clear",
+     "does": "Start the conversation anew"
+    },
+    {
+     "command": "/compact",
+     "does": "Make the conversation shorter"
+    }
+   ],
+   "earlier": null,
+   "joins": null,
+   "mark": "3b12c37b89f24469fc57cd80~k4",
+   "may": {
+    "answer": false,
+    "hint": "Message the agent, for when it is done",
+    "stop": false,
+    "why_not": "What it asks cannot be read here. Answer it on the Mac.",
+    "write": true
+   },
+   "name": "Billing",
+   "of": "/work/billing/.git|s1",
+   "project": "/work/billing/.git",
+   "says": "The agent waits for your yes or no. Answer it on the Mac: nothing more happens here until you do.",
+   "sends": [],
+   "short": "Your call",
+   "task": "/work/billing/.git|stop:session:s1",
+   "tint": 0,
+   "title": "Round the sums",
+   "tone": "warn",
+   "turn": "made-up",
+   "turns": [
+    {
+     "at": 1797422000.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k1",
+     "steps": [],
+     "text": "Yes, the dates first."
+    },
+    {
+     "at": 1797422200.0,
+     "by": "steps",
+     "cut": false,
+     "going": false,
+     "key": "k2",
+     "steps": [
+      "Read sums.py",
+      "Ran npm test"
+     ],
+     "text": "2 steps on the Mac"
+    },
+    {
+     "at": 1797422300.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k4",
+     "steps": [],
+     "text": "The dates are **right** now.\n\n- one\n- two"
+    }
+   ],
+   "unread": null
+  },
+  "sign_off": {
+   "answer": {
+    "action": {
+     "confirm": null,
+     "id": "signoff",
+     "note": null,
+     "opens": {
+      "kind": "screen",
+      "query": {
+       "id": "0123456789ab"
+      },
+      "to": "signoff"
+     },
+     "words": "Look at it"
+    },
+    "says": "What it asks you to sign, what follows, and what else you could choose.",
+    "title": "Look at the sign-off"
+   },
+   "asks": null,
+   "boot": "made-up",
+   "commands": [
+    {
+     "command": "/clear",
+     "does": "Start the conversation anew"
+    },
+    {
+     "command": "/compact",
+     "does": "Make the conversation shorter"
+    }
+   ],
+   "earlier": null,
+   "joins": null,
+   "mark": "3b12c37b89f24469fc57cd80~k4",
+   "may": {
+    "answer": false,
+    "hint": "Message the agent, for when it is done",
+    "stop": true,
+    "why_not": null,
+    "write": true
+   },
+   "name": "Billing",
+   "of": "/work/billing/.git|s1",
+   "project": "/work/billing/.git",
+   "says": "The agent waits for your sign-off. What it asks for is not done before you answer.",
+   "sends": [],
+   "short": "Your call",
+   "task": "/work/billing/.git|stop:session:s1",
+   "tint": 0,
+   "title": "Round the sums",
+   "tone": "warn",
+   "turn": "made-up",
+   "turns": [
+    {
+     "at": 1797422000.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k1",
+     "steps": [],
+     "text": "Yes, the dates first."
+    },
+    {
+     "at": 1797422200.0,
+     "by": "steps",
+     "cut": false,
+     "going": false,
+     "key": "k2",
+     "steps": [
+      "Read sums.py",
+      "Ran npm test"
+     ],
+     "text": "2 steps on the Mac"
+    },
+    {
+     "at": 1797422300.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k4",
+     "steps": [],
+     "text": "The dates are **right** now.\n\n- one\n- two"
+    }
+   ],
+   "unread": null
+  },
+  "filed_question": {
+   "answer": {
+    "action": {
+     "confirm": null,
+     "id": "question",
+     "note": null,
+     "opens": {
+      "kind": "screen",
+      "query": {
+       "id": "0123456789ab"
+      },
+      "to": "question"
+     },
+     "words": "Open the question"
+    },
+    "says": "Which date counts for an invoice?",
+    "title": "Answer its question"
+   },
+   "asks": null,
+   "boot": "made-up",
+   "commands": [
+    {
+     "command": "/clear",
+     "does": "Start the conversation anew"
+    },
+    {
+     "command": "/compact",
+     "does": "Make the conversation shorter"
+    }
+   ],
+   "earlier": null,
+   "joins": null,
+   "mark": "3b12c37b89f24469fc57cd80~k4",
+   "may": {
+    "answer": false,
+    "hint": "Message the agent, for when it is done",
+    "stop": true,
+    "why_not": null,
+    "write": true
+   },
+   "name": "Billing",
+   "of": "/work/billing/.git|s1",
+   "project": "/work/billing/.git",
+   "says": "The agent has asked you a question. What hangs on it waits for your answer.",
+   "sends": [],
+   "short": "Your call",
+   "task": "/work/billing/.git|stop:session:s1",
+   "tint": 0,
+   "title": "Round the sums",
+   "tone": "warn",
+   "turn": "made-up",
+   "turns": [
+    {
+     "at": 1797422000.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k1",
+     "steps": [],
+     "text": "Yes, the dates first."
+    },
+    {
+     "at": 1797422200.0,
+     "by": "steps",
+     "cut": false,
+     "going": false,
+     "key": "k2",
+     "steps": [
+      "Read sums.py",
+      "Ran npm test"
+     ],
+     "text": "2 steps on the Mac"
+    },
+    {
+     "at": 1797422300.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k4",
+     "steps": [],
+     "text": "The dates are **right** now.\n\n- one\n- two"
+    }
+   ],
+   "unread": null
+  },
+  "no_way_to_it": {
+   "answer": null,
+   "asks": null,
+   "boot": "made-up",
+   "commands": [],
+   "earlier": null,
+   "joins": null,
+   "mark": "3b12c37b89f24469fc57cd80~k4",
+   "may": {
+    "answer": false,
+    "hint": "Message the agent",
+    "stop": false,
+    "why_not": "You can read here, but not write: Oracle does not reach the place where this conversation is open. Write to the agent there.",
+    "write": false
+   },
+   "name": "Billing",
+   "of": "/work/billing/.git|s1",
+   "project": "/work/billing/.git",
+   "says": "No calls for you here. The agent is not at work.",
+   "sends": [],
+   "short": "Idle",
+   "task": "/work/billing/.git|stop:session:s1",
+   "tint": 0,
+   "title": "Round the sums",
+   "tone": "plain",
+   "turn": null,
+   "turns": [
+    {
+     "at": 1797422000.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k1",
+     "steps": [],
+     "text": "Yes, the dates first."
+    },
+    {
+     "at": 1797422200.0,
+     "by": "steps",
+     "cut": false,
+     "going": false,
+     "key": "k2",
+     "steps": [
+      "Read sums.py",
+      "Ran npm test"
+     ],
+     "text": "2 steps on the Mac"
+    },
+    {
+     "at": 1797422300.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k4",
+     "steps": [],
+     "text": "The dates are **right** now.\n\n- one\n- two"
+    }
+   ],
+   "unread": null
+  },
+  "no_agent": {
+   "answer": null,
+   "asks": null,
+   "boot": "made-up",
+   "commands": [],
+   "earlier": null,
+   "joins": null,
+   "mark": "3b12c37b89f24469fc57cd80~k4",
+   "may": {
+    "answer": false,
+    "hint": "Message the agent",
+    "stop": false,
+    "why_not": "You can read here, but not write: no agent would read it.",
+    "write": false
+   },
+   "name": "Billing",
+   "of": "/work/billing/.git|s1",
+   "project": "/work/billing/.git",
+   "says": "The agent is not in this conversation any more. Look on the Mac.",
+   "sends": [],
+   "short": "No agent",
+   "task": "/work/billing/.git|stop:session:s1",
+   "tint": 0,
+   "title": "Round the sums",
+   "tone": "warn",
+   "turn": null,
+   "turns": [
+    {
+     "at": 1797422000.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k1",
+     "steps": [],
+     "text": "Yes, the dates first."
+    },
+    {
+     "at": 1797422200.0,
+     "by": "steps",
+     "cut": false,
+     "going": false,
+     "key": "k2",
+     "steps": [
+      "Read sums.py",
+      "Ran npm test"
+     ],
+     "text": "2 steps on the Mac"
+    },
+    {
+     "at": 1797422300.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k4",
+     "steps": [],
+     "text": "The dates are **right** now.\n\n- one\n- two"
+    }
+   ],
+   "unread": null
+  },
+  "closed": {
+   "answer": null,
+   "asks": null,
+   "boot": "made-up",
+   "commands": [],
+   "earlier": null,
+   "joins": null,
+   "mark": "5aab892811ba5074915911f0~",
+   "may": {
+    "answer": false,
+    "hint": "Message the agent",
+    "stop": false,
+    "why_not": "Nothing can be sent to it any more.",
+    "write": false
+   },
+   "name": "Billing",
+   "of": "/work/billing/.git|s1",
+   "project": "/work/billing/.git",
+   "says": "This conversation is closed.",
+   "sends": [],
+   "short": "Closed",
+   "task": "/work/billing/.git|stop:session:s1",
+   "tint": 0,
+   "title": "Round the sums",
+   "tone": "plain",
+   "turn": null,
+   "turns": [],
+   "unread": null
+  },
+  "closed_reopens": {
+   "answer": null,
+   "asks": null,
+   "boot": "made-up",
+   "commands": [],
+   "earlier": null,
+   "joins": null,
+   "mark": "5aab892811ba5074915911f0~",
+   "may": {
+    "answer": false,
+    "hint": "Message the agent",
+    "stop": false,
+    "why_not": "Nothing can be sent to it any more.",
+    "write": false
+   },
+   "name": "Billing",
+   "of": "/work/billing/.git|s1",
+   "project": "/work/billing/.git",
+   "says": "This conversation is closed. It reopens by itself.",
+   "sends": [],
+   "short": "Closed",
+   "task": "/work/billing/.git|stop:session:s1",
+   "tint": 0,
+   "title": "Round the sums",
+   "tone": "plain",
+   "turn": null,
+   "turns": [],
+   "unread": null
+  },
+  "closed_task_calls": {
+   "answer": {
+    "action": {
+     "confirm": null,
+     "id": "task",
+     "note": null,
+     "opens": {
+      "kind": "screen",
+      "query": {
+       "key": "/work/billing/.git|stop:session:s1"
+      },
+      "to": "task"
+     },
+     "words": "Open the task"
+    },
+    "says": "Its conversation is closed, so nothing is under way. Go on with it in a new conversation on the Mac.",
+    "title": "Look at its task"
+   },
+   "asks": null,
+   "boot": "made-up",
+   "commands": [],
+   "earlier": null,
+   "joins": null,
+   "mark": "5aab892811ba5074915911f0~",
+   "may": {
+    "answer": false,
+    "hint": "Message the agent",
+    "stop": false,
+    "why_not": "Nothing can be sent to it any more.",
+    "write": false
+   },
+   "name": "Billing",
+   "of": "/work/billing/.git|s1",
+   "project": "/work/billing/.git",
+   "says": "This conversation is closed. Its task calls for you.",
+   "sends": [],
+   "short": "Your call",
+   "task": "/work/billing/.git|stop:session:s1",
+   "tint": 0,
+   "title": "Round the sums",
+   "tone": "warn",
+   "turn": null,
+   "turns": [],
+   "unread": null
+  },
+  "not_known": {
+   "answer": null,
+   "asks": null,
+   "boot": "made-up",
+   "commands": [],
+   "earlier": null,
+   "joins": null,
+   "mark": "5aab892811ba5074915911f0~",
+   "may": {
+    "answer": false,
+    "hint": "Message the agent",
+    "stop": false,
+    "why_not": "Nothing can be sent while that is not known.",
+    "write": false
+   },
+   "name": "Billing",
+   "of": "/work/billing/.git|s1",
+   "project": "/work/billing/.git",
+   "says": "It cannot be told whether this conversation is still open. Look on the Mac.",
+   "sends": [],
+   "short": "Not known",
+   "task": "/work/billing/.git|stop:session:s1",
+   "tint": 0,
+   "title": "Round the sums",
+   "tone": "warn",
+   "turn": null,
+   "turns": [],
+   "unread": null
+  },
+  "not_known_yet": {
+   "answer": null,
+   "asks": null,
+   "boot": "made-up",
+   "commands": [],
+   "earlier": null,
+   "joins": null,
+   "mark": "5aab892811ba5074915911f0~",
+   "may": {
+    "answer": false,
+    "hint": "Message the agent",
+    "stop": false,
+    "why_not": "Nothing can be sent while that is not known.",
+    "write": false
+   },
+   "name": "Billing",
+   "of": "/work/billing/.git|s1",
+   "project": "/work/billing/.git",
+   "says": "It cannot be told yet whether this conversation is still open. If it is closed, it reopens by itself.",
+   "sends": [],
+   "short": "Not known",
+   "task": "/work/billing/.git|stop:session:s1",
+   "tint": 0,
+   "title": "Round the sums",
+   "tone": "plain",
+   "turn": null,
+   "turns": [],
+   "unread": null
+  },
+  "task_calls": {
+   "answer": {
+    "action": {
+     "confirm": null,
+     "id": "task",
+     "note": null,
+     "opens": {
+      "kind": "screen",
+      "query": {
+       "key": "/work/billing/.git|stop:session:s1"
+      },
+      "to": "task"
+     },
+     "words": "Open the task"
+    },
+    "says": "It is finished and can land. If you do nothing, it stays as it is.",
+    "title": "Look at its task"
+   },
+   "asks": null,
+   "boot": "made-up",
+   "commands": [
+    {
+     "command": "/clear",
+     "does": "Start the conversation anew"
+    },
+    {
+     "command": "/compact",
+     "does": "Make the conversation shorter"
+    }
+   ],
+   "earlier": null,
+   "joins": null,
+   "mark": "3b12c37b89f24469fc57cd80~k4",
+   "may": {
+    "answer": false,
+    "hint": "Message the agent",
+    "stop": false,
+    "why_not": null,
+    "write": true
+   },
+   "name": "Billing",
+   "of": "/work/billing/.git|s1",
+   "project": "/work/billing/.git",
+   "says": "Nothing is asked in this conversation, but its task calls for you.",
+   "sends": [],
+   "short": "Your call",
+   "task": "/work/billing/.git|stop:session:s1",
+   "tint": 0,
+   "title": "Round the sums",
+   "tone": "warn",
+   "turn": "made-up",
+   "turns": [
+    {
+     "at": 1797422000.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k1",
+     "steps": [],
+     "text": "Yes, the dates first."
+    },
+    {
+     "at": 1797422200.0,
+     "by": "steps",
+     "cut": false,
+     "going": false,
+     "key": "k2",
+     "steps": [
+      "Read sums.py",
+      "Ran npm test"
+     ],
+     "text": "2 steps on the Mac"
+    },
+    {
+     "at": 1797422300.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k4",
+     "steps": [],
+     "text": "The dates are **right** now.\n\n- one\n- two"
+    }
+   ],
+   "unread": null
+  },
+  "nothing_happens": {
+   "answer": null,
+   "asks": null,
+   "boot": "made-up",
+   "commands": [
+    {
+     "command": "/clear",
+     "does": "Start the conversation anew"
+    },
+    {
+     "command": "/compact",
+     "does": "Make the conversation shorter"
+    }
+   ],
+   "earlier": null,
+   "joins": null,
+   "mark": "3b12c37b89f24469fc57cd80~k4",
+   "may": {
+    "answer": false,
+    "hint": "Message the agent, for when it is done",
+    "stop": true,
+    "why_not": null,
+    "write": true
+   },
+   "name": "Billing",
+   "of": "/work/billing/.git|s1",
+   "project": "/work/billing/.git",
+   "says": "Nothing has happened here for a while, and the agent does not wait for an answer. Look at what it did last.",
+   "sends": [],
+   "short": "Your call",
+   "task": "/work/billing/.git|stop:session:s1",
+   "tint": 0,
+   "title": "Round the sums",
+   "tone": "warn",
+   "turn": "made-up",
+   "turns": [
+    {
+     "at": 1797422000.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k1",
+     "steps": [],
+     "text": "Yes, the dates first."
+    },
+    {
+     "at": 1797422200.0,
+     "by": "steps",
+     "cut": false,
+     "going": false,
+     "key": "k2",
+     "steps": [
+      "Read sums.py",
+      "Ran npm test"
+     ],
+     "text": "2 steps on the Mac"
+    },
+    {
+     "at": 1797422300.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k4",
+     "steps": [],
+     "text": "The dates are **right** now.\n\n- one\n- two"
+    }
+   ],
+   "unread": null
+  },
+  "something_wrong": {
+   "answer": null,
+   "asks": null,
+   "boot": "made-up",
+   "commands": [
+    {
+     "command": "/clear",
+     "does": "Start the conversation anew"
+    },
+    {
+     "command": "/compact",
+     "does": "Make the conversation shorter"
+    }
+   ],
+   "earlier": null,
+   "joins": null,
+   "mark": "3b12c37b89f24469fc57cd80~k4",
+   "may": {
+    "answer": false,
+    "hint": "Message the agent",
+    "stop": false,
+    "why_not": null,
+    "write": true
+   },
+   "name": "Billing",
+   "of": "/work/billing/.git|s1",
+   "project": "/work/billing/.git",
+   "says": "Something went wrong here. Look at what the agent did last.",
+   "sends": [],
+   "short": "Your call",
+   "task": "/work/billing/.git|stop:session:s1",
+   "tint": 0,
+   "title": "Round the sums",
+   "tone": "warn",
+   "turn": "made-up",
+   "turns": [
+    {
+     "at": 1797422000.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k1",
+     "steps": [],
+     "text": "Yes, the dates first."
+    },
+    {
+     "at": 1797422200.0,
+     "by": "steps",
+     "cut": false,
+     "going": false,
+     "key": "k2",
+     "steps": [
+      "Read sums.py",
+      "Ran npm test"
+     ],
+     "text": "2 steps on the Mac"
+    },
+    {
+     "at": 1797422300.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k4",
+     "steps": [],
+     "text": "The dates are **right** now.\n\n- one\n- two"
+    }
+   ],
+   "unread": null
+  },
+  "no_task": {
+   "answer": null,
+   "asks": null,
+   "boot": "made-up",
+   "commands": [
+    {
+     "command": "/clear",
+     "does": "Start the conversation anew"
+    },
+    {
+     "command": "/compact",
+     "does": "Make the conversation shorter"
+    }
+   ],
+   "earlier": null,
+   "joins": null,
+   "mark": "3b12c37b89f24469fc57cd80~k4",
+   "may": {
+    "answer": false,
+    "hint": "Message the agent",
+    "stop": false,
+    "why_not": null,
+    "write": true
+   },
+   "name": "Billing",
+   "of": "/work/billing/.git|host:h-s1",
+   "project": "/work/billing/.git",
+   "says": "No calls for you here. The agent has ended its turn and goes on when you write to it.",
+   "sends": [],
+   "short": "Idle",
+   "task": null,
+   "tint": 0,
+   "title": "Look at the slow report",
+   "tone": "plain",
+   "turn": "made-up",
+   "turns": [
+    {
+     "at": 1797422000.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k1",
+     "steps": [],
+     "text": "Yes, the dates first."
+    },
+    {
+     "at": 1797422200.0,
+     "by": "steps",
+     "cut": false,
+     "going": false,
+     "key": "k2",
+     "steps": [
+      "Read sums.py",
+      "Ran npm test"
+     ],
+     "text": "2 steps on the Mac"
+    },
+    {
+     "at": 1797422300.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k4",
+     "steps": [],
+     "text": "The dates are **right** now.\n\n- one\n- two"
+    }
+   ],
+   "unread": null
+  },
+  "long": {
+   "answer": null,
+   "asks": null,
+   "boot": "made-up",
+   "commands": [
+    {
+     "command": "/clear",
+     "does": "Start the conversation anew"
+    },
+    {
+     "command": "/compact",
+     "does": "Make the conversation shorter"
+    }
+   ],
+   "earlier": "k4",
+   "joins": null,
+   "mark": "bab5ecfcbc9627800688492b~k43",
+   "may": {
+    "answer": false,
+    "hint": "Message the agent",
+    "stop": false,
+    "why_not": null,
+    "write": true
+   },
+   "name": "Billing",
+   "of": "/work/billing/.git|s1",
+   "project": "/work/billing/.git",
+   "says": "No calls for you here. The agent has ended its turn and goes on when you write to it.",
+   "sends": [],
+   "short": "Idle",
+   "task": "/work/billing/.git|stop:session:s1",
+   "tint": 0,
+   "title": "Round the sums",
+   "tone": "plain",
+   "turn": "made-up",
+   "turns": [
+    {
+     "at": 1797421504.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k4",
+     "steps": [],
+     "text": "Line 4"
+    },
+    {
+     "at": 1797421505.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k5",
+     "steps": [],
+     "text": "Line 5"
+    },
+    {
+     "at": 1797421506.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k6",
+     "steps": [],
+     "text": "Line 6"
+    },
+    {
+     "at": 1797421507.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k7",
+     "steps": [],
+     "text": "Line 7"
+    },
+    {
+     "at": 1797421508.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k8",
+     "steps": [],
+     "text": "Line 8"
+    },
+    {
+     "at": 1797421509.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k9",
+     "steps": [],
+     "text": "Line 9"
+    },
+    {
+     "at": 1797421510.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k10",
+     "steps": [],
+     "text": "Line 10"
+    },
+    {
+     "at": 1797421511.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k11",
+     "steps": [],
+     "text": "Line 11"
+    },
+    {
+     "at": 1797421512.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k12",
+     "steps": [],
+     "text": "Line 12"
+    },
+    {
+     "at": 1797421513.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k13",
+     "steps": [],
+     "text": "Line 13"
+    },
+    {
+     "at": 1797421514.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k14",
+     "steps": [],
+     "text": "Line 14"
+    },
+    {
+     "at": 1797421515.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k15",
+     "steps": [],
+     "text": "Line 15"
+    },
+    {
+     "at": 1797421516.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k16",
+     "steps": [],
+     "text": "Line 16"
+    },
+    {
+     "at": 1797421517.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k17",
+     "steps": [],
+     "text": "Line 17"
+    },
+    {
+     "at": 1797421518.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k18",
+     "steps": [],
+     "text": "Line 18"
+    },
+    {
+     "at": 1797421519.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k19",
+     "steps": [],
+     "text": "Line 19"
+    },
+    {
+     "at": 1797421520.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k20",
+     "steps": [],
+     "text": "Line 20"
+    },
+    {
+     "at": 1797421521.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k21",
+     "steps": [],
+     "text": "Line 21"
+    },
+    {
+     "at": 1797421522.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k22",
+     "steps": [],
+     "text": "Line 22"
+    },
+    {
+     "at": 1797421523.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k23",
+     "steps": [],
+     "text": "Line 23"
+    },
+    {
+     "at": 1797421524.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k24",
+     "steps": [],
+     "text": "Line 24"
+    },
+    {
+     "at": 1797421525.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k25",
+     "steps": [],
+     "text": "Line 25"
+    },
+    {
+     "at": 1797421526.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k26",
+     "steps": [],
+     "text": "Line 26"
+    },
+    {
+     "at": 1797421527.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k27",
+     "steps": [],
+     "text": "Line 27"
+    },
+    {
+     "at": 1797421528.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k28",
+     "steps": [],
+     "text": "Line 28"
+    },
+    {
+     "at": 1797421529.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k29",
+     "steps": [],
+     "text": "Line 29"
+    },
+    {
+     "at": 1797421530.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k30",
+     "steps": [],
+     "text": "Line 30"
+    },
+    {
+     "at": 1797421531.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k31",
+     "steps": [],
+     "text": "Line 31"
+    },
+    {
+     "at": 1797421532.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k32",
+     "steps": [],
+     "text": "Line 32"
+    },
+    {
+     "at": 1797421533.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k33",
+     "steps": [],
+     "text": "Line 33"
+    },
+    {
+     "at": 1797421534.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k34",
+     "steps": [],
+     "text": "Line 34"
+    },
+    {
+     "at": 1797421535.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k35",
+     "steps": [],
+     "text": "Line 35"
+    },
+    {
+     "at": 1797421536.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k36",
+     "steps": [],
+     "text": "Line 36"
+    },
+    {
+     "at": 1797421537.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k37",
+     "steps": [],
+     "text": "Line 37"
+    },
+    {
+     "at": 1797421538.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k38",
+     "steps": [],
+     "text": "Line 38"
+    },
+    {
+     "at": 1797421539.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k39",
+     "steps": [],
+     "text": "Line 39"
+    },
+    {
+     "at": 1797421540.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k40",
+     "steps": [],
+     "text": "Line 40"
+    },
+    {
+     "at": 1797421541.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k41",
+     "steps": [],
+     "text": "Line 41"
+    },
+    {
+     "at": 1797421542.0,
+     "by": "you",
+     "cut": false,
+     "going": false,
+     "key": "k42",
+     "steps": [],
+     "text": "Line 42"
+    },
+    {
+     "at": 1797421543.0,
+     "by": "agent",
+     "cut": false,
+     "going": false,
+     "key": "k43",
+     "steps": [],
+     "text": "Line 43"
+    }
+   ],
+   "unread": null
+  }
+ },
+ "sends": {
+  "held": {
+   "again": false,
+   "back": "Undo",
+   "id": "made-up",
+   "kind": "message",
+   "of": "/work/billing/.git|s1",
+   "says": "Sending",
+   "state": "held",
+   "text": "Go on",
+   "tone": "plain",
+   "until": 1797422405.0
+  },
+  "due": {
+   "again": false,
+   "back": null,
+   "id": "made-up",
+   "kind": "message",
+   "of": "/work/billing/.git|s1",
+   "says": "Sending",
+   "state": "due",
+   "text": null,
+   "tone": "plain",
+   "until": null
+  },
+  "queued": {
+   "again": false,
+   "back": "Take it back",
+   "id": "made-up",
+   "kind": "message",
+   "of": "/work/billing/.git|s1",
+   "says": "It is sent when the agent is done",
+   "state": "queued",
+   "text": null,
+   "tone": "plain",
+   "until": null
+  },
+  "typed": {
+   "again": false,
+   "back": null,
+   "id": "made-up",
+   "kind": "message",
+   "of": "/work/billing/.git|s1",
+   "says": "Sent, checking that it arrived",
+   "state": "typed",
+   "text": null,
+   "tone": "plain",
+   "until": null
+  },
+  "delivered": {
+   "again": false,
+   "back": null,
+   "id": "made-up",
+   "kind": "message",
+   "of": "/work/billing/.git|s1",
+   "says": "Delivered",
+   "state": "delivered",
+   "text": null,
+   "tone": "plain",
+   "until": null
+  },
+  "not_confirmed": {
+   "again": false,
+   "back": null,
+   "id": "made-up",
+   "kind": "message",
+   "of": "/work/billing/.git|s1",
+   "says": "Not confirmed. Look at it on the Mac.",
+   "state": "not_confirmed",
+   "text": null,
+   "tone": "bad",
+   "until": null
+  },
+  "refused": {
+   "again": true,
+   "back": null,
+   "id": "made-up",
+   "kind": "message",
+   "of": "/work/billing/.git|s1",
+   "says": "Not sent: the Mac did not let Oracle type.",
+   "state": "refused",
+   "text": null,
+   "tone": "bad",
+   "until": null
+  },
+  "cancelled": {
+   "again": false,
+   "back": null,
+   "id": "made-up",
+   "kind": "message",
+   "of": "/work/billing/.git|s1",
+   "says": "Taken back. Nothing was sent.",
+   "state": "cancelled",
+   "text": null,
+   "tone": "plain",
+   "until": null
+  },
+  "dropped": {
+   "again": true,
+   "back": null,
+   "id": "made-up",
+   "kind": "message",
+   "of": "/work/billing/.git|s1",
+   "says": "Not sent: too many messages were waiting.",
+   "state": "dropped",
+   "text": null,
+   "tone": "bad",
+   "until": null
+  },
+  "stopping": {
+   "again": false,
+   "back": "Undo",
+   "id": "made-up",
+   "kind": "interrupt",
+   "of": "/work/billing/.git|s1",
+   "says": "Stopping",
+   "state": "held",
+   "text": null,
+   "tone": "plain",
+   "until": 1797422405.0
+  }
+ },
+ "sheets": {
+  "1": {
+   "adds": null,
+   "expires": 1797422520.0,
+   "kept": null,
+   "line": "npm install date-tools",
+   "run": "Allow once",
+   "says": "The agent may do this one time, in “Round the sums”, Billing, and nothing else. What is asked stands here as far as the Mac shows it: a long line may be cut, and of a file only its name stands here, not what is written into it.",
+   "title": "Allow this once?",
+   "turn": "made-up"
+  },
+  "2": {
+   "adds": "python3 *",
+   "expires": 1797422520.0,
+   "kept": "It is kept on the Mac, in the settings of that folder. You find it on today’s page under “Phone rules”, and can remove it there.",
+   "line": "npm install date-tools",
+   "run": "Always allow",
+   "says": "The agent does this now, and may then do everything this rule covers without asking you, in every conversation that works in the same folder of Billing. What is asked stands here as far as the Mac shows it: a long line may be cut, and of a file only its name stands here, not what is written into it.",
+   "title": "Always allow this?",
+   "turn": "made-up"
+  },
+  "3": {
+   "adds": null,
+   "expires": 1797422520.0,
+   "kept": null,
+   "line": "npm install date-tools",
+   "run": "Allow until it closes",
+   "says": "You choose “Yes, and switch to auto mode” for “Round the sums”, Billing. That can allow more than what is asked now. It holds until this conversation closes, and nothing of it is kept. What is asked stands here as far as the Mac shows it: a long line may be cut, and of a file only its name stands here, not what is written into it.",
+   "title": "Say yes until the conversation closes?",
+   "turn": "made-up"
+  },
+  "4": {
+   "adds": null,
+   "expires": 1797422520.0,
+   "kept": null,
+   "line": "npm install date-tools",
+   "run": "Say no",
+   "says": "The agent does not do this in “Round the sums”, Billing. It may stop there and wait until you write to it.",
+   "title": "Say no to this?",
+   "turn": "made-up"
+  }
+ }
+}

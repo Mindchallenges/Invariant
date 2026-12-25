@@ -1,0 +1,10 @@
+.back {
+  align-items: center;
+  color: inherit;
+  display: inline-flex;
+  font-size: var(--type-second-line-most);
+  font-weight: var(--weight-700);
+  justify-self: start;
+  min-height: var(--target-min);
+  text-underline-offset: calc(var(--gap-tight) * 0.73);
+}

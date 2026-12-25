@@ -583,7 +583,7 @@ def test_a_test_file_the_base_removed_is_not_asked_for(project):
     project.must(tree, "session", "sync")
     said = project.run(tree, "check", TESTED)
     assert said.code == 1
-    assert "try: invariant pipeline test --selector tests/test_app.py\n" in said.out
+    assert "[fix] (recommended)\n      invariant pipeline test --selector tests/test_app.py\n" in said.out
     project.must(tree, "pipeline", "test", "--selector", "tests/test_app.py")
     assert project.run(tree, "check", TESTED).code == 0
 

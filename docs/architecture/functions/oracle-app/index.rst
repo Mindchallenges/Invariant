@@ -11,3 +11,6 @@ What happens behind its screens.
    a-setting-is-changed
    a-sign-off-is-answered
    a-page-of-the-library
+   the-agent-is-told-which-way-to-take
+   a-notice-takes-the-app-along
+   a-conversation-is-read-and-answered

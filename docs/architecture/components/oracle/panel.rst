@@ -81,8 +81,14 @@
    :need:`BUG_210`): the Chain screen's first line says what one running task asks too, and that a loop
    waits for the user; ``controls``, up to two buttons, in place of one.
 
-   The words of a session that waits on a filed question, which sends its reader
-   to the new app; of ``guidelines amend``'s request; and of the commands the
+   The card and the screen of a session that waits on filed questions, with what is asked and a
+   button for each that opens it in the app, or where to answer instead; on the screen the
+   questions are said under "What is going on" and answered from "Suggested next step"
+   (:need:`DEC_ADR_045_B236`). The card "Alerts reach no device", or the row "Alerts" of
+   "Nothing here needs you", while no paired device has them, and the first line of Settings on a device that lost
+   them (:need:`DEC_ADR_027_B237`).
+
+   The words of ``guidelines amend``'s request; and of the commands the
    app's sheets run, taken from ``oracle/deeds`` (:need:`DEC_ADR_045_I1`,
    :need:`DEC_ADR_045_I7`, :need:`DEC_ADR_045_I8`)
 

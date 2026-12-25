@@ -371,7 +371,7 @@ Bugs from BUG_213
    :status: filed
    :sweep_key: suite:red
    :sweep_range: 80b2ac863b05..b4ab839da060
-   :residue: Findings to carry into the diagnosis (added 2026-12-24, from the sweep of b4ab839da060). (1) 48 of the 49 reds are in tests/test_plugin_removal.py\; the 49th is a real defect with its own item, BUG_233. (2) The same sweep's removal matrix ran the removal tests one at a time, later the same evening in the same launchd environment: 68 passed, 0 red, 2 unfilled. (3) test_locked_config, test_absent_session and test_locked_pipeline also passed in a session worktree at ae65c0c: the first two alone under the shell's and a launchd-like environment, and all three with --cov and with -n 3. (4) The failing removal tests are consecutive in the matrix's order, nearly everything from test_locked_config onwards, while the earlier plug-ins passed\; that suggests something changed part way through the run, which is a guess. (5) The cause is unknown: the sweep record keeps test names only, not failure messages, so the message is lost.; Cause found and proven (2026-12-24): tests/test_oracle_composition.py::test_without_its_line_doctor_says_nothing_of_the_library took a line out of cli_main._ORACLE_FEATURES with monkeypatch.delitem, whose undo puts it back at the end\; the order then differs from a fresh interpreter's, so every removal test later in the same xdist worker fails (one worker's block of 48). Red with that test and tests/test_plugin_removal.py::test_locked_config in one process (-p no:xdist). The fix, a dict of its own in that test, lands with session eeb83b31\; no product code is at fault. The 49th red is BUG_233.
+   :residue: Findings to carry into the diagnosis (added 2026-12-24, from the sweep of b4ab839da060). (1) 48 of the 49 reds are in tests/test_plugin_removal.py\; the 49th is a real defect with its own item, BUG_233. (2) The same sweep's removal matrix ran the removal tests one at a time, later the same evening in the same launchd environment: 68 passed, 0 red, 2 unfilled. (3) test_locked_config, test_absent_session and test_locked_pipeline also passed in a session worktree at ae65c0c: the first two alone under the shell's and a launchd-like environment, and all three with --cov and with -n 3. (4) The failing removal tests are consecutive in the matrix's order, nearly everything from test_locked_config onwards, while the earlier plug-ins passed\; that suggests something changed part way through the run, which is a guess. (5) The cause is unknown: the sweep record keeps test names only, not failure messages, so the message is lost.; Cause found and proven (2026-12-24): tests/test_oracle_composition.py::test_without_its_line_doctor_says_nothing_of_the_library took a line out of cli_main._ORACLE_FEATURES with monkeypatch.delitem, whose undo puts it back at the end\; the order then differs from a fresh interpreter's, so every removal test later in the same xdist worker fails (one worker's block of 48). Red with that test and tests/test_plugin_removal.py::test_locked_config in one process (-p no:xdist). The fix, a dict of its own in that test, lands with session eeb83b31\; no product code is at fault. The 49th red is BUG_233.; The fix landed on main with 6ad6aad (2026-12-25). Owed: a nightly sweep with the removal tests green, then the transition.
    :affects: COMP_CORE_GUIDELINES
 
    The 2026-12-24 sweep ran `commands.coverage`: 28298 executed, 49 failing. 49 tests failed that were not red at the last sweep, more than the 20 the sweep re-runs one by one, so this one item stands for all of them: the run looks systemic (a broken build, a fixture, an environment leak) rather than many independent defects.
@@ -467,12 +467,12 @@ Bugs from BUG_213
 
 .. bug:: A question of an agent cannot be answered by tapping, in the conversation or on today's page
    :id: BUG_236
-   :status: filed
+   :status: reproduced
    :severity: high
    :priority: high
    :area: oracle/panel,core/rules,hosts/claude_code
    :affects: COMP_ORACLE_PANEL,COMP_CORE_RULES,COMP_HOSTS_CLAUDE_CODE,COMP_CLI_QUESTION_DESK
-   :residue: The question the user owes an answer to (asked on 2026-12-25 as 11a09c32f5ee, taken back so that finished work could land): How should an agent's question reach you from now on? 1 (recommended): the dialog in the conversation and Oracle, both at once\; the first answer counts and closes the other\; the agent stands still while the dialog is open. 2: only Oracle, with a button that opens it\; the agent goes on meanwhile. 3: only the dialog, as before 2026-12-24. An answer given meanwhile is noted here.
+   :residue: The question the user owes an answer to (asked on 2026-12-25 as 11a09c32f5ee, taken back so that finished work could land): How should an agent's question reach you from now on? 1 (recommended): the dialog in the conversation and Oracle, both at once\; the first answer counts and closes the other\; the agent stands still while the dialog is open. 2: only Oracle, with a button that opens it\; the agent goes on meanwhile. 3: only the dialog, as before 2026-12-24. An answer given meanwhile is noted here.; Landing 1 is in (07816b1, repro proof 1a8b784): today's page opens each filed question in the app, and the dialog is refused only where an alert reaches the user. Still owed: a look on the user's phone over HTTPS (turn alerts on, get a notice, tap through to the question). The bug stays open for landing 2, the question above.
 
    **Symptom:** The user cannot answer an agent's question by tapping, neither in its conversation nor on the page they open. Reported by the user on 2026-12-25: "Claude Code cannot ask me interactive questions, and it says that it's blocked by tool, and I don't see a proper question in Oracle, so I have to just write the answers each time."
 
@@ -487,3 +487,10 @@ Bugs from BUG_213
    **Affected:** :need:`COMP_ORACLE_PANEL`, :need:`COMP_CORE_RULES`, :need:`COMP_HOSTS_CLAUDE_CODE`, :need:`COMP_CLI_QUESTION_DESK`
 
    **Since:** the first landing of :need:`IDEA_097`, 2026-12-24 (:need:`DEC_ADR_045_D18`).
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'Repro proof: tests/test_bug_236_237_reaching_the_user.py, red before the fix'
+        forced: false
+        evidence: 1a8b7841e5c4a64d04ad572ac4a26940f7cda8bd

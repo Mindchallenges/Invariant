@@ -452,6 +452,8 @@ asked.
      each choice's label, kind and, for an always, its rule as worded. A
      tab with Claude's input box and no prompt is no prompt; any other view
      is ``Unreadable``.
+     *Amended 2026-12-25 by* :need:`DEC_ADR_045_I15B`: with no open call the tab is read all the same, and where
+     nobody could look nothing is said of the prompt.
 
 .. dec:: A permission choice opens a confirm sheet whose nonce binds the choice; the answer is due at once
    :id: DEC_ADR_029_D50

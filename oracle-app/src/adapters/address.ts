@@ -19,6 +19,15 @@ export function createAddress(): Address & { became(query: string): void } {
   };
 }
 
+/** The path the browser stands at below `base`, and its query. */
+export function placeUnder(base: string): { readonly path: string; readonly query: Readonly<Record<string, string>> } {
+  const { pathname, search } = window.location;
+  return {
+    path: pathname.startsWith(base) ? pathname.slice(base.length) : pathname,
+    query: Object.fromEntries(new URLSearchParams(search)),
+  };
+}
+
 const textOf = (query: Readonly<Record<string, string>>) => `?${new URLSearchParams(query).toString()}`;
 
 /** The browser's own history. The router hears of a step from the browser, and loads nothing. */

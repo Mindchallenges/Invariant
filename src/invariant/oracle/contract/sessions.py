@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from .core import Feature, Route
+from .tasks import GET_TASK, Step
 
 #: How a sending stands, as the Mac's own talk path names it.
 State = Literal["held", "queued", "due", "typed", "delivered", "not_confirmed", "refused",
@@ -41,8 +42,8 @@ class Turn:
 
 @dataclass(frozen=True)
 class Choice:
-    """One way to answer. ``more`` is what it leads to or, on a permission, the
-    choice in the prompt's own words, or null."""
+    """One way to answer. ``more`` is what it leads to or, on a permission, what
+    it allows beyond this once, or null."""
 
     number: int
     says: str
@@ -65,12 +66,14 @@ class Asks:
 class Prompt:
     """What the agent waits for: an answer to its questions, or a permission.
 
-    A permission has ``line``, exactly what it is asked for, and ``choices``;
-    a question has ``questions``, all answered in one sending.
+    A permission has ``line``, what the Mac names of what it is asked for, and
+    ``choices``; a question has ``questions``, all answered in one sending.
+    ``short`` are the words of the row its answers fold to.
     """
 
     kind: Literal["question", "permission"]
     says: str
+    short: str
     line: str | None
     choices: tuple[Choice, ...]
     questions: tuple[Asks, ...]
@@ -101,16 +104,21 @@ class Command:
 class Sent:
     """What was sent from this device, and what became of it.
 
-    Its text is not here: the Mac keeps none. ``until`` is when it can no
-    longer be undone, or null. ``back`` are the words of the button that takes
-    it back, or null, and ``again`` says that it may be sent anew.
+    ``of`` is the conversation it went to, where it is followed. ``text`` is what
+    is typed there, the Mac's own sentence of a choice with it, and stands in
+    the answer to the sending alone: the Mac keeps none, so a read has null.
+    ``until`` is when it can no longer be undone, or null. ``back`` are the
+    words of the button that takes it back, or null, and ``again`` says that it
+    may be sent anew.
     """
 
     id: str
+    of: str
     kind: Literal["message", "interrupt", "question", "permission"]
     state: State
     says: str
     tone: Literal["plain", "warn", "bad"]
+    text: str | None
     until: float | None
     back: str | None
     again: bool
@@ -126,6 +134,13 @@ class Conversation:
     with the key of the last turn. ``earlier`` is what to ask for what is
     further back, or null. ``unread`` says why the reading stops there, or
     null. ``task`` is the stop's key, or null where no task belongs to it.
+
+    ``says`` is the first line, ``short`` its few words for a head that is
+    folded, and ``tone`` whether it calls. ``answer`` is the way to what waits
+    for the user outside of the conversation, a sign-off or a question that was
+    filed, and stands right below the first line; else null. What is asked in
+    the conversation itself is ``asks``, answered here where ``may.answer`` is
+    true and only read where it is not.
     """
 
     of: str
@@ -135,6 +150,9 @@ class Conversation:
     tint: int
     title: str
     says: str
+    short: str
+    tone: Literal["plain", "warn", "bad"]
+    answer: Step | None
     turns: tuple[Turn, ...]
     joins: str | None
     mark: str
@@ -211,8 +229,9 @@ class Answering:
 class Asked:
     """What a tap on a permission's choice is about to do, before it is done.
 
-    ``line`` is exactly what is asked for. ``adds`` is the rule an "always"
-    adds and ``kept`` where that stands, both null for any other choice.
+    ``line`` is what the Mac names of what is asked for. ``adds`` is the rule an
+    "always" adds, in the prompt's words, and ``kept`` where that stands, both
+    null for any other choice.
     ``run`` are the button's words, and ``turn`` is for this choice alone.
     """
 
@@ -251,6 +270,7 @@ GET_CHOICE = Route("GET", "/conversation/choice", answer=Asked)
 POST_CHOICE = Route("POST", "/conversation/choice", answer=Sent, request=Choosing)
 POST_UNDO = Route("POST", "/conversation/undo", answer=Sent, request=Undoing)
 
+#: One schema file a plug-in, so the task's route stands here (``tasks``).
 FEATURE = Feature("sessions", "oracle-sessions", (
-    GET_CONVERSATION, GET_EARLIER, POST_SEND, POST_STOP, POST_ANSWER, GET_CHOICE, POST_CHOICE,
+    GET_TASK, GET_CONVERSATION, GET_EARLIER, POST_SEND, POST_STOP, POST_ANSWER, GET_CHOICE, POST_CHOICE,
     POST_UNDO))

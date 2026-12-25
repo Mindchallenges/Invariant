@@ -460,6 +460,18 @@ class TestTheInputBox:
         assert talk.input_box(boxed)[1] is False
         assert talk.input_box(f"{RULE}\n❯ \n{RULE}\n")[1] is True
 
+    @pytest.mark.parametrize("typed", ["1. the dates", "1. the dates\n  2. the names"])
+    def test_a_numbered_list_is_what_somebody_types_and_may_be_a_menu(self, typed):
+        shown = f"{RULE}\n❯ {typed}\n{RULE}\n"
+        # A message waits for it to go, as for any other draft on the Mac.
+        assert talk.input_box(shown)[1] is False
+        # Several numbered lines may be a menu too: they are no proof that nothing is asked.
+        assert talk.asks_nothing(shown) is ("\n" not in typed)
+
+    def test_only_a_known_box_proves_that_nothing_is_asked(self):
+        assert talk.asks_nothing(f"{RULE}\n❯ \n{RULE}\n") is True
+        assert talk.asks_nothing("$ ls\n") is False
+
     @pytest.mark.parametrize("screen", ["", "$ ls\nfile\n$ ", f"{RULE}\n> \n",
                                         "> no rule above\n" + RULE])
     def test_a_tab_without_a_known_box_is_none(self, screen):
@@ -978,7 +990,7 @@ class TestThePendingQuestion:
     def test_a_prompt_after_it_or_no_call_is_nothing_pending(self, tmp_path):
         assert talk.read_pending(write(tmp_path / "a.jsonl", [you("hi", 1),
                                                               claude("hello", second=2)])) is None
-        assert talk.read_pending(tmp_path / "none.jsonl") is None
+        assert isinstance(talk.read_pending(tmp_path / "none.jsonl"), Unreadable)
 
     def test_a_subagents_call_is_not_the_windows(self, tmp_path):
         path = write(tmp_path / "t.jsonl", [ask(HUE, isSidechain=True)])
@@ -1035,13 +1047,14 @@ class TestThePendingQuestion:
 
     def test_a_transcript_that_cannot_be_opened_is_nothing(self, tmp_path):
         (tmp_path / "dir.jsonl").mkdir()
-        assert talk.read_pending(tmp_path / "dir.jsonl") is None
+        assert isinstance(talk.read_pending(tmp_path / "dir.jsonl"), Unreadable)
 
     def test_the_window_finds_its_transcript_by_its_host_id(self, home):
         transcript(home, HOST, [ask(HUE)])
         assert ClaudeCodeTalk(home=home).pending(TalkHostLike(HOST, "ttys004")).id == "toolu_q1"
-        assert ClaudeCodeTalk(home=home).pending(TalkHostLike("../x", "ttys004")) is None
-        assert ClaudeCodeTalk(home=home).pending(TalkHostLike("nobody", "ttys004")) is None
+        for host in ("../x", "nobody"):         # nobody looked, so nothing is known of it
+            assert isinstance(ClaudeCodeTalk(home=home).pending(TalkHostLike(host, "ttys004")),
+                              Unreadable)
 
 
 class Pick:

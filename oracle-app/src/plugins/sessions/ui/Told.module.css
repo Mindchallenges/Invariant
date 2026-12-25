@@ -1,0 +1,13 @@
+.before {
+  background: var(--color-panel);
+  border-radius: var(--radius-card);
+  display: grid;
+  font-size: var(--type-row-most);
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  line-height: 1.5;
+  max-width: var(--page-width);
+  outline: none;
+  overflow-wrap: anywhere;
+  padding: var(--gap-wide);
+}

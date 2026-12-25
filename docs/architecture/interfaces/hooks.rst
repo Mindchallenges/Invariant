@@ -124,8 +124,8 @@ The hooks
        carry-over`. Since ADR-032 increment 2 the same is said of an edit
        adding or changing a `ruled` entry in the configured guidelines
        ruleset, in any checkout, or the catalogue it names, a `ruled`
-       inside a `retired` entry included (ruling 13), naming `invariant
-       guidelines except` and `invariant guidelines loosen`. Since ADR-037
+       inside a `retired` entry included (ruling 13), saying that the command
+       which gives a ruling writes it. Since ADR-037
        increment 2 (DEC_ADR_037_I2) it also denies an edit that changes the
        user config's `signing` block in any way (a signer added, changed or
        removed, wait_minutes too), naming `invariant guidelines signer add`,
@@ -137,6 +137,11 @@ The hooks
        read as YAML is denied only when it names rulings. A shell command
        writing the file is not screened, as for every edit rule; the
        terminal confirmation is what holds that route.
+
+       A denial, a question put to the human and a turn that may not end say, after
+       what each rule found, how it can be settled (DEC_ADR_044_I2): what follows if
+       it is let through, then two lines a way, its title with when it is right and
+       what to type.
 
        Since ADR-045 increment 17 it also denies an edit that loosens a
        locked setting, in every file a config level is read from: a

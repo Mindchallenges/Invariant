@@ -16,7 +16,7 @@ const confirm: Confirm = {
   expires: 1,
   technical: [],
 };
-const job: Job = { id: "j1", state: "running", ok: null, headline: "Pausing", line: "It runs.", why: null, output: "" };
+const job: Job = { id: "j1", state: "running", ok: null, headline: "Pausing", line: "It runs.", why: null, output: "", over: null };
 const done: Job = { ...job, state: "done", ok: true, headline: "Paused" };
 
 const CONFIRM = "GET /api/v1/confirm?key=billing%7Cpause";
@@ -48,7 +48,7 @@ describe("an action", () => {
     await clock.pass(1000);
     recorded[JOB] = answered(done);
     await clock.pass(1000);
-    expect([actions.state(), kept.read()]).toEqual([{ step: "done", job: done }, null]);
+    expect([actions.state(), kept.read()]).toEqual([{ step: "done", job: done, again: true }, null]);
     expect(steps).toEqual(["asking", "asked", "sending", "running", "running", "done"]);
   });
   it("carries a note into the question, and into the one asked again", async () => {
@@ -126,12 +126,24 @@ describe("an action", () => {
     actions.resume();
     expect(actions.state()).toEqual({ step: "running", job: null });
     await settled();
-    expect(actions.state()).toEqual({ step: "done", job: done });
+    expect(actions.state()).toEqual({ step: "done", job: done, again: false });
     actions.resume();
     recorded[JOB] = gone;
     await actions.askAgain();
     expect(actions.state()).toEqual({ step: "none" });
     make().actions.resume();
+  });
+  it("shows how an earlier one ended, which cannot be asked for again", async () => {
+    const { actions, recorded } = make({ [JOB]: answered(done) });
+    await actions.ask("billing|pause");
+    actions.look("j1");
+    expect(actions.state()).toEqual({ step: "running", job: null });
+    await settled();
+    expect(actions.state()).toEqual({ step: "done", job: done, again: false });
+    recorded[JOB] = gone;
+    actions.look("j1");
+    await settled();
+    expect(actions.state()).toEqual({ step: "stopped", why: { kind: "gone" } });
   });
   it("tells nobody who stopped watching", async () => {
     const { actions } = make();

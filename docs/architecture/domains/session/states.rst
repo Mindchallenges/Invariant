@@ -175,7 +175,8 @@ Invariants this domain enforces:
 |                                      | filed, not put with the     |         |
 |                                      | host's own tool, where a    |         |
 |                                      | paired device can show it   |         |
-|                                      | whole (ADR-045 D18)         |         |
+|                                      | whole and an alert reaches  |         |
+|                                      | one (ADR-045 D18, B236)     |         |
 +--------------------------------------+-----------------------------+---------+
 | ``questions.settled``                | A session merges with every | block   |
 |                                      | question it asked answered  |         |

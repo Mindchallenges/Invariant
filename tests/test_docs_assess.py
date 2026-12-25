@@ -445,7 +445,7 @@ class TestRuleAndCommand:
         assert not verdict.ok
         assert "4 gap(s)" in verdict.message
         assert "areas: pkg/beta" in verdict.detail
-        assert verdict.fixes == ("invariant docs assess",)
+        assert verdict.fixes == ("close each gap it names: invariant docs assess",)
 
     def test_the_rule_passes_clean_docs(self, toy):
         write_manifest(toy, {"docs": {"assess": {"checks": ["areas"], "areas": {"from": "declared", "declared": [{"path": "pkg/alpha"}]}}}})

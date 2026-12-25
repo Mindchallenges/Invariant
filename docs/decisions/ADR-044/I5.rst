@@ -1,0 +1,81 @@
+ADR-044: I5
+===========
+
+.. dec:: ADR-044 increment 5 as built, the engine's half: the gate cache carries the ways, a refusal is named by its title, and a choice becomes one message
+   :id: DEC_ADR_044_I5
+   :status: accepted
+   :part_of: DEC_ADR_044
+   :amends: DEC_ADR_044_D9
+   :affects: COMP_ORACLE_GATES, COMP_ORACLE_SESSIONREADS, COMP_ORACLE_TASKS, COMP_ORACLE_TASKSCREEN, COMP_ORACLE_TASKCARDS, COMP_ORACLE_CONVERSATIONS
+
+   Every item below is a *design reading*; none changes a ruling. The screen is
+   :need:`DEC_ADR_045_I14`'s, and how the task's feature is put together :need:`DEC_ADR_045_I14B`'s.
+
+   .. mermaid::
+
+      flowchart TD
+          REF["the refusal the task met: its checkpoints"] --> Q{"are they still asked, and answered now?"}
+          CACHE["the gate cache: what is owed, with the ways"] --> Q
+          Q -- "answered, and still owed" --> WAYS["the title, what it found, every way"]
+          Q -- "answered, and not owed any more" --> GONE["it stops nothing"]
+          Q -- "no answer: a turn is under way, it timed out" --> DECL["the title and the fix, from the declaration alone"]
+          WAYS --> TELL["the user picks a way"]
+          DECL --> TELL
+          TELL --> SAME{"does it still stop the task, with that way?"}
+          SAME -- "yes" --> SEND["one message, in the engine's words"]
+          SAME -- "no" --> LOOK["This has changed. Look again."]
+
+   *What the cache keeps.*
+
+   - ``GateReport`` gains ``choices``, ``Choices.to_dict()`` of each thing that stops the work, and ``asked``, the
+     checkpoints it put the question to. The ways come from the evaluation that is made anyway, by
+     ``PipelineDomain.ways_past``, over the same inert store: nothing is written, nothing is evaluated during a turn,
+     and no alert rests on it.
+   - One rule that holds several steps is one case, that of the first step.
+   - Two rules with one title get the section each stands in (``case.section``), so that the message can tell them
+     apart.
+
+   *What counts as stopping a task.*
+
+   - **A checkpoint stops a task once a step was refused for it,** or once its agent reported that it does not get
+     on. What the cache finds owed of any other task is what comes next on its route and not a stop: a task that has
+     just begun owes nearly every checkpoint.
+   - **An answer of now wins over the refusal.** A checkpoint that was asked again and is no longer owed stops nothing.
+     One the cache does not ask, a merge's own, stands as it was refused.
+   - **An answer that comes late counts.** Ten seconds are how long one is waited for, and not how long it may
+     take: before a landing the checkpoints of a large project take minutes, and that is when a task stands
+     still. The evaluation runs to its end in any case, so its answer is kept once it is there, unless the task
+     was asked about anew meanwhile. Until then the screen has the next point's.
+   - **Without an answer of now** (a turn is under way, it timed out, the task moved since) the refused checkpoints are
+     shown from their declarations: their title, what follows, and the ways that need no judging, which is the fix.
+     Nothing is said to be withheld, since nobody looked. What was found is null.
+
+   - **What an inspector wrote is a quotation,** "The inspection says: “…”", and only where it is in plain words, as an
+     agent's own note is. Else one sentence says that the rule was found not to hold, and the note stands under Technical
+     details: it names rules, files and states.
+
+   *The card.*
+
+   - Whatever card the task has gains the sentence "Stopped by “Open/closed”.", or "Stopped by “Open/closed” and 2
+     more." A checkpoint without a title is counted and never named by its id. While a sign-off of the task waits, that
+     sentence is left out: its own card says what is asked.
+
+   *The choice.*
+
+   - The app sends the rule and the way by their ids. ``tasks`` words them from the titles of the same facts the
+     screen was made of, and answers nothing where the rule does not stop the task any more, has no such way, or has it
+     at the Mac only. Then nothing is sent: "This has changed. Look again."
+   - The message is D9's in the words of :ref:`ruling 37 <adr-045-ruling-37>`: "About “Open/closed”: I choose “Give
+     this file a standing pass”. Do it now. If it needs my signature, ask for my sign-off and wait. Take no other way
+     past this rule." What the user added follows in a paragraph of its own.
+   - One tap is one sending of ``Talker``'s, with its Undo, its receipt and its audit line, all unchanged.
+   - **Where nothing can be written** each way that is open carries what to say instead: its line, with the task's id in
+     it so that it does the same wherever it is typed, or for the fix the board's sentence. The screen has no button then.
+     "Fix what stops the landing." is said where a landing was refused; else "Fix what stops the next step.", or, where nobody
+     knows which step it was, "Fix what stopped your last step."
+   - **A way that covers several files or lines says so** (:need:`DEC_ADR_045_I13B`): "Give each of these files a standing
+     pass", in the terminal, in the message and here alike, since its commands are one for each. A request for one of
+     them keeps the words for one.
+
+   **Patterns.** None new: a case, its ways and what the cache keeps are values
+   (``patterns.rst#domain.value-object``).

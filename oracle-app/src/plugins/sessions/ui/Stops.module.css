@@ -1,0 +1,40 @@
+.stop {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.over {
+  color: var(--color-dim);
+  font-size: var(--type-row-least);
+}
+
+.title {
+  font-size: var(--type-line-name);
+  font-weight: var(--weight-800);
+  line-height: 1.2;
+}
+
+.more {
+  color: var(--color-dim);
+  font-size: var(--type-row-least);
+}
+
+.reply {
+  align-items: center;
+  border-top: thin solid var(--color-rule);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap) var(--gap-wide);
+  padding-top: var(--gap-wide);
+}
+
+.plain {
+  color: var(--color-ink);
+}
+
+.bad {
+  color: var(--color-bad);
+}

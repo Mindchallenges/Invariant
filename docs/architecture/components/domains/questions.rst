@@ -11,7 +11,8 @@
    ``Questions`` has one method a step: ``file``, ``reply`` and ``withdraw`` are the
    agent's; ``answer``, ``ask_back``, ``put_off`` and ``attach`` the user's; ``wait`` and
    ``read`` bring the answer; ``close_for`` ends what a task asked that is over; ``due``
-   names what is owed each tick (``Duty``) and ``settle`` keeps that it was done; ``seen``
+   names what is owed each tick (``Duty``) and ``settle`` keeps that it was done, or that this
+   Mac alone showed it and a device is still owed it (:need:`DEC_ADR_045_B237`); ``seen``
    notes that a phone has the question open, and ``sweep`` clears away what a filing that was
    killed and such notes left behind. When a question may be asked aloud is decided in ``due``
    (:need:`DEC_ADR_045_I11`): it is told since when an agent's turn is over, and knows from

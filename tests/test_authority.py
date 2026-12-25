@@ -410,42 +410,36 @@ class TestAcknowledgeAdviceRoutesSomewhereThatCanHelp:
     transition to force. Worse than saying "there is no override for this".
     """
 
-    def _refusal(self, m, rule_id) -> str:
+    def _refusal(self, m, rule_id, *, base=None, state=None) -> str:
         sessions = SessionDomain(m)
-        session = sessions.start("task")
+        session = sessions.start("task", base=base)
         pipelines = PipelineDomain(m, sessions.store)
         pipelines.start(session.id)
+        if state is not None:
+            pipelines.advance(session.id, state, force=True, reason="r")
         with pytest.raises(UsageError) as exc:
-            pipelines.acknowledge(session.id, rule_id, "because")
+            pipelines.acknowledge(session.id, rule_id, "because",
+                                  session=session.to_dict() if base else None)
         return str(exc.value)
 
-    def test_a_hook_rule_is_pointed_at_the_override_command(self, m):
-        """It fires on a tool call. There is no transition to force."""
-        text = self._refusal(m, "session.isolated_before_edit")
-        assert "invariant override session.isolated_before_edit" in text
-        assert "pipeline advance" not in text
+    def test_a_gate_nothing_stops_says_where_the_ways_are(self, m):
+        """DEC_ADR_044_I2: a rule that fires on a tool call has no call to judge
+        here. Its refusal shows what can pass it, an override among it
+        (``test_adr_044_engine_gates``); no transition is named to be forced."""
+        for rule in ("session.isolated_before_edit", "item.bug_reproduced_before_fix"):
+            text = self._refusal(m, rule)
+            assert "nothing stops it now. What it refuses shows every way past it." in text
+            assert "pipeline advance" not in text and "invariant override" not in text
 
-    def test_a_transition_gate_still_points_at_advance_force(self, m):
+    def test_a_transition_gate_points_at_the_step_it_holds(self, m, monkeypatch):
         """`test.all_pass` gates three states of `tdd` and fires at no hook."""
-        text = self._refusal(m, "test.all_pass")
-        assert "pipeline advance" in text
+        monkeypatch.chdir(m.root)
+        (m.root / "app.py").write_text("print(1)\n", encoding="utf-8")
+        subprocess.run(["git", "add", "-A"], cwd=m.root, check=True)
+        text = self._refusal(m, "test.all_pass", base="master", state="green")
+        assert "“The tests must pass” (test.all_pass) stops this step." in text
+        assert "invariant pipeline advance refactor --force --reason" in text
         assert "invariant override" not in text
-
-    def test_a_rule_that_is_both_names_both_routes(self, m):
-        """`privacy.clean` screens an edit AND gates `reviewing`'s exit."""
-        text = self._refusal(m, "privacy.clean")
-        assert "invariant override privacy.clean" in text
-        assert "pipeline advance" in text
-
-    def test_a_rule_neither_route_reaches_says_so(self, m):
-        """`item.bug_reproduced_before_fix` gates the BUG machine, fires at no
-        hook, and gates no state of any pipeline. The old advice named a
-        `pipeline advance` that cannot reach it. Saying there is no route from
-        here beats naming a wrong one.
-        """
-        text = self._refusal(m, "item.bug_reproduced_before_fix")
-        assert "Nothing can override it here" in text
-        assert "pipeline advance" not in text
 
     def test_a_guideline_gate_that_can_judge_nothing_says_so(self, tmp_path, monkeypatch):
         """DEC_ADR_044_I1: its ways are those of the rule that stops it, and

@@ -388,7 +388,7 @@ describe("making a passkey here", () => {
     expect(said).toContain("Ada’s iPad");
     expect(said).toContain("Open Oracle on a device that already signs as Ada and tap “Approve with my passkey”.");
     expect(said).toContain("No other device at hand? The Mac can approve it too.");
-    expect(sheet().getByText(TABLET.line).tagName).toBe("CODE");
+    expect(sheet().getByText((_, one) => one?.tagName === "CODE" && one.textContent === TABLET.line)).toBeTruthy();
     expect(said).toContain("If nobody approves it, it signs nothing.");
     expect(document.activeElement?.textContent).toContain("This device has its passkey.");
     await press(sheet().getByRole("button", { name: "Done" }));

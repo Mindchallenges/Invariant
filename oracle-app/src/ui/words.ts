@@ -24,13 +24,24 @@ export const WORDS = {
   loadAgain: "Load it again",
   technical: "Technical details",
   careful: "Be careful.",
+  /** What an action wants to know first, by the name the engine has for it. */
+  notes: { reason: { label: "Why is it done?", hint: "One sentence. It is kept with the task." } },
+  note: { label: "Say why", hint: "One sentence." },
+  goOn: "Go on",
+  calling: { says: "Something else asks for you", open: "Look at it", notNow: "Not now" },
   lettersLeft: (count: number) => (count === 1 ? "1 letter left" : `${count} letters left`),
   action: {
     title: "One moment",
     asking: "Asking the Mac what this would do.",
     ends: "It closes or deletes:",
     running: "It is under way on the Mac. You can close this, it goes on by itself.",
-    output: "Show all it said",
+    output: "Show the full output",
+    exact: "Exact command and folder",
+    nothingYet: "Nothing happens unless you confirm it.",
+    stands: (left: string) => `It can be confirmed for ${left}.`,
+    over: "It can no longer be confirmed.",
+    goBack: "Go back",
+    tryAgain: "Try again",
     notDone: "It was not done",
     notKnown: "It is not known how it ended",
     askAgain: "Look again",
@@ -150,6 +161,13 @@ export function wordsOfAgo({ count, unit }: Ago): string {
   if (unit === "now") return "just now";
   return `${count} ${unit}${count === 1 ? "" : "s"} ago`;
 }
+
+/** How long something is still good for, from how long ago now will be then. */
+export const wordsOfLeft = ({ count, unit }: Ago): string =>
+  unit === "now" ? "less than a minute" : `${count} ${unit}${count === 1 ? "" : "s"}`;
+
+export const wordsOfNote = (name: string): { readonly label: string; readonly hint: string } =>
+  name === "reason" ? WORDS.notes.reason : WORDS.note;
 
 export function wordsOfFault(fault: DrawingFault): string {
   switch (fault) {

@@ -545,6 +545,23 @@ def plan_loosen(
     return _plan(own_level(manifest), edits)
 
 
+def check_lowering_refusal(manifest, check: str) -> routes.Refusal | None:
+    """Why the check ``check`` cannot be made to warn in this project, or ``None``
+    (ADR-044 D4). Whether it is worth it is the user's; that it asks them is the
+    command's."""
+    held = manifest.floored().get(check)
+    if held is not None:
+        return routes.Refusal(
+            held, f"{check} cannot be set below block here, and no ruling lowers it "
+            f"(ADR-018 ruling 19, ADR-021 ruling 1)")
+    try:
+        own_level(manifest)
+    except ManifestError as exc:
+        return routes.Refusal(
+            "This project keeps no settings of its own, so there is nowhere to write it.", str(exc))
+    return None
+
+
 def _rule_edit(manifest, key: str, to: str | None) -> list:
     from .rules import get_rule
     from .steps import step_name
@@ -562,10 +579,10 @@ def _rule_edit(manifest, key: str, to: str | None) -> list:
     if to is None:
         raise RulingRefused(f"--to must name the level {key} is loosened to")
     level = Level.parse(to)
-    if key in manifest.floored():
+    refused = check_lowering_refusal(manifest, key)
+    if refused is not None:
         raise RulingRefused(
-            f"{key} cannot be set below block here, and no ruling lowers it "
-            f"(ADR-018 ruling 19, ADR-021 ruling 1). To pass one change, use "
+            f"{refused.text}. To pass one change, use "
             f"'{routes.ONCE}', 'pipeline advance --force --reason' or "
             f"'invariant standdown'."
         )

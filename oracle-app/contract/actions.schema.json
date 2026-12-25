@@ -119,7 +119,7 @@
     },
     "Job": {
       "additionalProperties": false,
-      "description": "An action that runs or ran. ``ok`` is null until it is done, and ``why`` is the reason of a failure, or null.",
+      "description": "An action that runs or ran. ``ok`` is null until it is done, and ``why`` is the reason of a failure, or null. ``over`` says whose it is, \"Billing, Invoice export\", and is null where it is about no task.",
       "properties": {
         "headline": {
           "type": "string"
@@ -142,6 +142,16 @@
         },
         "output": {
           "type": "string"
+        },
+        "over": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "state": {
           "enum": [
@@ -168,7 +178,8 @@
         "headline",
         "line",
         "why",
-        "output"
+        "output",
+        "over"
       ],
       "type": "object"
     }

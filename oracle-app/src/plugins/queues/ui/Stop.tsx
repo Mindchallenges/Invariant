@@ -1,10 +1,8 @@
-import { classes } from "../../../sdk";
+import { Mark, type Rail, classes } from "../../../sdk";
 import type { End, Stop as StopRead } from "../entities/contract";
 import type { Side } from "../entities/geometry";
 import { LOOKS } from "../entities/marks";
-import type { Rail } from "../entities/rails";
 import type { LineState } from "../use-cases/lines";
-import { Mark } from "./Mark";
 import type { Cells } from "./cells";
 import styles from "./Stop.module.css";
 import { WORDS } from "./words";

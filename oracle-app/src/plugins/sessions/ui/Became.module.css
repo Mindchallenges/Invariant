@@ -1,0 +1,11 @@
+.stands {
+  font-weight: var(--weight-700);
+}
+
+.warn {
+  color: var(--color-warn);
+}
+
+.bad {
+  color: var(--color-bad);
+}

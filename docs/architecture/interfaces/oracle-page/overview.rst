@@ -117,7 +117,11 @@ about push, so a Mac that cannot send them says why, with no pill.
   (92 px, secondary). A row with nothing to run shows only Details, full
   width. A row waiting for input gets "Reply…" (ADR-029 increment 3) and one
   waiting on a question the page read gets "Answer…" (increment 5), which
-  open its conversation at the prompt (ADR-029 D10). A row waiting on a
+  open its conversation at the prompt (ADR-029 D10). One waiting on filed
+  questions says what they ask and gets an "Answer…" for each of the first
+  three, which opens it in the app (:need:`DEC_ADR_045_B236`); where it waits on a
+  prompt in its window too, the note says both and that button is
+  "Conversation". A row waiting on a
   permission prompt, or on a question that cannot be read, shows no
   buttons, and the whole card opens the detail view (ADR-009 D8) until
   increment 6.

@@ -1028,7 +1028,7 @@ class TestPublishingIsOptInThroughTheCli:
         message = captured.err + captured.out
         assert "session.push_enabled" in message
         assert "not part of this project's session lifecycle" in message
-        assert "session.push: true" in message
+        assert "invariant config set session.push true" in message
         assert "invariant session teardown" in message
 
     def test_the_refusal_does_not_depend_on_the_barrier_verdict(self, project, capsys):

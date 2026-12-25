@@ -15,6 +15,8 @@ from .shared import Action, Card, Count, Detail
 
 StopKind = Literal["asks", "reopening", "stuck", "running", "quiet", "never", "held", "waits",
                    "offer", "ready", "failed", "finished"]
+#: What a tap on a stop shows: its sheet, or its task's own screen.
+StopOpens = Literal["sheet", "task"]
 
 
 @dataclass(frozen=True)
@@ -23,7 +25,8 @@ class Stop:
 
     ``key`` names the task and never its state, so it stays through a move and
     the task's own end; nobody takes it apart. ``count`` is 1, or how many
-    tasks it folds. ``says`` is how it stands.
+    tasks it folds. ``says`` is how it stands. ``opens`` is ``task`` for one that
+    has a conversation, whose screen ``/task`` answers for under the same key.
     """
 
     key: str
@@ -31,6 +34,7 @@ class Stop:
     count: int
     title: str
     says: str
+    opens: StopOpens
 
 
 @dataclass(frozen=True)
@@ -106,7 +110,9 @@ class Stops:
 @dataclass(frozen=True)
 class StopSheet:
     """One stop, tapped: how it stands, what that means and what happens if
-    nothing is done, then what may be done, the first of it as the main button."""
+    nothing is done, then what may be done, the first of it as the main button.
+
+    ``opens`` turns ``task`` when it gets its conversation while the sheet is open."""
 
     key: str
     kind: StopKind
@@ -119,6 +125,7 @@ class StopSheet:
     actions: tuple[Action, ...]
     facts: tuple[Detail, ...]
     technical: tuple[Detail, ...]
+    opens: StopOpens
 
 
 GET_LINES = Route("GET", "/lines", answer=Lines)

@@ -296,7 +296,7 @@ class TestTheHook:
                       "config.rulings_by_user")
         assert judged.blocks
         assert "ruled" in judged.verdict.message
-        assert any("invariant guidelines except" in fix for fix in judged.verdict.fixes)
+        assert "the command that gives the ruling asks the user" in judged.verdict.fixes[0]
 
     def test_an_edit_writing_no_ruled_entry_passes(self, repo):
         path = repo / RULESET_REL

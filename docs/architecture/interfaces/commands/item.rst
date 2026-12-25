@@ -98,6 +98,10 @@ build recorded, does not hold, or when no build is recorded at all:
 ``items.decisions_linked``. While the project migrates the write goes through
 and the verdict is printed on stderr as a warning. ``item transition --force --reason`` passes it, the recorded route.
 
+An item command a gate refuses prints the ways past it after the verdict, as ``pipeline advance``
+does, and with ``--json`` answers ``{advanced: false, gates}`` with ``choices`` on each
+(:need:`DEC_ADR_044_I2`).
+
 ``item show`` prints the history, one row per line, with its reason, ``forced``,
 the ruling and the evidence commit (on a row that names a commit with no
 ruling too, IDEA_052), and marks a row recorded on a ruling

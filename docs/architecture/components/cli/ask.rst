@@ -27,6 +27,8 @@ Asking the user: the plug-in ``ask`` and its desk
    is, which settings a project has or what counts as typed by a person. ``HeardInWindow``
    answers from the prompt hook's record (``patterns.rst#gof.strategy``);
    ``shown_on_the_page`` says whether a paired device can open a question whole: one is
-   paired, and the built app has the plug-in.
+   paired, and the built app has the plug-in. ``filed_questions`` lists what each session
+   waits on for today's page, each with its address in the app, or none where the served app
+   has no such screen (:need:`DEC_ADR_045_B236`).
 
    **Never does:** decide what a step may do.

@@ -1,0 +1,12 @@
+.whole {
+  display: grid;
+  gap: calc(var(--gap-wide) * 1.5);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.facts {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+  line-height: 1.45;
+  list-style: none;
+}

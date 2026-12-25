@@ -484,6 +484,17 @@ def _session(id="s-1", project="/work/billing") -> Session:
                    False, 0, 0)
 
 
+def test_a_tasks_screen_has_the_way_to_its_question(phone, asked):
+    steps = contribution(phone.page).steps
+    (step,) = steps(_session(), phone.now_reads)
+    assert (step.title, step.says) == ("Answer its question", asked.question)
+    assert (step.action.words, step.action.opens.to) == ("Open the question", "question")
+    assert step.action.opens.query == {"id": asked.id}
+    assert list(steps(_session("s-2"), phone.now_reads)) == []
+    phone.answer(asked, choices=[1])
+    assert list(steps(_session(), phone.now_reads)) == []
+
+
 def test_a_stop_opens_its_question(phone, asked):
     actions = contribution(phone.page).actions
     task = Task("/work/billing", "Q1", None, "Draw", "Draw", "started", session="s-1")

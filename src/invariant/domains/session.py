@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from ..core import doclock, git, storemigrate
+from ..core import blocked, doclock, git, routes, storemigrate
 from ..core import plan as plan_reader
 from ..core import steps as steps_reader
 from ..core.errors import (
@@ -37,9 +37,11 @@ from ..core.errors import (
 from ..core.fsm import Machine
 from ..core.machines import ABANDON_ROLE, load_session_machine
 from ..core.manifest import MANIFEST_RELPATH, manifest_tracking
+from ..core.routes import Choices, Step
 from ..core.rules import (
     Evaluated,
     RuleContext,
+    check_override_refusal,
     evaluate,
     get_rule,
     guideline_gate_of,
@@ -445,6 +447,16 @@ class Session(PreservesUnknownKeys):
         """
         landing = self.landing
         return landing if isinstance(landing, dict) and landing.get("exit") else None
+
+
+#: The command that takes a session into a state, where one does more than write it.
+_STEP_INTO = {"reviewed": routes.REVIEWING, "merged": routes.MERGING, "pushed": routes.PUSHING,
+              "isolated": routes.HELD, "torn_down": routes.HELD}
+
+
+def step_into(target: str) -> Step:
+    """The step of a session's own into ``target``, and what pushes it through."""
+    return _STEP_INTO.get(target) or routes.task_moves_to(target)
 
 
 class SessionDomain:
@@ -1759,6 +1771,9 @@ class SessionDomain:
                 "reason is indistinguishable from the gate never having run, "
                 "which is the thing this library exists to remove."
             )
+        refused = check_override_refusal(rule_id)
+        if refused is not None:
+            raise UsageError(refused.text)
         seen = self.require(session_id)
         if get_rule(rule_id) is None:
             # The same loudness `core.rules.evaluate` already applies to a gate
@@ -3084,11 +3099,18 @@ class SessionDomain:
         # exist to protect the merge, and this is the edge that never reaches
         # it — holding it to them makes finishing the precondition of stopping
         # (BUG_037).
+        gate_ids = self._gate_ids(session.state, target)
+        if not gate_ids:
+            return []
+        return evaluate(gate_ids, self._gate_context(session, target, cwd, extra))
+
+    def _gate_ids(self, state: str, target: str) -> list[str]:
+        """The gates between two states, each once; :meth:`pending_gates` says which."""
         try:
             abandoning = ABANDON_ROLE in self.machine.state(target).roles
         except UsageError:
             abandoning = False
-        sources = [] if abandoning else [(session.state, "exit_gates")]
+        sources = [] if abandoning else [(state, "exit_gates")]
 
         gate_ids: list[str] = []
         for state_id, which in [*sources, (target, "entry_gates")]:
@@ -3097,11 +3119,14 @@ class SessionDomain:
             except UsageError:
                 continue
             gate_ids += [g for g in declared if g not in gate_ids]
-        if not gate_ids:
-            return []
+        return gate_ids
+
+    def _gate_context(
+        self, session: Session, target: str, cwd: Path | None, extra: dict | None = None
+    ) -> RuleContext:
         merged_extra = dict(_GATE_EXTRA_BY_TARGET.get(target, {}))
         merged_extra.update(extra or {})
-        ctx = RuleContext(
+        return RuleContext(
             manifest=self.manifest,
             cwd=Path(cwd or Path.cwd()),
             session=session.to_dict(),
@@ -3111,7 +3136,22 @@ class SessionDomain:
             setting_facts=self.setting_facts,
             mac_settings=self.mac_settings,
         )
-        return evaluate(gate_ids, ctx)
+
+    # -- the ways past a block (ADR-044 I2) ----------------------------
+
+    def ways_past(
+        self, session: Session, verdicts: Sequence[Evaluated], target: str,
+        cwd: Path | None = None, step: Step | None = None,
+    ) -> tuple[Choices, ...]:
+        """The ways past what refused the step into ``target``, one answer a rule.
+        ``step`` is what was refused where it is another than that step's own command."""
+        at = step if step is not None else step_into(target)
+        return blocked.choices(self._gate_context(session, target, cwd), verdicts, lambda gate: at)
+
+    def step_held(self, session: Session, gate: str) -> Step | None:
+        """The first step from here that ``gate`` holds, or ``None``."""
+        return next((step_into(target) for target in self.machine.next_states(session.state)
+                     if gate in self._gate_ids(session.state, target)), None)
 
     def _advance(
         self,

@@ -631,7 +631,7 @@ class TestFullRunDetection:
         assert not result.verdict.ok
         assert "whole-suite" in result.verdict.message
         assert any("--selector" in fix for fix in result.verdict.fixes)
-        assert any("invariant override sweep.no_full_run" in fix for fix in result.verdict.fixes)
+        assert not any("override" in fix for fix in result.verdict.fixes)
 
     def test_the_cli_whole_scheme_run_is_caught(self, ctx_factory):
         result = detect(detect_ctx(ctx_factory, extra={"full_run": "coverage"}))

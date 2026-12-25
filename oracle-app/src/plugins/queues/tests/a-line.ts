@@ -16,6 +16,7 @@ export const stop = (id: string, kind: Stop["kind"] = "finished", more: Partial<
   count: 1,
   title: `Task ${id}`,
   says: kind,
+  opens: "sheet",
   ...more,
 });
 
@@ -88,6 +89,7 @@ export const sheet = (more: Partial<StopSheet> = {}): StopSheet => ({
   actions: [],
   facts: [],
   technical: [],
+  opens: "sheet",
   ...more,
 });
 

@@ -3,7 +3,8 @@
 ``RemoteActions`` (``oracle/webactions``) asks, confirms, runs and records an
 action for both pages; its answers are today's page's documents. This module
 turns them into the contract's values, and says in the app's own words what
-that page says in its own (``oracle/deedwords``, ruling 37). What it has no plain sentence for is
+that page says in its own (``oracle/deedwords`` for the chain's actions, ``oracle/stepwords``
+for a recommended step, ruling 37). What it has no plain sentence for is
 not shown to the user as it came: a refusal that names an entry or a command
 goes under the technical details, and the sentence says what is true of all of
 them. These are pure functions, an Adapter (``patterns.rst#gof.adapter``)
@@ -21,13 +22,17 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
 from ..core.plainwords import plain
-from . import deedwords
+from . import deedwords, stepwords
+from .attach import ATTACH
 from .chainview import parse_key
 from .contract.actions import FEATURE, GET_CONFIRM, GET_JOB, POST_ACT, Confirm, Job
 from .contract.shared import Detail
+from .contract.tasks import Happened
 from .routes import Answer, Call, Data, Endpoint, Refused, RouteGroup
 
 if TYPE_CHECKING:
+    from .devices import Device
+    from .reads import Reads
     from .webactions import RemoteActions
 
 NOT_NOW = "This cannot be done now"
@@ -72,19 +77,43 @@ def confirm(key: str, body: Mapping[str, Any], now: float) -> Confirm:
                    tuple(Detail(name, value) for name, value in named if value))
 
 
-def job(body: Mapping[str, Any]) -> Job:
+def _step(body: Mapping[str, Any]) -> stepwords.Step | None:
+    """The recommended step, or Open in Terminal, that a job ran; ``None`` for any other,
+    which its action's own words tell."""
+    return stepwords.of(body["argv"]) if body.get("action") in (None, ATTACH) else None
+
+
+def job(body: Mapping[str, Any], over: str | None = None) -> Job:
     """A job of ``RemoteActions``: what it did, and why it did not. What the command
-    printed stands beside it whole, so no word of a command is in the sentences."""
-    words, over, ok = body["words"], body["state"] == "done", body["ok"]
-    headline = (deedwords.UNDER_WAY if not over else words["headline"] if ok
-                else deedwords.FAILED)
-    action = body.get("action")
-    line = (deedwords.outcome(words.get("outcome"))
-            or (deedwords.DONE.get(action or "") if over and ok else None)
-            or deedwords.deed(action) or deedwords.typeset(words.get("line") or ""))
-    return Job(body["id"], body["state"], ok, headline, line,
-               deedwords.why(words.get("why") or "") if over and not ok else None,
-               body.get("output") or "")
+    printed stands beside it whole, so no word of a command is in the sentences.
+    ``over`` is whose it was."""
+    words, ended, ok = body["words"], body["state"] == "done", body["ok"]
+    why = deedwords.why(words.get("why") or "") if ended and not ok else None
+    step, action = _step(body), body.get("action")
+    if step is not None:
+        headline, line = ((deedwords.UNDER_WAY, step.run) if not ended
+                          else (step.headline, step.done) if ok else (step.failed, step.failure))
+    else:
+        headline = (deedwords.UNDER_WAY if not ended else words["headline"] if ok
+                    else deedwords.FAILED)
+        line = (deedwords.outcome(words.get("outcome"))
+                or (deedwords.DONE.get(action or "") if ended and ok else None)
+                or deedwords.deed(action) or deedwords.typeset(words.get("line") or ""))
+    return Job(body["id"], body["state"], ok, headline, line, why, body.get("output") or "", over)
+
+
+def ran(remote: RemoteActions, device: Device, key: str) -> tuple[Happened, ...]:
+    """What ``device`` ran on the row ``key``, as a task's screen tells it, each found again
+    by its job for as long as that is remembered."""
+    found = []
+    for body in remote.recent(device):
+        step = _step(body) if body["row"] == key else None
+        if step is not None:
+            found.append(Happened(
+                f"{step.title}: {deedwords.UNDER_WAY[0].lower()}{deedwords.UNDER_WAY[1:]}"
+                if body["state"] != "done" else step.ran[0 if body["ok"] else 1],
+                float(body["started"]), body["id"]))
+    return tuple(found)
 
 
 def dropping(groups: Iterable[RouteGroup], drop: Callable[[], None]) -> tuple[RouteGroup, ...]:
@@ -107,20 +136,28 @@ def dropping(groups: Iterable[RouteGroup], drop: Callable[[], None]) -> tuple[Ro
                  for group in groups)
 
 
-def group(remote: RemoteActions, drop: Callable[[], None] = lambda: None) -> RouteGroup:
+def group(remote: RemoteActions, drop: Callable[[], None] = lambda: None,
+          reads: Callable[[], Reads] | None = None) -> RouteGroup:
     """The host's own routes, since every feature's actions are confirmed here.
     ``drop`` lets go of what the app's reads kept once an action has ended: the
-    app looks at the line in the same moment as it hears of the end."""
+    app looks at the line in the same moment as it hears of the end. ``reads`` say
+    whose an action was."""
+    def over(row: str) -> str | None:
+        """A job's project and task, "Billing, Round the sums", while it is there."""
+        return next((f"{project.name}, {session.title}" for project in reads().projects
+                     for session in project.sessions if session.key == row),
+                    None) if reads is not None else None
+
     def ask(call: Call) -> Answer:
         key = call.query.get("key", "")
-        shown = remote.confirm(call.device, key, call.query.get("note", ""))
+        shown = remote.confirm(call.device, key, call.query.get("note", ""), stepwords.WORDING)
         return Data(confirm(key, shown.body, call.clock()))
 
     def act(call: Call) -> Answer:
         done = remote.act(call.device, call.request.key, call.request.nonce)
         if done.status != HTTPStatus.ACCEPTED:
             return Refused(done.status, refusal(done.body))
-        return Data(job(done.body["job"]))
+        return Data(job(done.body["job"], over(done.body["job"]["row"])))
 
     def look(call: Call) -> Answer:
         found = remote.job(call.device, call.query.get("id", ""))
@@ -128,7 +165,7 @@ def group(remote: RemoteActions, drop: Callable[[], None] = lambda: None) -> Rou
             return Refused(HTTPStatus.NOT_FOUND, NO_JOB)
         if found["state"] == "done":
             drop()
-        return Data(job(found))
+        return Data(job(found, over(found["row"])))
 
     return RouteGroup(FEATURE.id, (
         Endpoint(GET_CONFIRM, ask), Endpoint(POST_ACT, act), Endpoint(GET_JOB, look)))

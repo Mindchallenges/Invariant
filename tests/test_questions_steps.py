@@ -598,6 +598,43 @@ def test_an_answer_to_one_keeps_no_notice_of_the_others_back(world):
     assert _owed(world) == [("point", one.id), ("notice", two.id)]
 
 
+def test_what_this_mac_alone_showed_is_owed_to_a_device_for_all_filed_together(world):
+    """DEC_ADR_045_B237: one interruption still, and the Mac is not asked to show it again."""
+    one, two = world.file(parts(), parts(question="In which colour?"))
+    (duty,) = world.steps.due()
+    assert not duty.on_the_mac
+    world.steps.settle(duty, received=False)
+    assert world.steps.due() == (Duty("notice", world.shelf.get(one.id), on_the_mac=True),)
+    world.answer(one.id, 1)
+    (_point, duty) = world.steps.due()
+    assert duty == Duty("notice", world.shelf.get(two.id), on_the_mac=True)
+    world.steps.settle(duty)
+    assert _owed(world) == [("point", one.id)]
+
+
+def test_a_reminder_this_mac_alone_showed_is_owed_beside_a_batch_that_was_told(world):
+    one, two = world.file(parts(), parts(question="In which colour?"))
+    world.steps.settle(world.steps.due()[0])
+    world.steps.put_off(two.id, world.now + 60, channel="oracle", evidence="A phone")
+    world.now += 61
+    (duty,) = world.steps.due()
+    assert world.steps.settle(duty, received=False)
+    assert _owed(world) == [("notice", two.id)]
+    world.steps.settle(world.steps.due()[0])
+    told = world.shelf.get(two.id).told
+    assert set(told) == {"notice", "remind"} and _owed(world) == []
+    assert one.told == {}
+
+
+def test_a_reminder_that_was_received_is_its_notice_too(world):
+    world.settings = QuestionSettings(where="window_first", window_minutes=60)
+    (made,) = world.file()
+    world.steps.put_off(made.id, world.now + 60, channel="oracle", evidence="A phone")
+    world.now += 61 * 60
+    world.steps.settle(world.steps.due()[0])
+    assert _owed(world) == []
+
+
 def test_window_first_waits_its_minutes(world):
     world.settings = QuestionSettings(where="window_first", window_minutes=10)
     (made,) = world.file()

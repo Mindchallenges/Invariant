@@ -11,6 +11,9 @@ decides nothing: it says what is so, and never what that means for the user.
 :data:`UNTOLD` for a window. A project that cannot be read has no task, no
 start and no session, and says where the reading failed.
 
+A feature takes from here how a stop is named, too (:func:`stop_key`,
+:func:`session_stop`, of ``titles``), since three write one.
+
 The values are value objects (``patterns.rst#domain.value-object``). It reads
 through what it is given, writes nothing, and imports nothing from ``hosts/``.
 """
@@ -27,14 +30,42 @@ from typing import Any
 
 from ..core.errors import InvariantError
 from ..core.plainwords import plain
-from ..core.queue import CARRIED, DONE, FAILED, NEVER, PROPOSE, QUEUED, is_entry_id
+from ..core.queue import (
+    CARRIED,
+    DONE,
+    FAILED,
+    NEVER,
+    PROPOSE,
+    QUEUED,
+    STARTED,
+    is_entry_id,
+)
 from . import chain
+from .callreads import (  # noqa: F401
+    DOCS,
+    LEFT,
+    REFUSED,
+    REPLY,
+    REPORT,
+    Call,
+    asked,
+    calling,
+    calls,
+    silent,
+)
 from .history import Ended
 from .lostwords import LOST_WORDS, UNKNOWN
 from .scan import ROW_SESSION, row_key
-from .sessionreads import Facts, about
-from .signals import STALLED, STUCK, STUCK_REPORTED, WAITING
-from .titles import sentence, short, titled
+from .sessionreads import Facts, Sign, about, signs_of, window_of
+from .signals import TEARDOWN_PENDING
+from .titles import (  # noqa: F401 - session_stop and stop_key are handed on to the features
+    sentence,
+    session_stop,
+    short,
+    stop_key,
+    stop_of,
+    titled,
+)
 from .waits import Waiting, never_behind
 
 #: One read serves every device and route for this long, and the titles longer:
@@ -47,10 +78,11 @@ OPEN = "open"
 GONE = "gone"
 UNTOLD = "untold"
 
-#: What a session asks, beside the causes the ``waiting`` signal names
-#: (``permission``, ``question``, ``input``, and ``filed`` for a question filed
-#: with invariant): it reported that it does not get on without the user.
-REPORT = "report"
+#: Why the chain has no window where that is not that it closed.
+_NOT_CLOSED = frozenset({chain.LOST_BESIDE, chain.LOST_UNKNOWN, chain.LOST_UNSTARTED})
+
+#: How a conversation that is not open comes back (:func:`comes_back`).
+ITSELF, RESUMED = "itself", "resumed"
 
 #: The limit (``Idle.limit``) that is a loosened setting of the Mac's own, by the
 #: chain's name for it. A feature takes it from here, since the chain is not lent.
@@ -145,8 +177,12 @@ class Start:
 class Session:
     """A session that has not ended. ``key`` is its row's on today's page.
 
-    ``asks`` is what it wants of the user, ``note`` its own words for it.
-    ``quiet``: nothing happened for longer than the project allows.
+    ``calls`` is all that calls for the user now (``callreads.calling``), what is said
+    first at its beginning: whoever says that a task calls takes it from there. ``asks``
+    is what its agent waits for of it, ``note`` its own words for it. ``quiet``: nothing
+    happened for longer than it should. ``signoff`` is the request for the user's
+    signature that waits for it. ``landed``: its work is in, and only what it left on the
+    Mac is to go. ``left``: its conversation is open and no agent is in it any more.
     """
 
     project: str
@@ -162,6 +198,10 @@ class Session:
     quiet: bool
     done: int
     parts: int
+    calls: tuple[Sign, ...] = ()
+    signoff: str | None = None
+    landed: bool = False
+    left: bool = False
 
 
 @dataclass(frozen=True)
@@ -228,6 +268,11 @@ class Project:
     def session(self, session: str | None) -> Session | None:
         return next((s for s in self.sessions if s.id == session), None)
 
+    def session_of(self, task: Task) -> Session | None:
+        """The session a task that was started is worked on in."""
+        start = self.start_of(task.id)
+        return self.session((start.session if start is not None else None) or task.session)
+
     def start_of(self, entry: str | None) -> Start | None:
         return next((s for s in self.starts if entry is not None and s.entry == entry), None)
 
@@ -261,6 +306,26 @@ class Reads:
     #: The settings in the user's own file that are looser than they allowed, by
     #: their keys, as far as that is known.
     loosened: tuple[str, ...] = ()
+    #: The rows that wait for the user or suffer from something (``callreads``).
+    calls: tuple[Call, ...] = ()
+
+    def task_of(self, key: str) -> tuple[Project, Task | None, Session] | None:
+        """The task a stop's key names, by its entry or by its session, with the entry it
+        has on the line; ``None`` where no conversation of it is on record."""
+        named, by_session, entry = stop_of(key)
+        project = self.project(named)
+        if project is None:
+            return None
+        under_way = [(task, project.session_of(task)) for task in project.tasks
+                     if task.state == STARTED]
+        if by_session is not None:
+            session = project.session(by_session)
+            task = next((task for task, one in under_way
+                         if one is not None and one.id == by_session), None)
+        else:
+            task, session = next(((task, one) for task, one in under_way if task.id == entry),
+                                 (None, None))
+        return (project, task, session) if session is not None else None
 
     def about(self, session: Session) -> Facts | None:
         return self.facts.get((session.project, session.id))
@@ -271,6 +336,22 @@ class Reads:
     def offer(self, action: str) -> str | None:
         """The key of an action on the machine itself, while it is offered."""
         return _offered(self.offers, action, None)
+
+
+def comes_back(project: Project, session: Session) -> str | None:
+    """How the conversation of ``session`` comes back where it is not open: by itself, once
+    the user resumes the project, or not at all, as where its work has landed."""
+    return None if session.landed else _back(project.starts, project.paused, session.id, session.window)
+
+
+def _back(starts: Iterable[Start], paused: bool, session: str, window: str) -> str | None:
+    start = next((one for one in starts if one.session == session), None)
+    if start is None or window == OPEN:
+        return None
+    lost = start.lost
+    if paused and (lost is None or lost.due or lost.why == "paused"):
+        return RESUMED
+    return ITSELF if start.starting or lost is None or lost.due else None
 
 
 #: What a stop is of: a feature adds its actions to either.
@@ -305,6 +386,9 @@ class Reader:
     entry (``history.History.of``); ``lost_words`` what is said of each reason
     a window is gone, with where to act; ``landings`` the keys of the landings the reviews
     still show; ``loosened`` the keys of the user's own settings nobody allowed.
+    ``seen`` gives a row as its conversation shows it now, which may be later than its
+    record, so that every feature reads the same of it; ``signoffs`` the open requests
+    for the user's signature, by the session each is for.
     """
 
     def __init__(self, document: Callable[[], Mapping[str, Any]],
@@ -314,7 +398,9 @@ class Reader:
                  lost_words: Mapping[str, tuple[str, str]] = LOST_WORDS,
                  titles: Callable[[str], Mapping[str, str]] = item_titles,
                  landings: Callable[[Mapping[str, Any]], Collection[str]] = lambda document: (),
-                 loosened: Callable[[], Iterable[str]] = tuple) -> None:
+                 loosened: Callable[[], Iterable[str]] = tuple,
+                 seen: Callable[[Mapping[str, Any]], Mapping[str, Any]] = lambda row: row,
+                 signoffs: Callable[[], Mapping[str, str]] = dict) -> None:
         self._document = document
         self._chains = chains
         self._ended = ended
@@ -323,6 +409,8 @@ class Reader:
         self._titles = titles
         self._landings = landings
         self._loosened = loosened
+        self._seen = seen
+        self._signoffs = signoffs
         self._lock = threading.Lock()
         self._kept: Reads | None = None
         self._changes = self._kept_of = 0
@@ -346,8 +434,12 @@ class Reader:
         document = self._document()
         chains = self._chains(document)
         landings = self._landings(document)
+        document = {**document, "projects": [
+            {**found, "rows": [self._seen(row) for row in found.get("rows") or ()]}
+            for found in document.get("projects") or ()]}
+        signoffs = self._signoffs()
         projects = tuple(
-            self._project(n, found, chains, landings, now)
+            self._project(n, found, chains, landings, signoffs, now)
             for n, found in enumerate(document.get("projects") or ()))
         usage = chains["usage"]
         loosened, held = self._loose()
@@ -357,7 +449,7 @@ class Reader:
                       for found in document.get("projects") or ()
                       for row in found.get("rows") or ()
                       if row.get("kind") == ROW_SESSION and row.get("session_id")},
-                     loosened)
+                     loosened, calls(document))
 
     def _loose(self) -> tuple[tuple[str, ...], bool]:
         """Which they are, and whether they hold the chain. Where they cannot be
@@ -369,7 +461,8 @@ class Reader:
         return keys, bool(keys)
 
     def _project(self, n: int, found: Mapping[str, Any], chains: Mapping[str, Any],
-                 landings: Collection[str], now: float) -> Project:
+                 landings: Collection[str], signoffs: Mapping[str, str],
+                 now: float) -> Project:
         named = found["project"]
         key, name, tint = named["key"], named.get("name") or "", n % TINTS
         state = chains["projects"].get(key)
@@ -377,17 +470,24 @@ class Reader:
             return Project(key, name, tint, FROM_SCAN, str(found.get("unread") or "not read"))
         if state.get("error"):
             return Project(key, name, tint, state.get("error_from") or FROM_SCAN, state["error"])
-        rows = found.get("rows") or ()
+        rows = [row for row in found.get("rows") or ()
+                if row.get("kind") == ROW_SESSION and row.get("session_id")]
+        windows = {row["session_id"]: _window(row) for row in rows}
+        starts = tuple(self._start(start, windows.get(start.get("session") or ""))
+                       for start in state["current"])
+        paused = state["paused"] is not None
         return Project(
             key, name, tint,
             tasks=_tasks(key, state, self._titles_of(named.get("root") or "", now),
                          self._ended(key), landings),
-            starts=tuple(self._start(start) for start in state["current"]),
-            sessions=tuple(_session(key, row) for row in rows
-                           if row.get("kind") == ROW_SESSION and row.get("session_id")),
+            starts=starts,
+            sessions=tuple(_session(
+                key, row, windows[row["session_id"]], signoffs.get(row["session_id"]),
+                _back(starts, paused, row["session_id"], windows[row["session_id"]]) == ITSELF)
+                           for row in rows),
             loops=tuple(tuple(loop["entries"]) for loop in state["loops"]),
             holding=tuple((state["hold"] or {}).get("entries") or ()),
-            paused=state["paused"] is not None,
+            paused=paused,
             idle=_idle(state["idle"]) or _batch(state.get("beside")),
             windows=state["windows"],
             offers=_offers(state["offered"]),
@@ -399,9 +499,14 @@ class Reader:
             kept = self._kept_titles[root] = (self._titles(root), now)
         return kept[0]
 
-    def _start(self, start: Mapping[str, Any]) -> Start:
+    def _start(self, start: Mapping[str, Any], window: str | None) -> Start:
+        """The chain keeps why it lost a conversation for some minutes after that has changed.
+        That it closed is not said once nobody can tell of it, nor the other way round."""
         lost = start.get("lost")
         why = str(lost.get("why")) if lost else ""
+        if (window == UNTOLD and why not in _NOT_CLOSED
+                or window == GONE and why == chain.LOST_UNKNOWN):
+            lost = None
         return Start(
             str(start.get("id")), start.get("entry"), start.get("session"),
             bool(start.get("starting")),
@@ -469,20 +574,28 @@ def _end_of(entry: Mapping[str, Any], ends: Mapping[str, Ended]) -> Ended | None
             and ended.how == entry["state"] else None)
 
 
-def _session(project: str, row: Mapping[str, Any]) -> Session:
-    host = next((h for h in row.get("hosts") or () if h.get("current")), {})
-    window = {True: OPEN, False: GONE}.get(host.get("alive"), UNTOLD) if host else GONE
-    signals = row.get("signals") or ()
-    waits = next((s.get("cause") for s in signals if s.get("kind") == WAITING), None)
-    reported = any((s.get("kind"), s.get("cause")) == (STUCK, STUCK_REPORTED) for s in signals)
-    report = (row.get("report") or {}) if reported and not waits else {}
-    waiting = ((host.get("attention") or {}).get("waiting") or {}) if waits else {}
+def _window(row: Mapping[str, Any]) -> str:
+    """How the window of a session is; one that never had any has none now."""
+    host = window_of(row)
+    return {True: OPEN, False: GONE}.get(host.get("alive"), UNTOLD) if host else GONE
+
+
+def _session(project: str, row: Mapping[str, Any], window: str, signoff: str | None,
+             reopens: bool) -> Session:
+    host = window_of(row)
+    wants, signs = calling(row, reopens), signs_of(row)
+    asks = next(filter(None, map(asked, wants)), None)
+    record = host.get("attention") or {}
+    report = (row.get("report") or {}) if asks == REPORT else {}
+    since = (report.get("at") if asks == REPORT else (record.get("blocked") or {}).get("since")
+             if asks == REFUSED else (record.get("waiting") or {}).get("since")
+             if asks not in (None, DOCS) else None)
     return Session(
         project, row["session_id"], row_key(dict(row)), _session_title(row), window,
-        row.get("turn_state"), waits or (REPORT if reported else None),
-        report.get("note") or None, _epoch(waiting.get("since") or report.get("at")),
-        _number(row.get("last_activity")), any(s.get("kind") == STALLED for s in signals),
-        int(row.get("plan_done") or 0), int(row.get("plan_total") or 0))
+        row.get("turn_state"), asks, report.get("note") or None, _epoch(since),
+        _number(row.get("last_activity")), any(map(silent, wants)),
+        int(row.get("plan_done") or 0), int(row.get("plan_total") or 0), wants, signoff,
+        any(sign.kind == TEARDOWN_PENDING for sign in signs), any(s.kind == LEFT for s in signs))
 
 
 def _session_title(row: Mapping[str, Any]) -> str:

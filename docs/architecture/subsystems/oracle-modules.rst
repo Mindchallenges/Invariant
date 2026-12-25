@@ -38,6 +38,7 @@ What the oracle's modules call, each arrow with what it carries:
            OUSAGE["usage: the plan_usage fact, its file, the hold (ADR-027 ruling 10)"]
            OCHAINVIEW["chainview: the chain as the phone reads it, its offers and steps (ADR-027 inc 3)"]
            OPUSH["push: web push, its key, subscriptions and notifier (ADR-027 inc 4)"]
+           OALERTS["alerts: how each device stands with alerts (BUG_237)"]
            OTALK["talk: the SessionTalk seam, last_message, turns (ADR-029 inc 1, 2); Talker: send, stop, answer (inc 3 to 6)"]
            OPHONE["phonerules: web/phone-rules.json, every allow-always given from a phone (ADR-029 inc 6)"]
            OTDRIFT["talkdrift: NotingTalk, the seam's decorator; TalkDrift, what the page could not read (ADR-029 inc 7)"]
@@ -166,6 +167,8 @@ What the oracle's modules call, each arrow with what it carries:
        OPUSH -- "a notifier behind the seam" --> ONOTIFY
        OPUSH -- "a send skips an unpaired device" --> ODEV
        OWEB -- "subscribe, unsubscribe, the key for the view" --> OPUSH
+       OPUSH -- "standings, and why one ended" --> OALERTS
+       OPANEL -- "the standings' names" --> OALERTS
        OCHAIN -- "rank_key, BACKLOG, the reproduction's outcome words (inc 5)" --> CQUEUE
        OPANEL -- "BLIND_RUNS: the reproduction's words (inc 5)" --> CQUEUE
        OUSAGE -- "HomeStore: oracle/usage.json" --> OINDEX

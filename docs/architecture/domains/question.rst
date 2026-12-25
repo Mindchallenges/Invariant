@@ -50,6 +50,10 @@ Rules
   given. For a minute the first may be changed by somebody who has seen it.
 - **Nobody decides instead.** There is no default and no end by time. A task that is over ends
   what it asked, with a reason the user is shown.
+- **Told once a device received it.** Its notice counts when the push service took it for a
+  paired device. Where this Mac alone showed it, that is kept (``told.mac``), the Mac shows it
+  no second time, and the notice goes out when a device can receive one. With no device
+  paired the Mac's banner is what counts (:need:`DEC_ADR_045_B237`).
 - **Aloud only when nothing else can go on.** Where an answer can be spoken, one alert more
   offers the question once: after ``voice_after`` minutes unanswered, inside ``voice_hours``,
   and never while a phone has it open (:need:`DEC_ADR_045_I11`).

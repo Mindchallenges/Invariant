@@ -136,7 +136,7 @@ import ssl
 import subprocess
 import threading
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from http import HTTPStatus
 from http.cookies import CookieError, SimpleCookie
@@ -146,6 +146,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from ..core.errors import InvariantError, StateError
 from . import panel, reviewactions, talkreads, webpage
+from .alerts import Standing
 from .appapi import AppFront, Offered
 from .appfiles import AppFiles
 from .dashboard import Loaded, freshness
@@ -444,7 +445,9 @@ def view(loaded: Loaded, acting: bool = False,
          prompts: Mapping[str, Mapping[str, Any]] | None = None,
          phone_rules: int | None = None,
          reviews: Mapping[str, Any] | None = None,
-         signing: Mapping[str, Any] | None = None) -> dict[str, Any]:
+         signing: Mapping[str, Any] | None = None,
+         asked: Mapping[tuple[str, str], Sequence[Mapping[str, Any]]] | None = None,
+         alerts: Sequence[Standing] | None = None) -> dict[str, Any]:
     """What the page draws: ``oracle/panel``'s view of the document.
 
     The groups, the strip's counts, the leftovers and each session's detail,
@@ -464,12 +467,13 @@ def view(loaded: Loaded, acting: bool = False,
     (ADR-043 increment 3), or ``{"error"}`` for a read that failed.
     ``signing`` is the signing read (``SigningPage.view``), for each open
     request's card and screen and the Settings screen's passkey rows
-    (ADR-043 increment 2).
+    (ADR-043 increment 2). ``asked`` is what each session filed and waits on
+    (BUG_236) and ``alerts`` how the paired devices stand with alerts (BUG_237).
     """
     return panel.view(loaded.document, acting=acting, jobs=jobs, starting=starting,
                       chains=chains, push=push, excerpts=excerpts, talking=talking,
                       sending=sending, prompts=prompts, phone_rules=phone_rules,
-                      reviews=reviews, signing=signing)
+                      reviews=reviews, signing=signing, asked=asked, alerts=alerts)
 
 
 def excerpts(document: Mapping[str, Any], talk: SessionTalk) -> dict[str, dict[str, Any]]:
@@ -757,6 +761,7 @@ class WebApp:
         *,
         groups: Iterable[RouteGroup] = (),
         app: AppFiles | None = None,
+        asked: Callable[[], Mapping[tuple[str, str], Sequence[Mapping[str, Any]]]] | None = None,
     ) -> None:
         self.devices = devices
         self.load = load
@@ -786,6 +791,9 @@ class WebApp:
         #: view carries the Reviews screen and its row (ADR-043 increment 3)
         #: and ``/api/review`` answers one landing's verdicts.
         self.reviews = reviews
+        #: What each session filed and waits on, each question with its address in the
+        #: app or none (BUG_236); without it a card says where to answer.
+        self.asked = asked
         #: The new app: its files and its interface (ADR-045 increment 4).
         self.front = AppFront(app, groups, offered=self._offered, body_cap=MAX_BODY, clock=clock,
                               own_page=lambda sent: _origin_required(sent, self.scheme),
@@ -960,13 +968,32 @@ class WebApp:
                          phone_rules=self.rules.count() if self.rules is not None else None,
                          reviews=self._read_reviews(loaded.document),
                          signing=(self.signing.view(self._rp_id())
-                                  if self.signing is not None else None)),
+                                  if self.signing is not None else None),
+                         asked=self._read_asked(), alerts=self._read_alerts()),
             "freshness": freshness_fields(loaded, self.clock()),
             "jobs": jobs,
         }
         if self.sender is not None:
             body["boot"] = self.sender.boot
         return _json(HTTPStatus.OK, body)
+
+    def _read_asked(self) -> Mapping[tuple[str, str], Sequence[Mapping[str, Any]]] | None:
+        """What each session asked; ``None`` where it cannot be read, and then a card
+        says where to answer."""
+        try:
+            return self.asked() if self.asked is not None else None
+        except (InvariantError, OSError):
+            return None
+
+    def _read_alerts(self) -> Sequence[Standing] | None:
+        """How the paired devices stand with alerts; ``None`` without push, or where
+        it cannot be read, which the Settings row says."""
+        if self.push is None:
+            return None
+        try:
+            return self.push.standings({one.id: one.name for one in self.devices.devices()})
+        except StateError:
+            return None
 
     def _read_reviews(self, document: Mapping[str, Any]) -> dict[str, Any] | None:
         """The landings for the view; a read that raises is said there, and
@@ -1148,13 +1175,15 @@ class WebApp:
         if self.push is None and self.push_why is None:
             return None
         state = self._push_state()
-        if not state["available"]:
+        if self.push is None:
             return state
         try:
-            mine = self.push.for_device(device.id)  # type: ignore[union-attr]
+            mine = self.push.for_device(device.id)
         except StateError:
             return {"available": False, "why": "read"}
-        return {**state, "on": mine["on"], "error": mine["error"]}
+        if not state["available"]:
+            return {**state, "lost": mine["lost"]}
+        return {**state, "on": mine["on"], "error": mine["error"], "lost": mine["lost"]}
 
     def _subscription(self, request: Request, headers: Mapping[str, str], device: Device,
                       path: str) -> Response:

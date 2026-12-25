@@ -299,7 +299,7 @@ class TestTheJobAsTheAppReadsIt:
     def body(self, **more) -> dict:
         words = {"headline": "Done in 2 s", "line": "Take it off", "tone": "ok", "why": "",
                  "outcome": "", **more.pop("words", {})}
-        return {"id": "j1", "state": "done", "ok": True, "output": "ok\n", "words": words, **more}
+        return {"id": "j1", "row": "k", "argv": [], "state": "done", "ok": True, "output": "ok\n", "words": words, **more}
 
     def test_each_state(self):
         done = held(actionroutes.job(self.body()), Job)
@@ -355,7 +355,7 @@ class TestWhatIsReadAfterAChange:
 
     def groups(self, state="done"):
         self.dropped = []
-        body = {"id": "j1", "state": state, "ok": state == "done" or None, "output": "",
+        body = {"id": "j1", "row": "k", "argv": [], "state": state, "ok": state == "done" or None, "output": "",
                 "words": {"headline": "Done", "line": "", "why": "", "outcome": ""}}
 
         class Remote:

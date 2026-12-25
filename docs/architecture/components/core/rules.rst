@@ -225,7 +225,8 @@
    ``sweep.fresh`` names one the last sweep did not run
    (:need:`DEC_ADR_045_I3`). ``questions.filed`` and ``questions.settled`` keep
    an agent to a filed question (:need:`DEC_ADR_045_I8`), the first from
-   ``question_tool``, the host's own tool and whether a page can show a question,
+   ``question_tool``, the host's own tool and whether the user is reached with a filed
+   question another way (:need:`DEC_ADR_045_B236`),
    which the CLI hands in; ``session.no_window_close`` keeps an agent from closing
    an open session's window (:need:`DEC_ADR_045_I7`).
 
@@ -238,6 +239,11 @@
    ``RuleContext`` and are passed on: ``setting_facts``, what models and lists are
    compared by, and ``mac_settings``, what is looser in the user's own file than
    they allowed.
+
+   What every rule declares (:need:`DEC_ADR_044_I2`): ``title``, what must hold in plain words,
+   and ``returns``, whether what it lets through comes back. ``rule`` does not take one without.
+   ``check_override_refusal`` says which of them no one-time pass goes over. ``RULING_GATES`` are the
+   gates a ruling on a house rule or a plug-in settles.
 
    What stops a guideline gate, as data (:need:`DEC_ADR_044_I1`): ``Verdict.stopped``, one
    ``Stopped`` for each rule, which ``guidelines.mechanical_clean``,

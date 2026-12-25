@@ -1,36 +1,38 @@
 The ways past a block
 =====================
 
-What happens between a guideline gate that fails and the list a person or an agent reads
-(:need:`DEC_ADR_044`, :need:`DEC_ADR_044_I1`). The list is worked out once, as data, and each surface
-draws that data. None of these surfaces holds a way's words, and no guideline gate advises one. The
-engine's own gates still do, until ADR-044's increment 2.
+What happens between a gate that fails and the list a person or an agent reads
+(:need:`DEC_ADR_044`, :need:`DEC_ADR_044_I1`, :need:`DEC_ADR_044_I2`). The list is worked out once, as
+data, and each surface draws that data. None of these surfaces holds a way's words, and no gate advises
+one: a gate's fix lines say how its cause is fixed, and following them clears it.
 
 .. mermaid::
 
    sequenceDiagram
-       participant S as pipeline advance, check, pipeline ack
+       participant S as an advance, a merge, a move, a hook, check, pipeline ack
        participant G as the gate (core/rules)
        participant B as core/blocked
        participant A as who refuses the command
        participant R as core/routes
        S->>G: evaluate
-       G-->>S: a verdict that fails, with stopped
+       G-->>S: a verdict that fails, and what it stopped on where it knows more
        S->>B: choices(context, verdicts, the step)
-       B->>B: one case a rule, whichever gates it stops
+       B->>B: one case a house rule, whichever gates it stops, and one for every other gate
        loop for each case
            B->>A: would the pass, the standing pass, the lowering, the removal, the known list be taken?
+           Note over B,A: of a gate itself: may one action pass it, may it be lowered
            A-->>B: nothing, or a refusal: one plain sentence, one full text
            B->>R: choices(case)
            R->>R: each way's offer: open, or why not
            R-->>B: what follows, the open ways, the others with their reason
        end
        B-->>S: the choices
-       S->>R: lines, for a terminal
+       S->>R: lines for a terminal, denied for a hook
        S-->>S: --json carries the same as data
 
 **What follows** if the work lands without a fix comes from how the rule is checked, never from the
-rule's text. Every engine and every kind of check declares one of six answers:
+rule's text. Every engine, every kind of check and every gate declares one of six answers, beside its
+summary and its title, and none of them loads without:
 
 .. list-table::
    :header-rows: 1
@@ -40,19 +42,23 @@ rule's text. Every engine and every kind of check declares one of six answers:
      - Declared by
      - After a pass
    * - ``file``
-     - expressions, imports, a registry's open entry, a finding over whole files
+     - expressions, imports, a registry's open entry, a finding over whole files; cover and style of
+       the changed files
      - the next change to that file stops again
    * - ``change``
-     - a rule answered by a test, one about the tree or the map
+     - a rule answered by a test, one about the tree or the map; the tests, the build, the docs'
+       build, a project's own step
      - the next change that needs it stops again
    * - ``step``
      - a gate at one action
      - asked again at the next such action
    * - ``main``
-     - markers, two files that change together
+     - markers, two files that change together; what is compared with the main branch: the user's
+       rules, the known list, a page's length
      - never asked again: it counts as already there
    * - ``once``
-     - a finding over the change
+     - a finding over the change; how the work was done: the docs read first, the design before the
+       code, a test that failed first, the agents that ran
      - never asked again: no later inspection is given this change
    * - ``history``
      - the privacy gate
@@ -83,9 +89,23 @@ command would clear this case:
    * - Record today's findings as known
      - ``KnownList.refusal``
      - never; what cannot be read of the list or the main branch is a refusal of its own
+   * - Make this checkpoint only warn
+     - ``check_lowering_refusal``
+     - the failure stops the work at every level
+   * - Mark it as safe to write down
+     - the privacy gate
+     - what it found stands in no file
+   * - Keep the plug-in in every build
+     - the removal gate
+     - more is owed than its "locked" run
    * - Pass every checkpoint, this once
      - the step that was refused
-     - nothing here is a step
+     - one action was refused, or the step takes no such line
+
+**A one-time pass of a gate** lets one action go: a tool call a hook refused, the end of a turn, a full
+run the command line asks about. ``check_override_refusal`` closes it for the gate that keeps the user's
+own word. At a step it is closed, since no step spends one. What each step is called, the line that
+pushes it through and where that is kept is its ``Step``.
 
 A change to who may take a way is made in the function in the middle column. The list on every surface
 follows without an edit.
@@ -96,6 +116,5 @@ command prints. The list shows the first, the refused command the second.
 **When the rules cannot be read** (the ruleset, the known list, or the main branch to compare with), no
 rule can be named. The case is the gate's own: fix it, or push the step through.
 
-Still to come: the engine's own gates (:need:`DEC_ADR_044`, increment 2), a rule's own sentence
-(increment 3), a stuck task that carries the list (increment 5). A signing request carries it since
+Still to come: a rule's own sentence (:need:`DEC_ADR_044`, increment 3). A signing request carries it since
 increment 4 (:doc:`/architecture/functions/signing/ways-to-settle`).

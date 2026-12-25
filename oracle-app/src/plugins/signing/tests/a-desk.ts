@@ -4,7 +4,7 @@ import type { aHost } from "../../../../tests/a-host";
 import { settled } from "../../../../tests/hand-clock";
 import type { Answered, Change, Making, NewKey, Signers, SigningKey, Signoff, Way, Ways } from "../entities/contract";
 
-/** What the hand clock says when a test begins, in the Mac's seconds. */
+/** What the hand clock says when a test begins, in the Mac’s seconds. */
 export const NOW = 1000;
 const HOUR = 3600;
 
@@ -21,10 +21,10 @@ const aWay = (id: string, title: string, when: string, more: Partial<Way> = {}):
   recommended: false,
   at_mac: false,
   does: "The rule stops asking about this file.",
-  follows: { permanent: false, says: "It comes back. The pass stands until somebody takes it out.", adds: null },
+  follows: { permanent: false, says: "It stays until somebody takes it out. Then the rule asks there again.", adds: null },
   reach: "This one file, in every later change.",
   skips: "Whatever this rule would find in this file.",
-  recorded: "In the project's house rules, with your name and the date.",
+  recorded: "In the project’s house rules, with your name and the date.",
   undo: "Take the pass out of the house rules.",
   good: "The rule still holds everywhere else.",
   cost: "A real mistake in this file is not found any more.",

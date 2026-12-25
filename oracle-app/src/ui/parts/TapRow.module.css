@@ -1,0 +1,49 @@
+/* As high and as wide as a row that opens in place. */
+.row {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-top: thin solid var(--color-rule);
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  font-size: var(--type-row-most);
+  gap: var(--gap);
+  line-height: 1.375;
+  min-height: calc(var(--target-min) * 1.25);
+  padding: var(--gap-tight) 0;
+  text-align: start;
+  text-decoration: none;
+  width: 100%;
+}
+
+.row:disabled {
+  cursor: default;
+  opacity: 50%;
+}
+
+.names {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  font-weight: var(--weight-700);
+}
+
+.under {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+}
+
+.sign {
+  fill: none;
+  flex: none;
+  height: var(--type-row-least);
+  stroke: var(--color-dim);
+  stroke-width: 2;
+  width: var(--type-row-least);
+}

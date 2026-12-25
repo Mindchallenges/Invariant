@@ -376,6 +376,11 @@ invariant doctor
        Tailscale not answering) or once fewer than 14 days remain before the
        certificate expires (ADR-008 D21, D23).
 
+       `oracle alerts`, where a device is paired, says which of them get alerts,
+       and of each other one whether it lost them, turned them off, has none since
+       its browser was paired anew, or never had them. It never fails, and warns where none gets them, unless each was
+       turned off on purpose (BUG_237).
+
        Two rows say what the app can do beyond being read, and never fail
        (ADR-045): `oracle library search`, whether this Python's SQLite can
        search texts, and `oracle speech`, whether what writes a spoken answer

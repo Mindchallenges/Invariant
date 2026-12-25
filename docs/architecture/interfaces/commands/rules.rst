@@ -8,8 +8,8 @@ invariant check
        With --json, each verdict is {rule, level, ok, skipped, message, detail,
        fixes}. A rule that computes findings adds "findings", and today that is
        guidelines.mechanical_clean alone (ADR-012 D5, A3 increments 3 and 4).
-       A guideline gate that stops the work adds "choices", the ways it can be
-       settled (ADR-044 increment 1, DEC_ADR_044_I1). As text they are printed
+       A gate that stops the work adds "choices", the ways it can be settled
+       (ADR-044, DEC_ADR_044_I1, DEC_ADR_044_I2). As text they are printed
        in full where the gate is named on the line; a bare check prints one
        line that leads there. guidelines.mechanical_clean and its findings:
 

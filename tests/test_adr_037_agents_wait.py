@@ -104,7 +104,7 @@ class TestTheProposalsStay:
         for name in WAITING:
             text = _flat((AGENTS / f"{name}.md").read_text(encoding="utf-8"))
             assert "Where it prints `no signer registered`, nothing changes" in text
-            assert "invariant guidelines except <rule-id> <path>" in text
+            assert "Paste that block whole under `PROPOSED EXCEPTIONS`" in text
 
     def test_the_other_agents_run_no_ruling(self):
         for name in ("backlog-curator", "bug-reproducer"):

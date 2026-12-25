@@ -1,17 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Button, Card, Technical, Ways, agoOf, useHost, useNow, useQuery, wordsOfProblem } from "../../../sdk";
+import { Button, Card, Column, Columns, ScreenFrame, Technical, Ways, agoOf, useHost, useNow, useQuery, wordsOfLeft, wordsOfProblem } from "../../../sdk";
 import type { Signoff, Way } from "../entities/contract";
 import type { Deciding, DecidingState } from "../use-cases/deciding";
 import { Act, MOST_LETTERS } from "./Act";
 import { AnswerSheet, type AnswerStep } from "./AnswerSheet";
 import { Asked } from "./Asked";
-import { Back } from "./Back";
 import styles from "./SignoffScreen.module.css";
 import { useDeciding } from "./desk";
 import parts from "./parts.module.css";
-import { WORDS, wordsOfLeft, wordsOfUnanswered } from "./words";
+import { WORDS, wordsOfUnanswered } from "./words";
 
 /** One request to sign something, whole (board 19). The address says which. */
 export function SignoffScreen() {
@@ -66,22 +65,21 @@ function Whole({ request, state, deciding }: WholeProps) {
     deciding.forgive();
   };
   return (
-    <article className={styles.screen}>
-      <Back screen="">{WORDS.allLines}</Back>
-      <div className={styles.columns}>
-        <div className={styles.column}>
+    <ScreenFrame back={{ screen: "", words: WORDS.allLines }}>
+      <Columns>
+        <Column>
           <Asked request={request} />
           <Act request={request} state={state} onSign={() => void deciding.sign()} onDecline={() => setDeclining(true)} quiet={step !== null} />
           {isAlone && technical}
-        </div>
+        </Column>
         {!isAlone && (
-          <div className={styles.column}>
+          <Column>
             <Others state={state} deciding={deciding} isOpen={isOpen} />
             {isOpen && <Means ends={request.ends} />}
             {technical}
-          </div>
+          </Column>
         )}
-      </div>
+      </Columns>
       {step !== null && (
         <AnswerSheet
           step={step}
@@ -92,7 +90,7 @@ function Whole({ request, state, deciding }: WholeProps) {
           onDone={() => navigation.go("")}
         />
       )}
-    </article>
+    </ScreenFrame>
   );
 }
 

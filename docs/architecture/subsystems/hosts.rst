@@ -76,6 +76,10 @@ the adapter's own step is silence. None of it can fail the call, which has
 already happened. A subagent's edits reach the same hook, so this is the
 layer subagents get until A6 renders the agents (the A5 ruling D9).
 
+So do the ways past what a hook refuses (:need:`DEC_ADR_044_I2`): the adapter hands the verdicts that
+stop a tool call or the end of a turn to ``core.blocked.choices``, names the step ``AN_ACTION``, and puts
+the lines of ``core.routes.denied`` behind them. It words no way itself.
+
 The turn index travels the same direction (ADR-012 D7, A5 increment 2).
 ``build_context`` asks ``core.rules.turn_guidelines`` and has
 ``core.guidelines.render_turn_index`` write the answer, so the adapter only

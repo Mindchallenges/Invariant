@@ -1,8 +1,7 @@
-import { Ago, Follows, Row, tintOf } from "../../../sdk";
+import { Ago, Follows, Part, Row, ScreenHead, tintOf } from "../../../sdk";
 import type { Detail, Signoff } from "../entities/contract";
 import styles from "./Asked.module.css";
 import { Facts } from "./Facts";
-import { Part } from "./Part";
 import parts from "./parts.module.css";
 import { WORDS } from "./words";
 
@@ -40,14 +39,17 @@ export function Asked({ request }: { request: Signoff }) {
 
 function Head({ request: { name, tint, since, title, says } }: { request: Signoff }) {
   return (
-    <header className={styles.head}>
-      <p className={parts.dim}>
-        <strong className={tint === null ? styles.who : tintOf(tint)}>{name ?? WORDS.thisMac}</strong> {WORDS.asks}{" "}
-        <Ago since={since} />
-      </p>
-      <h2 className={parts.title}>{title}</h2>
+    <ScreenHead
+      title={title}
+      over={
+        <>
+          <strong className={tint === null ? styles.who : tintOf(tint)}>{name ?? WORDS.thisMac}</strong> {WORDS.asks}{" "}
+          <Ago since={since} />
+        </>
+      }
+    >
       <p>{says}</p>
-    </header>
+    </ScreenHead>
   );
 }
 

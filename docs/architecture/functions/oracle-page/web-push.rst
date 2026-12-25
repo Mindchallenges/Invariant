@@ -88,12 +88,39 @@ device's own setting, not an oracle action: it runs nothing on the Mac, and
 the browser's own permission prompt is its confirm, so it has no confirm
 sheet. On an iPhone, push works in the home-screen app (ADR-009 D10).
 
+**When a subscription ends** (:need:`DEC_ADR_027_B237`). The push service drops it (404 or 410),
+the user turns alerts off, the device is revoked, its browser is paired anew, or a fifth one
+takes the oldest's place. Each leaves one line in the audit log (:doc:`audit-log`), and the
+book keeps why a device's last one ended. ``oracle/alerts`` reads from that how each paired
+device stands:
+
+.. mermaid::
+
+   stateDiagram-v2
+       [*] --> Never: paired
+       Never --> On: Turn on
+       On --> Failing: the last alert did not arrive
+       Failing --> On: one arrived
+       On --> Lost: the push service dropped it
+       Failing --> Lost: the push service dropped it
+       On --> Off: Turn off
+       Failing --> Off: Turn off
+       Lost --> On: Turn on
+       Off --> On: Turn on
+       On --> Moved: its browser is paired anew
+       Moved --> On: Turn on
+
+While no paired device is on, the page says so: under Problems with a button to Settings where one
+lost them, else in one quiet row; where the Mac cannot offer them, with that reason instead. ``doctor`` says it in ``oracle alerts``. A loss from before
+2026-12-25 has no record and reads as never.
+
 **When a channel fails** (:need:`DEC_ADR_027_D38`). The Mac banner goes first,
 so push never delays it. A POST takes at most 5 s; an endpoint that could not
 be reached, or answered 429 or a 5xx, rests 60 s, so a slow push service costs
 one timeout per device a minute, not one per notification. A 404 or 410
-removes the subscription. One device failing never stops another. The
-fan-out counts a notification delivered once any channel delivered it: the
+removes the subscription, as above. One device failing never stops another. The
+fan-out counts a notification delivered once any channel delivered it (a question's notice
+counts otherwise, :need:`DEC_ADR_045_B237`): the
 ledger does not owe it again, the failure is a line in ``oracle watch``'s
 output (``oracle watch: push to iPhone could not notify: …``), and that
 device's row reads "On, but the last one did not arrive". A notification no
@@ -150,7 +177,9 @@ ruling left open:
 |                                  | ``/sw.js`` (scope ``/``). It shows a push's title,    |
 |                                  | its subtitle and message as the body, silent when the |
 |                                  | Mac's banner is, with the 192-pixel icon; a tap       |
-|                                  | focuses the open panel, else opens it                 |
+|                                  | focuses the open panel, else opens it. The address of |
+|                                  | a screen below ``/app/`` is told an open app, which   |
+|                                  | goes there itself (:need:`DEC_ADR_045_I14B`)          |
 +----------------------------------+-------------------------------------------------------+
 | A key the browser subscribed     | Subscribing again with the Mac's key fails; the       |
 | with before                      | script drops the old subscription and subscribes once |
@@ -185,7 +214,8 @@ which every phone must subscribe to again.
     "subscriptions": [{"device": "<8 hex>", "endpoint": "<the push service's URL>",
                        "p256dh": "<base64url>", "auth": "<base64url>",
                        "origin": "https://<mac>.<tailnet>.ts.net:7341", "added": "<iso>",
-                       "last_ok": "<iso>", "last_error": "<why>", "last_error_at": "<iso>"}]}
+                       "last_ok": "<iso>", "last_error": "<why>", "last_error_at": "<iso>"}],
+    "ended": {"<8 hex>": {"why": "gone", "at": "<iso>"}}}
 
 +----------------------------------+----------------------------------+
 | Property                         | Why                              |
@@ -219,6 +249,14 @@ which every phone must subscribe to again.
 |                                  | say "the last one did not        |
 |                                  | arrive". A 404 or 410 removes    |
 |                                  | the subscription.                |
++----------------------------------+----------------------------------+
+| **Why it ended**                 | ``ended`` has, per device with   |
+|                                  | none left, why its last one went |
+|                                  | (``gone``, ``off``, ``moved``)   |
+|                                  | and when. It goes when the       |
+|                                  | device subscribes again or is    |
+|                                  | revoked; a file without it reads |
+|                                  | as before.                       |
 +----------------------------------+----------------------------------+
 | **Owner-only, locked, refused    | As ``devices.json``: ``web/`` is |
 | shapes**                         | ``0700`` and every write's       |

@@ -646,7 +646,8 @@ class TestMandateKept:
         result = one(ctx(toy, wt), KEPT)
         assert result.level is Level.BLOCK and result.blocks, result.render()
         assert "enforced" in result.verdict.message
-        assert any("--force --reason" in fix for fix in result.verdict.fixes)
+        (fix,) = result.verdict.fixes
+        assert fix.startswith("set docs.needs.state back to enforced in ")
 
     def test_dropping_the_key_is_moving_it_back(self, toy):
         wt, _ = worktree(toy)

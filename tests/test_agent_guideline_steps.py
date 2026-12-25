@@ -41,12 +41,11 @@ SOLID_RULES = (
 )
 DEFAULT_LAYERS = ("Entities", "Use Cases", "Interface Adapters", "Frameworks & Drivers")
 
-EXCEPT_LINE = (
-    "invariant guidelines except <rule-id> <path> [--fingerprint <fp>] "
-    "--by <who> --reason <why>"
-)
-LOOSEN_LINE = "invariant guidelines loosen <rule-id> --level warn|off --by <who> --reason <why>"
-RETIRE_LINE = "invariant guidelines retire <rule-id> --by <who> --reason <why>"
+#: What prints every way past a finding: the agents paste it and hold no list (DEC_ADR_044_I2).
+WAYS_LINE = ("invariant check guidelines.mechanical_clean guidelines.blocking_verdicts "
+             "plugins.removal_proven")
+RULINGS = ("guidelines except", "guidelines loosen", "guidelines retire", "plugins essential",
+           "plugins approve", "baseline --record", "config set", "invariant override")
 
 #: Host and model names the sources never carry (DEC_ADR_032_D10).
 HOST_OR_MODEL = re.compile(r"claude|anthropic|opus|sonnet|haiku|gpt|gemini", re.IGNORECASE)
@@ -121,16 +120,16 @@ class TestTheReviewersReview:
 
 class TestProposeNeverWaive:
     @pytest.mark.parametrize("name", BOTH)
-    def test_the_rendered_agent_carries_the_exception_line(self, name):
+    def test_the_rendered_agent_asks_the_engine_which_ways_there_are(self, name):
         text = rendered(name)
-        assert EXCEPT_LINE in text
-        assert "PROPOSED EXCEPTIONS" in text
+        assert WAYS_LINE in text
+        assert "Paste that block whole under `PROPOSED EXCEPTIONS`" in text
 
     @pytest.mark.parametrize("name", BOTH)
-    def test_changing_the_rule_is_named_as_the_users(self, name):
+    def test_it_lists_no_ruling_command_of_its_own(self, name):
         text = rendered(name)
-        assert LOOSEN_LINE in text
-        assert RETIRE_LINE in text
+        assert [line for line in RULINGS if line in text] == []
+        assert "Write no ruling command of your own" in text
 
     @pytest.mark.parametrize("name", BOTH)
     def test_waiving_is_refused_in_so_many_words(self, name):

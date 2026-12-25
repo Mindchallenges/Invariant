@@ -1695,7 +1695,9 @@ class TestAcknowledgingAnAdvisoryGate:
         pipelines, session = self.pipeline_at(m)
         with pytest.raises(UsageError) as exc:
             pipelines.acknowledge(session.id, "docs.read_architecture", "later")
-        assert "--force --reason" in str(exc.value)
+        told = str(exc.value)
+        assert "“The architecture docs must be read first”" in told
+        assert "invariant pipeline advance red --force --reason" in told
 
     def test_an_unknown_rule_is_refused(self, m):
         pipelines, session = self.pipeline_at(m)

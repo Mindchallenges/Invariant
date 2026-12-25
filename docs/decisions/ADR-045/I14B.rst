@@ -1,0 +1,170 @@
+ADR-045: I14, the engine's half
+===============================
+
+.. dec:: ADR-045 increment 14 as built, the engine's half: a task whole, its steps in one table of words, each card drawn once, and every notice at a screen that is there
+   :id: DEC_ADR_045_I14B
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_045_I14, DEC_ADR_045_I13, DEC_ADR_045_I13B, DEC_ADR_045_I15, DEC_ADR_045_I7, DEC_ADR_045_I5, DEC_ADR_045_I4B
+   :affects: COMP_ORACLE_TASKS, COMP_ORACLE_TASKSCREEN, COMP_ORACLE_TASKWORDS, COMP_ORACLE_TASKCARDS, COMP_ORACLE_WAYWORDS, COMP_ORACLE_STEPWORDS, COMP_ORACLE_APPADDRESS, COMP_ORACLE_HOSTCARDS, COMP_ORACLE_CALLREADS, COMP_ORACLE_TODAYCARDS, COMP_ORACLE_SLOTS, COMP_ORACLE_READS, COMP_ORACLE_SESSIONREADS, COMP_ORACLE_CONVERSATIONS, COMP_ORACLE_WEBACTIONS, COMP_ORACLE_WATCHER, COMP_ORACLE_CHAINSTEP, COMP_ORACLE_SIGNOFFWORDS, COMP_CLI_TASK_WIRING, COMP_CLI_MAIN
+
+   Every point is a *design reading*; none changes a ruling. What stops a task, and the choice sent to its
+   agent, is :need:`DEC_ADR_044_I5`.
+
+   .. mermaid::
+
+      flowchart LR
+          APP["the app"] --> T["tasks: the entry"]
+          T --> S["taskscreen: what stands on it"]
+          T --> C["taskcards"]
+          S --> W["taskwords"]
+          C --> W
+          CLI["cli/task_wiring"] -. "lends the conversation, the steps, the jobs, the ways, the sign-offs" .-> T
+          S --> R["reads: tasks, sessions, calls"]
+          C --> R
+
+   *The feature.*
+
+   - **Four modules, one entry.** ``tasks`` has the route, the sentence of a choice and the contribution;
+     ``taskscreen`` puts one task together; ``taskwords`` has the words; ``taskcards`` the cards.
+   - **What it needs of the host is lent** (``taskscreen.Lent``): the last words of a conversation and whether it can be
+     written to, a step's words, what this device ran, the ways as values, what a checkpoint declares, and the
+     sign-off that waits. The surface of :ref:`ruling 40 <adr-045-ruling-40>` stays as the user took it.
+   - **The conversation's routes stay the host's for now.** ``conversations``, ``talkreads`` and ``talkwords`` name
+     types and constants of ``oracle/talk``, which is not on that surface. They are made by the feature's one line all the
+     same and served in its one group, so a build without the feature has none of them. They join it once ``talk`` and
+     ``talkreads`` are on the surface, which is the user's to say.
+   - ``contract/tasks`` holds the types; the schema file is ``sessions``, one a plug-in
+     (:need:`DEC_ADR_045_I13`).
+
+   *The key.* How a stop is named stands in ``titles`` and is handed out by ``reads``, since three features write it: ``stop_key`` and ``Reads.task_of``, which
+   finds the task and its session from either form. A task without a conversation on record has no screen: 404.
+
+   *What it says first, and the way to do it.*
+
+   - **Where somebody waits for the user, the way to answer stands right below the first line, before anything else.**
+     ``Task.answer`` is that way. A sign-off has ``signoff`` in its place, and a choice among the ways past what stops the
+     task has those ways. A closed conversation that can be reopened from here has its ``answer`` too: nothing else on
+     the screen works before it is open. Where this page has no way, the line itself says what to do on the Mac.
+   - **Where nobody waits, board 21's order stays:** the first line, what is going on, then the suggested next step
+     (``Task.step``). So it is for tests that failed, work to inspect or to land, and whatever wants a look.
+   - **It never says that somebody waits who is not there.** Of a permission, a question of its host, a next message, a
+     refused checkpoint, a report and free documents it speaks only while the conversation is open. Else the state of the
+     conversation is told first, and the way is to reopen it.
+   - **One that asks for nothing** begins "No calls for you here." and has neither.
+   - It is a table, ``taskwords.FIRST``, asked in its order; each entry names the way it needs and holds only where that
+     way is there. So the line and the way cannot part: what has no way here is another entry.
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 34 34 32
+
+        * - What the first line speaks of
+          - The way
+          - Without it
+        * - a sign-off
+          - ``signoff``
+          - "Answer it at the Mac" while the conversation is open; else its state alone
+        * - a question it filed
+          - the questions' own step
+          - "Answer it in its conversation on the Mac."
+        * - a permission, a question of its host, a next message, a report, free documents
+          - "Answer the agent" or "Write to the agent", which opens the conversation where it can be written to
+          - the same line, "on the Mac"
+        * - a choice past what stops it, its agent not at work
+          - the ways of ``stopped``, or their lines to copy
+          - "Write to the agent" where nobody can say which ways there are, else "Look at it on the Mac"
+        * - it is finished
+          - the suggested step: "Land it", "Inspect it"
+          - the same, "on the Mac"
+        * - something is wrong
+          - the suggested step, else "Look at its conversation" as one
+          - "It needs you to look on the Mac."
+        * - its conversation is closed, and nothing reopens it
+          - "Reopen the conversation", or the line's own step for it
+          - where to act on the Mac, as the line says it
+        * - nobody can tell whether it is open
+          - none
+          - "Look on the Mac."
+
+   - **A sign-off or a filed question outlives its conversation:** then its state is said, and that the answer is still
+     awaited.
+   - ``tone`` is ``warn`` where the user is asked, ``bad`` where something is broken, else plain.
+   - ``step`` is the one the engine recommends where it can run, and never the same as ``answer``.
+     While something stops the task the step that only lists what stops it is left out: the screen shows that.
+   - **While its agent is at work** what stopped it is shown all the same, and the line says that nothing need be done.
+     Where nothing is asked for at all, nothing is shown that stops it.
+   - **A closed conversation is reopened before anything is listed.** ``recommend`` named the step that lists the checkpoints,
+     or what the task was told, before the one that reopens it, for a task nobody works on. Now reopening comes first
+     there, on both pages, but where the line knows why its conversation is gone and says itself what brings it back. Work
+     that is finished is inspected or landed all the same: nobody has to go on with it. One that reopens by itself is not
+     offered to be reopened, or two would be open.
+   - **How far it is** comes from its route: a table names the parts of each route that is shipped and which states
+     belong to which. A project's own route is not in it: then only its plan is counted.
+
+   *The words of a step* (``stepwords``).
+
+   - One table from a command to its title, its sentence, its sheet and what is said when it is over, thirteen
+     entries: the twelve of today's page and "Open in Terminal".
+   - ``RemoteActions`` takes the wording **with each question**, not once for its life: one of it serves both pages.
+     ``TODAY`` is today's page's, ``stepwords.WORDING`` the app's. Each answers with a whole sheet, so none is ever half
+     the one and half the other.
+   - Tests that end red did run. So their failure says "The tests did not pass" and that the output says why; that
+     nothing was changed is said only of a step of which it is true.
+   - A job says whose it was (``Job.over``), "Billing, Invoice export".
+   - **Results found again:** ``recent`` lists what this device ran on the task beside the task's own events, each with
+     its ``job`` for as long as the Mac remembers it.
+
+   *What the others add* (``slots``).
+
+   - ``Contribution.steps`` is what a feature adds to a task's screen: a ``Step``, which says what it does, where an
+     action on a stop has a button's words alone. So nobody words another feature's action, and the lines' own do not
+     come back twice on the sheet they already draw. This is I14's "``actions`` for a task with a conversation".
+   - The lines add what the chain allows on it now, and "Show it on the line".
+
+   *The cards.*
+
+   - **A card calls only where its screen does.** Both ask ``taskscreen`` the same question, so a task that
+     reopens by itself, or has landed, has no card for what it said before.
+   - ``reads.calls`` is every row that waits for the user or suffers from something (``callreads``). Whether one does was
+     ``panel.group_of``'s to say; since :need:`DEC_ADR_045_I15B` it is said there, by how the conversation is too.
+   - ``taskcards`` draws those of a task, and of a conversation no task belongs to: ``permission``, ``input``,
+     ``stuck``, ``finished``, ``docs`` and ``problem``. A permission and an input open today's conversation until
+     increment 15's screen is there, the others the task's screen; a conversation without a task opens today's page.
+   - ``hostcards`` draws what is the Mac's or a project's: Oracle is older than what is installed, a project or a
+     task's record that cannot be read. That the reading of conversations no longer fits is said by ``doctor`` alone, as
+     before: no card had it.
+   - ``todaycards`` keeps the two counts, the landings and the leftovers, until increment 26.
+   - **An app built without this feature has no card for what a task asks,** as one without the sign-offs has none for
+     those (:need:`DEC_ADR_045_I13B`). Today's page still draws them and their notices still come.
+
+   *A stop.* ``Stop.opens`` and ``StopSheet.opens`` are ``task`` where the stop has a conversation on record **and** the
+   app has the screen; else ``sheet``. The sheet of a task that got its conversation while it was open begins with "Open
+   the task". "Show the conversation" on a held stop opens the task that conversation is of.
+
+   *A notice* (``appaddress``).
+
+   - One function writes a screen's address, and ``Addresses`` answers the front, ``/``, for a screen that is not
+     there: no app in the package, or one without that feature. Each feature's line in ``_ORACLE_FEATURES`` names the
+     screens a notice may open, so a feature that is left out takes its addresses with it.
+   - An alert about a task opens the task; one about a project or its line opens the project; a sign-off its own
+     screen. A permission, an input, a message that was not confirmed and the week's budget keep the front until their
+     screens are built.
+   - A chain notice is written into the ledger with its address, since it may be sent a tick later. One from before has
+     none and opens the front.
+   - The questions' notices keep the two addresses they have (``oracle/questionstep``).
+
+   *The ways as values* (``waywords``). The sign-offs and the task's screen both make the contract's ``Ways`` from the
+   engine's data. That moves out of ``signoffwords`` into a host module which the command line lends to both. "Make the
+   rule only warn" has two lines, one or the other; only the first is given to copy, since both pasted together
+   would switch the rule off.
+
+   *A sign-off of the default house rules* said of the layers "a map of them, to be filled", also where the signed plan
+   fills it. It names the layers the plan writes.
+
+   **The map** gains ``oracle-sessions``: the app's folder and the feature's four modules. It requires nobody.
+
+   **Patterns.** ``Wording`` is a Strategy (``patterns.rst#gof.strategy``) with two entries until the swap. ``Lent`` is an
+   Adapters' port (``patterns.rst#gof.adapter``): functions the command line fills. ``Addresses`` names none: it asks one
+   question before it writes an address. ``Call`` and the values of a task are value objects
+   (``patterns.rst#domain.value-object``). The tables of words and of routes are declared rows.

@@ -20,12 +20,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 
 from ..core.plainwords import plain
+from .contract.lines import StopOpens
 from .linehalts import comes, first_ready, halt_after, halt_of, windows_said
 from .linewords import day, many, named, quoted, short_span, since, span
 from .reads import (
     GONE,
     OPEN,
-    REPORT,
+    REPLY,
     UNTOLD,
     Project,
     Session,
@@ -33,6 +34,10 @@ from .reads import (
     Subject,
     Task,
     Usage,
+    asked,
+    session_stop,
+    silent,
+    stop_key,
 )
 from .slots import meanwhile
 
@@ -92,8 +97,8 @@ class Case:
     @property
     def key(self) -> str:
         if self.task is None:
-            return f"{self.project.key}|stop:session:{self.session.id}"  # type: ignore[union-attr]
-        return f"{self.project.key}|stop:{self.task.id or f'item:{self.task.item}'}"
+            return session_stop(self.project.key, self.session.id)  # type: ignore[union-attr]
+        return stop_key(self.project.key, self.task.id or f"item:{self.task.item}")
 
     @property
     def followed(self) -> bool:
@@ -135,40 +140,99 @@ class Kind:
     without: Callable[[Case], frozenset[str]] = lambda case: frozenset()
 
 
+_CALL = "your call"
+_SIGNOFF = ("signoff", "")
+#: What a stop says that calls, by what calls (``Session.calls``), how it stands and what
+#: that means. A cause that is not here goes by its kind.
 _ASKS = {
-    "filed": ("asks you", "Its agent has a question for you."),
-    "question": ("asks you", "Its agent has a question for you."),
-    "permission": ("asks for your permission",
-                   "Its agent wants to do something that needs your permission."),
-    "input": ("your call", "Its agent waits for your reply in its conversation."),
-    REPORT: ("your call", "Its agent reported that it does not get on without you."),
+    _SIGNOFF: ("asks for your sign-off", "Its sign-off waits for your answer."),
+    ("waiting", "filed"): ("asks you", "It has a question for you."),
+    ("waiting", "question"): ("asks you", "Its agent has a question for you."),
+    ("waiting", "permission"): ("asks for your permission",
+                                "Its agent wants to do something that needs your permission."),
+    ("waiting", ""): (_CALL, "Its agent waits for an answer that can only be given on the Mac."),
+    ("untold", ""): ("look on the Mac",
+                     ("It asked for something, and it cannot be told whether its conversation is "
+                      "still open. Look on the Mac.")),
+    ("stuck", "reported"): (_CALL, "Its agent reported that it does not get on without you."),
+    ("docs_granted", ""): (_CALL, ("It can go on: the documents it needed are free now. "
+                                   "Write to its agent.")),
+    ("gate_blocked", ""): (_CALL, "A checkpoint refused its last step, and its agent has stopped."),
+    ("finished", "reviewed"): (_CALL, "It is finished and can land."),
+    ("finished", ""): (_CALL, "It is finished and can be inspected."),
+    ("left", ""): (_CALL, "The agent is not in its conversation any more. Look on the Mac."),
+    ("error", "tests"): (_CALL, "Its tests fail."),
+    ("error", ""): (_CALL, "A check on the Mac failed in its conversation."),
+    ("stranded", ""): (_CALL, "Its folder on the Mac is gone."),
 }
 #: What is answered, rather than looked after.
-ANSWERED = frozenset({"filed", "question", "permission"})
+_ANSWERED = frozenset({_SIGNOFF, ("waiting", "filed"), ("waiting", "question"),
+                       ("waiting", "permission")})
+
+
+def _call_on(case: Case) -> tuple[str, str] | None:
+    """What calls on this stop, by its entry in :data:`_ASKS`. One that is only still is told
+    by for how long (:func:`still_for`), and what an agent waits for whose conversation the
+    line speaks of is said by that."""
+    session = case.session
+    if session is None or not (case.task is None or case.started()):
+        return None
+    if session.signoff is not None:
+        return _SIGNOFF
+    lost = case.window == GONE and (case.task is not None or case.start is not None)
+    for sign in session.calls:
+        if silent(sign) or lost and asked(sign) in REPLY:
+            continue
+        named = (sign.kind, sign.cause)
+        return named if named in _ASKS else (sign.kind, "")
+    return None
+
+
+def _waits_on(case: Case) -> bool:
+    """Whether its agent waits for the user, and not only the task."""
+    named = _call_on(case)
+    return named is not None and named[0] not in ("finished", "left", "error", "stranded")
+
+
+def answered(case: Case) -> bool:
+    """Whether what calls is answered, rather than looked after."""
+    return _call_on(case) in _ANSWERED
 
 
 def _asks_says(case: Case) -> str:
     session: Session = case.session  # type: ignore[assignment]
-    said = _ASKS.get(session.asks or "", _ASKS["input"])[0]
-    at = session.asks_since
+    said = _ASKS[_call_on(case)][0]  # type: ignore[index]
+    at = session.asks_since if _waits_on(case) and session.signoff is None else None
     return f"{said} {since(at, case.now)}" if at is not None else said
 
 
 def _asks_means(case: Case) -> tuple[str, ...]:
     session: Session = case.session  # type: ignore[assignment]
-    said = [_ASKS.get(session.asks or "", _ASKS["input"])[1]]
+    said = [_ASKS[_call_on(case)][1]]  # type: ignore[index]
     # The agent's own words, where its reader can follow them, as on its card.
-    if session.note and plain(session.note):
+    if session.note and plain(session.note) and _call_on(case) == ("stuck", "reported"):
         said.append(quoted(session.note))
     if case.followed:
+        until = "until it goes on" if _waits_on(case) else "before it is done"
         said.append(meanwhile(
-            case.project, f"Nothing else starts in {case.project.name} until it goes on."))
+            case.project, f"Nothing else starts in {case.project.name} {until}."))
     return tuple(said)
+
+
+def _without_steps(case: Case) -> frozenset[str]:
+    """While its agent waits the answer comes before what else the chain allows."""
+    return frozenset({"pause", "yield", "done"}) if _waits_on(case) else frozenset()
+
+
+def _landed(case: Case) -> bool:
+    """Whether its work is in, so that nobody has to go on with it: once its conversation is
+    closed it stands with what has ended."""
+    return case.session is not None and case.session.landed
 
 
 def _is_reopening(case: Case) -> bool:
     start = case.start
-    return (start is not None and case.window != OPEN and not start.starting
+    return (start is not None and not _landed(case) and case.window != OPEN and not start.starting
             and not case.project.paused and (start.lost is None or start.lost.due))
 
 
@@ -192,7 +256,8 @@ def _reopening_means(case: Case) -> tuple[str, ...]:
 
 
 def _is_stuck(case: Case) -> bool:
-    return (case.started() or case.followed) and case.window != OPEN and not (
+    return (case.started() or case.followed) and case.window != OPEN and not _landed(
+        case) and not (
         case.start is not None and case.start.starting)
 
 
@@ -205,7 +270,8 @@ AGAIN = {"renew": "Try to reopen it", "resume": "Resume"}
 
 def stuck_says(case: Case) -> str:
     if case.paused_loss:
-        return "its conversation closed, it reopens once you resume"
+        return ("its conversation closed, it reopens once you resume" if case.window != UNTOLD
+                else "it cannot be told whether its conversation is still open")
     why = case.start.lost.why if case.start is not None and case.start.lost is not None else None
     if why in _UNTOLD or (why is None and case.window == UNTOLD):
         return "its conversation may be closed, look on the Mac"
@@ -230,8 +296,10 @@ def lost_window(case: Case) -> tuple[str, str]:
     """What happened to the window of a job nothing brings back by itself, and what
     the button beside it does, else where to act."""
     if case.paused_loss:
-        return ("Its conversation closed before the work was done.",
-                "It reopens once you resume the project.")
+        return (("Its conversation closed before the work was done.",
+                 "It reopens once you resume the project.") if case.window != UNTOLD
+                else ("It cannot be told whether its conversation is still open.",
+                      "If it is closed, it reopens once you resume the project."))
     again = tried_again(case)
     if case.start is not None and case.start.lost is not None:
         lost = case.start.lost
@@ -419,9 +487,9 @@ def _always(said: str) -> Callable[[Case], str]:
 
 #: D3's table, in its order: the first that holds says what a stop is.
 KINDS: tuple[Kind, ...] = (
-    Kind("asks", lambda c: c.session is not None and c.session.asks is not None
-         and (c.task is None or c.started()),
-         _asks_says, _asks_means, ("question", "conversation", "session", "design")),
+    Kind("asks", lambda c: _call_on(c) is not None, _asks_says, _asks_means,
+         ("question", "conversation", "session", "design", "pause", "yield", "done"),
+         without=_without_steps),
     Kind("reopening", _is_reopening, reopening_says, _reopening_means, ("design", "pause")),
     Kind("stuck", _is_stuck, stuck_says, lost_window,
          ("renew", "resume", "yield", "done", "design"), without=_without_again),
@@ -454,6 +522,12 @@ NOW = frozenset({"asks", "reopening", "stuck", "running", "quiet"})
 ENDED = frozenset({"failed", "finished"})
 
 
+def opened(case: Case, tasks: bool) -> StopOpens:
+    """What a tap on it shows: the task's own screen where it has a conversation on record
+    and ``tasks`` says that the app has that screen, else its sheet."""
+    return "task" if tasks and case.session is not None else "sheet"
+
+
 def kind_of(case: Case) -> Kind:
     return next(kind for kind in KINDS if kind.holds(case))
 
@@ -469,14 +543,13 @@ def judged_stops(project: Project, usage: Usage, now: float) -> list[tuple[Case,
     taken: set[str | None] = {None}
     for task in project.tasks:
         start = project.start_of(task.id) if task.state == STARTED else None
-        at = (start.session if start is not None else None) or task.session
-        session = project.session(at) if task.state == STARTED else None
+        session = project.session_of(task) if task.state == STARTED else None
         if session is not None:
             taken.add(session.id)
         cases.append(Case(project, usage, now, task, start, session, _cause(project, task)))
     cases += [Case(project, usage, now, session=session)
               for session in project.sessions if session.id not in taken
-              and (session.window == OPEN or session.asks is not None)]
+              and (session.window == OPEN or session.calls or session.signoff is not None)]
     first = first_ready(project)
     return [(case, kind_of(case)) for case in (
         replace(c, first=c.task is first and first is not None) for c in cases)]

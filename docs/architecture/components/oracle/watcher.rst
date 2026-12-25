@@ -16,6 +16,10 @@
    ``--no-chain`` too, since it has nothing to do with a chain
    (:need:`DEC_ADR_045_I8`)
 
+   Where an alert leads: to its task's screen in the app, to its project's where the project cannot be
+   read, and to the conversation for what is answered in one, whether or not a task belongs to it. The address is
+   ``oracle/appaddress``'s (:need:`DEC_ADR_045_I14B`, :need:`DEC_ADR_045_I15B`)
+
    **Never does:** Decide what a signal means (``signals`` does); know how a
    notification is delivered; write under a project's state root itself (the
    chain step's queue writes are the CLI's ``ChainHands``); decide which

@@ -187,8 +187,9 @@ Details that are load-bearing rather than incidental:
 - **A guideline gate that fails says on which rules, as data** (:need:`DEC_ADR_044_I1`).
   ``guidelines.mechanical_clean``, ``guidelines.verdicts_complete`` and
   ``guidelines.blocking_verdicts`` fill ``Verdict.stopped``: each rule, what stands against it and
-  where. Their fix lines say only how the cause is fixed. What else there is to do is asked of that
-  data: :doc:`/architecture/functions/gates/ways-past-a-block`.
+  where. Any other gate stops on itself, and fills it only where it knows more. No gate's fix lines
+  name a way past it (:need:`DEC_ADR_044_I2`): they say how the cause is fixed. What else there is to
+  do is asked of that data: :doc:`/architecture/functions/gates/ways-past-a-block`.
 
 - **``guidelines.blocking_verdicts`` is asked once more when the session lands**
   (:need:`DEC_ADR_046_D17`): at its review and its merge, because the main branch may

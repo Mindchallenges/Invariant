@@ -61,9 +61,6 @@ ENTRY_KEYS = (
 
 MODES = ("absent", "locked", "empty", "profile")
 
-ESSENTIAL_LINE = "invariant guidelines plugins essential <plugin-id> --reason <why> --by <who>"
-APPROVE_LINE = "invariant guidelines plugins approve <plugin-id> --by <who> --reason <why>"
-BASELINE_LINE = "invariant guidelines baseline --record --rule <rule-id>"
 RULED = "ruled: {by, date, reason}"
 
 EMPTY_MAP_NOTE = "the plugins map names no plug-in"
@@ -159,18 +156,19 @@ class TestTheReviewersReview:
 
 class TestTheProposalForADerivedRule:
     @pytest.mark.parametrize("name", BOTH)
-    def test_the_rendered_agent_carries_the_users_ruling_lines(self, name):
+    def test_the_users_rulings_come_from_the_engines_block(self, name):
         text = rendered(name)
-        assert ESSENTIAL_LINE in text
-        assert APPROVE_LINE in text
-        assert BASELINE_LINE in text
+        assert "everything else is the user's, from the block" in text
+        for way in ("Keeping a plug-in in every build", "capabilities await it",
+                    "recording today's findings as known"):
+            assert way in text, way
         assert "PROPOSED EXCEPTIONS" in text
 
     @pytest.mark.parametrize("name", BOTH)
     def test_the_except_line_is_not_offered_for_a_derived_rule(self, name):
         text = rendered(name)
         assert "Derived from the plugins map" in text
-        assert "refuse it" in text
+        assert "a pass, a lowering or a removal of its own is no way past it" in text
 
     @pytest.mark.parametrize("name", BOTH)
     def test_a_narrowing_of_the_block_is_the_users_ruled_edit(self, name):

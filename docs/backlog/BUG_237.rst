@@ -3,7 +3,7 @@ Bugs from BUG_237
 
 .. bug:: Nothing says that alerts reach no device any more
    :id: BUG_237
-   :status: filed
+   :status: fixed
    :severity: high
    :priority: high
    :area: oracle/push,oracle/notify
@@ -18,6 +18,18 @@ Bugs from BUG_237
    **Suspected cause:** ``PushStore.record`` in ``src/invariant/oracle/push.py`` drops a gone subscription without a line in the audit log. When and why the subscription was lost on 2026-12-25 is not known: the store was last written at 01:36 and no record says why.
 
    **Affected:** :need:`COMP_ORACLE_PUSH`, :need:`COMP_ORACLE_NOTIFY`
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'Repro proof: tests/test_bug_236_237_reaching_the_user.py, red before the fix'
+        forced: false
+        evidence: 1a8b7841e5c4a64d04ad572ac4a26940f7cda8bd
+      - from: reproduced
+        to: fixed
+        reason: 'Fix landed: every ended subscription is audited, the page and doctor say when no paired device gets alerts, and a notice no device received does not count as told (repro proof 1a8b784)'
+        forced: false
+        evidence: 07816b10c77f5a7c128438320b0b2e7e5b10b572
 
 .. bug:: Adopting the default guidelines records known findings that the signed request does not name
    :id: BUG_238
@@ -72,3 +84,78 @@ Bugs from BUG_237
    **Affected:** :need:`COMP_DOMAINS_PIPELINE`.
 
    **Fix sketch / next step:** Run bug-reproducer first: a test that records an undeclared state, forces an advance to a declared one and expects it written with the override recorded. The session side of the same situation is :need:`BUG_138 <BUG_138>`.
+
+.. bug:: A full-suite run counts as proof for a test the suite never collects, so plugins.removal_proven passes on runs that never happened
+   :id: BUG_241
+   :status: filed
+   :severity: high
+   :priority: high
+   :area: core/findings (fitness_answer), plugins.removal_proven
+   :affects: COMP_CORE_FINDINGS,COMP_CORE_RULES
+   :batch: inert-instruments
+
+   **Symptom:** ``plugins.removal_proven`` answers "every one of 13 owed removal run(s) passed over the final tree" when not one of them has run. One full run of the project's suite over the tree is enough.
+
+   **Expected:** A run counts for a selector only when that test was really run in it. Where the engine cannot know, the owed run is reported as missing, with the line that records it.
+
+   **Repro:** In a project whose test command does not collect its removal test (seen in a managed project where the file is not named like a test file, on purpose, because each run is a build and a suite of its own), change a file of a plug-in, record a full ``invariant pipeline test``, then run ``invariant check plugins.removal_proven``. It passes; the pipeline's record holds no run with a removal selector over that tree.
+
+   **Impact:** A change to a plug-in can be committed and merged with no removal proof, and the gate says that there is one. The same reading answers for every fitness test and for the compat test of ``plugins.sdk-semver``, so a test outside the suite's collection passes there too.
+
+   **Suspected cause:** ``_includes`` in ``core/findings.py`` takes a run without selectors and with the scope ``full`` as having run every selector (``fitness_answer``, ADR-032 D3). That holds only for a test the full command collects.
+
+   **Found:** 2026-12-25, in a managed project's session. The passed gate was noticed because the removal runs were still waiting for their turn; they were then run one by one, and passed.
+
+   **Affected:** :need:`COMP_CORE_FINDINGS`, :need:`COMP_CORE_RULES`.
+
+   **Batch:** inert-instruments, a gate that passes on a run that never happened.
+
+   **Related:** BUG_229, another gap of the same rule.
+
+.. bug:: A stop on the line says under way where nobody can know it, or where the work has landed
+   :id: BUG_242
+   :status: filed
+   :severity: low
+   :priority: medium
+   :area: oracle
+   :affects: COMP_ORACLE_STOPKINDS,COMP_ORACLE_CALLREADS,COMP_ORACLE_SLOTS
+
+   **Symptom:** Three words of the new app say more than is known. (1) A turn that never ended, of a program without a status of its own: the stop says "under way", the conversation says that the agent is not at work, and the task says "The agent has stopped and waits". (2) A task that has landed while its conversation is still open: its stop says "under way". (3) ``slots.while_going`` takes words out of finished sentences by a pattern, so a sentence that is worded anew slips past it, and only the test would notice.
+
+   **Expected:** The four places say the same, and no more than is known (:need:`DEC_ADR_045_I15B`).
+
+   **Repro:** Put the states into tests/test_oracle_four_answers.py and take away what it allows for "a turn that never ended".
+
+   **Found:** 2026-12-25, in the judging of ADR-045 increment 15. Nothing the user must do is hidden by it.
+
+.. bug:: One slow Terminal tab holds up every screen of Oracle, since the tab is read while the reads are locked
+   :id: BUG_243
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: oracle
+   :affects: COMP_ORACLE_READS,COMP_ORACLE_TALKREADS
+
+   **Symptom:** Where a record names a permission or a question and the program has no status of its own, Oracle looks at the tab to learn whether the prompt is still there. It does so while it makes the reads all screens share, under their lock. A tab that answers slowly holds up every screen, once for each such row.
+
+   **Expected:** A slow tab costs the row it belongs to, and no other screen.
+
+   **Repro:** Read in the code (``talkreads.seen``, called by ``reads.Reader``), not measured: give the host reader a delay of some seconds and ask for the first screen from two devices.
+
+   **Found:** 2026-12-25, in the judging of ADR-045 increment 15.
+
+.. bug:: The tool of a helper clears a wait that is not its own, so an open question can drop out of the record
+   :id: BUG_244
+   :status: filed
+   :severity: medium
+   :priority: high
+   :area: hosts
+   :affects: COMP_HOSTS_CLAUDE_CODE,COMP_HOSTS_CLAUDE_CODE_TALK,COMP_ORACLE_ATTENTION
+
+   **Symptom:** An agent asks a question or needs a permission, and a helper of its own finishes any tool. The record then says that the agent waits for nothing, since "answered" is written for the tools of a helper too. If the program has no status of its own, nothing calls the user any more.
+
+   **Expected:** Only the tool that was waited for ends the wait.
+
+   **Repro:** Run the hook events through the real adapter and store: the question, then PostToolUse of a helper, then read the record. The judge did this on 2026-12-25; a permission notice after it writes the wrong kind, which Oracle shows rightly since ADR-045 increment 15.
+
+   **Beside it, in the same reader:** ``answer_question`` still asks ``input_box`` where ``asks_nothing`` is meant, so an unknown numbered menu is reported as answered (no key is sent). The component page of the reader says that numbered choices between two rules are no input box; they are one that does not prove that nothing is asked. And where the program itself says that it waits, a prompt of another kind is still named by the kind in the record.

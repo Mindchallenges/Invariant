@@ -28,5 +28,8 @@
    audit as the chain's: it may take the user's note, bound into the nonce with
    its step, and a job says which action it runs (:need:`DEC_ADR_045_I7`)
 
+   What a step's sheet says is the ``Wording``'s it is asked with, a Strategy (``patterns.rst#gof.strategy``): ``TODAY``
+   from ``panel``, and the app's from ``oracle/stepwords`` (:need:`DEC_ADR_045_I14B`)
+
    **Never does:** Run an ``argv``, ``cwd`` or environment a client sent; add a
    refusal of its own; answer a prompt

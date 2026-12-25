@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { copy } from "../../adapters/clipboard";
 import { WORDS } from "../words";
 import { Button } from "./Button";
+import { Exact } from "./Exact";
 import { Heard } from "./Heard";
 import styles from "./Line.module.css";
 
@@ -28,7 +29,7 @@ export function Line({ name, line, button = WORDS.line.copy }: LineProps) {
     <div className={styles.whole}>
       {name !== undefined && <p className={styles.name}>{name}</p>}
       <code ref={code} className={styles.line}>
-        {line}
+        <Exact>{line}</Exact>
       </code>
       <div className={styles.foot}>
         <Button onClick={() => void take()}>

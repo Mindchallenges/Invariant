@@ -83,6 +83,9 @@ Files = Mapping[str, tuple[str, bytes]]
 
 # -- the refusals ----------------------------------------------------------------------
 
+#: What ``told`` keeps of a notice this Mac alone showed: a device is still owed it.
+ON_THE_MAC = "mac"
+
 
 class Incomplete(InvariantError):
     """What an agent wrote is not whole. ``lacks`` holds each part that is
@@ -256,6 +259,8 @@ class Duty:
     question: Question
     #: Of an offer: whether its agent has nothing left to do without the answer.
     still: bool = False
+    #: Of a notice: whether this Mac has shown it, so that only a device is owed it.
+    on_the_mac: bool = False
 
 
 def _hour(at: float) -> int:
@@ -617,16 +622,17 @@ class Questions:
         """
         held = self.shelf.shelf().questions
         noticed, offered = _told_of(held, "notice"), _told_of(held, "offer")
+        shown = _told_of(held, ON_THE_MAC)
         owed = []
         for one in held:
             kind, group = self._owed(one), one.batch or one.id
             if kind == "notice":
-                if group in noticed:
+                if group in noticed and ON_THE_MAC not in one.told:
                     kind = None                         # filed together, one interruption
                 else:
                     noticed[group] = self.clock()
             if kind is not None:
-                owed.append(Duty(kind, one))
+                owed.append(Duty(kind, one, on_the_mac=kind == "notice" and group in shown))
             elif group in noticed and group not in offered:
                 still = self._still_since(one, ended(one))
                 if self._may_be_offered(one, still, noticed[group]):
@@ -674,13 +680,17 @@ class Questions:
         if core.asked_back(one) and not waits and one.told.get("asked") != len(one.talk):
             return "asked"
         first = settings.window_minutes * 60 if settings.where == "window_first" else 0
-        if one.state == OPEN and "notice" not in one.told and now - one.filed >= first:
+        if one.state == OPEN and (ON_THE_MAC in one.told or (
+                "notice" not in one.told and now - one.filed >= first)):
             return "notice"
         return None
 
-    def settle(self, duty: Duty) -> bool:
+    def settle(self, duty: Duty, *, received: bool = True) -> bool:
         """``duty`` is done, or for ``remind`` and ``delete``: do it. Whether it
-        was still owed, which an offer asks before it is made."""
+        was still owed, which an offer asks before it is made.
+
+        A notice or a reminder that was not ``received`` was shown on this Mac
+        alone: a device is still owed it, as a notice (DEC_ADR_045_B237)."""
         one = duty.question
         if duty.kind == "delete":
             self.shelf.remove(one.id)
@@ -691,7 +701,7 @@ class Questions:
                 if question.state != PUT_OFF:
                     return None
                 opened.append(replace(
-                    _opened(question), told={**question.told, "remind": self.clock()}))
+                    _opened(question), told=self._told(question, received, remind=self.clock())))
                 return opened[0]
 
             self.shelf.change(one.id, step)
@@ -704,11 +714,21 @@ class Questions:
                 q, told={**q.told, "offer": self.clock()})
                 if q.state == OPEN and "offer" not in q.told else None,
                 says=lambda _question: {"channel": core.VOICE}) is not None
+        elif duty.kind == "notice":
+            self._mark(one.id, lambda q: replace(q, told=self._told(q, received)))
         else:
-            mark = {"notice": self.clock(), "point": len(one.answers), "asked": len(one.talk)}
+            mark = {"point": len(one.answers), "asked": len(one.talk)}
             self._mark(one.id, lambda q: replace(
                 q, told={**q.told, duty.kind: mark[duty.kind]}))
         return True
+
+    def _told(self, question: Question, received: bool, **more: float) -> dict[str, float]:
+        """What the user was told of ``question`` once it was told again: that a device
+        has it, or that this Mac alone showed it."""
+        told = {what: at for what, at in question.told.items() if what != ON_THE_MAC} | more
+        if received:
+            return {"notice": self.clock(), **told}
+        return {**told, ON_THE_MAC: self.clock()}
 
     def sweep(self) -> None:
         """Clear what a filing that was killed left behind."""

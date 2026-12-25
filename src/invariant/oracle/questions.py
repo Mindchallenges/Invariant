@@ -62,7 +62,8 @@ from ..domains.questions import NobodyAnswered
 from . import speech
 from .contract import questions as contract
 from .contract.shared import Action, Card, Detail, Opens
-from .reads import Project, Task
+from .contract.tasks import Step
+from .reads import Project, Session, Task
 from .routes import Answer, Call, Data, Endpoint, Refused, RouteGroup, Sent
 from .slots import Contribution, meanwhile
 from .speech import Busy, Hearing, Hearings, Listener, SoundRefused
@@ -251,7 +252,7 @@ def heard(question: Filed, hearing: Hearing) -> contract.Heard:
 def contribution(page: QuestionPage) -> Contribution:
     """The feature as the host is handed it."""
     return Contribution(FEATURE, routes=page.routes(), cards=page.cards, actions=page.actions,
-                        screens=(SCREEN,))
+                        steps=page.asked_by, screens=(SCREEN,))
 
 
 class QuestionPage:
@@ -484,14 +485,23 @@ class QuestionPage:
     def actions(self, subject: Subject, reads: Reads) -> Sequence[Action]:
         """"Open the question" on the stop of the task that asks one."""
         task = subject.session if isinstance(subject, Task) else subject.id
+        return tuple(_opens(one, OPEN_IT) for one in self._of(subject.project, task))
+
+    def asked_by(self, session: Session, reads: Reads) -> Sequence[Step]:
+        """The way to what a task asks, on its own screen."""
+        return tuple(Step(ANSWER, one.question, _opens(one, OPEN_IT))
+                     for one in self._of(session.project, session.id))
+
+    def _of(self, project: str, task: str | None) -> Sequence[Filed]:
+        """What a task asks now, each lot by its first; nothing where that cannot be read."""
         if task is None:
             return ()
         try:
             held = self.steps.shelf.shelf().questions
         except StateError:
             return ()
-        return tuple(_opens(one, "Open the question") for one in _first_of_each(held)
-                     if (one.project, one.session) == (subject.project, task))
+        return [one for one in _first_of_each(held)
+                if (one.project, one.session) == (project, task)]
 
 
 def _refusing(handler: Callable[[Call], Answer], call: Call, unkept: str) -> Answer:
@@ -518,6 +528,10 @@ def _second(question: Filed) -> Refused:
 
 def _owner(call: Call) -> tuple[str, ...]:
     return call.device.id, call.parts["id"]
+
+
+ANSWER = "Answer its question"
+OPEN_IT = "Open the question"
 
 
 def _opens(one: Filed, words: str) -> Action:

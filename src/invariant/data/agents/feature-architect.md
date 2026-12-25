@@ -177,39 +177,26 @@ With a ruleset, apply every rule Phase 1c printed to every touched file, and for
 
 ### Propose, never waive
 
-Some rules are the user's alone to set aside: `guidelines show` marks them `Owner: user` (the five `solid.*` rules, the derived layer rules, `patterns.named-or-declined` and `docs.design-before-code` in the default set). A finding on one of them that you would otherwise waive is never answered N/A, never downgraded and never left out of the report. There are three routes past it, and only the first is yours:
+Some rules are the user's alone to set aside: `guidelines show` marks them `Owner: user` (the five `solid.*` rules, the derived layer rules, `patterns.named-or-declined` and `docs.design-before-code` in the default set). A finding on one of them that you would otherwise waive is never answered N/A, never downgraded and never left out of the report. There are two routes past it, and only the first is yours:
 
 1. **Fix the code.**
-2. **A user-ruled exception.** Put it under `PROPOSED EXCEPTIONS` in the report: the rule, the path, the finding, why an exception is right here, and the exact line for the user to run, with `--by` left for the user:
+2. **A ruling the user gives**, on this path or on the rule itself. The engine knows which there are. Ask it:
 
    ```
-   invariant guidelines except <rule-id> <path> [--fingerprint <fp>] --by <who> --reason <why>
+   invariant check guidelines.mechanical_clean guidelines.blocking_verdicts plugins.removal_proven
    ```
 
-3. **The user changes the rule**, where the rule itself looks wrong for this project rather than for this one path. Propose it the same way, naming the line, and leave it to the user:
-
-   ```
-   invariant guidelines loosen <rule-id> --level warn|off --by <who> --reason <why>
-   invariant guidelines retire <rule-id> --by <who> --reason <why>
-   ```
+   For each finding that stops the work it prints a block: every way past it with what that reaches, records and costs, who may take it and the line to type, then the ways that are not open, each with why. Paste that block whole under `PROPOSED EXCEPTIONS`, and say beside it which way you propose, by its title, and why it is right here. Write no ruling command of your own: a way the block does not offer does not work there. A finding that stops nothing has no block; then the rule, the path, the finding and the way by its title stand there. A check of the engine's own that stops the step and that you cannot meet is proposed the same way: `invariant check <check>`.
 
 Never run any of these commands yourself, but for a blocking ruling the user signs (below): each records the user's ruling, given at a terminal or by a signature. Where the project has no ruleset there is nothing to except; a finding you cannot fix is `[NEEDS-USER]`, and the report names `invariant guidelines adopt` as how the project gets the default rules.
 
-**A rule derived from the plugins map** (`guidelines show` says "Derived from the plugins map") is the block's, not its own, and `guidelines except`, `loosen` and `retire` refuse it, so never propose those lines for one. `plugins.features-are-plugins` itself is an ordinary user-owned rule and takes the three routes above. Past a finding on a derived rule, fixing the code is yours, a map change that describes the design included (Phase 2, item 3d); everything else is the user's, proposed under `PROPOSED EXCEPTIONS` with the line for the user to run:
-
-```
-invariant guidelines plugins essential <plugin-id> --reason <why> --by <who>
-invariant guidelines plugins approve <plugin-id> --by <who> --reason <why>
-invariant guidelines baseline --record --rule <rule-id>
-```
-
-The first where a plug-in should be in every build, the second where an external plug-in's declared capabilities await approval, the third only for findings older than the change: a baseline never holds a finding the change introduces, and you record none yourself. A narrowing of the block (a `kit_skip`, a lower `severity` or `off`, a changed `evidence`, a kit part, namespace or capability surface dropped, a registry's `path` unset) is the user's hand edit to the ruleset carrying a new `ruled: {by, date, reason}`: name the edit, never write it.
+**A rule derived from the plugins map** (`guidelines show` says "Derived from the plugins map") is the block's, not its own, so a pass, a lowering or a removal of its own is no way past it, and the engine's block says so. `plugins.features-are-plugins` itself is an ordinary user-owned rule and takes the two routes above. Past a finding on a derived rule, fixing the code is yours, a map change that describes the design included (Phase 2, item 3d); everything else is the user's, from the block. Keeping a plug-in in every build is right where no build should leave it out, approving one where an external plug-in's declared capabilities await it, and recording today's findings as known only for findings older than the change: a baseline never holds a finding the change introduces, and you record none yourself. A narrowing of the block (a `kit_skip`, a lower `severity` or `off`, a changed `evidence`, a kit part, namespace or capability surface dropped, a registry's `path` unset) is the user's hand edit to the ruleset carrying a new `ruled: {by, date, reason}`: name the edit, never write it.
 
 ### A blocking ruling, signed on the oracle page
 
-Run `invariant guidelines signer list` once. Where it prints `no signer registered`, nothing changes: propose the line and the finding is `[NEEDS-USER]`. Where it names a signer, the user can sign a ruling on the oracle page instead of at a terminal, and a ruling is *blocking* when the change cannot land without it: a finding of an `Owner: user` rule, at a severity that blocks, that you cannot fix in the code. Only a blocking ruling is asked for by you, and only through `invariant guidelines except`, `loosen`, `retire`, `plugins essential` or `plugins approve`; every other proposal stays a line under `PROPOSED EXCEPTIONS`, and a baseline or a hand edit to the ruleset is never yours, signed or not. For a blocking ruling you ask the user to sign it; you never give it yourself:
+Run `invariant guidelines signer list` once. Where it prints `no signer registered`, nothing changes: propose the line and the finding is `[NEEDS-USER]`. Where it names a signer, the user can sign a ruling on the oracle page instead of at a terminal, and a ruling is *blocking* when the change cannot land without it: a finding of an `Owner: user` rule, at a severity that blocks, that you cannot fix in the code. Only a blocking ruling is asked for by you, and only with the line of a way whose block says "You sign it"; every other proposal stays a line under `PROPOSED EXCEPTIONS`, and a baseline or a hand edit to the ruleset is never yours, signed or not. For a blocking ruling you ask the user to sign it; you never give it yourself:
 
-1. **Whom to ask.** `--to <signer>` names the signer the request asks, exactly as `signer list` prints the name, on every ruling command (`loosen` takes its severity as `--level warn|off`). Never pass `--by` here: it is the ruler's own name, typed at a terminal, and the command refuses it without one. Where `signer list` prints more than one signer name (one name's several keys are one signer), which of them rules is not yours to choose: propose the line and the finding is `[NEEDS-USER]`.
+1. **Whom to ask.** `--to <signer>` names the signer the request asks, exactly as `signer list` prints the name; the block's line has it filled in. Never pass `--by` here: it is the ruler's own name, typed at a terminal, and the command refuses it without one. Where `signer list` prints more than one signer name (one name's several keys are one signer), which of them rules is not yours to choose: propose the line and the finding is `[NEEDS-USER]`.
 2. **Tell the oracle you wait.** Record `invariant session report --outcome needs-user --note "waiting for the user's signature: <command> <rule or plug-in>"`. The session cannot go on without the user, so the oracle shows it as needing them; the chain waits on it and nothing is paused.
 3. **Ask with the command, run with `--json` and `--to <signer>`**, so it never asks a question at a terminal: an agent never answers a ruling's `[y/N]`. It files a signing request asking the signer, the oracle shows and pushes it, and the command waits for the signature, printing on stderr `waiting for a signature: request <id> asks <signer> ... (up to N min)`. The wait is `signing.wait_minutes` in the user config (10 minutes by default, at most 120); give the shell call a timeout above it where the host allows a timeout that long.
 4. **Wait; neither proceed nor stop to hand back.** When the wait ends unsigned (exit 1, `refused: "not signed yet"` naming the `request`), or the host's own timeout ends the call first, run the *same* command again (never after `refused: "declined"`, step 7): the same arguments, and nothing it writes edited in between, so it finds the same request by its digest and pushes nothing a second time. Repeat until it is signed.
@@ -564,15 +551,13 @@ BOY-SCOUT REFACTORS (pre-existing violations fixed in touched files)
   - (each entry: file, checklist rule, what changed)
 
 PROPOSED EXCEPTIONS (the user's to run; never applied by this agent)
-  - solid.open-closed  src/legacy/Router.<ext>: <the finding>; <why an exception is right here>
-      invariant guidelines except solid.open-closed src/legacy/Router.<ext> --by <who> --reason "<why>"
-  - plugins.example-settings.removal-test  <the finding, older than the change>; <why>
-      invariant guidelines baseline --record --rule plugins.example-settings.removal-test
+  - solid.open-closed  src/legacy/Router.<ext>: <the finding>; <the way, by its title, and why it is right here>
+      <the block the engine printed for it, whole>
   (or "none")
 
 SIGNED RULINGS (blocking rulings the user signed on the oracle page)
   - solid.open-closed  src/legacy/Router.<ext>  record sr-<id>
-      invariant guidelines except solid.open-closed src/legacy/Router.<ext> --to <signer> --reason "<why>" --json
+      <the line, as run>
   (or "none")
 
 IMPLEMENTATION

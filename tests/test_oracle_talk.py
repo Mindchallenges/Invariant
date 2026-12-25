@@ -184,7 +184,8 @@ def test_the_talk_module_imports_no_host():
 
 HOST = "2abd173c-1111-2222-3333-444455556666"
 PHONE = Device("d1", "phone", "2026-11-20")
-T0 = 1_792_640_000.0
+#: An hour after the records of these tests were written.
+T0 = datetime.fromisoformat("2026-11-20T11:00:00+00:00").timestamp()
 
 
 def _iso(epoch: float) -> str:
@@ -221,7 +222,7 @@ class World:
         self.record: dict = {"turn": "ended", "turn_since": "2026-11-20T10:00:00+00:00"}
         self.talk = RecordingTalk()
         self.lines: list[dict] = []
-        self.alerts: list[tuple[str, str]] = []
+        self.alerts: list[tuple[str, str, str]] = []
         self.locks: list[str] = []
         self.revoked: set[str] = set()
         self.loops: list = []
@@ -259,7 +260,7 @@ class World:
     def talker(self, **kw):
         talker = Talker(self.talk, lambda: _document(self.row), self.audit,
                         attention=self.attention, typist=self.typist,
-                        alert=lambda project, title: self.alerts.append((project, title)),
+                        alert=lambda *told: self.alerts.append(told),
                         paired=lambda device: device not in self.revoked,
                         clock=lambda: self.wall, timer=lambda: self.now, sleep=self.sleep,
                         spawn=lambda work: work(), background=self.loops.append, **kw)
@@ -563,6 +564,41 @@ class TestDelivery:
         offered = talker.offered(fingerprint(world.row), True, False)
         assert (offered["send"], offered["why"]) == (False, refused)
 
+    def _left(self, **row):
+        """A talker that found no agent in the window's tab, and the row it is of."""
+        world = World(**row)
+        talker = world.talker()
+        talker._mark(fingerprint(world.row), "no_claude")
+        assert talker.left(fingerprint(world.row))
+        return world, talker
+
+    @pytest.mark.parametrize("change", [
+        {"turn_since": "2026-11-20T11:00:01+00:00"},
+        {"waiting": {"kind": "permission", "since": "2026-11-20T11:00:01+00:00"}}])
+    def test_that_no_agent_is_there_lapses_with_what_began_after_it(self, change):
+        world, talker = self._left()
+        world.row["hosts"][0]["attention"].update(change)
+        assert not talker.left(fingerprint(world.row))
+        assert talker.offered(fingerprint(world.row), True, False)["send"] is True
+        world.row["hosts"][0]["attention"].update(turn_since=None, waiting=None)
+        assert not talker.left(fingerprint(world.row)), "it does not come back by itself"
+
+    @pytest.mark.parametrize(("status", "left"), [
+        ("busy", False), ("waiting", False), ("idle", True), ("shell", True), ("new", True)])
+    def test_and_with_the_programs_own_word_that_it_is_at_work_or_asks(self, status, left):
+        """Idle is no such word: a program that was put in the background has it as well."""
+        world, talker = self._left()
+        world.row["hosts"][0]["status"] = status
+        assert talker.left(fingerprint(world.row)) is left
+
+    def test_a_tab_of_no_known_shape_stays_one(self):
+        world = World()
+        talker = world.talker()
+        talker._mark(fingerprint(world.row), "unreadable")
+        world.row["hosts"][0].update(status="busy")
+        world.row["hosts"][0]["attention"]["turn_since"] = "2026-11-20T11:00:01+00:00"
+        assert talker.offered(fingerprint(world.row), True, False)["why"] == "unreadable"
+
     def test_a_look_the_mac_did_not_allow_refuses(self):
         world = World()
         talker = world.talker()
@@ -676,7 +712,7 @@ class TestTheReceipt:
         talker = world.talker()
         send = _deliver(world, talker, "The secret is hunter2", receipt=False)
         assert (send["state"], send["reason"]) == ("not_confirmed", "no_receipt")
-        assert world.alerts == [("Heap", "Ship it")]
+        assert world.alerts == [("Heap", "Ship it", "K|s1")]
         assert _events(world) == ["talk-held", "talk-typed", "talk-not-confirmed"]
         assert "hunter2" not in repr(world.alerts) + repr(world.lines)
         talker.tick()
@@ -704,7 +740,7 @@ class TestTheReceipt:
     def test_an_alert_that_fails_still_says_not_confirmed(self):
         world = World()
         talker = world.talker()
-        talker.alert = lambda project, title: 1 / 0
+        talker.alert = lambda *told: 1 / 0
         assert _deliver(world, talker, receipt=False)["state"] == "not_confirmed"
 
 
@@ -1305,7 +1341,7 @@ class TestStopsReceipt:
         talker = world.talker()
         send = _interrupt(world, talker, evidence=None)
         assert (send["state"], send["reason"]) == ("not_confirmed", "no_receipt")
-        assert world.alerts == [("Heap", "Ship it")]
+        assert world.alerts == [("Heap", "Ship it", "K|s1")]
         assert world.talk.keys == [(HOST, "ttys004")]
 
     def test_a_prompt_in_its_place_is_not_confirmed(self):
@@ -1520,9 +1556,14 @@ class TestReadingTheQuestion:
         world.talk.pending = lambda host: 1 / 0
         assert _read(world) == talk.QuestionRead(None, True)
 
-    def test_a_pending_prompt_that_is_no_question_is_nothing_here(self):
+    def test_a_pending_prompt_that_is_no_question_is_none_and_is_there(self):
         world = _asking(Asked("p1", (HUE,), kind="permission"))
-        assert _read(world) == talk.QuestionRead(None, False)
+        read = _read(world)
+        assert (read.question, read.unreadable, read.other) == (None, False, True)
+        assert talk.first_line(read) is None
+        # Of a value nobody knows it is not said that nothing is asked.
+        world.talk.questions[HOST] = object()
+        assert _read(world).unreadable is True
 
     def test_the_page_is_served_its_words_and_never_the_hosts_objects(self):
         view = talk.pending_view(talk.QuestionRead(_asked(HUE, TOPPINGS), False))
@@ -1684,7 +1725,7 @@ class TestAnAnswerDelivered:
         talker = world.talker()
         send = _answered(world, talker, receipt=False)
         assert (send["state"], send["reason"]) == ("not_confirmed", "no_receipt")
-        assert world.alerts == [("Heap", "Ship it")]
+        assert world.alerts == [("Heap", "Ship it", "K|s1")]
 
     def test_the_windows_evidence_confirms_it_when_no_hook_came(self):
         world = _asking()

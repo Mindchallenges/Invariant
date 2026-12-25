@@ -301,8 +301,10 @@ class TestTheBook:
         # The same endpoint subscribed by another device moves to it.
         book.subscribe("d2", push.check_subscription(browser.subscription()), ORIGIN)
         assert [r["device"] for r in book.subscriptions()] == ["d2"]
-        assert book.for_device("d1") == {"on": False, "count": 0, "error": None}
-        assert book.for_device("d2") == {"on": True, "count": 1, "error": None}
+        assert book.for_device("d1") == {"on": False, "count": 0, "error": None,
+                                         "lost": False}
+        assert book.for_device("d2") == {"on": True, "count": 1, "error": None,
+                                         "lost": False}
 
     def test_a_device_keeps_its_newest_few_subscriptions(self, home):
         book = push.PushBook(home, clock=lambda: NOW)
@@ -362,7 +364,8 @@ class TestTheBook:
         assert rows[f"{APPLE}1"].get("last_error") is None
         assert rows[f"{APPLE}2"]["last_error"] == "the push service answered 503"
         assert book.for_device("d1") == {"on": True, "count": 2,
-                                         "error": "the push service answered 503"}
+                                         "error": "the push service answered 503",
+                                         "lost": False}
         # A later success clears the error.
         book.record([push.Delivery(f"{APPLE}2", ok=True)])
         assert book.for_device("d1")["error"] is None

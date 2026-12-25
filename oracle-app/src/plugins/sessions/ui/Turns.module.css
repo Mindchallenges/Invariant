@@ -1,0 +1,50 @@
+.turns {
+  align-content: start;
+  display: grid;
+  flex: 1 1 auto;
+  font-size: var(--type-row-most);
+  gap: var(--gap-wide);
+  grid-template-columns: minmax(0, 1fr);
+  line-height: 1.5;
+  outline: none;
+  padding-block: var(--gap-wide);
+}
+
+.turn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* What became of what the user wrote stands under it, at its side. */
+.line {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--type-row-least);
+  gap: var(--gap-tight) var(--gap);
+  justify-content: flex-end;
+  margin-block-start: calc(var(--gap) * -1);
+  overflow-wrap: anywhere;
+}
+
+.steps {
+  border-bottom: thin solid var(--color-rule);
+}
+
+.lines {
+  display: grid;
+  gap: var(--gap-tight);
+  list-style: none;
+}
+
+.dim {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+}
+
+.before {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap);
+}

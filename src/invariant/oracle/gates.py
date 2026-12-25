@@ -29,12 +29,14 @@ Four rules keep it from costing a project anything:
   time. An idle session is evaluated once per fingerprint, not once per tick.
 * **Bounded.** Each evaluation runs in a daemon thread, at most
   ``max_concurrent`` at a time — a worker that timed out still holds its slot
-  until it really ends — and a result later than ``timeout`` is dropped. A
+  until it really ends. ``timeout`` is how long an answer is waited for: one that
+  comes later counts then, unless its session was asked about anew. A
   timeout or an error keeps the previous result, marked as such, and that
   fingerprint is not tried again.
 
-The answer feeds :func:`~invariant.oracle.recommend.recommend` and nothing
-else. A gate evaluated here never raises an alert: an alert is a refusal
+The answer feeds :func:`~invariant.oracle.recommend.recommend` and, since ADR-044
+increment 5, a task's screen, which shows the ways past what stops it. A gate
+evaluated here never raises an alert: an alert is a refusal
 somebody met, and an evaluation is only a forecast of one (ADR-007 D8, D16).
 """
 
@@ -42,14 +44,15 @@ from __future__ import annotations
 
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from ..core import git
+from ..core import git, routes
 from ..core.manifest import Manifest
-from ..core.rules import AgentCopy, Evaluated
+from ..core.rules import AgentCopy, Evaluated, RuleContext, get_rule, load_ruleset
 from ..core.store import InertStore
 from ..domains.pipeline import PipelineDomain
 from ..domains.session import SessionDomain
@@ -69,7 +72,18 @@ _TURN_ENDED = "ended"
 
 GateKey = tuple[str, str]
 Fingerprint = tuple[Any, ...]
-Evaluator = Callable[[Row], Mapping[str, list[Evaluated]]]
+
+
+@dataclass(frozen=True)
+class Evaluation:
+    """What one evaluation answered (a value): every verdict by the edge it holds, and, for
+    each thing that stops the work, ``core/routes.Choices`` as plain data."""
+
+    by_destination: Mapping[str, list[Evaluated]]
+    choices: tuple[dict[str, Any], ...] = ()
+
+
+Evaluator = Callable[[Row], Evaluation]
 
 
 @dataclass(frozen=True)
@@ -103,6 +117,9 @@ class GateReport:
     timed_out: bool = False
     #: The evaluation of the current fingerprint failed, and why.
     error: str | None = None
+    #: The ways past each thing that stops the work (ADR-044 I5), and every gate asked.
+    choices: tuple[dict[str, Any], ...] = ()
+    asked: tuple[str, ...] = ()
 
     @property
     def blocking(self) -> tuple[OwedGate, ...]:
@@ -115,7 +132,31 @@ class GateReport:
             "stale": self.stale,
             "timed_out": self.timed_out,
             "error": self.error,
+            "choices": list(self.choices),
+            "asked": list(self.asked),
         }
+
+
+def declared(gate: str) -> dict[str, Any] | None:
+    """What a checkpoint nobody can ask now says of itself: its title, what follows, and the
+    one way that needs no judging, which is the fix. ``None`` for one the engine does not
+    have, as a project's own step."""
+    spec = get_rule(gate)
+    if spec is None:
+        return None
+    known = routes.choices(routes.Case(
+        gates=(gate,), stopped=routes.Stopped(()), returns=spec.returns, title=spec.title)).to_dict()
+    return {**known, "case": {**known["case"], "found": None}, "withheld": [],
+            "offers": [way for way in known["offers"] if way["recommended"]]}
+
+
+def told_apart(found: Sequence[dict[str, Any]],
+               section_of: Callable[[str], str | None]) -> tuple[dict[str, Any], ...]:
+    """``found`` with its section in each case that shares its title with another."""
+    shared = Counter(one["case"]["title"] for one in found)
+    return tuple(
+        {**one, "case": {**one["case"], "section": section_of(one["case"]["rule"])}}
+        if shared[one["case"]["title"]] > 1 and one["case"]["rule"] else one for one in found)
 
 
 def gate_key(row: Row) -> GateKey:
@@ -160,9 +201,10 @@ def eligible(
     return row.last_activity is None or now - row.last_activity >= idle_seconds
 
 
-def summarise(by_destination: Mapping[str, list[Evaluated]], state: str) -> GateReport:
+def summarise(answered: Evaluation, state: str) -> GateReport:
     """Every gate not met, once, with the edges that owe it; blocking ones first."""
     owed: dict[str, OwedGate] = {}
+    by_destination = answered.by_destination
     for target, verdicts in by_destination.items():
         for evaluated in verdicts:
             if evaluated.verdict.ok or evaluated.verdict.skipped:
@@ -181,7 +223,9 @@ def summarise(by_destination: Mapping[str, list[Evaluated]], state: str) -> Gate
                 fix=evaluated.verdict.fixes[0] if evaluated.verdict.fixes else "",
             )
     ordered = sorted(owed.values(), key=lambda g: not g.blocks)
-    return GateReport(pipeline_state=state, owed=tuple(ordered))
+    asked = sorted({one.rule_id for verdicts in by_destination.values() for one in verdicts})
+    return GateReport(pipeline_state=state, owed=tuple(ordered), choices=answered.choices,
+                      asked=tuple(asked))
 
 
 def evaluate_row(
@@ -192,7 +236,7 @@ def evaluate_row(
         lambda manifest: None
     ),
     forbidden_for: Callable[[Manifest], tuple[str, ...]] = lambda manifest: (),
-) -> Mapping[str, list[Evaluated]]:
+) -> Evaluation:
     """``pipeline gates`` for the session ``row`` names, as its worktree sees it.
 
     Over an inert store on the project's state root, so nothing is written, and
@@ -207,6 +251,9 @@ def evaluate_row(
     supplies that too. ``forbidden_for`` answers the forbidden-model list in
     force, the host adapter's default included, which the agent gates read
     (DEC_ADR_030_D4); the CLI supplies it as well.
+
+    For each edge something blocks, the same domain is asked for the ways past it
+    (``ways_past``), over the verdicts it just gave (ADR-044 I5).
     """
     workdir = _workdir(row)
     if workdir is None:
@@ -215,18 +262,36 @@ def evaluate_row(
     manifest = Manifest.locate(manifest_root)
     store = InertStore(Path(row.project))
     with git.without_optional_locks():
-        session = SessionDomain(manifest, store=store).get(row.session_id)
-        return PipelineDomain(
+        found = SessionDomain(manifest, store=store).get(row.session_id)
+        session = found.to_dict() if found is not None else None
+        pipelines = PipelineDomain(
             manifest,
             store=store,
             host_instruction_files=instruction_files_for(manifest),
             host_agent_plan=agent_plan_for(manifest),
             forbidden_models=forbidden_for(manifest),
-        ).evaluate_gates_by_destination(
-            row.session_id,
-            session=session.to_dict() if session is not None else None,
-            cwd=workdir,
         )
+        answered = pipelines.evaluate_gates_by_destination(
+            row.session_id, session=session, cwd=workdir)
+        stops: dict[Any, dict[str, Any]] = {}
+        for target, verdicts in answered.items():
+            if any(one.blocks for one in verdicts):
+                for one in pipelines.ways_past(row.session_id, verdicts, target, session=session,
+                                               cwd=workdir):
+                    stops.setdefault(one.case.rule or one.case.gates, one.to_dict())
+        return Evaluation(answered, told_apart(
+            list(stops.values()), _sections(RuleContext(manifest=manifest, cwd=workdir))))
+
+
+def _sections(ctx: RuleContext) -> Callable[[str], str | None]:
+    """The title of the section a house rule stands in; the rules are read when one is asked."""
+    def section_of(rule: str) -> str | None:
+        ruleset, _failed = load_ruleset(ctx)
+        found = ruleset.by_id(rule) if ruleset is not None else None
+        return next((one.title for one in ruleset.sections if one.id == found.section),
+                    None) if ruleset is not None and found is not None else None
+
+    return section_of
 
 
 @dataclass
@@ -336,7 +401,6 @@ class GateCache:
                 del table[key]
 
     def _slots(self) -> int:
-        self._abandoned = [job for job in self._abandoned if not job.done.is_set()]
         return self.max_concurrent - len(self._running) - len(self._abandoned)
 
     def _start(self, queue: list[tuple[GateKey, Row, Fingerprint]]) -> list:
@@ -361,18 +425,27 @@ class GateCache:
 
     def _reap(self) -> None:
         now = time.monotonic()
+        for job in self._abandoned:
+            failed = self._failed.get(job.key)
+            if job.done.is_set() and failed is not None and failed.fingerprint == job.fingerprint:
+                self._settle(job)
+        self._abandoned = [job for job in self._abandoned if not job.done.is_set()]
         for key, job in list(self._running.items()):
             if job.done.is_set():
                 del self._running[key]
-                if job.report is not None:
-                    self._settled[key] = _Settled(job.fingerprint, job.report)
-                    self._failed.pop(key, None)
-                else:
-                    self._failed[key] = _Failure(job.fingerprint, error=job.error or "failed")
+                self._settle(job)
             elif now - job.started >= self.timeout:
                 del self._running[key]
                 self._failed[key] = _Failure(job.fingerprint, timed_out=True)
                 self._abandoned.append(job)
+
+    def _settle(self, job: _Job) -> None:
+        """Keep what an evaluation that ended came to."""
+        if job.report is not None:
+            self._settled[job.key] = _Settled(job.fingerprint, job.report)
+            self._failed.pop(job.key, None)
+        else:
+            self._failed[job.key] = _Failure(job.fingerprint, error=job.error or "failed")
 
     def _next_expiry(self) -> float:
         if not self._running:

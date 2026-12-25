@@ -209,7 +209,7 @@ describe("the sheet of an action", () => {
     expires: null,
     technical: [{ name: "Folder", value: "billing" }],
   };
-  const job: Job = { id: "j", state: "running", ok: null, headline: "Closing", line: "It takes a moment.", why: null, output: "" };
+  const job: Job = { id: "j", state: "running", ok: null, headline: "Closing", line: "It takes a moment.", why: null, output: "", over: "Billing, Invoice export" };
   const start = async (answers: Parameters<typeof aHost>[0]) => {
     const host = aHost(answers);
     within(host, <ActionSheet />);
@@ -231,9 +231,44 @@ describe("the sheet of an action", () => {
     expect(screen.getByRole("dialog", { name: "Closing" }).textContent).toContain("it goes on by itself");
     await act(() => host.clock.pass(1000));
     expect(screen.getByRole("dialog", { name: "Not closed" }).textContent).toContain("It works.");
+    expect(screen.getByRole("heading", { name: "Not closed" }).previousSibling?.textContent).toBe("Billing, Invoice export");
     expect(screen.getByText("all of it").tagName).toBe("PRE");
+    expect(screen.getByText("Show the full output").tagName).toBe("SUMMARY");
     await tap("Done");
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  it("says where it is done, that nothing happens by itself, and can be gone back from", async () => {
+    const host = await start({ "GET /api/v1/confirm?key=k": answered(confirm) });
+    const dialog = screen.getByRole("dialog");
+    expect(screen.getByRole("heading", { name: "Close the window?" }).previousSibling?.textContent).toBe("In Billing");
+    expect(screen.getByText("Exact command and folder").closest("details")?.open).toBe(false);
+    expect(dialog.textContent).toContain("Nothing happens unless you confirm it.");
+    expect([...dialog.querySelectorAll("button")].map((one) => one.textContent)).toEqual(["", "Close it", "Go back"]);
+    await tap("Go back");
+    expect([screen.queryByRole("dialog"), host.sent]).toEqual([null, []]);
+  });
+  it("counts down how long it can be confirmed, and then only looks again", async () => {
+    const host = await start({ "GET /api/v1/confirm?key=k": answered({ ...confirm, expires: 1000 + 120 }) });
+    expect(screen.getByText(/It can be confirmed for 2 minutes\./)).toBeTruthy();
+    await act(() => host.clock.pass(95_000));
+    expect(screen.getByText(/It can be confirmed for less than a minute\./)).toBeTruthy();
+    await act(() => host.clock.pass(30_000));
+    expect(screen.getByText("It can no longer be confirmed.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Close it" })).toBeNull();
+    await tap("Look again");
+    expect(host.actions.state().step).toBe("asked");
+  });
+  it("can try again what did not work, as the main button, and only while it knows what was asked", async () => {
+    const failed = { ...job, state: "done", ok: false, headline: "The tests did not start", line: "Nothing was changed.", why: "The folder is in use." };
+    const answers = { "GET /api/v1/confirm?key=k": answered(confirm), "POST /api/v1/act": answered(failed), "GET /api/v1/job?id=j": answered(failed) };
+    const host = await start(answers);
+    await tap("Close it");
+    const names = () => [...screen.getByRole("dialog").querySelectorAll("button")].map((one) => one.textContent);
+    expect(names()).toEqual(["", "Try again", "Done"]);
+    await tap("Try again");
+    expect(screen.getByRole("dialog", { name: "Close the window?" })).toBeTruthy();
+    await act(async () => host.actions.look("j"));
+    expect(names()).toEqual(["", "Done"]);
   });
   it("has no button for what may not run, but one that looks again", async () => {
     const refused = { ...confirm, place: "", ends: [], technical: [], run: null, nonce: null, refused: "It moved." };

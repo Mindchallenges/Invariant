@@ -1,9 +1,3 @@
-.head {
-  display: grid;
-  gap: var(--gap);
-  grid-template-columns: minmax(0, 1fr);
-}
-
 /* The Mac itself asks; a project has its own colour. */
 .who {
   color: var(--color-ink);

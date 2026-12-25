@@ -407,6 +407,33 @@ describe("a stop's sheet", () => {
     expect(dialog.getByText("Runs on large")).toBeTruthy();
     expect(dialog.getByText("Technical details")).toBeTruthy();
   });
+  it("gives way to the task's own screen where it has a conversation", async () => {
+    const talks = lines({ lines: [line({ now: [stop("Q4", "running", { opens: "task" })] })] });
+    const { host } = await front(talks, {}, {}, ["", "project", "task"]);
+    await tap(/Task Q4/);
+    expect(host.navigation.go).toHaveBeenCalledWith("task", { key: keyOf("Q4") });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await tap(/Task Q5/);
+    expect(screen.getByRole("dialog", { name: "Task Q5" })).toBeTruthy();
+  });
+  it("is what every stop opens where the app was built without a task's screen", async () => {
+    await front(lines({ lines: [line({ now: [stop("Q4", "running", { opens: "task" })] })] }), { [at("stop", { key: keyOf("Q4") })]: good(sheet({ opens: "task", actions: [act1("first", "Pause it")] })) });
+    await tap(/Task Q4/);
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.getByRole("button", { name: "Pause it" })).toBeTruthy();
+    expect(dialog.queryByRole("button", { name: "Open the task" })).toBeNull();
+  });
+  it("offers the task's screen, as its main button, once it has a conversation", async () => {
+    const { host, answer } = await front(lines(), { [STOP]: good(full) }, {}, ["", "project", "task"]);
+    await tap(/Task Q5/);
+    const lookOf = (name: string) => screen.getByRole("button", { name }).className;
+    const main = lookOf("Make it next");
+    await answer(STOP, good({ ...full, opens: "task" }));
+    expect(lookOf("Open the task")).toBe(main);
+    expect(lookOf("Make it next")).not.toBe(main);
+    await tap("Open the task");
+    expect(host.navigation.go).toHaveBeenCalledWith("task", { key: keyOf("Q5") });
+  });
   it("names the stop before it is read, and closes by going back", async () => {
     await front(lines(), {});
     fireEvent.click(screen.getByRole("button", { name: /Task Q5/ }));

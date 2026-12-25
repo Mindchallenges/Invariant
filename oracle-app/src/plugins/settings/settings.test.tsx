@@ -95,7 +95,7 @@ describe("the list", () => {
     expect(sheet().getByText(/^One file that a house rule does not hold for/)).toBeTruthy();
     expect(sheet().getByText(/^It is done at the Mac, in the folder of Billing\./)).toBeTruthy();
     expect(sheet().queryByText(/^Now:/)).toBeNull();
-    const line = sheet().getByText(/^invariant guidelines except /);
+    const line = sheet().getByText((_, one) => one?.tagName === "CODE" && one.textContent.startsWith("invariant guidelines except "));
     const writeText = vi.fn(async (_: string) => undefined);
     vi.stubGlobal("navigator", { clipboard: { writeText } });
     await tap("Copy: Give a file a pass");
@@ -252,7 +252,7 @@ describe("a looser change", () => {
     at.mac.plan = () => answered(PLANS["route-plain"]);
     await tap(/^No steps at all/, "radio");
     expect(sheet().getByText("This page has no secure connection, so it cannot ask for your passkey.")).toBeTruthy();
-    expect(sheet().getByText(/^invariant config set methodology.pipeline/)).toBeTruthy();
+    expect(sheet().getByText((_, one) => one?.tagName === "CODE" && one.textContent.startsWith("invariant config set methodology.pipeline"))).toBeTruthy();
     expect(sheet().getByRole("button", { name: "Copy" })).toBeTruthy();
     expect(sheet().getByText(/Nothing checks the work before it lands/)).toBeTruthy();
     expect(sheet().queryByRole("button", { name: "Sign and save" })).toBeNull();

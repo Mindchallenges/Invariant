@@ -53,13 +53,17 @@ def group(read: Callable[[], Reads],
         project = reads.project(call.query.get("project", ""))
         if project is None:
             return Refused(HTTPStatus.NOT_FOUND, NO_PROJECT)
-        found = lines.more(reads, project, side, call.query.get("from", ""))
+        found = lines.more(reads, project, side, call.query.get("from", ""),
+                           tasks=slots.there(features(), linescreens.TASK))
         return Data(found) if found is not None else Refused(HTTPStatus.CONFLICT, MOVED)
 
     def stop(call: Call) -> Answer:
         reads = read()
+        known = features()
         found = stopsheet.sheet(reads, call.query.get("key", ""),
-                                lambda subject: slots.actions(features(), subject, reads))
+                                lambda subject: slots.actions(known, subject, reads),
+                                tasks=slots.there(known, linescreens.TASK),
+                                talk=lambda key: slots.conversation(known, key))
         return Data(found) if found is not None else Refused(HTTPStatus.NOT_FOUND, NO_STOP)
 
     return RouteGroup(FEATURE.id, (Endpoint(GET_LINES, front), Endpoint(GET_LINE, one),

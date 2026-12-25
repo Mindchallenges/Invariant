@@ -42,6 +42,56 @@
       ],
       "type": "object"
     },
+    "Action": {
+      "additionalProperties": false,
+      "description": "One thing that may be done, as a button.\n\n``confirm`` is the key to ask about before it runs, ``opens`` what it only shows; exactly one of them is set. ``note`` names a field that must be filled first, or null.",
+      "properties": {
+        "confirm": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "opens": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Opens"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "words": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "words",
+        "confirm",
+        "opens",
+        "note"
+      ],
+      "type": "object"
+    },
     "Answering": {
       "additionalProperties": false,
       "description": "The answers to all questions of a prompt, in their order.",
@@ -68,7 +118,7 @@
     },
     "Asked": {
       "additionalProperties": false,
-      "description": "What a tap on a permission's choice is about to do, before it is done.\n\n``line`` is exactly what is asked for. ``adds`` is the rule an \"always\" adds and ``kept`` where that stands, both null for any other choice. ``run`` are the button's words, and ``turn`` is for this choice alone.",
+      "description": "What a tap on a permission's choice is about to do, before it is done.\n\n``line`` is what the Mac names of what is asked for. ``adds`` is the rule an \"always\" adds, in the prompt's words, and ``kept`` where that stands, both null for any other choice. ``run`` are the button's words, and ``turn`` is for this choice alone.",
       "properties": {
         "adds": {
           "anyOf": [
@@ -155,7 +205,7 @@
     },
     "Choice": {
       "additionalProperties": false,
-      "description": "One way to answer. ``more`` is what it leads to or, on a permission, the choice in the prompt's own words, or null.",
+      "description": "One way to answer. ``more`` is what it leads to or, on a permission, what it allows beyond this once, or null.",
       "properties": {
         "more": {
           "anyOf": [
@@ -221,8 +271,18 @@
     },
     "Conversation": {
       "additionalProperties": false,
-      "description": "A conversation as it is now, whole or from where the reader has it.\n\n``turns`` take the place of the turn ``joins`` and of all after it. Where ``joins`` is null they are all there is, and what was drawn before goes. No turns and a ``joins`` is nothing new. ``mark`` goes into the next read, with the key of the last turn. ``earlier`` is what to ask for what is further back, or null. ``unread`` says why the reading stops there, or null. ``task`` is the stop's key, or null where no task belongs to it.",
+      "description": "A conversation as it is now, whole or from where the reader has it.\n\n``turns`` take the place of the turn ``joins`` and of all after it. Where ``joins`` is null they are all there is, and what was drawn before goes. No turns and a ``joins`` is nothing new. ``mark`` goes into the next read, with the key of the last turn. ``earlier`` is what to ask for what is further back, or null. ``unread`` says why the reading stops there, or null. ``task`` is the stop's key, or null where no task belongs to it.\n\n``says`` is the first line, ``short`` its few words for a head that is folded, and ``tone`` whether it calls. ``answer`` is the way to what waits for the user outside of the conversation, a sign-off or a question that was filed, and stands right below the first line; else null. What is asked in the conversation itself is ``asks``, answered here where ``may.answer`` is true and only read where it is not.",
       "properties": {
+        "answer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Step"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "asks": {
           "anyOf": [
             {
@@ -286,6 +346,9 @@
           },
           "type": "array"
         },
+        "short": {
+          "type": "string"
+        },
         "task": {
           "anyOf": [
             {
@@ -300,6 +363,14 @@
           "type": "integer"
         },
         "title": {
+          "type": "string"
+        },
+        "tone": {
+          "enum": [
+            "plain",
+            "warn",
+            "bad"
+          ],
           "type": "string"
         },
         "turn": {
@@ -337,6 +408,9 @@
         "tint",
         "title",
         "says",
+        "short",
+        "tone",
+        "answer",
         "turns",
         "joins",
         "mark",
@@ -348,6 +422,44 @@
         "commands",
         "turn",
         "boot"
+      ],
+      "type": "object"
+    },
+    "Copied": {
+      "additionalProperties": false,
+      "description": "What chooses a way on the Mac, where this page cannot tell the agent: a line to run there, or, where ``run`` is false, a sentence to say to it.",
+      "properties": {
+        "run": {
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string"
+        },
+        "way": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "way",
+        "text",
+        "run"
+      ],
+      "type": "object"
+    },
+    "Detail": {
+      "additionalProperties": false,
+      "description": "A name and its value, for what is technical.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "value"
       ],
       "type": "object"
     },
@@ -389,6 +501,82 @@
       ],
       "type": "object"
     },
+    "Far": {
+      "additionalProperties": false,
+      "description": "How far the task is, along its route.",
+      "properties": {
+        "parts": {
+          "items": {
+            "$ref": "#/$defs/Part"
+          },
+          "type": "array"
+        },
+        "says": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "says",
+        "parts"
+      ],
+      "type": "object"
+    },
+    "Follows": {
+      "additionalProperties": false,
+      "description": "What comes of it when the work lands without a fix.\n\n``permanent`` says that nobody is asked about this again. ``says`` begins with the short of it in a sentence of its own, \"Permanent.\" or \"It comes back.\", which is drawn bold. ``adds`` is the rule's own sentence, or null.",
+      "properties": {
+        "adds": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "permanent": {
+          "type": "boolean"
+        },
+        "says": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "permanent",
+        "says",
+        "adds"
+      ],
+      "type": "object"
+    },
+    "Happened": {
+      "additionalProperties": false,
+      "description": "Something that happened. ``job`` finds its result, while the Mac still knows it, or is null.",
+      "properties": {
+        "at": {
+          "type": "number"
+        },
+        "job": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "says": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "says",
+        "at",
+        "job"
+      ],
+      "type": "object"
+    },
     "May": {
       "additionalProperties": false,
       "description": "What can be done from here now. ``why_not`` says why nothing can be written, or why what is asked cannot be answered here, else null. ``hint`` are the words of the empty field.",
@@ -425,9 +613,66 @@
       ],
       "type": "object"
     },
+    "Opens": {
+      "additionalProperties": false,
+      "description": "What a tap shows: a screen of the app, a screen of today's page, or a stop.\n\n``to`` is the screen's name, or the stop's key; ``query`` is what the screen is told beside it.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "screen",
+            "today",
+            "stop"
+          ],
+          "type": "string"
+        },
+        "query": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "to": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "to",
+        "query"
+      ],
+      "type": "object"
+    },
+    "Part": {
+      "additionalProperties": false,
+      "description": "One stretch of the task's route. ``says`` how it stands, or null.",
+      "properties": {
+        "here": {
+          "type": "boolean"
+        },
+        "says": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "says",
+        "here"
+      ],
+      "type": "object"
+    },
     "Prompt": {
       "additionalProperties": false,
-      "description": "What the agent waits for: an answer to its questions, or a permission.\n\nA permission has ``line``, exactly what it is asked for, and ``choices``; a question has ``questions``, all answered in one sending.",
+      "description": "What the agent waits for: an answer to its questions, or a permission.\n\nA permission has ``line``, what the Mac names of what it is asked for, and ``choices``; a question has ``questions``, all answered in one sending. ``short`` are the words of the row its answers fold to.",
       "properties": {
         "choices": {
           "items": {
@@ -460,11 +705,15 @@
         },
         "says": {
           "type": "string"
+        },
+        "short": {
+          "type": "string"
         }
       },
       "required": [
         "kind",
         "says",
+        "short",
         "line",
         "choices",
         "questions"
@@ -495,6 +744,31 @@
       "required": [
         "choices",
         "other"
+      ],
+      "type": "object"
+    },
+    "Said": {
+      "additionalProperties": false,
+      "description": "The last thing one of the two said in its conversation.",
+      "properties": {
+        "at": {
+          "type": "number"
+        },
+        "by": {
+          "enum": [
+            "you",
+            "agent"
+          ],
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "by",
+        "text",
+        "at"
       ],
       "type": "object"
     },
@@ -532,7 +806,7 @@
     },
     "Sent": {
       "additionalProperties": false,
-      "description": "What was sent from this device, and what became of it.\n\nIts text is not here: the Mac keeps none. ``until`` is when it can no longer be undone, or null. ``back`` are the words of the button that takes it back, or null, and ``again`` says that it may be sent anew.",
+      "description": "What was sent from this device, and what became of it.\n\n``of`` is the conversation it went to, where it is followed. ``text`` is what is typed there, the Mac's own sentence of a choice with it, and stands in the answer to the sending alone: the Mac keeps none, so a read has null. ``until`` is when it can no longer be undone, or null. ``back`` are the words of the button that takes it back, or null, and ``again`` says that it may be sent anew.",
       "properties": {
         "again": {
           "type": "boolean"
@@ -559,6 +833,9 @@
           ],
           "type": "string"
         },
+        "of": {
+          "type": "string"
+        },
         "says": {
           "type": "string"
         },
@@ -575,6 +852,16 @@
             "dropped"
           ],
           "type": "string"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "tone": {
           "enum": [
@@ -597,13 +884,100 @@
       },
       "required": [
         "id",
+        "of",
         "kind",
         "state",
         "says",
         "tone",
+        "text",
         "until",
         "back",
         "again"
+      ],
+      "type": "object"
+    },
+    "Step": {
+      "additionalProperties": false,
+      "description": "One thing to do about the task: its name, what it does, and its button.",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/Action"
+        },
+        "says": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "says",
+        "action"
+      ],
+      "type": "object"
+    },
+    "Stopped": {
+      "additionalProperties": false,
+      "description": "What stops the task: a house rule or a checkpoint, by its title.\n\n``rule`` is its id, which goes back with the way that is chosen (``About``). ``found`` is null where what it found cannot be read now; an inspector's own words stand in it in quotation marks, whole sentences as they are drawn. ``ways`` is null where the engine did not say which there are. ``copies`` has an entry for each open way where ``Task.can_tell`` is false, and is empty where it is true.",
+      "properties": {
+        "copies": {
+          "items": {
+            "$ref": "#/$defs/Copied"
+          },
+          "type": "array"
+        },
+        "follows": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Follows"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "found": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rule": {
+          "type": "string"
+        },
+        "technical": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
+        "title": {
+          "type": "string"
+        },
+        "ways": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ways"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "title",
+        "rule",
+        "found",
+        "follows",
+        "ways",
+        "copies",
+        "technical"
       ],
       "type": "object"
     },
@@ -621,6 +995,193 @@
       "required": [
         "of",
         "turn"
+      ],
+      "type": "object"
+    },
+    "Task": {
+      "additionalProperties": false,
+      "description": "One task, whole.\n\n``says`` is whether anything is asked, and what comes if nothing is done; ``going`` is what goes on, a sentence each. ``stopped`` holds three at most and ``stopped_more`` how many there are beyond them. ``answer`` is the way to do what ``says`` asks for, drawn right under it, before all else: where the agent waits in its open conversation, and where its closed one can be reopened. It is null for anything else, where ``signoff`` opens what is asked, where the choice is among the ways of ``stopped``, and where ``says`` itself says what to do on the Mac. ``signoff`` opens the request that waits for the user, or is null. ``step`` is the suggested next step, or null, and never the same as ``answer``; ``more`` are the others. ``conversation`` is its key, null where there is none to open, which ``closed`` explains. ``route`` and ``far`` are null where the Mac cannot tell. ``can_tell`` says that a message to its agent can be sent from here now, else ``why_not``.",
+      "properties": {
+        "answer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Step"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "can_tell": {
+          "type": "boolean"
+        },
+        "closed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "conversation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "facts": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
+        "far": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Far"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "going": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "key": {
+          "type": "string"
+        },
+        "last": {
+          "items": {
+            "$ref": "#/$defs/Said"
+          },
+          "type": "array"
+        },
+        "more": {
+          "items": {
+            "$ref": "#/$defs/Step"
+          },
+          "type": "array"
+        },
+        "name": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "recent": {
+          "items": {
+            "$ref": "#/$defs/Happened"
+          },
+          "type": "array"
+        },
+        "route": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "says": {
+          "type": "string"
+        },
+        "signoff": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Opens"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "step": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Step"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stopped": {
+          "items": {
+            "$ref": "#/$defs/Stopped"
+          },
+          "type": "array"
+        },
+        "stopped_more": {
+          "type": "integer"
+        },
+        "technical": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
+        "tint": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "tone": {
+          "enum": [
+            "plain",
+            "warn",
+            "bad"
+          ],
+          "type": "string"
+        },
+        "why_not": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "key",
+        "project",
+        "name",
+        "tint",
+        "title",
+        "route",
+        "says",
+        "tone",
+        "going",
+        "stopped",
+        "stopped_more",
+        "signoff",
+        "answer",
+        "step",
+        "last",
+        "conversation",
+        "closed",
+        "can_tell",
+        "why_not",
+        "far",
+        "more",
+        "recent",
+        "facts",
+        "technical"
       ],
       "type": "object"
     },
@@ -681,11 +1242,153 @@
         "id"
       ],
       "type": "object"
+    },
+    "Way": {
+      "additionalProperties": false,
+      "description": "One way through, in the words the engine has for it everywhere.\n\n``when`` stands under its title: when it is right, or for the fix who does it. The fix alone is ``recommended``, and nothing follows it, so ``follows`` is null there. ``line`` is what to run, and is there only where ``at_mac`` says that it cannot be taken from here. ``note`` says something more, or is null, and ``then`` what comes after the button.",
+      "properties": {
+        "at_mac": {
+          "type": "boolean"
+        },
+        "cost": {
+          "type": "string"
+        },
+        "does": {
+          "type": "string"
+        },
+        "follows": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Follows"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "good": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "note": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reach": {
+          "type": "string"
+        },
+        "recommended": {
+          "type": "boolean"
+        },
+        "recorded": {
+          "type": "string"
+        },
+        "skips": {
+          "type": "string"
+        },
+        "then": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "undo": {
+          "type": "string"
+        },
+        "when": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "when",
+        "recommended",
+        "at_mac",
+        "does",
+        "follows",
+        "reach",
+        "skips",
+        "recorded",
+        "undo",
+        "good",
+        "cost",
+        "note",
+        "line",
+        "then"
+      ],
+      "type": "object"
+    },
+    "Ways": {
+      "additionalProperties": false,
+      "description": "Every way through one thing that stops the work, in the order they are drawn.",
+      "properties": {
+        "open": {
+          "items": {
+            "$ref": "#/$defs/Way"
+          },
+          "type": "array"
+        },
+        "withheld": {
+          "items": {
+            "$ref": "#/$defs/Withheld"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "open",
+        "withheld"
+      ],
+      "type": "object"
+    },
+    "Withheld": {
+      "additionalProperties": false,
+      "description": "A way somebody might look for and that is not possible here, and why.",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "why"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "x-owner": "oracle-sessions",
   "x-routes": [
+    {
+      "answer": {
+        "$ref": "#/$defs/Task"
+      },
+      "method": "GET",
+      "path": "/api/v1/task",
+      "request": null
+    },
     {
       "answer": {
         "$ref": "#/$defs/Conversation"

@@ -40,6 +40,7 @@ from invariant.cli import main as cli_main
 from invariant.cli.main import main
 from invariant.core.errors import InvariantError, StateError, UsageError
 from invariant.oracle import dashboard, keepalive, panel, web, webpage
+from invariant.oracle.appaddress import Addresses
 from invariant.oracle.devices import (
     CODE_LENGTH,
     COOKIE_NAME,
@@ -738,6 +739,22 @@ class TestPaired:
         assert failed.status == 503
         assert "the index is broken" in json.loads(failed.body)["error"]
         assert _get(app, "/api/state", token=token).status == 200
+
+    def test_questions_that_cannot_be_read_leave_their_card_and_say_where_to_answer(
+            self, store):
+        """BUG_236: the scan knew that something is asked, and the page still says where."""
+        row = {"kind": "session", "project": "K", "session_id": "s1", "name": "round-the-sums-s1",
+               "signals": [{"kind": "waiting", "cause": "filed", "severity": "high"}]}
+
+        def unread():
+            raise StateError("the questions cannot be read")
+
+        app = WebApp(store, lambda: _loaded(
+            {"projects": [{"project": {"key": "K", "name": "Heap"}, "rows": [row]}]}), [TS4],
+            clock=Clock(), nonce=lambda: "n", asked=unread)
+        body = json.loads(_get(app, "/api/state", token=_paired(store)).body)
+        (card,) = body["view"]["groups"][0]["cards"]
+        assert card["links"] == [] and "in its own window on the Mac" in card["note"]
 
     def test_an_unknown_path_is_404_for_a_paired_device(self, store):
         token = _paired(store)
@@ -2206,15 +2223,20 @@ class TestSending:
 
 
 class TestTheTalkerSeams:
-    def test_the_alert_names_the_session_never_the_text(self, _no_real_notifier, tmp_path):
+    def test_the_alert_names_the_session_never_the_text(self, _no_real_notifier, tmp_path,
+                                                        monkeypatch):
+        monkeypatch.setattr(cli_main, "_app_addresses",
+                            lambda: Addresses(lambda: {"conversation"}))
         index = cli_main._project_index()
         talker = cli_main._oracle_talker(index, None, dict, _no_real_notifier)
-        talker.alert("Heap", "Ship it")
-        talker.alert("", "Ship it")
+        talker.alert("Heap", "Ship it", "K|s1")
+        talker.alert("", "Ship it", "K|host:h")
         sent = _no_real_notifier.sent
         assert (sent[0].title, sent[0].subtitle, sent[0].message) == (
             "invariant: Heap", "Ship it", "A message from the phone was not confirmed")
         assert sent[1].title == "invariant"
+        assert [one.opens for one in sent] == ["/app/conversation/?of=K%7Cs1",
+                                               "/app/conversation/?of=K%7Chost%3Ah"]
 
     def test_a_revoked_device_is_not_paired(self, _no_real_notifier):
         index = cli_main._project_index()

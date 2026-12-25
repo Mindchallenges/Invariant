@@ -46,7 +46,7 @@ def test_the_incident_is_refused_with_no_session(tmp_path):
     assert "other sessions' windows" in said
     assert "echo $! >" in said and "pkill -P <pid>" in said
     assert "pgrep -fl" in said
-    assert "ask the user" in said
+    assert "the user is asked first" in said
 
 
 @pytest.mark.parametrize("command", ["kill 123", "pgrep -f server", "git commit -m 'no pkill -f'"])

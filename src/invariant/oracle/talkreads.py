@@ -25,7 +25,9 @@ from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any
 
+from .callreads import LEFT as LEFT_PLACE
 from .scan import ROW_HOST, ROW_SESSION, row_key
+from .signals import TURN_BUSY, TURN_IDLE, WAITING, WAITING_FILED, WAITING_INPUT
 from .talk import (
     CONVERSATION_ENTRIES,
     KIND_QUESTION,
@@ -42,10 +44,12 @@ from .talk import (
     TalkHost,
     Turns,
     capped,
+    current_host,
     cursor,
     fingerprint,
     live_host,
     offered,
+    own_status,
     read_prompt,
     turns,
 )
@@ -56,6 +60,15 @@ if TYPE_CHECKING:
 #: The most the pieces of one answer take, as JSON; the oldest go first, and are
 #: asked for when the reader gets there.
 PIECES_CAP = 480 << 10
+
+#: How a conversation stands (:func:`stands`).
+CLOSED = "closed"      #: no window of it is open
+UNKNOWN = "unknown"    #: the Mac cannot tell whether one is
+LEFT = "left"          #: the agent is not in that place any more
+ASKS = "asks"          #: it waits on a prompt
+READY = "ready"        #: it takes a message now
+BUSY = "busy"
+STILL = "still"        #: its record says that its turn goes on, and long nothing was heard of it
 
 
 # -- whose conversation it is ----------------------------------------------------------
@@ -75,6 +88,12 @@ class Window:
     @property
     def live(self) -> bool:
         return self.fp is not None
+
+    @property
+    def untold(self) -> bool:
+        """Whether nobody can tell that its window is open, or that it is not."""
+        host = current_host(self.row)
+        return self.fp is None and host is not None and host.get("alive") is None
 
     @property
     def session(self) -> str | None:
@@ -110,12 +129,13 @@ class _Read:
 @dataclass(frozen=True)
 class WindowRead:
     """One read of a window: its entries, the newest of them as today's page has
-    them, what it waits for, and what may be done with it."""
+    them, what it waits for, what may be done with it, and how it stands."""
 
     conversation: Conversation
     turns: Turns
     asked: QuestionRead | None
     offered: Mapping[str, Any]
+    stands: str
 
 
 def asked(window: Window, talk: SessionTalk) -> QuestionRead | None:
@@ -125,6 +145,62 @@ def asked(window: Window, talk: SessionTalk) -> QuestionRead | None:
     if fp is None or fp.waiting not in PROMPT_KINDS:
         return None
     return read_prompt(talk, TalkHost(fp.host, fp.tty, fp.pid), fp.waiting)
+
+
+def answered(asked: QuestionRead | None) -> bool:
+    """Whether a prompt its record names was looked for and is not there any more."""
+    return asked is not None and asked.nothing
+
+
+def seen(row: Mapping[str, Any], talk: SessionTalk, talker: Talker) -> Mapping[str, Any]:
+    """The scan's row as its conversation shows it now, for ``reads.Reader``.
+
+    A record that names a prompt is written later than an answer given at the Mac: where
+    the program has no word of its own for how it stands, the prompt is looked for, and one
+    that is gone is no wait: the agent went on. One nobody could look for is still asked.
+    And a typing may have found that no agent is there any more, which no scan sees; that
+    never stands in the place of what is asked.
+    """
+    window = Window(str(row_key(dict(row))), row, "", "", fingerprint(row))
+    fp = window.fp
+    if row.get("kind") not in (ROW_SESSION, ROW_HOST) or fp is None:
+        return row
+    others = [sign for sign in row.get("signals") or ()
+              if sign.get("kind") != WAITING or sign.get("cause") == WAITING_FILED]
+    status, gone = own_status(current_host(row) or {}), False
+    if status is None and fp.waiting in PROMPT_KINDS:
+        found = asked(window, talk)
+        gone = answered(found)
+        if found is not None and found.other:       # the record does not know what is asked
+            return {**row, "signals": [
+                {"kind": WAITING, "cause": WAITING_INPUT, "alert": True}, *others]}
+    if status == "waiting" or status is None and fp.asking and not gone:
+        return row
+    if talker.left(fp):
+        return {**row, "turn_state": TURN_IDLE, "signals": [
+            *others, {"kind": LEFT_PLACE, "cause": "", "alert": True}]}
+    return {**row, "turn_state": TURN_BUSY, "signals": others} if gone else row
+
+
+def stands(window: Window, asked: QuestionRead | None, left: bool) -> str:
+    """How the conversation stands, one of :data:`CLOSED` to :data:`STILL`.
+
+    The program's own status says whether it waits. Without one its record does, and
+    that is written later than an answer given at the Mac: a prompt nobody finds any
+    more asks nothing.
+    """
+    fp = window.fp
+    if fp is None:
+        return UNKNOWN if window.untold else CLOSED
+    status = own_status(current_host(window.row) or {})
+    waits = status == "waiting" if status is not None else fp.asking and not answered(asked)
+    if waits:
+        return ASKS
+    if left:
+        return LEFT
+    if fp.ready:
+        return READY
+    return STILL if status is None and window.row.get("turn_state") == TURN_IDLE else BUSY
 
 
 def read(window: Window, talk: SessionTalk, talker: Talker | None = None) -> WindowRead:
@@ -139,10 +215,12 @@ def read(window: Window, talk: SessionTalk, talker: Talker | None = None) -> Win
             conversation = _Read(unreadable=True)
     shown = turns(conversation)
     if talker is None:
-        return WindowRead(conversation, shown, None, offered(window.live, shown.unreadable))
+        return WindowRead(conversation, shown, None, offered(window.live, shown.unreadable),
+                          stands(window, None, False))
     prompt = asked(window, talk)
     return WindowRead(conversation, shown, prompt,
-                      talker.offered(window.fp, window.live, shown.unreadable, prompt))
+                      talker.offered(window.fp, window.live, shown.unreadable, prompt),
+                      stands(window, prompt, window.fp is not None and talker.left(window.fp)))
 
 
 def bind(window: Window, found: WindowRead, talker: Talker, device: Device,

@@ -2,6 +2,7 @@
 
 import { type ReactNode, useId } from "react";
 import type { Ways as Every, Way } from "../../entities/contract/shared";
+import { useFocusHeld } from "../after";
 import { WORDS } from "../words";
 import { Button } from "./Button";
 import { Field } from "./Field";
@@ -102,8 +103,18 @@ function One({ way, ...takes }: { way: Way } & TakesProps) {
   );
 }
 
-/** The end of an opened way: the line for the Mac, what the feature puts there, or the button. */
-function Take({ way, more, onMore, button, onTake, waits = false, instead, status, example, most }: { way: Way } & TakesProps) {
+/** The end of an opened way. One gives way to another there, and none leaves the keyboard on what is gone. */
+function Take(props: { way: Way } & TakesProps) {
+  const held = useFocusHeld();
+  return (
+    <div {...held} className={styles.take}>
+      <Ending {...props} />
+    </div>
+  );
+}
+
+/** The line for the Mac, what the feature puts there, or the button. */
+function Ending({ way, more, onMore, button, onTake, waits = false, instead, status, example, most }: { way: Way } & TakesProps) {
   if (way.line !== null) {
     return (
       <>

@@ -10,7 +10,9 @@
    directory at a ref, the commit a revision names, and for the cochange kind
    the merge base (``merge_base``), whether a path was a file at a revision
    (``exists_at``, absent kept apart from unreadable), its exact bytes there
-   (``blob_at``, which the queue move's plan also reads, ADR-035 increment 5)
+   (``blob_at``, which the queue move's plan also reads, ADR-035 increment 5),
+   both asked of git once for a revision named by its whole id, since what a
+   commit holds never changes (BUG_212),
    and the lines a change added from the merge base to the
    working tree with untracked files counted whole (``changed_lines``), and
    one digest of those same files by path, content and executable bit, the

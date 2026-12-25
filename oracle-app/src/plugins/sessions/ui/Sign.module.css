@@ -1,0 +1,38 @@
+.button {
+  align-items: center;
+  border: thin solid transparent;
+  border-radius: var(--radius-button);
+  cursor: pointer;
+  display: flex;
+  flex: none;
+  height: var(--button-height);
+  justify-content: center;
+  padding: 0;
+  width: var(--button-height);
+}
+
+.main {
+  background: var(--color-main);
+  color: var(--color-main-ink);
+}
+
+.outlined {
+  background: transparent;
+  border-color: var(--color-edge);
+  color: var(--color-ink);
+}
+
+.button:disabled {
+  cursor: default;
+  opacity: 50%;
+}
+
+.sign {
+  fill: none;
+  height: calc(var(--button-height) * 0.42);
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+  width: calc(var(--button-height) * 0.42);
+}

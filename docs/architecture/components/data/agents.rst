@@ -111,6 +111,8 @@
    A decline that names another way is followed: the cause is fixed, or the
    line the command prints is run as it stands and waited for
    (:need:`DEC_ADR_044_I4`).
+   Neither template lists the ruling commands: under ``PROPOSED EXCEPTIONS`` they paste the block
+   ``invariant check <check>`` prints (:need:`DEC_ADR_044_I2`).
    Optional proposals stay lines in the report, and with no signer, or
    several, every ruling is proposed as before. Neither answers a ruling's
    question, nor edits the ruleset, the signers or the log by hand.

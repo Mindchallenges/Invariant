@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 
-from ..core import mdconvert, needs
+from ..core import blocked, mdconvert, needs, routes
 from ..core.errors import GateFailure, TransitionError, UsageError
 from ..core.git import resolve_commit
 from ..core.items import (
@@ -46,6 +46,7 @@ from ..core.items import (
 )
 from ..core.machines import load_item_machine
 from ..core.numbers import take
+from ..core.routes import Choices
 from ..core.rules import Evaluated, RuleContext, evaluate
 from . import docs as docs_domain
 from . import leftpage
@@ -538,6 +539,16 @@ class WorkItemDomain:
             extra={"item": item.to_dict(), "target_status": target},
         )
         return evaluate(gate_ids, ctx)
+
+    def ways_past(
+        self, verdicts: Sequence[Evaluated], cwd: Path | None = None,
+        moving: tuple[str, str] | None = None,
+    ) -> tuple[Choices, ...]:
+        """The ways past what refused a write to the backlog (ADR-044 I2). Only a
+        move, ``moving`` an item to a status, has a line that pushes it through."""
+        step = routes.item_moves_to(*moving) if moving is not None else routes.HELD
+        ctx = RuleContext(manifest=self.manifest, cwd=Path(cwd or Path.cwd()))
+        return blocked.choices(ctx, verdicts, lambda gate: step)
 
     def _provenance(self, ruling: str | None, evidence: str | None) -> dict | None:
         """The commit, and the ruling resting on it if any; the commit must resolve.

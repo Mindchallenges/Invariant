@@ -22,11 +22,14 @@ from .linewords import many
 from .reads import Project as Machine
 from .reads import Reads, Usage
 from .stopkinds import Case, Kind, judged_stops
+from .stopsheet import steps
 
 #: The feature's id, in the app and here.
 FEATURE = "oracle-queues"
 #: Its screens there: the front, and one project's.
 SCREENS = ("", "project")
+#: The screen of one task, which another feature has, or nobody.
+TASK = "task"
 
 #: How many stops each way one project's screen draws, and how many projects that
 #: rest are drawn before they fold.
@@ -36,7 +39,7 @@ RESTING = 3
 
 def contribution() -> slots.Contribution:
     """What the feature puts on the first screen. ``lineroutes`` adds its routes."""
-    return slots.Contribution(FEATURE, cards=cards, counts=counts, screens=SCREENS)
+    return slots.Contribution(FEATURE, cards=cards, counts=counts, screens=SCREENS, steps=steps)
 
 
 # -- the screens -------------------------------------------------------------------------------
@@ -44,7 +47,8 @@ def contribution() -> slots.Contribution:
 
 def front(reads: Reads, features: Sequence[slots.Contribution]) -> Lines:
     """The first screen."""
-    lines = tuple(line(reads, project) for project in reads.projects)
+    tasks = slots.there(features, TASK)
+    lines = tuple(line(reads, project, tasks=tasks) for project in reads.projects)
     waits = slots.waiting(features, reads)
     resting = sum(1 for found in lines if found.rests)
     return Lines(None if waits else _nothing(reads, lines), waits, lines,
@@ -75,7 +79,8 @@ def project(reads: Reads, key: str,
                for action, words in (("pause", "Pause"), ("resume", "Resume"),
                                      ("renew", "Try to reopen the conversation"))
                if (offered := found.offer(action)) is not None]
-    return Project(line(reads, found, PROJECT_AROUND), _asked(found, reads.usage, judged, waits),
+    return Project(line(reads, found, PROJECT_AROUND, tasks=slots.there(features, TASK)),
+                   _asked(found, reads.usage, judged, waits),
                    _parts(judged), waits, tuple(actions))
 
 

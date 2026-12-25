@@ -1,8 +1,7 @@
-import { useHost } from "../../../sdk";
+import { Act, useHost } from "../../../sdk";
 import { headOf } from "../entities/acts";
 import type { Card as CardRead } from "../entities/contract";
 import { sinceOf } from "../entities/since";
-import { Act } from "./Acts";
 import { Fold } from "./Fold";
 import styles from "./Waits.module.css";
 import { block } from "./scrolling";

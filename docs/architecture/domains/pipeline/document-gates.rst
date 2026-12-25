@@ -48,7 +48,9 @@ begins. Two halves, one reading of "structural":
   in a design state, or one whose build has not begun, is judged on the
   live snapshot, the tree now: a lane that goes from design straight to
   review is judged on the snapshot that edge takes.
-  It blocks in ``standard`` and ``strict`` and warns in ``loose``.
+  It blocks in ``standard`` and ``strict`` and warns in ``loose``. Nothing written later mends it, so
+  its fix lines say what does (:need:`DEC_ADR_044_I2`): write the design as it now stands, end the run,
+  and start it again on the same branch, where the design is there before the build begins.
 
 .. code:: json
 
@@ -215,7 +217,7 @@ rules, none of which runs a command:
 - **``docs.mandate_kept``**, at the landing entry: a change moving
   ``docs.needs.state`` in the repository's manifest from ``enforced`` at the
   session's base to anything else (an absent key is ``migrating``) fails, and
-  passes only with ``pipeline advance --force --reason``. Any other change
+  passes only when the user forces the step, with their reason. Any other change
   passes, checked, rather than skipping: a block-level skip on every landing
   of every migrating project would be news that is not news. N/A only with no
   base or no manifest there to compare.
@@ -242,7 +244,7 @@ load (manifest.md), so the reasoned routes are the only ones left:
        INC -- "not built, dropped, ruled out, or named by an entry or open item" --> NOTQ["fail: queue add --increment"]
        REC2 --> GREEN["the green record of the tree as it stands"]
        REC2 -- "a draft" --> DRAFT["fail: docs decision new, session decisions resolve"]
-       KEPT -- "enforced to anything else" --> FORCE["fail: --force --reason only"]
+       KEPT -- "enforced to anything else" --> FORCE["fail: put it back; else the user forces the step"]
 
 .. mermaid::
 

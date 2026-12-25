@@ -182,7 +182,8 @@ ADR-045: I13 to I16
    :amends: DEC_ADR_045_D3, DEC_ADR_045_D14, DEC_ADR_045_I5, DEC_ADR_045_I7, DEC_ADR_044_D9
    :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBACTIONS, COMP_ORACLE_GATES, COMP_ORACLE_RECOMMEND, COMP_ORACLE_NOTIFY, COMP_ORACLE_PUSH, COMP_ORACLE_WATCHER, COMP_ORACLE_CHAINSTEP
 
-   Designed before the code, as boards 21 and 22 draw it. Each point is a *design reading*.
+   Designed before the code, as boards 21 and 22 draw it. Each point is a *design reading*. The engine's
+   half is built as :need:`DEC_ADR_045_I14B` says.
 
    - **The plug-in** ``oracle-sessions`` keeps its id; what a person reads says "task" and
      "conversation". Its engine half is ``oracle/tasks`` (the route), ``taskscreen`` (what stands on
@@ -312,7 +313,7 @@ ADR-045: I13 to I16
 
    Designed before the code, as board 23 draws it (its A), within ADR-029, whose rulings stay: one tap
    with Undo, a sheet for every permission answer, plain text, nothing stored, closed when in doubt.
-   Each point is a *design reading*.
+   Each point is a *design reading*. The engine's half is built as :need:`DEC_ADR_045_I15B` says.
 
    - **The routes,** in ``oracle/conversations``. ``of`` is the row's key as today's page has it, so a
      conversation that has no task yet has one too:

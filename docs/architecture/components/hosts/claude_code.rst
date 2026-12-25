@@ -85,6 +85,10 @@
    turn has not heard yet, added to what ``PostToolUse`` says; and what still needs an answer among the
    lines of each turn. Another task's reason stands there as a quotation.
 
+   What a refused tool call and a turn that may not end are told (:need:`DEC_ADR_044_I2`): each
+   verdict's message, then the ways past it as ``core/routes.denied`` prints them, from the cases of
+   ``core/blocked``. A failure to work them out leaves the verdicts as they print.
+
    **Never does:** decide a rule, or grant a unit; it asks the engine through
    the CLI and its helpers.
 
@@ -109,4 +113,5 @@ disagree.
 ``build_context`` also names each question the session has asked its user that is open, or
 answered and not read, with the command to run (:need:`DEC_ADR_045_I8`). The lines are the
 CLI's (``Context.question_lines``). ``question_tool`` names ``AskUserQuestion`` as Claude Code's
-own way to ask, which ``questions.filed`` refuses where a paired device can show a filed one.
+own way to ask, which ``questions.filed`` refuses where a paired device can show a filed one and an alert
+reaches one (:need:`DEC_ADR_045_B236`).

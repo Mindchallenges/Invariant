@@ -66,6 +66,17 @@ States (chips and sentences)
 |                      |                   |         | here or on the    |
 |                      |                   |         | Mac.              |
 +----------------------+-------------------+---------+-------------------+
+| ``waiting``, filed   | Waiting for your  | needs   | Claude asked you: |
+| (ADR-045 I8, B236)   | answer            |         | <the question>    |
+|                      |                   |         | or: Claude asked  |
+|                      |                   |         | you N questions,  |
+|                      |                   |         | each in its own   |
+|                      |                   |         | words, numbered.  |
+|                      |                   |         | Without the app:  |
+|                      |                   |         | Answer it in its  |
+|                      |                   |         | own window on the |
+|                      |                   |         | Mac.              |
++----------------------+-------------------+---------+-------------------+
 | ``waiting``, input   | Waiting for you   | needs   | Claude is waiting |
 | (only Claude Code's  |                   |         | for your next     |
 | own status says it   |                   |         | message.          |

@@ -16,10 +16,17 @@ Session, confirm, result and leftovers
 3. **What is going on**: a card with one to three plain sentences composed
    from the wording table. Example: "The last test run had 52 failures. The
    Claude window working on it closed 3 hours ago, so nothing is happening
-   until you resume it."
+   until you resume it." Where the session waits on filed questions they come
+   first, each in its own words: "Claude asked you: …", or "Claude asked you 2
+   questions. 1. … 2. …" (:need:`DEC_ADR_045_B236`).
 4. **Suggested next step**: the step's name ("Re-run the tests"), one
    sentence on what it does and does not touch, then the 48 px primary
-   button and a 48 px square Copy button.
+   button and a 48 px square Copy button. Where the session waits on filed
+   questions the step is to answer them: "Answer…", or in the card button grid
+   "Answer 1…", "Answer 2…" and so on, one for every question, numbered as
+   above, each opening it in the app. It runs no command, so it has no Copy.
+   Without the app there is no such step, and What is going on says to answer
+   in the session's own window.
 5. **More actions**: a grouped list of 56 px rows, each a title and a
    one-line consequence, with a chevron. "Resume in a new Claude window"
    (Opens Terminal on your Mac) from increment 3. From increment 7, the red

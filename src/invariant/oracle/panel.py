@@ -111,6 +111,7 @@ from typing import Any
 
 from ..core.queue import BLIND_RUNS
 from ..core.queue import PROPOSE as ENTRY_PROPOSE
+from . import alerts as al
 from . import attach as at
 from . import chain, deeds
 from . import chainview as cv
@@ -168,6 +169,8 @@ PROBLEMS = "problems"
 WORKING = "working"
 IDLE = "idle"
 LEFTOVERS = "leftovers"
+#: The screen of this device's own settings, as a row or a link names it.
+SETTINGS = "settings"
 
 #: Chip tones: the accent each is drawn in.
 TONE_NEEDS = "needs"
@@ -208,6 +211,10 @@ GROUPS = (
     Group(WORKING, "Working", "Working", True, folds=True),
     Group(IDLE, "Idle", None, True, folds=True),
 )
+
+#: Where to act on what keeps the Mac from serving over HTTPS: the page's own warning
+#: and the alerts it holds back say it alike.
+_SEE_STATUS = "To see why, run on the Mac: invariant oracle status."
 
 #: The fixed strings: labels, headings and templates. ``{name}`` is filled in.
 WORDS: dict[str, str] = {
@@ -263,8 +270,9 @@ WORDS: dict[str, str] = {
     "watcher_off": ("The oracle on the Mac is not keeping this page up to date, so the page "
                     "reads the Mac itself. To fix it, run on the Mac: invariant oracle install."),
     "insecure": ("This page is not over HTTPS, so signing and alerts are off. The Mac has no "
-                 "certificate from Tailscale yet. To see why, run on the Mac: invariant oracle "
-                 "status."),
+                 f"certificate from Tailscale yet. {_SEE_STATUS}"),
+    "see_status": _SEE_STATUS,
+    "see_doctor": "To see why, run on the Mac: invariant doctor.",
     "moved": "The page moved to HTTPS. Opening it there.",
     "lost": ("The server restarted and no longer knows this action's result. The Mac's "
              "audit log has it: web/actions.log in the oracle home."),
@@ -278,6 +286,11 @@ WORDS: dict[str, str] = {
     "new_app": "New app",
     "settings_intro": ("This device's own settings. Nothing here waits for you: leave them "
                        "and nothing changes."),
+    # The first line of Settings on a device that lost its alerts (BUG_237), and its end
+    # where they can be turned on there; else the reason why not.
+    "settings_lost": ("This device stopped getting alerts. If you do nothing, what asks for you "
+                      "shows here only when you open this page."),
+    "settings_lost_turn": "Turn them on again below.",
     "settings_signing": "Signing",
     "settings_permissions": "Permissions",
     "settings_reviews": "Reviews",
@@ -348,6 +361,26 @@ WORDS: dict[str, str] = {
     "push_on_error": "On, but the last one did not arrive: {error}.",
     "push_off": ("Off. Turn them on to get the Mac's alerts and the chain's notices here, "
                  "never for a review."),
+    "push_lost": ("Off: this device stopped getting them. Turn them on again to get the Mac's "
+                  "alerts and the chain's notices here."),
+    # No paired device gets alerts (BUG_237): a card where one lost them, else a quiet row.
+    "alerts_title": "Alerts reach no device",
+    "alerts_chip": "Alerts lost",
+    "alerts_note": "Lost on {names}.",
+    "alerts_note_turn": "Open this page there and turn them on again in Settings.",
+    "alerts_lead": ("It needs you to look. If you do nothing, what asks for you shows on this page "
+                    "and on the Mac alone."),
+    "alerts_said": "The service that brings alerts to {names} ended them.",
+    "alerts_on_device": ("Nothing on the Mac can turn them on again: that is done on the "
+                         "device."),
+    "alerts_event": "Alerts ended on {name}",
+    "alerts_step": "Turn alerts on again",
+    "alerts_step_says": "Do it on the device that lost them, under Notifications.",
+    "alerts_row": "Alerts",
+    "alerts_none": "No device gets them.",
+    "alerts_none_turn": "Turn them on in Settings.",
+    "alerts_off": "You turned them off on every device.",
+    "alerts_failing": "The last one did not arrive on {names}.",
     "push_turn_on": "Turn on",
     "push_turn_off": "Turn off",
     "push_busy": "Asking this device…",
@@ -434,6 +467,17 @@ WORDS: dict[str, str] = {
     "talk_why_asking": "Claude is waiting on a prompt — answer it on the Mac.",
     # Answering a question (ADR-029 increment 5): labels, never the question.
     "answer": "Answer…",
+    # The questions a session filed, each opened in the app (BUG_236).
+    "answer_nth": "Answer {n}…",
+    "asked_more": "And {n} more, under Details.",
+    "asked_one": "Claude asked you: {text}",
+    "asked_many": "Claude asked you {n} questions.",
+    "asked_unread": "Claude asked you a question.",
+    "asked_beside": "Its window waits for your answer too: {note}",
+    "asked_step_one": "Answer its question",
+    "asked_step_many": "Answer its questions",
+    "asked_opens_one": "Opens it whole in the new app.",
+    "asked_opens_many": "Each opens whole in the new app.",
     "send_answer": "Send answer",
     "other": "Other…",
     "other_placeholder": "Your answer",
@@ -647,11 +691,8 @@ _FACTS: dict[tuple[str, str], tuple[str, str, str, str]] = {
         "Waiting for you", TONE_NEEDS,
         "Claude is waiting for your next message.",
         "Claude is waiting for your next message."),
-    # A question filed with `invariant ask` (ADR-045 I8): the new app shows it whole.
-    (WAITING, WAITING_FILED): (
-        "Waiting for your answer", TONE_NEEDS,
-        "Claude asked you a question {age} ago. Read it whole in the new app.",
-        "Claude asked you a question. Read it whole in the new app."),
+    # A question filed with `invariant ask` (ADR-045 I8); its sentence is :func:`_asked_says`.
+    (WAITING, WAITING_FILED): ("Waiting for your answer", TONE_NEEDS, "", ""),
     (FINISHED, "reviewed"): (
         "Finished, ready to merge", TONE_NEEDS,
         "The review checks passed. It can be merged.", ""),
@@ -824,7 +865,6 @@ _ORACLE = {
 #: (ADR-029 D45): a permission prompt, or a question it did not read.
 _WAITING_NOTE = "Answer it in Claude on your Mac or phone."
 _INPUT_NOTE = "Claude is waiting for your next message."
-_FILED_NOTE = "Answer it in the new app, or in its Claude window."
 _WINDOW_CLOSED = "Its Claude window closed."
 
 _ACTIVE = ("active {age} ago", "active now")
@@ -1200,18 +1240,24 @@ def phase_text(methodology: str | None, state: str | None) -> str | None:
     return _LANES.get(methodology or "", (None, {}))[1].get(state or "")
 
 
-def step_words(argv: Iterable[str]) -> StepWords | None:
-    """The words for an ``invariant`` command the recommender names; else ``None``."""
+def step_key(argv: Iterable[str]) -> str | None:
+    """What an ``invariant`` command the recommender names goes by; else ``None``."""
     argv = tuple(argv)
     if not argv or argv[0] != CLI:
         return None
     rest = argv[1:]
     if rest[:2] == ("session", "resume"):
-        return _STEPS["resume_force" if "--force" in rest else "resume"]
-    for words, key in _COMMANDS:
-        if rest[: len(words)] == words:
-            return _STEPS[key]
-    return _chain_step_words(rest)
+        return "resume_force" if "--force" in rest else "resume"
+    return next((key for words, key in _COMMANDS if rest[: len(words)] == words), None)
+
+
+def step_words(argv: Iterable[str]) -> StepWords | None:
+    """The words for an ``invariant`` command the recommender names; else ``None``."""
+    argv = tuple(argv)
+    key = step_key(argv)
+    if key is not None:
+        return _STEPS[key]
+    return _chain_step_words(argv[1:]) if argv and argv[0] == CLI else None
 
 
 def copy_line(argv: Iterable[str], env: Mapping[str, str] | None,
@@ -1477,7 +1523,8 @@ def _active(row: dict[str, Any], now: float) -> str | None:
 
 
 def _sentences(row: dict[str, Any], now: float) -> list[str]:
-    said: list[str] = []
+    # What it asks the user is said first, so nothing else crowds it out (BUG_236).
+    said: list[str] = [_asked_says(row)] if row.get(ASKED) else []
     for signal in _signals(row):
         text = _fill(signal, row, now, 2)
         if text and text not in said:
@@ -1544,6 +1591,62 @@ def _has(row: Mapping[str, Any], kind: str, cause: str | None = None) -> bool:
                for s in _signals(dict(row)))
 
 
+#: A row's own key for what its session asked and still waits on, as :func:`view`
+#: is handed it: each question's ``text``, and where the app ``opens`` it or ``None``.
+ASKED = "asked"
+#: How many of them a card names and has a button for; its Details has them all.
+ASKED_SHOWN = 3
+
+
+def _asked_note(row: Mapping[str, Any], prompt: Mapping[str, Any] | None = None) -> str:
+    """What a session's filed questions ask (BUG_236), numbered as their buttons
+    are; with no screen to open them, or none read, where to answer."""
+    asked = row.get(ASKED) or []
+    said = [f"{n}. {one['text']}" if len(asked) > 1 else one["text"]
+            for n, one in enumerate(asked[:ASKED_SHOWN], start=1)]
+    if len(asked) > ASKED_SHOWN:
+        said.append(WORDS["asked_more"].format(n=len(asked) - ASKED_SHOWN))
+    if not _asked_links(row):
+        said.append(WORDS["where_answer"])
+    return " ".join(said)
+
+
+def _asked_says(row: Mapping[str, Any]) -> str:
+    """What a session's filed questions ask, each in its own words, for "What is
+    going on": all of them, numbered as their buttons are."""
+    asked = row.get(ASKED) or []
+    if not asked:
+        said = WORDS["asked_unread"]
+    elif len(asked) == 1:
+        said = WORDS["asked_one"].format(text=asked[0]["text"])
+    else:
+        said = " ".join([WORDS["asked_many"].format(n=len(asked)), *(
+            f"{n}. {one['text']}" for n, one in enumerate(asked, start=1))])
+    return said if _asked_links(row) else f"{said} {WORDS['where_answer']}"
+
+
+def _asked_links(row: Mapping[str, Any]) -> list[dict[str, str]]:
+    """The button of each filed question that opens somewhere, in the order asked."""
+    asked = row.get(ASKED) or []
+    return [{"text": WORDS["answer_nth"].format(n=n) if len(asked) > 1 else WORDS["answer"],
+             "href": one["opens"]} for n, one in enumerate(asked, start=1) if one.get("opens")]
+
+
+def _asked_step(row: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The step a detail suggests to a user who is asked: a button for each question."""
+    links = _asked_links(row)
+    if not links:
+        return None
+    many = "many" if len(links) > 1 else "one"
+    return _way_step(WORDS[f"asked_step_{many}"], WORDS[f"asked_opens_{many}"], links)
+
+
+def _way_step(name: str, sentence: str, links: list[dict[str, str]]) -> dict[str, Any]:
+    """A suggested step that runs no command and so has none to copy: its ways lead
+    to a screen (``links``)."""
+    return {"name": name, "sentence": sentence, "button": None, "copy": None, "links": links}
+
+
 def _prompt_note(row: Mapping[str, Any], prompt: Mapping[str, Any] | None) -> str:
     """A waiting prompt's note: its first line as the page read it, that it
     cannot be read, or, unread, where to answer it (ADR-029 D45)."""
@@ -1570,17 +1673,20 @@ class Ask:
     #: The sentence its detail says under "What is going on", where the facts
     #: table's own would not say it (a stuck report's words); ``None`` keeps it.
     sentence: Callable[[Mapping[str, Any]], str] | None = None
+    #: How its note is led in after filed questions, by its words' key; ``None``
+    #: where the note says by itself what waits.
+    beside: str | None = None
 
 
 #: Each signal that waits on the user's word, by kind and cause, in the order
 #: a card takes the first its row carries (ADR-029 D10, D45; ADR-043 rulings
-#: 12 and 13). A new kind of ask is a new entry here, never a branch.
+#: 12 and 13). A new kind of ask is a new entry here, never a branch. The filed
+#: questions are last: a card says them beside whatever else it asks (BUG_236).
 _ASKS: dict[tuple[str, str], Ask] = {
-    (WAITING, "permission"): Ask(_prompt_note, where="where_answer"),
-    (WAITING, "question"): Ask(_prompt_note, where="where_answer"),
+    (WAITING, "permission"): Ask(_prompt_note, where="where_answer", beside="asked_beside"),
+    (WAITING, "question"): Ask(_prompt_note, where="where_answer", beside="asked_beside"),
     (WAITING, WAITING_INPUT): Ask(lambda row, prompt: _INPUT_NOTE, reply=True,
                                   where="where_input"),
-    (WAITING, WAITING_FILED): Ask(lambda row, prompt: _FILED_NOTE, says_where=True),
     (WAITING, ""): Ask(lambda row, prompt: _WAITING_NOTE),
     (STUCK, STUCK_REPORTED): Ask(lambda row, prompt: _reported(row), reply=True,
                                  withhold_step=True, where="where_answer",
@@ -1589,6 +1695,7 @@ _ASKS: dict[tuple[str, str], Ask] = {
                                says_where=True, sentence=_window_gone),
     (DOCS_GRANTED, ""): Ask(lambda row, prompt: WORDS["docs_free"], reply=True,
                             alone="docs_free_mac"),
+    (WAITING, WAITING_FILED): Ask(_asked_note, says_where=True, sentence=_asked_says),
 }
 
 
@@ -1660,16 +1767,30 @@ def _card(row: dict[str, Any], project: str, group: str, now: float,
     card["reply"] = ({"text": WORDS["reply"]}
                      if reply and ask is not None and ask.reply else None)
     readable = prompt is not None and isinstance(prompt.get("text"), str) and prompt["text"]
-    card["answer"] = ({"text": WORDS["answer"]}
+    # Each question it filed opens in the app, whatever else the row asks (BUG_236),
+    # and no other button has the name of one of theirs.
+    card["links"] = _asked_links(row)[:ASKED_SHOWN]
+    card["answer"] = ({"text": WORDS["conversation" if card["links"] else "answer"]}
                       if reply and readable and _waiting_prompt(row) else None)
     if card["reply"] is not None or (ask is not None and ask.withhold_step):
         words = None
     card["button"] = {"text": words.button} if acting and words else None
-    card["tap"] = _waiting(row) and card["reply"] is None and card["answer"] is None
+    card["tap"] = (_waiting(row) and card["reply"] is None and card["answer"] is None
+                   and not card["links"])
     card["note"] = _note(row, prompt)
     if card["button"] is None and card["reply"] is None and card["answer"] is None:
         card["note"] = _where(row, card["note"], words, ask)
+    if row.get(ASKED) and ask is not _ASKS[(WAITING, WAITING_FILED)]:
+        card["note"] = _asked_beside(row, card["note"], ask)
     return card
+
+
+def _asked_beside(row: Mapping[str, Any], note: str | None, ask: Ask | None) -> str:
+    """The note of a card that waits for something beside its filed questions: what
+    they ask, then what it says of the rest."""
+    if note and ask is not None and ask.beside:
+        note = WORDS[ask.beside].format(note=note)
+    return " ".join(part for part in (_asked_note(row), note) if part)
 
 
 # -- a screen's first line (ADR-043 increment 6, guideline 6) ----------------------------
@@ -1944,7 +2065,7 @@ def _detail(row: dict[str, Any], project: str, now: float, acting: bool,
         "going_on": going_on,
         "last": _last_message(excerpt),
         "conversation": conversation,
-        "step": _step(row, project, acting),
+        "step": _asked_step(row) or _step(row, project, acting),
         "attach": _attach(row, acting),
         "recent": _recent(row, key, jobs),
         "technical": _technical(row),
@@ -2086,6 +2207,68 @@ def _oracle_card(document: Mapping[str, Any]) -> tuple[dict[str, Any], dict[str,
     return card, detail
 
 
+# -- alerts that reach no device (BUG_237) -------------------------------------------------
+
+#: The card's row key, which no project row can have.
+ALERTS_ROW = "oracle|alerts"
+
+
+def _names(names: Sequence[str]) -> str:
+    """Names as a sentence lists them: "a", "a and b", "a, b and c"."""
+    return " and ".join(part for part in (", ".join(names[:-1]), names[-1]) if part)
+
+
+def _alerts(found: Sequence[al.Standing], now: float,
+            push: Mapping[str, Any] | None) -> tuple[
+        tuple[dict[str, Any], dict[str, Any]] | None, dict[str, str] | None]:
+    """How the paired devices stand with alerts, while none gets any: a card for
+    Problems and its detail where one lost them, else the quiet row that says how
+    it is. Turning them off is the user's own choice, so it is only said. Where the
+    Mac offers none now (``push``), that is said in place of the way to Settings,
+    which could not turn them on."""
+    if not found or al.reaches(found):
+        return None, None
+    lost = [one for one in found if one.state == al.LOST]
+    if lost:
+        return _alerts_card(lost, now, push), None
+    failing = [one.name for one in found if one.state == al.FAILING]
+    if failing:
+        line = WORDS["alerts_failing"].format(names=_names(failing))
+    elif all(one.state == al.OFF for one in found):
+        line = WORDS["alerts_off"]
+    else:
+        line = f"{WORDS['alerts_none']} {_push_off(push) or WORDS['alerts_none_turn']}"
+    return None, {"title": WORDS["alerts_row"], "line": line, "opens": SETTINGS}
+
+
+def _alerts_card(lost: Sequence[al.Standing], now: float,
+                 push: Mapping[str, Any] | None) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The card and the detail of alerts that were lost, as the oracle's own
+    condition has them (:func:`_oracle_card`), with the way to Settings; or, where
+    they cannot be turned on there, with why and what to run on the Mac."""
+    off, act = _push_off(push), _push_act(push)
+    names = _names([one.name for one in lost])
+    ended = [(one.name, _epoch(one.at)) for one in lost]
+    since = max((at for _name, at in ended if at is not None), default=None)
+    chips = [{"text": WORDS["alerts_chip"], "tone": TONE_PROBLEM}]
+    links = [] if off else [{"text": WORDS["settings"], "opens": SETTINGS}]
+    head = {"row": ALERTS_ROW, "title": WORDS["alerts_title"], "chips": chips}
+    note = " ".join([WORDS["alerts_note"].format(names=names),
+                     *([off, act] if off else [WORDS["alerts_note_turn"]])])
+    card = {**head, "project": _ORACLE["kicker"], "note": note, "button": None, "tap": False,
+            "age": age_text(now - since) if since is not None else "", "links": links}
+    detail = {**head, "kicker": _ORACLE["kicker"], "lead": WORDS["alerts_lead"],
+              "going_on": [WORDS["alerts_said"].format(names=names),
+                           *([off, act] if off else [WORDS["alerts_on_device"]])],
+              "step": (_way_step(WORDS["alerts_step"], WORDS["alerts_step_says"], links)
+                       if links else None),
+              "recent": [{"text": WORDS["alerts_event"].format(name=name), "at": at}
+                         for name, at in ended if at is not None],
+              "technical": {"lines": [f"{one.name}: {one.state}, {one.at}" for one in lost],
+                            "path": None}}
+    return card, detail
+
+
 # -- the view --------------------------------------------------------------------------
 
 
@@ -2098,7 +2281,9 @@ def view(document: Mapping[str, Any], acting: bool = False,
          prompts: Mapping[str, Mapping[str, Any]] | None = None,
          phone_rules: int | None = None,
          reviews: Mapping[str, Any] | None = None,
-         signing: Mapping[str, Any] | None = None) -> dict[str, Any]:
+         signing: Mapping[str, Any] | None = None,
+         asked: Mapping[tuple[str, str], Sequence[Mapping[str, Any]]] | None = None,
+         alerts: Sequence[al.Standing] | None = None) -> dict[str, Any]:
     """Everything the panel draws, from one ``assess`` document.
 
     With ``acting``, a row whose step runs (``run`` or ``terminal``) and that
@@ -2128,7 +2313,10 @@ def view(document: Mapping[str, Any], acting: bool = False,
     ``oracle/signing.SigningPage.view``'s read (ADR-043 increment 2): each
     open request is a card first under Needs you, and ``signing`` returns
     the read worded for the signature and Settings screens
-    (:func:`signing_view`).
+    (:func:`signing_view`). ``asked`` is what each session filed and waits on, by
+    its project's key and its id, for its card's and its screen's buttons
+    (BUG_236), and ``alerts`` how the paired devices stand with alerts
+    (:func:`_alerts`, BUG_237).
     """
     now = float(document.get("now") or 0.0)
     excerpts = excerpts or {}
@@ -2146,6 +2334,10 @@ def view(document: Mapping[str, Any], acting: bool = False,
     if oracle is not None:
         placed[PROBLEMS].append((-1, -math.inf, 0, oracle[0]))
         details[ORACLE_ROW] = oracle[1]
+    lost_alerts, alerts_row = _alerts(alerts or (), now, push)
+    if lost_alerts is not None:
+        placed[PROBLEMS].append((-1, -math.inf, 1, lost_alerts[0]))
+        details[ALERTS_ROW] = lost_alerts[1]
     worded, signing_placed = signing_view(signing, now)
     for when, card in signing_placed:
         position += 1
@@ -2159,6 +2351,7 @@ def view(document: Mapping[str, Any], acting: bool = False,
     for project in document.get("projects", []):
         name = (project.get("project") or {}).get("name", "")
         for row in project.get("rows", []):
+            row = _with_asked(row, asked)
             group = group_of(row)
             key = row_key(row)
             started = named.get(key)
@@ -2206,18 +2399,34 @@ def view(document: Mapping[str, Any], acting: bool = False,
         "tiles": tiles,
         "groups": groups,
         "empty": None if groups else WORDS["empty"],
-        "information": information((reviewed or {}).get("row"), leftovers_row),
+        "information": information((reviewed or {}).get("row"), leftovers_row, alerts_row),
         "leftovers": screen,
         "details": details,
         "start": _start_projects(document) if acting and starting else None,
         "projects": _project_rows(document, chains),
         "chain": _chain_view(chains, now, acting, jobs),
         "push": push_view(push),
+        "settings": {"intro": _settings_intro(push)},
         "phone_rules": phone_rules_row(phone_rules),
         "reviews": reviewed,
         "kept": kept_row(reviews),
         "signing": worded,
     }
+
+
+def _with_asked(row: dict[str, Any],
+                asked: Mapping[tuple[str, str], Sequence[Mapping[str, Any]]] | None,
+                ) -> dict[str, Any]:
+    """``row`` with what its session asked and waits on, where the scan says that it
+    does. ``asked`` is read after the scan, so a row it has nothing for waits on
+    no question any more: one was just answered. ``None``: they were not read."""
+    if asked is None or not _has(row, WAITING, WAITING_FILED):
+        return row
+    found = asked.get((str(row.get("project")), str(row.get("session_id"))))
+    if found:
+        return {**row, ASKED: found}
+    return {**row, "signals": [s for s in _signals(row) if (s.get("kind"), s.get("cause")) != (
+        WAITING, WAITING_FILED)]}
 
 
 # -- a signing request: its card and its screen (ADR-043 increment 2) -------------------
@@ -2836,8 +3045,11 @@ def phone_rules_row(count: int | None) -> dict[str, str] | None:
 
 # -- web push, this device's setting (ADR-027 increment 4) -------------------------------
 
-#: Why the Mac offers no push, to the sentence that says so.
-_PUSH_WHY = {"extra": "push_no_extra", "http": "push_needs_https", "read": "push_unreadable"}
+#: Why the Mac offers no push, to the sentence that says so and the one that says
+#: where to act on it.
+_PUSH_WHY = {"extra": ("push_no_extra", "see_doctor"),
+             "http": ("push_needs_https", "see_status"),
+             "read": ("push_unreadable", "see_doctor")}
 
 
 def push_view(push: Mapping[str, Any] | None) -> dict[str, Any] | None:
@@ -2847,20 +3059,45 @@ def push_view(push: Mapping[str, Any] | None) -> dict[str, Any] | None:
     ``{available, key, on, error}``: the VAPID public key the browser subscribes
     with, whether this device has a subscription, and the last delivery error
     to it. ``line`` says why push is not offered; ``line_on`` is the row's line
-    while it is on here. What only the browser knows (no push API, a blocked
-    permission, a subscription made in another app) the page words from
-    ``WORDS``.
+    while it is on here, ``line_off`` while it is not. What only the browser knows
+    (no push API, a blocked permission, a subscription made in another app) the
+    page words from ``WORDS``.
     """
     if push is None:
         return None
-    if not push.get("available"):
-        why = _PUSH_WHY.get(push.get("why"), "push_no_extra")
-        return {"available": False, "line": WORDS[why], "key": None, "on": False,
-                "line_on": None}
+    off = _push_off(push)
+    if off is not None:
+        return {"available": False, "line": off, "key": None, "on": False, "line_on": None}
     error = push.get("error")
     return {"available": True, "line": None, "key": push.get("key"), "on": bool(push.get("on")),
             "line_on": WORDS["push_on_error"].format(error=error) if error
-            else WORDS["push_on"]}
+            else WORDS["push_on"],
+            "line_off": WORDS["push_lost" if push.get("lost") else "push_off"]}
+
+
+def _push_off(push: Mapping[str, Any] | None) -> str | None:
+    """Why the Mac offers no push now, as the page says it; ``None`` where it does,
+    or where nothing is known of it."""
+    if push is None or push.get("available"):
+        return None
+    return WORDS[_push_words(push)[0]]
+
+
+def _push_act(push: Mapping[str, Any] | None) -> str | None:
+    """Where to act on why the Mac offers no push; ``None`` where it does."""
+    return None if _push_off(push) is None else WORDS[_push_words(push)[1]]
+
+
+def _push_words(push: Mapping[str, Any] | None) -> tuple[str, str]:
+    return _PUSH_WHY.get((push or {}).get("why"), _PUSH_WHY["extra"])
+
+
+def _settings_intro(push: Mapping[str, Any] | None) -> str:
+    """The first line of Settings: that nothing waits there, or, on a device that lost
+    its alerts, that it did and what follows (guideline 6)."""
+    if push is None or not push.get("lost"):
+        return WORDS["settings_intro"]
+    return f"{WORDS['settings_lost']} {_push_off(push) or WORDS['settings_lost_turn']}"
 
 
 # -- starting a new session (ADR-009 D16) ------------------------------------------------

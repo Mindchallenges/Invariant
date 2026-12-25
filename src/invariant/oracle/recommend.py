@@ -76,6 +76,7 @@ from .signals import (
     STALLED,
     STRANDED,
     STUCK,
+    STUCK_WINDOW,
     TEARDOWN_PENDING,
     TURN_BACKGROUND,
     WAITING,
@@ -336,15 +337,24 @@ def _for_session(row: Row, has) -> Recommendation | None:
 
     if has(ERROR, "tests"):
         return _rerun(row, here, sid)
+    # Nobody is there to read what a checkpoint wants or what the session is told, so its
+    # window comes first (DEC_ADR_045_I14B). A folder that is gone holds no new one, and of a
+    # window the chain lost the chain says itself what brings it back.
+    if (any(map(has, (GATE_BLOCKED, STUCK, STALLED))) and not has(STUCK, STUCK_WINDOW)
+            and not has(STRANDED)):
+        again = _resumed(row, has, sid)
+        if again is not None:
+            return again
     if has(GATE_BLOCKED):
         return Recommendation(
             "see which gates refused, and what clears them",
             (CLI, "pipeline", "gates", "--id", sid), here, RUN,
         )
-    if has(STUCK) or has(STALLED):
-        return Recommendation(
-            "read what the session is being told", (CLI, "context", "--id", sid), here, RUN
-        )
+    told = Recommendation(
+        "read what the session is being told", (CLI, "context", "--id", sid), here, RUN)
+    lost = has(STUCK, STUCK_WINDOW)
+    if (has(STUCK) and not lost) or has(STALLED):
+        return told
     if has(FINISHED, "reviewed"):
         return Recommendation(
             "merge it, from the main checkout",
@@ -364,6 +374,20 @@ def _for_session(row: Row, has) -> Recommendation | None:
             "see what reaping would abandon, before reaping",
             (CLI, "session", "reap", "--dry-run"), row.root, RUN,
         )
+    if lost:
+        return told     # its work is not done, and the chain says how it goes on
+    again = _resumed(row, has, sid)
+    if again is not None:
+        return again
+    if has(ERROR, "degraded"):
+        return Recommendation("check the hooks", (CLI, "doctor"), row.root, RUN)
+    if has(YOUR_TURN):
+        return Recommendation("your turn, in its own terminal")
+    return None
+
+
+def _resumed(row: Row, has, sid: str) -> Recommendation | None:
+    """Going on in a new window, where the session's own has ended."""
     if has(PARKED):
         return Recommendation(
             "resume it in a new host session",
@@ -374,10 +398,6 @@ def _for_session(row: Row, has) -> Recommendation | None:
             "its host is gone without a SessionEnd; take it over in a new host session",
             (CLI, "session", "resume", "--id", sid, "--force"), row.origin or row.root, TERMINAL,
         )
-    if has(ERROR, "degraded"):
-        return Recommendation("check the hooks", (CLI, "doctor"), row.root, RUN)
-    if has(YOUR_TURN):
-        return Recommendation("your turn, in its own terminal")
     return None
 
 

@@ -12,7 +12,7 @@ is signed there are no rows,** and the app shows the exact lines opened, which a
 always whole. That is so for a command neither table knows, for a plan that does not say
 what it is about, and for a task that has no title here.
 
-Tables and pure functions, so no pattern is named.
+Tables and pure functions; what words a way is lent (:class:`WayMaker`).
 """
 
 from __future__ import annotations
@@ -20,18 +20,31 @@ from __future__ import annotations
 import datetime
 import re
 import shlex
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
-from typing import Any
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from typing import Any, Protocol
 
 from ..core.plainwords import plain
 from ..core.signing import SigningRequest
-from .contract.shared import Detail, Follows, Way, Ways, Withheld
+from .contract.shared import Detail, Follows, Ways
 
 Payload = Mapping[str, Any]
 Rows = tuple[Detail, ...]
-#: Gives a sentence of the engine's the app's marks, ’ for an apostrophe.
-Typeset = Callable[[str], str]
+
+
+class WayMaker(Protocol):
+    """The engine's ways as the contract's values, in the app's marks: an Adapter's port
+    (``patterns.rst#gof.adapter``) that the CLI fills with ``oracle/waywords``."""
+
+    @property
+    def for_task(self) -> Callable[[str, str], str]: ...
+
+    def said(self, text: str) -> str: ...
+
+    def follows(self, found: Mapping[str, Any] | None) -> Follows | None: ...
+
+    def ways(self, offers: Iterable[Mapping[str, Any]], withheld: Iterable[Mapping[str, str]],
+             then: Callable[[Mapping[str, Any]], str], place: Callable[[str], str]) -> Ways: ...
 
 #: The row that says who signs, and the one that says how far a pass goes.
 SIGNED_BY = "Signed by"
@@ -44,15 +57,6 @@ _WORKTREE = re.compile(r"-wt-[0-9a-f]{8}$")
 #: How many titles are said, and how long one may be, before the rest is counted.
 _NAMED = 3
 _LONGEST = 90
-#: What stands in quotation marks: a title, which stays as it was written.
-_TITLE = re.compile(r"(“[^”]*”)")
-
-
-def in_the_apps_marks(typeset: Typeset, said: str) -> str:
-    """A sentence of the engine's as the app sets it, its titles left alone."""
-    return "".join(part if part.startswith("“") else typeset(part)
-                   for part in _TITLE.split(said))
-
 
 # -- what is asked ----------------------------------------------------------------------
 
@@ -63,7 +67,8 @@ class Asking:
     a ruling: what it does, and the title of what it is about. ``places`` are where a
     change that names no project is made, and ``task`` gives the title of an entry or of
     a task under way, where the line has one. ``registered`` says how a command is told
-    each project the plan is made in, ``None`` for one it cannot be told."""
+    each project the plan is made in, ``None`` for one it cannot be told, and ``for_task``
+    is how a line is typed for one task (``core/routes.for_task``)."""
 
     command: str
     payload: Payload
@@ -72,6 +77,11 @@ class Asking:
     places: tuple[str, ...] = ()
     task: Callable[[Any], str | None] = lambda _key: None
     registered: Callable[[], tuple[str | None, ...]] = tuple
+    for_task: Callable[[str, str], str] = field(kw_only=True)
+
+    def placed(self, line: str) -> str:
+        """``line``, which acts on the tree it is typed in, for the tree that is meant."""
+        return placed(line, self.session, self.for_task)
 
     @property
     def session(self) -> str | None:
@@ -125,10 +135,10 @@ UNKNOWN_LINE = "What it was asked with is not known here, so no line at the Mac 
 ENDED_TRACKS = "Typed after the last of these tasks has ended, a line would begin new tracks."
 
 
-def placed(line: str, session: str | None) -> str:
+def placed(line: str, session: str | None, for_task: Callable[[str, str], str]) -> str:
     """``line``, which acts on the tree it is typed in, for the tree that is meant: that
     of the task it was asked in, or of a folder only its reader knows."""
-    return (f"{line} --id {shlex.quote(session)}" if session
+    return (for_task(line, session) if session
             else f"cd <the project’s folder> && {line}")
 
 
@@ -145,7 +155,7 @@ def asked(it: Asking) -> Said:
             return RULINGS[it.way["id"]](it)
     elif it.command in COMMANDS:
         return COMMANDS[it.command](it)
-    return ANY if it.way is None else replace(ANY, line=placed(it.way["line"], it.session))
+    return ANY if it.way is None else replace(ANY, line=it.placed(it.way["line"]))
 
 
 def reason_of(payload: Payload) -> str | None:
@@ -183,7 +193,7 @@ _MAP = ("layers-warn", "layers-off")
 def _ruling(it: Asking, card: str, title: str, signed: str, *rows: Detail) -> Said:
     assert it.way is not None  # a ruling is one because the engine has its way
     return Said(card, title, signed, f"{it.way['does']} {it.way['reach']}", rows,
-                placed(it.way["line"], it.session), lands=True)
+                it.placed(it.way["line"]), lands=True)
 
 
 def _of_the_rule(it: Asking, card: str, title: str, signed: str, name: str, value: str,
@@ -292,7 +302,7 @@ def _added(it: Asking) -> Said:
         "Adds the house rules below. Every change from now on is held to them.",
         (Detail("House rules", _titled(rules)),
          *((Detail("Under", _listed([f"“{one}”" for one in sections])),) if sections else ())),
-        placed(f"invariant guidelines add <file with the rules> {it.by}", it.session))
+        it.placed(f"invariant guidelines add <file with the rules> {it.by}"))
 
 
 def _amended(it: Asking) -> Said:
@@ -307,7 +317,19 @@ def _amended(it: Asking) -> Said:
          + ". Every change from now on is held to them."),
         (Detail("New words", _titled(reworded)),
          *((Detail("More to look at", _titled(wider)),) if wider else ())),
-        placed(f"invariant guidelines amend <file with the new words> {it.by}", it.session))
+        it.placed(f"invariant guidelines amend <file with the new words> {it.by}"))
+
+
+def _filled(layers: Sequence[str]) -> str:
+    """The map of the layers as it is written: each that was named with its files."""
+    files: dict[str, list[str]] = {}
+    for one in layers:
+        layer, _, path = str(one).partition("=")
+        files.setdefault(layer.strip(), []).append(path.strip())
+    if not files:
+        return "a map of them, to be filled"
+    return "a map of them, filled: " + ", ".join(
+        f"{layer} with {_listed(paths)}" for layer, paths in files.items())
 
 
 def _defaults(it: Asking) -> Said:
@@ -320,13 +342,14 @@ def _defaults(it: Asking) -> Said:
         "Writes the default house rules into this project. Every change is held to them.",
         (Detail("House rules", f"{len(added.get('rules') or ())} new"),
          *((Detail("Newer words", _some(len(updated), "rule", "rules")),) if updated else ()),
-         *((Detail("The layers", "a map of them, to be filled"),) if added.get("layers") else ()),
+         *((Detail("The layers", _filled((given or {}).get("layer") or ())),)
+           if added.get("layers") else ()),
          *((Detail("The plug-ins", "a map of them, to be filled"),)
            if added.get("plugins") else ()),
          *((Detail("The patterns", "their pages"),) if added.get("catalogue") else ()),
          *((Detail("Settings", "changed with it"),) if it.payload.get("settings") else ())),
         None if given is None else
-        placed(" ".join(["invariant guidelines adopt", *options]), it.session),
+        it.placed(" ".join(["invariant guidelines adopt", *options])),
         no_line=UNKNOWN_LINE)
 
 
@@ -513,28 +536,6 @@ def after_asking(request: SigningRequest, way: str) -> str:
     return "The agent will send you a new request."
 
 
-def follows(found: Mapping[str, Any] | None, typeset: Typeset) -> Follows | None:
-    if found is None:
-        return None
-    adds = found.get("adds")
-    return Follows(bool(found["permanent"]), in_the_apps_marks(typeset, found["says"]),
-                   None if adds is None else in_the_apps_marks(typeset, adds))
-
-
-def _way(offer: Mapping[str, Any], session: str | None, typeset: Typeset) -> Way:
-    fix = bool(offer["recommended"])
-    said = {key: in_the_apps_marks(typeset, str(offer[key])) for key in (
-        "title", "does", "reach", "skips", "recorded", "undo", "good", "cost")}
-    note = offer["note"]
-    return Way(
-        **said, id=offer["id"], recommended=fix, at_mac=offer["at_mac"],
-        when=in_the_apps_marks(typeset, str(offer["who"] if fix else offer["when"])),
-        follows=None if fix else follows(offer["follows"], typeset),
-        note=None if note is None else in_the_apps_marks(typeset, note),
-        line="\n".join(placed(one, session) for one in str(offer["command"] or "").splitlines())
-        if offer["at_mac"] else None, then=_then(offer))
-
-
 def askable(request: SigningRequest, way: str) -> bool:
     """Whether the user can ask for ``way`` instead, from here."""
     given = request.choices or {}
@@ -542,24 +543,22 @@ def askable(request: SigningRequest, way: str) -> bool:
         offer["id"] == way and not offer["at_mac"] for offer in given.get("offers") or ())
 
 
-def others(request: SigningRequest, session: str | None, typeset: Typeset) -> Ways | None:
+def others(request: SigningRequest, session: str | None, wording: WayMaker) -> Ways | None:
     """The other ways through; ``None`` where the request came with none. One that is
     only at the Mac is of the task the request was asked in."""
     given = request.choices
     if given is None:
         return None
-    return Ways(
-        tuple(_way(offer, session, typeset) for offer in given["offers"]
-              if offer["id"] != given.get("way")),
-        tuple(Withheld(in_the_apps_marks(typeset, one["title"]),
-                       in_the_apps_marks(typeset, one["why"])) for one in given["withheld"]))
+    return wording.ways(
+        [offer for offer in given["offers"] if offer["id"] != given.get("way")],
+        given["withheld"], _then, lambda line: placed(line, session, wording.for_task))
 
 
-def more(way: Mapping[str, Any] | None, typeset: Typeset) -> Rows:
+def more(way: Mapping[str, Any] | None, wording: WayMaker) -> Rows:
     """What stands behind "More about this choice"."""
     if way is None:
         return ()
-    return tuple(Detail(name, in_the_apps_marks(typeset, str(way[key]))) for name, key in (
+    return tuple(Detail(name, wording.said(str(way[key]))) for name, key in (
         ("When it is right", "when"), ("What is not checked", "skips"),
         ("How it is undone", "undo"), ("For", "good"), ("Against", "cost")))
 

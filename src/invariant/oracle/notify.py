@@ -13,7 +13,9 @@ re-send an owed notification on the next tick; one the Mac showed is not
 owed, or the Mac would show it twice. A channel that failed while another
 delivered is reported, through the fan-out's ``log`` and its :attr:`last`
 outcomes, and not retried. A channel with nobody to send to
-(:class:`NobodyToNotify`) is neither a delivery nor a failure.
+(:class:`NobodyToNotify`) is neither a delivery nor a failure. An agent's
+question asks for more: it is told once a device has it, so ``oracle/questionstep``
+sends to one channel at a time (:attr:`Notification.only`, DEC_ADR_045_B237).
 
 **The AppleScript quoting is injected.** Turning text into an AppleScript
 string literal already has an owner, ``hosts/claude_code_launch.applescript_string``,
@@ -36,6 +38,10 @@ from ..core.errors import InvariantError
 #: How long ``osascript`` may take to post one notification.
 OSASCRIPT_TIMEOUT_SECONDS = 10
 
+#: The channels by their names: this Mac's banner, and push to the paired devices.
+MAC = "mac"
+PUSH = "push"
+
 
 class NotifyError(InvariantError):
     """A notification could not be delivered."""
@@ -46,7 +52,8 @@ class Notification:
     """One message for the person. ``sound`` ``None`` is a silent banner.
 
     ``opens`` is where a tap on it leads, an address on the page's own origin
-    (ADR-045 I9). A channel that opens nothing passes over it.
+    (ADR-045 I9). A channel that opens nothing passes over it. ``only`` names the
+    one channel it is for; the fan-out passes over the others.
     """
 
     title: str
@@ -54,6 +61,7 @@ class Notification:
     subtitle: str = ""
     sound: str | None = None
     opens: str = "/"
+    only: str | None = None
 
 
 class Notifier(Protocol):
@@ -143,7 +151,8 @@ class FanOutNotifier:
     ``channels`` are ``(name, notifier)`` pairs; the Mac banner goes first, so
     a slow push service never delays it. A channel that keeps its own
     per-target outcomes (``last``, as the push notifier does) has them carried
-    here. :meth:`notify` raises only when no channel delivered: a
+    here. A notification for one channel ``only`` goes to that one, so what comes
+    of it is that channel's. :meth:`notify` raises only when no channel delivered: a
     :class:`NotifyError` naming every failure, or :class:`NobodyToNotify`
     when no channel had anyone to send to.
     """
@@ -158,6 +167,8 @@ class FanOutNotifier:
     def notify(self, notification: Notification) -> None:
         self.last = []
         for name, channel in self.channels:
+            if notification.only not in (None, name):
+                continue
             try:
                 channel.notify(notification)
                 own = list(getattr(channel, "last", None) or [])

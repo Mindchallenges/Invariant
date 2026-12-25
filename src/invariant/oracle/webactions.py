@@ -418,6 +418,20 @@ class Job:
         return body
 
 
+@dataclass(frozen=True)
+class Wording:
+    """Who words a sheet: a Strategy (``patterns.rst#gof.strategy``), given with each
+    question, since one :class:`RemoteActions` serves both pages (ADR-045 I14). ``step`` is
+    a row's step, as ``panel.confirm_words`` takes it, and ``attach`` Open in Terminal."""
+
+    step: Callable[..., dict[str, Any] | None]
+    attach: Callable[..., dict[str, Any]]
+
+
+#: Today's page's words. The app's are ``oracle/stepwords.WORDING``.
+TODAY = Wording(panel.confirm_words, panel.attach_confirm_words)
+
+
 class RemoteActions:
     """The confirm view and the action behind the page, on ``Actions``."""
 
@@ -482,21 +496,23 @@ class RemoteActions:
         """The chain as ``document``'s projects stand, for the page; ``None`` without a reader."""
         return self.chains.read(document) if self.chains is not None else None
 
-    def confirm(self, device: Device, key: str, note: str = "") -> Answer:
+    def confirm(self, device: Device, key: str, note: str = "",
+                wording: Wording = TODAY) -> Answer:
         """What the confirm view shows for row ``key``, and its nonce if it may run.
 
         ``lines`` are the TUI's confirm, word for word; ``words`` are the same
         step in the panel's words, for the bottom sheet (ADR-009 D6). A chain
         action's key is confirmed by :meth:`_chain_confirm`, an overturn's,
         with its ``note``, by :meth:`_overturn_confirm`: whichever of
-        :meth:`_keyed` claims the key.
+        :meth:`_keyed` claims the key. ``wording`` words the sheet of a step and of Open
+        in Terminal for the page that asks.
         """
         body: dict[str, Any] = {"row": key, "nonce": None, "refused": None, "lines": [],
                                 "kind": None, "subject": "", "expires_in": None,
                                 "words": None}
         keyed = self._keyed(key)
         if keyed is not None:
-            return keyed[0](device, key, note, body)
+            return keyed[0](device, key, note, body, wording)
         row, failed = self._read(key)
         if failed:
             return Answer(HTTPStatus.SERVICE_UNAVAILABLE, {**body, "refused": failed})
@@ -514,7 +530,7 @@ class RemoteActions:
             return Answer(HTTPStatus.OK, {**body, "lines": [t for t in (step.label, step.detail) if t]})
         launch = self.actions.launch_line(step)
         lines = confirm_lines(step, launch)
-        words = panel.confirm_words(row, row.get("project_name") or "", step.argv, step.kind,
+        words = wording.step(row, row.get("project_name") or "", step.argv, step.kind,
                                     step.cwd, step.env, launch, now=self.clock(),
                                     masked=step.masked)
         if step.kind == TERMINAL:
@@ -620,7 +636,7 @@ class RemoteActions:
         return None
 
     def _chain_confirm(self, device: Device, key: str, note: str,
-                       body: dict[str, Any]) -> Answer:
+                       body: dict[str, Any], _wording: Wording) -> Answer:
         """A chain action's confirm; the nonce binds ``note`` beside the step, since
         the act derives the step again and must do it with the same note."""
         return self._derived_confirm(
@@ -648,9 +664,9 @@ class RemoteActions:
         return derived, None, HTTPStatus.OK
 
     def _attach_confirm(self, device: Device, key: str, _note: str,
-                        body: dict[str, Any]) -> Answer:
+                        body: dict[str, Any], wording: Wording) -> Answer:
         return self._derived_confirm(device, key, body, self._attach_step,
-                                     lambda d: panel.attach_confirm_words(
+                                     lambda d: wording.attach(
                                          d.name, d.facts, d.argv, d.cwd, now=self.clock()))
 
     def _attach_act(self, device: Device, key: str, command: tuple[Any, ...]) -> Answer:
@@ -715,7 +731,7 @@ class RemoteActions:
         return derived, None, HTTPStatus.OK
 
     def _overturn_confirm(self, device: Device, key: str, note: str,
-                          body: dict[str, Any]) -> Answer:
+                          body: dict[str, Any], _wording: Wording) -> Answer:
         derived, why, status = self._overturn_step(key, note)
         if derived is None:
             return Answer(status if status != HTTPStatus.CONFLICT else HTTPStatus.OK,

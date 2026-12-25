@@ -42,6 +42,7 @@ from invariant.core.rules import Evaluated, Verdict
 from invariant.oracle import gates as gates_module
 from invariant.oracle import signals as sig
 from invariant.oracle.gates import (
+    Evaluation,
     GateCache,
     GateReport,
     OwedGate,
@@ -119,7 +120,7 @@ class Counting:
         try:
             if self.gate is not None:
                 self.gate.wait(5)
-            return self.answer
+            return Evaluation(self.answer)
         finally:
             with self._lock:
                 self.active -= 1
@@ -238,7 +239,7 @@ class TestEligibility:
 
 class TestSummarise:
     def test_owed_gates_are_named_once_with_every_edge_that_owes_them(self):
-        report = summarise({
+        report = summarise(Evaluation({
             "refactor": [verdict("test.all_pass", message="2 failed\nmore")],
             "reviewing": [
                 verdict("test.all_pass", message="2 failed\nmore"),
@@ -248,7 +249,7 @@ class TestSummarise:
                 verdict("privacy.clean", ok=False, skipped=True),
             ],
             "abandoned": [],
-        }, "green")
+        }), "green")
         assert report.pipeline_state == "green"
         first, second = report.owed
         assert first == OwedGate("test.all_pass", "block", "2 failed", True,
@@ -258,11 +259,11 @@ class TestSummarise:
         assert [g.rule_id for g in report.blocking] == ["test.all_pass"]
 
     def test_blocking_gates_come_first(self):
-        report = summarise({"x": [verdict("a", level=Level.WARN), verdict("b")]}, "s")
+        report = summarise(Evaluation({"x": [verdict("a", level=Level.WARN), verdict("b")]}), "s")
         assert [g.rule_id for g in report.owed] == ["b", "a"]
 
     def test_it_serialises(self):
-        body = summarise({"x": [verdict("b")]}, "s").to_dict()
+        body = summarise(Evaluation({"x": [verdict("b")]}), "s").to_dict()
         assert body["owed"][0]["to"] == ["x"]
         assert body["stale"] is False and body["timed_out"] is False
         assert body["error"] is None
@@ -325,7 +326,56 @@ class TestCadence:
         _wait_for(lambda: not _workers())
         again = cache.refresh(snap(moved), NOW, wait=0.2)[gate_key(moved)]
         assert len(fake.calls) == 2, "a timed-out fingerprint is not retried"
-        assert [g.rule_id for g in again.owed] == ["test.all_pass"]
+        assert [g.rule_id for g in again.owed] == ["other.gate"], "its late answer counts"
+        assert again.timed_out is False and again.stale is False
+
+    def test_a_late_answer_is_not_one_about_what_came_after(self, tmp_path):
+        release = threading.Event()
+        fake = Counting(gate=release)
+        cache = GateCache(evaluate=fake, timeout=0.05)
+        row = idle_row(tmp_path)
+        cache.refresh(snap(row), NOW, wait=0.3)
+        moved = idle_row(tmp_path, hosts=[host(attention(turn="running"))], heartbeat=NOW + 5,
+                         last_activity=NOW + 5)
+        release.set()
+        _wait_for(lambda: not _workers())
+        late = cache.refresh(snap(moved), NOW + 5, wait=0.2)[gate_key(moved)]
+        assert [g.rule_id for g in late.owed] == ["test.all_pass"] and late.stale is True
+
+    def test_a_late_answer_never_takes_the_place_of_a_newer_one(self, tmp_path):
+        release, told = threading.Event(), []
+
+        def evaluate(row):
+            told.append(row.session_id)
+            if len(told) == 1:
+                assert release.wait(5)
+                return Evaluation({"refactor": [verdict("old.gate")]})
+            return Evaluation({"refactor": [verdict("new.gate")]})
+
+        cache = GateCache(evaluate=evaluate, timeout=0.05, max_concurrent=2)
+        cache.refresh(snap(idle_row(tmp_path)), NOW, wait=0.3)
+        moved = idle_row(tmp_path, pipeline=pipeline(written_ns=2))
+        cache.refresh(snap(moved), NOW, wait=2)
+        release.set()
+        _wait_for(lambda: not _workers())
+        report = cache.refresh(snap(moved), NOW, wait=0.2)[gate_key(moved)]
+        assert [g.rule_id for g in report.owed] == ["new.gate"]
+        assert report.timed_out is False and report.stale is False
+
+    def test_an_evaluation_that_fails_late_says_why(self, tmp_path):
+        release = threading.Event()
+
+        def broken(row):
+            assert release.wait(5)
+            raise RuntimeError("no manifest")
+
+        cache = GateCache(evaluate=broken, timeout=0.05)
+        row = idle_row(tmp_path)
+        assert cache.refresh(snap(row), NOW, wait=0.3)[gate_key(row)].timed_out is True
+        release.set()
+        _wait_for(lambda: not _workers())
+        report = cache.refresh(snap(row), NOW, wait=0.2)[gate_key(row)]
+        assert report.error == "no manifest" and report.timed_out is False
 
     def test_a_timeout_with_nothing_before_reports_it(self, tmp_path):
         release = threading.Event()
@@ -386,7 +436,7 @@ class TestCadence:
         assert calls == ["s1"]
 
     def test_an_error_keeps_the_previous_result(self, tmp_path):
-        answers = iter([{"x": [verdict("a")]}])
+        answers = iter([Evaluation({"x": [verdict("a")]})])
 
         def flaky(row):
             return next(answers)
@@ -450,7 +500,7 @@ class TestTheRealEvaluator:
     def test_it_reports_what_pipeline_gates_would(self, gate_world):
         [snapshot] = self.scan(gate_world)
         [row] = [r for r in snapshot.rows if r.session_id == "a-idle"]
-        by_destination = evaluate_row(row)
+        by_destination = evaluate_row(row).by_destination
         assert "test.all_pass" in {v.rule_id for v in by_destination["refactor"]}
 
     def test_nothing_is_written_under_any_state_root(self, gate_world):

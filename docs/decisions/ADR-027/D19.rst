@@ -469,6 +469,8 @@ Decisions made building increment 4
    :part_of: DEC_ADR_027
    :affects: COMP_ORACLE_NOTIFY, COMP_ORACLE_PUSH, COMP_CMD_ORACLE
 
+   *Amended by* :need:`DEC_ADR_045_B237`: a question is told once a device received its notice.
+
    - ``_oracle_notifier`` returns a ``FanOutNotifier`` of the Mac banner and,
      where ``cryptography`` is installed, the push notifier, in that order, so
      a slow push service never delays the banner (ruling 17). Each channel is

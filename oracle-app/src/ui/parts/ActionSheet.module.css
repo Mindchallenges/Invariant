@@ -12,6 +12,29 @@
   font-weight: var(--weight-700);
 }
 
+/* Why something did not work, in a block of its own. */
+.why {
+  background: var(--sheet-inset);
+  border-radius: var(--radius-card);
+  color: var(--color-bad);
+  font-size: var(--type-row-most);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  padding: var(--gap);
+  white-space: pre-wrap;
+}
+
+.buttons {
+  display: grid;
+  gap: var(--gap);
+}
+
+.stands {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+  line-height: 1.5;
+}
+
 .ends {
   padding-left: var(--gap-wide);
 }
@@ -28,7 +51,7 @@
 }
 
 .text {
-  background: var(--color-panel);
+  background: var(--sheet-inset);
   border-radius: var(--radius-card);
   font-size: var(--type-second-line-least);
   line-height: 1.5;

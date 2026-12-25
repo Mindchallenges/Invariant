@@ -148,11 +148,8 @@ Tests, coverage and receipts of a session
        acknowledgement recorded and inert (AUTH-01). Both routes now read one
        function, `core.rules.apply_acknowledgements`.
 
-       Refused for a gate that stops work — `block` or `ask`. Satisfy those, or
-       override them, and the refusal now names only the routes that can actually
-       reach THIS rule: `invariant override` where it fires at a hook,
-       `advance --force --reason` where it gates a state of the pipeline being
-       run, both where both are true, and neither-plus-a-reason where neither is.
-       It used to name `advance --force` unconditionally, which for a rule that
-       fired on a tool call pointed at a command that could not help — worse than
-       saying there is no override.
+       Refused for a gate that stops work, `block` or `ask`. The refusal is the
+       block of the ways past what stops it now (DEC_ADR_044_I2), or says that
+       nothing does. A way is in it only where its command works for THIS rule: a
+       one-time pass where it refuses one action, a forced step where it holds a
+       step from here.

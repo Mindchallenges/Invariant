@@ -1,7 +1,5 @@
+import type { Rail } from "../../../sdk/entities";
 import type { Row } from "./moves";
-
-/** The rail beside a mark: thick through what is finished, thin through what is to come. */
-export type Rail = "thick" | "thin" | "none";
 
 /**
  * The rail before and after the item at `at`. It changes at now, else at the first

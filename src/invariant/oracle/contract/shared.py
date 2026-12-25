@@ -261,6 +261,6 @@ class Ways:
             raise ValueError("one way at most is recommended: the fix")
 
 
-#: What the host's own parts are drawn from: the ways through, what follows, and
-#: the passkey step.
-FEATURE = Feature("shared", None, (), speaks=(Ways, Follows, Planned, Change))
+#: What the host's own parts are drawn from: the ways through, what follows, the
+#: passkey step, and an action with what it opens.
+FEATURE = Feature("shared", None, (), speaks=(Ways, Follows, Planned, Change, Action, Opens))

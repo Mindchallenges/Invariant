@@ -122,6 +122,15 @@ class AppFiles:
         return self._files.get(MISSING)
 
 
+def built_in(folder: Path = FOLDER) -> tuple[str, ...]:
+    """The plug-ins of the built app by its record alone, for who serves none of its files;
+    empty where there is no app or its record cannot be read."""
+    try:
+        return tuple(map(str, json.loads((folder / RECORD).read_text("utf-8"))["plugins"]))
+    except (OSError, ValueError, KeyError, TypeError):
+        return ()
+
+
 def _name(name: str) -> str:
     """A listed file's name, which is a plain path below the folder."""
     if "%" in name or decoded(name) != tuple(name.split("/")):

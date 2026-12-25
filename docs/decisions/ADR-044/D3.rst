@@ -106,7 +106,8 @@ ADR-044: D3 to D7
    permanent as a marker, for another reason: no later judge is handed this
    change.
 
-   **The engine's gates.** The title is how a surface names it.
+   **The engine's gates.** The title is how a surface names it. *Built 2026-12-25;* the titles as they
+   read, the checks added since and two rows' ways: :need:`DEC_ADR_044_I2`.
 
    .. list-table::
       :header-rows: 1

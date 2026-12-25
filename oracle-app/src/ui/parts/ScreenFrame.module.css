@@ -1,0 +1,27 @@
+.frame {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  outline: none;
+}
+
+.head {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  max-width: var(--page-width);
+}
+
+.over {
+  color: var(--color-dim);
+  font-size: var(--type-row-least);
+  line-height: 1.5;
+}
+
+.title {
+  font-size: var(--type-title);
+  font-weight: var(--weight-800);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}

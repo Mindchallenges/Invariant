@@ -159,9 +159,10 @@ class TestTheRoleGates:
         assert not verdict.ok
         assert verdict.message == "no design agent ran on an allowed model in this pipeline"
         assert f"{DESIGN} on {FORBIDDEN}" in verdict.detail
-        assert verdict.fixes[0] == (
-            "invariant pipeline advance <state> --force --reason '<why this work stands>'"
-        )
+        # Only a run that begins again clears it; the way past is in the list of ways.
+        assert verdict.fixes[0] == "invariant pipeline advance abandoned"
+        assert verdict.fixes[1].startswith("invariant pipeline start")
+        assert not any("--force" in fix for fix in verdict.fixes)
 
     def test_the_review_gate_names_its_own_rule(self, m):
         verdict = _verdict(m, "agents.review_agent_ran",
@@ -200,7 +201,7 @@ class TestTheRedProof:
         assert verdict.message.startswith("a red run is on record, but an agent")
         assert "bug-reproducer on " in verdict.detail
         assert "test.new_test_fails" in verdict.detail
-        assert "--force --reason" in verdict.fixes[0]
+        assert verdict.fixes[0] == "invariant pipeline advance abandoned"
 
     def test_a_red_run_with_no_forbidden_agent_passes(self, m):
         verdict = _verdict(m, "test.new_test_fails", _pipeline(

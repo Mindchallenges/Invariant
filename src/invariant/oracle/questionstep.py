@@ -15,6 +15,12 @@ nothing; its session names what is unread when it is opened again.
 
 **A notice names the project and never the question** (D22), and opens it.
 
+**Told once a device has it** (DEC_ADR_045_B237). A Mac nobody sits at shows its
+banner to nobody. So where a device is paired, the banner comes once and the
+question stays owed until one received it; with no alerts on anywhere that
+costs a look a tick, and a push that failed rests :data:`AGAIN_SECONDS`. With no
+device paired the banner is all there is, and counts.
+
 **Aloud once, and only at a standstill** (rulings 22 and 23). Where the user can
 speak their answer, a question nobody answered is offered with one alert more,
 which opens it ready to be heard. When is the use case's to say; this module
@@ -36,10 +42,12 @@ from __future__ import annotations
 import sys
 import time
 from collections.abc import Callable, Mapping
+from contextlib import suppress
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from ..core.errors import InvariantError
-from .notify import NobodyToNotify, Notification, Notifier, NotifyError
+from .notify import MAC, PUSH, NobodyToNotify, Notification, Notifier, NotifyError
 from .scan import ROW_ERROR, ROW_SESSION
 from .signals import TURN_BACKGROUND, TURN_BUSY, TURN_IDLE, WAITING, WAITING_FILED
 
@@ -67,7 +75,7 @@ OVER = "Its task is over, so nothing waits for the answer any more."
 
 #: The sound of a notice, the watcher's own.
 SOUND = "Glass"
-#: How long a line that could not be typed is let be, in seconds.
+#: How long a line that could not be typed, or a push that failed, is let be, in seconds.
 AGAIN_SECONDS = 60.0
 
 
@@ -90,14 +98,17 @@ class QuestionStep:
 
     ``type`` types a line into a terminal under its lock and answers a word and
     why; ``shown`` says whether a paired device can open a question in the app,
-    and ``speaks`` whether an answer can be spoken on this Mac.
+    ``speaks`` whether an answer can be spoken on this Mac, ``paired`` whether a
+    device is paired at all, and ``reaches`` whether an alert reaches one.
     """
 
     def __init__(self, steps: Questions, notifier: Notifier | None,
                  type: Callable[[str, str], tuple[str, str]], shown: Callable[[], bool],
                  log: Callable[[str], None] = _stderr,
                  monotonic: Callable[[], float] = time.monotonic,
-                 speaks: Callable[[], bool] = lambda: False) -> None:
+                 speaks: Callable[[], bool] = lambda: False,
+                 paired: Callable[[], bool] = lambda: False,
+                 reaches: Callable[[], bool] = lambda: True) -> None:
         self.steps = steps
         self.notifier = notifier
         self.type = type
@@ -105,7 +116,9 @@ class QuestionStep:
         self.log = log
         self.monotonic = monotonic
         self.speaks = speaks
-        #: The lines that could not be typed, and when each may be tried again.
+        self.paired = paired
+        self.reaches = reaches
+        #: What could not be typed or pushed, and when each may be tried again.
         self._later: dict[tuple[str, str], float] = {}
 
     def step(self, document: Mapping[str, Any], now: float) -> list[dict[str, str]]:
@@ -136,25 +149,55 @@ class QuestionStep:
     # -- what each duty is -------------------------------------------------------------
 
     def _tell_user(self, duty: Duty, document: Mapping[str, Any]) -> str:
-        """Its notice goes out, then it is settled: one that failed is owed."""
-        question, reminds = duty.question, duty.kind == "remind"
+        """Its notice goes out, then it is settled: one that failed is owed, and
+        one this Mac alone showed is owed to a device."""
+        reminds, at = duty.kind == "remind", self.monotonic()
         if self.notifier is None and not reminds:
             return ""                                   # --no-notify: owed, as an alert is
-        shown = self.shown()
+        if duty.on_the_mac and at < self._later.get((duty.question.id, PUSH), at):
+            return ""
+        received = self.notifier is None or self._received(self.notifier, duty)
+        if duty.on_the_mac and not received:
+            return ""                                   # as it stood: nothing is written
+        self.steps.settle(duty, received=received)
+        said = "its reminder" if reminds else "its notice"
+        return said if received else f"{said}, on this Mac alone"
+
+    def _received(self, notifier: Notifier, duty: Duty) -> bool:
+        """Sends its notice, and whether that counts as told: a device received it,
+        or no device is paired and this Mac is all there is."""
+        question, shown = duty.question, self.shown()
+        reminds = duty.kind == "remind" or "remind" in question.told
+        notice = Notification(
+            title=NOTICES["remind" if reminds else "notice"].format(project=question.project_name),
+            message=ON_THE_PAGE if shown else ON_THE_MAC, sound=SOUND,
+            opens=address(question.id) if shown else "/")
+        if not self.paired():
+            if not duty.on_the_mac:
+                with suppress(NobodyToNotify):          # there is nobody to owe it to
+                    notifier.notify(notice)
+            return True
+        failed: NotifyError | None = None
+        if not duty.on_the_mac:
+            try:
+                notifier.notify(replace(notice, only=MAC))
+            except NotifyError as exc:
+                failed = exc
         try:
-            if self.notifier is not None:
-                self.notifier.notify(Notification(
-                    title=NOTICES[duty.kind].format(project=question.project_name),
-                    message=ON_THE_PAGE if shown else ON_THE_MAC, sound=SOUND,
-                    opens=address(question.id) if shown else "/"))
-        except NobodyToNotify:
-            pass                                        # there is nobody to owe it to
-        self.steps.settle(duty)
-        return "its reminder" if reminds else "its notice"
+            notifier.notify(replace(notice, only=PUSH))
+        except NotifyError as exc:
+            if failed is not None:
+                raise failed from exc                   # nobody saw it: owed whole
+            if not isinstance(exc, NobodyToNotify):
+                self._later[(question.id, PUSH)] = self.monotonic() + AGAIN_SECONDS
+            return False
+        self._later.pop((question.id, PUSH), None)
+        return True
 
     def _offer_aloud(self, duty: Duty, document: Mapping[str, Any]) -> str:
         question = duty.question
-        if self.notifier is None or not self.shown() or not self.speaks():
+        if (self.notifier is None or not self.shown() or not self.speaks()
+                or not self.reaches()):
             return ""
         if not self.steps.settle(duty):
             return ""                                   # it was answered in this moment

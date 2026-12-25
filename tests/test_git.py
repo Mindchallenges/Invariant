@@ -76,6 +76,96 @@ class TestMergeBase:
         assert git.merge_base(tmp_path, "master") is None
 
 
+# -- what a commit holds is asked once ------------------------------------------------
+
+
+@pytest.fixture
+def asked(monkeypatch):
+    """Every call of git, counted. What an earlier test asked is forgotten first."""
+    calls: list[list[str]] = []
+    for name in ("_run", "_run_bytes"):
+        real = getattr(git, name)
+        monkeypatch.setattr(git, name, lambda args, cwd, *more, _real=real, **kw: (
+            calls.append(list(args)), _real(args, cwd, *more, **kw))[1])
+    git.forget()
+    yield calls
+    git.forget()
+
+
+class TestWhatACommitHoldsIsAskedOnce:
+    def test_a_whole_id_is_asked_of_git_once(self, repo, asked):
+        at = git.merge_base(repo, "master", "HEAD")
+        asked.clear()
+        first = [git.exists_at(repo, at, "app.py"), git.exists_at(repo, at, "no.py"),
+                 git.blob_at(repo, at, "app.py")]
+        assert first == [True, False, b"a = 1\nb = 2\nc = 3\n"]
+        once = len(asked)
+        for _ in range(20):
+            assert [git.exists_at(repo, at, "app.py"), git.exists_at(repo, at, "no.py"),
+                    git.blob_at(repo, at, "app.py")] == first
+        assert len(asked) == once
+
+    def test_a_name_that_can_move_is_asked_every_time(self, repo, asked):
+        assert git.exists_at(repo, "HEAD", "late.py") is False
+        assert git.blob_at(repo, "HEAD", "app.py") == b"a = 1\nb = 2\nc = 3\n"
+        write(repo, "late.py", "x = 1\n")
+        write(repo, "app.py", "a = 2\n")
+        sh(repo, "add", "-A")
+        sh(repo, "commit", "-qm", "later")
+        assert git.exists_at(repo, "HEAD", "late.py") is True
+        assert git.blob_at(repo, "HEAD", "app.py") == b"a = 2\n"
+
+    def test_what_git_could_not_say_is_asked_again(self, repo, tmp_path, asked):
+        """A commit that is not here yet may be fetched, so ``None`` is no answer to keep."""
+        other = tmp_path / "other"
+        sh(tmp_path, "clone", "-q", str(repo), str(other))
+        write(repo, "late.py", "x = 1\n")
+        sh(repo, "add", "-A")
+        sh(repo, "commit", "-qm", "later")
+        at = git.merge_base(repo, "HEAD", "HEAD")
+        assert git.exists_at(other, at, "late.py") is None
+        assert git.blob_at(other, at, "late.py") is None
+        sh(other, "fetch", "-q")
+        assert git.exists_at(other, at, "late.py") is True
+        assert git.blob_at(other, at, "late.py") == b"x = 1\n"
+
+    def test_a_file_that_was_not_there_has_no_bytes_and_says_so_again(self, repo, asked):
+        at = git.merge_base(repo, "master", "HEAD")
+        assert git.blob_at(repo, at, "no.py") is None
+        assert git.blob_at(repo, at, "no.py") is None
+
+    def test_no_more_is_kept_than_there_is_room_for(self, repo, asked, monkeypatch):
+        at = git.merge_base(repo, "master", "HEAD")
+        monkeypatch.setattr(git, "_KEPT_IN_ALL", 30)
+        monkeypatch.setattr(git, "_KEPT_ANSWERS", 3)
+        for _ in range(3):
+            assert git.blob_at(repo, at, "app.py") == b"a = 1\nb = 2\nc = 3\n"
+            assert git.blob_at(repo, at, "docs/notes.md")
+            for name in ("a", "b", "c", "d"):
+                assert git.exists_at(repo, at, name) is False
+        assert len(git._answers) <= 3 and git._kept_bytes <= 30
+        assert git._kept_bytes == sum(
+            len(said) for said in git._answers.values() if isinstance(said, bytes))
+
+    def test_a_folder_is_known_by_where_it_is(self, repo, tmp_path, asked, monkeypatch):
+        other = tmp_path / "other" / "repo"
+        other.mkdir(parents=True)
+        sh(other, "init", "-q")
+        at = git.merge_base(repo, "master", "HEAD")
+        monkeypatch.chdir(repo.parent)
+        assert git.exists_at(Path("repo"), at, "app.py") is True
+        monkeypatch.chdir(other.parent)
+        assert git.exists_at(Path("repo"), at, "app.py") is None
+
+    def test_two_repositories_are_told_apart(self, repo, tmp_path, asked):
+        bare = tmp_path / "empty"
+        bare.mkdir()
+        sh(bare, "init", "-q")
+        at = git.merge_base(repo, "master", "HEAD")
+        assert git.exists_at(repo, at, "app.py") is True
+        assert git.exists_at(bare, at, "app.py") is None
+
+
 # -- exists_at ----------------------------------------------------------------------
 
 

@@ -349,6 +349,17 @@ def test_the_sign_offs_are_proven_absent_and_locked():
         "invariant.oracle.signoffwords"]
 
 
+def test_the_tasks_are_proven_absent_and_locked():
+    """Everything of them hangs on their one line, the conversation's routes too: a build
+    without it answers for neither (DEC_ADR_045_I14B)."""
+    keys = {run.key for run in guidelines.removal_matrix(the_map())}
+    assert {"absent:oracle-sessions", "locked:oracle-sessions"} <= keys
+    assert the_map().dependants_of(["oracle-sessions"]) == ()
+    assert modules_of(the_map(), {"oracle-sessions"}) == [
+        "invariant.oracle.taskcards", "invariant.oracle.tasks", "invariant.oracle.taskscreen",
+        "invariant.oracle.taskwords"]
+
+
 def test_a_removed_module_cannot_be_imported():
     """The exclusion holds: a build that leaves a plug-in out and then asks
     for one of its modules fails, rather than finding it anyway."""

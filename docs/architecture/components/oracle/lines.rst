@@ -17,7 +17,9 @@ stop's sheet and the cards of what waits on a line (:need:`DEC_ADR_045_D3`,
    asked in its order, and the first that holds decides: ``asks``, ``reopening``, ``stuck``,
    ``running``, ``quiet``, ``never``, ``held``, ``waits``, ``offer``, ``ready``, ``failed``,
    ``finished``. An entry also says how the stop stands, what that means, what comes if
-   nothing is done, and which actions belong to it in which order. "Under way" needs a window
+   nothing is done, and which actions belong to it in which order. ``asks`` is every stop that calls, by what calls
+   (``Session.calls``) or by a sign-off that waits; one that is only silent says for how long
+   (:need:`DEC_ADR_045_I15B`). "Under way" needs a window
    the scan sees open, or one that is opening.
 
    **Never does:** claim what cannot be told: that is said to be so.
@@ -52,7 +54,8 @@ stop's sheet and the cards of what waits on a line (:need:`DEC_ADR_045_D3`,
 
    **Owns:** a project's stops put in order: neighbours with one cause fold into one, eight
    each way of now are drawn and the rest is counted at an end, and the line has the worst of
-   its stops as its sentence. ``more`` gives further stops from the last one drawn.
+   its stops as its sentence. ``more`` gives further stops from the last one drawn. A stop says whether it opens
+   its sheet or the task's screen.
 
    **Never does:** choose a mark or a width.
 
@@ -63,7 +66,9 @@ stop's sheet and the cards of what waits on a line (:need:`DEC_ADR_045_D3`,
 
    **Owns:** one stop, tapped: how it stands, what may be done, its model and who signed it,
    and the ids behind it. It words the actions the chain offers and orders them by the
-   kind's entry; a feature's own stand where the kind names them, else at the end.
+   kind's entry; a feature's own stand where the kind names them, else at the end. ``steps`` is what
+   the lines add to a task's own screen, each with what it does (:need:`DEC_ADR_045_I14B`). "Open the conversation" leads
+   where ``slots.conversation`` says.
 
    **Never does:** offer an action ``chainview`` does not offer.
 

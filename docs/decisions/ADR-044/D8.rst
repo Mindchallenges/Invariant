@@ -87,6 +87,8 @@ ADR-044: D8 to D12
    screen is drawn once, in the new app (:need:`DEC_ADR_045_D16`,
    :ref:`ruling 28 <adr-045-ruling-28>`).
 
+   *Built 2026-12-25 as* :need:`DEC_ADR_044_I5` *says:* a checkpoint stops a task once a step was refused for it.
+
    - **What stops it** is read where it is read today: the refusal the
      session met (its attention record), and the gate cache's answer for a
      session whose turn has ended. The cached answer gains ``choices``. The

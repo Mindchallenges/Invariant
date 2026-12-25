@@ -2,10 +2,10 @@
 (ADR-045 I5).
 
 A feature hands in a :class:`Contribution`: its routes, and where it has them
-its cards, its counts and its actions on a stop. The engine draws one list of
-what waits from all of them, since only one hand can order the cards, fold
-them, and say that nothing waits. A card is never told apart here but by its
-kind, and a kind's place is an entry of :data:`PLACES`.
+its cards, its counts, its actions on a stop and its steps on a task's screen.
+The engine draws one list of what waits from all of them, since only one hand
+can order the cards, fold them, and say that nothing waits. A card is never told
+apart here but by its kind, and a kind's place is an entry of :data:`PLACES`.
 
 What a feature does in the background while the page is served is handed in
 with it (:class:`Background`), so whoever serves the page begins and ends it
@@ -21,6 +21,7 @@ background: it is two calls made in order.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Protocol
@@ -28,11 +29,14 @@ from typing import TYPE_CHECKING, Protocol
 from .contract.shared import Action, Card, Count, Opens
 
 if TYPE_CHECKING:
-    from .reads import Project, Reads, Subject
+    from .contract.tasks import Step
+    from .reads import Project, Reads, Session, Subject
     from .routes import RouteGroup
 
 #: How many alike ones are drawn before the rest folds.
 SHOWN = 3
+#: The screen of a conversation, by the name ``Opens.to`` has for it.
+CONVERSATION = "conversation"
 #: Whose fold it is, where it is no project's.
 MACHINE = "oracle"
 #: Where to act on a card whose screen is not in this app.
@@ -64,6 +68,8 @@ class Contribution:
     background: Background | None = None
     #: Its own screens in the app, by the names ``Opens.to`` has for them.
     screens: tuple[str, ...] = ()
+    #: What it adds to a task's own screen, each with what it does (I14).
+    steps: Callable[[Session, Reads], Iterable[Step]] | None = None
 
 
 def meanwhile(project: Project, nothing: str) -> str:
@@ -75,6 +81,17 @@ def meanwhile(project: Project, nothing: str) -> str:
         return nothing
     return ("The other tasks go on." if len(project.starts) > 1
             else "Tasks that need none of its files do not wait for it.")
+
+
+#: What a sentence says of a conversation where nothing goes on before the user acts.
+_UNTIL = re.compile(r"(?:\. N|: n)othing more happens here until [^.]*\.")
+
+
+def while_going(says: str) -> str:
+    """``says`` of an agent that left work going: that nothing happens before the user acts is
+    not so then, since the agent comes back when that work is done. Alike in every feature
+    that says it."""
+    return _UNTIL.sub(".", says)
 
 
 @dataclass(frozen=True)
@@ -199,11 +216,29 @@ def actions(features: Sequence[Contribution], subject: Subject,
                  for action in feature.actions(subject, reads) if _leads(action.opens, features))
 
 
+def steps(features: Sequence[Contribution], session: Session, reads: Reads) -> tuple[Step, ...]:
+    """What the features add to a task's own screen."""
+    return tuple(step for feature in features if feature.steps is not None
+                 for step in feature.steps(session, reads)
+                 if _leads(step.action.opens, features))
+
+
+def there(features: Sequence[Contribution], screen: str) -> bool:
+    """Whether one of the features has the app's screen of that name."""
+    return any(screen in feature.screens for feature in features)
+
+
+def conversation(features: Sequence[Contribution], key: str) -> Opens:
+    """What opens the conversation ``key`` names: its own screen, or today's page where none
+    of the features has it."""
+    return (Opens("screen", CONVERSATION, {"of": key}) if there(features, CONVERSATION)
+            else Opens("today", CONVERSATION, {"key": key}))
+
+
 def _leads(opens: Opens | None, features: Sequence[Contribution]) -> bool:
     """Whether what a tap opens is there. Only a screen can be missing: a stop and
     today's page are no feature's."""
-    return (opens is None or opens.kind != "screen"
-            or any(opens.to in feature.screens for feature in features))
+    return opens is None or opens.kind != "screen" or there(features, opens.to)
 
 
 def _actable(card: Card, features: Sequence[Contribution]) -> Card:

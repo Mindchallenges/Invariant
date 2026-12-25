@@ -1,0 +1,29 @@
+.foot {
+  display: grid;
+  font-size: var(--type-row-most);
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  line-height: 1.45;
+  outline: none;
+}
+
+.fault:empty {
+  display: none;
+}
+
+.bad {
+  color: var(--color-bad);
+}
+
+.unsent {
+  display: grid;
+  gap: var(--gap-tight);
+}
+
+.text {
+  border-left: medium solid var(--color-edge);
+  margin: 0;
+  overflow-wrap: anywhere;
+  padding-left: var(--gap);
+  white-space: pre-line;
+}

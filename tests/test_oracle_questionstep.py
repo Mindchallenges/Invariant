@@ -11,7 +11,7 @@ from test_questions_steps import DAY, World
 
 from invariant.core.errors import StateError
 from invariant.oracle import questionstep
-from invariant.oracle.notify import NobodyToNotify, RecordingNotifier
+from invariant.oracle.notify import NobodyToNotify, NotifyError, RecordingNotifier
 from invariant.oracle.questionstep import AGAIN_SECONDS, OVER, QuestionStep
 
 
@@ -31,9 +31,11 @@ class Tick:
         self.world, self.notifier = World(), RecordingNotifier()
         self.typed, self.logged, self.shown = [], [], True
         self.code, self.at, self.speaks = ("typed", ""), 0.0, True
+        self.paired, self.reaches = False, True
         self.step = QuestionStep(self.world.steps, self.notifier, self._type,
                                  lambda: self.shown, self.logged.append, lambda: self.at,
-                                 speaks=lambda: self.speaks)
+                                 speaks=lambda: self.speaks, paired=lambda: self.paired,
+                                 reaches=lambda: self.reaches)
 
     def _type(self, tty, line):
         self.typed.append((tty, line))
@@ -118,6 +120,109 @@ def test_a_reminder_opens_the_question_without_a_notifier_too(tick, asked):
     tick.step.notifier = None
     assert tick.details() == ["its reminder"]
     assert tick.world.shelf.get(asked.id).state == "open"
+
+
+# -- told once a device received it (BUG_237) ------------------------------------------------
+
+
+class Channels:
+    """The fan-out's answers, one channel at a time: ``mac`` and ``push`` say what
+    becomes of what is sent there."""
+
+    def __init__(self) -> None:
+        self.sent, self.mac, self.push = [], None, NobodyToNotify("no device has alerts on")
+
+    def notify(self, notification):
+        assert notification.only in ("mac", "push"), "where a device is paired, one at a time"
+        self.sent.append(notification.only)
+        said = getattr(self, notification.only)
+        if said is not None:
+            raise said
+
+
+@pytest.fixture
+def phone(tick):
+    """A paired device with its alerts on nowhere, and what was sent."""
+    tick.paired, tick.step.notifier = True, Channels()
+    return tick.step.notifier
+
+
+def test_a_notice_this_mac_alone_showed_is_owed_to_a_device_and_shown_here_once(
+        tick, phone, asked):
+    assert tick.details() == ["its notice, on this Mac alone"]
+    assert phone.sent == ["mac", "push"]
+    held = tick.world.shelf.get(asked.id)
+    assert "notice" not in held.told and "mac" in held.told
+    assert tick() == [] == tick() and tick.logged == []
+    assert phone.sent == ["mac", "push", "push", "push"]
+    assert tick.world.shelf.get(asked.id) == held           # nothing is written meanwhile
+    phone.push = None
+    assert tick.details() == ["its notice"] and phone.sent[-1] == "push"
+    held = tick.world.shelf.get(asked.id)
+    assert "notice" in held.told and "mac" not in held.told
+    assert tick() == [] and phone.sent.count("mac") == 1
+
+
+def test_a_push_that_failed_rests_a_minute(tick, phone, asked):
+    phone.push = NotifyError("push reached no device: iPhone: the push service answered 403")
+    tick()
+    tick()
+    assert phone.sent == ["mac", "push"]
+    tick.at = AGAIN_SECONDS
+    phone.push = None
+    assert tick.details() == ["its notice"] and phone.sent == ["mac", "push", "push"]
+
+
+def test_a_mac_that_showed_nothing_is_no_matter_once_a_device_has_it(tick, phone, asked):
+    phone.mac = NotifyError("osascript refused")
+    assert tick() == [] and "still owed its notice" in tick.logged[0]
+    assert tick.world.shelf.get(asked.id).told == {}
+    phone.push = None
+    assert tick.details() == ["its notice"] and "notice" in tick.world.shelf.get(asked.id).told
+
+
+def test_an_answered_question_is_owed_no_notice_any_more(tick, phone, asked):
+    tick()
+    tick.world.answer(asked.id, 1)
+    phone.push, sent = None, len(phone.sent)
+    tick()
+    assert len(phone.sent) == sent
+
+
+def test_once_the_last_device_is_removed_what_the_mac_showed_is_told(tick, phone, asked):
+    tick()
+    tick.paired = False
+    assert tick.details() == ["its notice"] and phone.sent == ["mac", "push"]
+
+
+def test_a_reminder_no_device_received_opens_its_question_and_is_owed(tick, phone, asked):
+    phone.push = None
+    tick()
+    tick.world.steps.put_off(asked.id, tick.world.now + 60, channel="oracle", evidence="A phone")
+    tick.world.now += 61
+    phone.push = NobodyToNotify("no device has alerts on")
+    assert tick.details() == ["its reminder, on this Mac alone"]
+    assert tick.world.shelf.get(asked.id).state == "open"
+    assert tick() == []
+    tick.step.notifier, tick.notifier.sent = tick.notifier, []
+    assert tick.details() == ["its notice"]
+    (sent,) = tick.notifier.sent
+    assert sent.only == "push" and "You wanted to be reminded" in sent.title
+    assert tick() == []
+
+
+def test_the_offer_waits_for_a_device_that_can_receive_it(tick, still):
+    tick.paired, tick.reaches = True, False
+    assert tick(idle()) == [] and "offer" not in tick.world.shelf.get(still.id).told
+    tick.reaches = True
+    assert tick.details(idle()) == ["its offer to be answered aloud"]
+
+
+def test_a_notice_nobody_received_is_followed_by_no_offer(tick, phone, asked):
+    tick.world.settings = replace(tick.world.settings, voice_hours=None)
+    tick()
+    tick.world.now += 16 * 60
+    assert tick(idle()) == [] and phone.sent.count("mac") == 1
 
 
 # -- it is offered aloud -------------------------------------------------------------------

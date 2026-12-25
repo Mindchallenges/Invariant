@@ -1,0 +1,52 @@
+.write {
+  align-items: end;
+  display: flex;
+  gap: var(--gap-tight);
+}
+
+/* Never below 16 px: an iPhone zooms the page into a smaller field. Five lines, then it scrolls. */
+.field {
+  background: var(--color-bg);
+  border: thin solid var(--color-edge);
+  border-radius: calc(var(--button-height) / 2);
+  color: var(--color-ink);
+  flex: 1;
+  font-family: inherit;
+  font-size: var(--type-row-most);
+  line-height: 1.375;
+  max-height: calc(var(--type-row-most) * 1.375 * 5 + var(--gap) * 2);
+  min-height: var(--button-height);
+  min-width: 0;
+  overflow-y: auto;
+  padding: var(--gap) var(--gap-wide);
+  resize: none;
+}
+
+.field::placeholder {
+  color: var(--color-dim);
+  opacity: 100%;
+}
+
+.about {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+  line-height: 1.45;
+}
+
+.about:empty {
+  display: none;
+}
+
+.square {
+  fill: currentcolor;
+  stroke: none;
+}
+
+.commands {
+  display: grid;
+  gap: var(--gap-tight);
+}
+
+.list {
+  list-style: none;
+}

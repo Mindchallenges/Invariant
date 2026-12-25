@@ -310,6 +310,8 @@ ADR-045: D13 to D20
    :amends: DEC_ADR_029_D8
    :affects: COMP_CORE_SIGNINGSTORE, COMP_CORE_HOME, COMP_CORE_RULES, COMP_CORE_MANIFEST, COMP_HOSTS_CLAUDE_CODE, COMP_DATA_AGENTS, COMP_CMD_SESSION
 
+   *Amended by* :need:`DEC_ADR_045_B236`: the dialog is refused where an alert reaches the user.
+
    .. mermaid::
 
       stateDiagram-v2

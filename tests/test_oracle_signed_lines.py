@@ -27,10 +27,15 @@ from test_oracle_signed_targets import (  # noqa: F401 - the fixtures
 )
 
 from invariant.cli import main as cli
-from invariant.core import settings
+from invariant.core import routes, settings
 from invariant.core.home import user_config_path
 from invariant.core.settings_values import as_typed, read
 from invariant.oracle import signoffwords as words
+
+
+def _asking(*given, **more):
+    """A plan as the feature reads it, its lines typed as the engine has them."""
+    return words.Asking(*given, for_task=routes.for_task, **more)
 
 FOLDER = re.compile(r"^cd <[^>]*> && ")
 
@@ -134,7 +139,7 @@ def test_a_project_whose_settings_lie_in_a_store(two, capsys, monkeypatch, tmp_p
 
 
 def test_a_store_every_project_shares_is_said_to_be_that():
-    it = words.Asking("config set", {
+    it = _asking("config set", {
         "key": "session.push", "name": "Push", "was": "Off", "becomes": "On", "typed": ["on"],
         "level": "store"}, "Ada", places=("Billing",), registered=lambda: ("Billing",))
     what = words.asked(it)
@@ -193,19 +198,19 @@ def test_the_defaults_carry_what_they_were_asked_with(shop, asked):
     assert payload["asked"] == {"layer": [], "update": []}
     given = {"layer": ["entities=core/a b/**", "adapters=x/**"], "update": ["solid.open-closed"]}
     for asked_with, line in ((given, True), (None, False)):
-        what = words.asked(words.Asking(
+        what = words.asked(_asking(
             "guidelines adopt", {**payload, "asked": asked_with}, "Ada"))
         assert (what.line is not None) == line
-    what = words.asked(words.Asking("guidelines adopt", {**payload, "asked": given}, "Ada"))
+    what = words.asked(_asking("guidelines adopt", {**payload, "asked": given}, "Ada"))
     args = cli.build_parser().parse_args(shlex.split(what.line)[1:])
     assert (args.layer, args.update, args.id) == (*given.values(), payload["session"])
 
 
 def test_a_command_nobody_knows_has_no_line():
     """What it was typed with is not known, and part of it may do something else."""
-    what = words.asked(words.Asking("something new", {}, "Ada"))
+    what = words.asked(_asking("something new", {}, "Ada"))
     assert what.line is None and what.no_line == words.UNKNOWN_LINE
-    assert words.asked(words.Asking("queue add", {"model": "m"}, "Ada")).no_line == (
+    assert words.asked(_asking("queue add", {"model": "m"}, "Ada")).no_line == (
         words.PASSKEY_ALONE)
 
 
@@ -214,6 +219,6 @@ def test_a_command_nobody_knows_has_no_line():
     ("example.org/acme/billing", {}, "<the project>")])
 def test_a_project_is_named_as_it_is_registered(identity, names, typed):
     """Its repository may be called otherwise, and another project may have that name."""
-    it = words.Asking("queue join", {"entry": "Q1", "joined": ["Q2"]}, "Ada",
+    it = _asking("queue join", {"entry": "Q1", "joined": ["Q2"]}, "Ada",
                       registered=lambda: (names.get(identity),))
     assert words.asked(it).line == f"invariant queue join Q1 Q2 --project {typed}"

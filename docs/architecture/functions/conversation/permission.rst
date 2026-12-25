@@ -102,7 +102,11 @@ it asks; the prompt's choices from the tab, each named once, always, for
 this session or deny by its words (:need:`DEC_ADR_029_D48`). A prompt for a
 tool the host layer has no field for, a subagent's prompt, or a choice of
 words it does not know is unreadable, and the page sends the person to the
-Mac.
+Mac. With no open call of the window's own the tab is read all the same: Claude's
+input box says that nothing is asked, and a prompt there is a subagent's, so
+unreadable (:need:`DEC_ADR_045_I15B`). A transcript that is not found or cannot be
+opened, or a tab that cannot be read, says nothing about what is asked, so that is
+unreadable too.
 
 **The keys and the receipt** (:need:`DEC_ADR_029_D47`,
 :need:`DEC_ADR_029_D52`). One Terminal script of arrow keys whose Return

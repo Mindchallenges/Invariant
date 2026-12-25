@@ -42,7 +42,8 @@ class Act:
 @dataclass(frozen=True)
 class Job:
     """An action that runs or ran. ``ok`` is null until it is done, and ``why``
-    is the reason of a failure, or null."""
+    is the reason of a failure, or null. ``over`` says whose it is, "Billing,
+    Invoice export", and is null where it is about no task."""
 
     id: str
     state: Literal["running", "done"]
@@ -51,6 +52,7 @@ class Job:
     line: str
     why: str | None
     output: str
+    over: str | None
 
 
 GET_CONFIRM = Route("GET", "/confirm", answer=Confirm)

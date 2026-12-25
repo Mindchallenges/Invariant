@@ -53,7 +53,6 @@ from ..core.rules import (
     AUDIT_KEY,
     DESIGN_SNAPSHOTS,
     LANDINGS_KEY,
-    TELLING_GATES,
     AgentCopy,
     Evaluated,
     RuleContext,
@@ -1073,15 +1072,17 @@ class PipelineDomain:
     def _ack_refused(
         self, session_id: str, rule_id: str, session: dict | None, cwd: Path | None
     ) -> str:
-        """What stands behind a guideline gate that cannot be acknowledged: the
-        ways past what stops it now, or that nothing does."""
+        """What stands behind a gate that cannot be acknowledged: the ways past
+        what stops it now, or that nothing does."""
         pipeline = self.current(session_id)
         if pipeline is None:
             return "  No pipeline is running, so nothing stops it now."
         ctx = self._rule_context(pipeline, session, cwd)
         found = blocked.choices(
-            ctx, evaluate([rule_id], ctx), lambda gate: self.step_held(session_id, gate))
-        return "\n".join(routes.lines(found)) or "  And nothing stops it now."
+            ctx, evaluate([rule_id], ctx),
+            lambda gate: self.step_held(session_id, gate) or blocked.at_an_action(gate))
+        return "\n".join(routes.lines(found)) or (
+            "  And nothing stops it now. What it refuses shows every way past it.")
 
     def acknowledge(
         self,
@@ -1114,13 +1115,7 @@ class PipelineDomain:
         level = self.manifest.rule_level(rule_id)
         if level in (Level.BLOCK, Level.ASK):
             refused = f"{rule_id} {level.value}s in this project and cannot be acknowledged.\n"
-            if rule_id in TELLING_GATES:
-                raise UsageError(refused + self._ack_refused(session_id, rule_id, session, cwd))
-            try:
-                machine = self.machine_for(self.require(session_id))
-            except InvariantError:
-                machine = self.machine
-            raise UsageError(refused + _override_routes(rule_id, spec.events, machine))
+            raise UsageError(refused + self._ack_refused(session_id, rule_id, session, cwd))
         if level is Level.OFF:
             raise UsageError(f"{rule_id} is off in this project; nothing to acknowledge")
 
@@ -2493,47 +2488,6 @@ def _step_into(machine: Machine, target: str) -> Step:
     """The step into ``target``, and the line that pushes through it."""
     state = machine.states.get(target)
     return routes.advance_to(target, landing=state is not None and LANDING_ROLE in state.roles)
-
-
-def _override_routes(rule_id: str, events: tuple[str, ...], machine: Machine) -> str:
-    """The commands that can actually pass THIS rule, and only those.
-
-    For a gate of the engine's own, until ADR-044 increment 2 gives it a case; a
-    guideline gate answers through ``core/blocked``. This message used to name `pipeline advance --force`
-    unconditionally. For a rule that fires on a TOOL CALL there is no
-    transition to force — the block happened at `pre-tool-use` or at `stop` —
-    so the single piece of advice on offer pointed at a command that could not
-    help, which is worse than saying there is no override (AUTH-01).
-
-    Both halves are checked against what is actually true here rather than
-    assumed. A rule can be both — `privacy.clean` fires on an edit AND guards
-    this machine's `reviewing` exit — and a rule can be neither: `docs.updated`
-    guards a state of `spec-first` and of no other shipped methodology, so in a
-    `tdd` project the advice to force a transition names a transition that does
-    not exist. Where neither route is real the message says so, which is the
-    one answer the old text could never give.
-    """
-    found = []
-    if events:
-        found.append(
-            f"    {routes.override_line(rule_id)}\n"
-            f"      (it fires on {', '.join(events)}; one call, then it is spent)"
-        )
-    if rule_id in machine.gate_ids():
-        found.append(
-            f"    {routes.forced_line()}\n"
-            f"      (it gates a state of the {machine.id!r} pipeline)"
-        )
-    if not found:
-        return (
-            f"  Nothing can override it here: it fires at no host event and "
-            f"gates no state of\n  the {machine.id!r} pipeline. Satisfy it, or "
-            f"change its level in the manifest."
-        )
-    return (
-        "  Satisfy it, or record a deliberate override — where it is RECORDED:\n"
-        + "\n".join(found)
-    )
 
 
 def _joined(note: str, extra: str) -> str:

@@ -251,6 +251,17 @@ class TestWhenPushIsNotOffered:
         assert response.status == 409
         assert _get(app, "/sw.js", token=token).status == 404
 
+    def test_over_plain_http_a_device_that_lost_its_alerts_is_told_that_and_why_not_here(
+            self, store, book):
+        token = _paired(store)
+        device = store.devices()[0]
+        book.subscribe(device.id, push.check_subscription(_subscription()), ORIGIN)
+        book.record([push.Delivery(APPLE, ok=False, gone=True, status=410)])
+        view = _state(_app(store, book=book), token, host=f"{TS4}:7341")["view"]
+        assert view["push"]["line"] == panel.WORDS["push_needs_https"]
+        assert view["settings"]["intro"].startswith("This device stopped getting alerts.")
+        assert view["settings"]["intro"].endswith(panel.WORDS["push_needs_https"])
+
     def test_without_the_extra_the_row_says_why(self, store, tmp_path):
         served, _ = _served(tmp_path)
         token = _paired(store)
@@ -290,8 +301,15 @@ class TestThePanelWords:
     def test_an_available_row_carries_the_key_and_its_on_line(self):
         assert panel.push_view({"available": True, "key": "K", "on": True, "error": None}) == {
             "available": True, "line": None, "key": "K", "on": True,
-            "line_on": panel.WORDS["push_on"]}
+            "line_on": panel.WORDS["push_on"], "line_off": panel.WORDS["push_off"]}
         assert panel.push_view(None) is None
+
+    def test_a_device_that_lost_its_alerts_is_told_so_on_its_own_row(self):
+        """BUG_237: "Off" alone would say that the user turned them off."""
+        row = panel.push_view({"available": True, "key": "K", "on": False, "error": None,
+                               "lost": True})
+        assert row["line_off"] == panel.WORDS["push_lost"]
+        assert "stopped getting them" in row["line_off"]
 
     def test_no_word_names_a_path_or_an_engine_name(self):
         for name in ("notifications", "push_title", "push_on", "push_off", "push_turn_on",
@@ -580,7 +598,8 @@ class TestTheServiceWorker:
     await Promise.all(e.waits);
   }
   const urls = shown.map((s) => s.options.data.url);
-  windows = [{url: "https://mac.example/app/", focus: async () => { focused.push("front"); }}];
+  windows = [{url: "https://mac.example/app/", focus: async () => { focused.push("front"); },
+              postMessage: () => {}}];
   const tap = async () => {
     const e = event(null);
     e.notification.data = {url: urls[0]};
@@ -592,8 +611,29 @@ class TestTheServiceWorker:
                 focus: async () => { focused.push("question"); }});
   await tap();
   say({urls: urls, opened: opened, focused: focused});""")
-        assert result == {"urls": ["/app/question/?id=a1", "/", "/", "/"],
-                          "opened": ["/app/question/?id=a1"], "focused": ["question"]}
+        assert result == {"urls": ["/app/question/?id=a1", "/", "/", "/"], "opened": [],
+                          "focused": ["front", "front"]}
+
+    def test_a_tap_takes_the_open_app_along_and_leaves_todays_page_alone(self):
+        """ADR-045 I14: the app decides where it goes, since it alone knows what is
+        being typed in it; a window of today's page is never moved."""
+        result = _worker(r"""
+  const at = "/app/task/?key=a1";
+  const page = (name, url) => ({url: url, focus: async () => { focused.push(name); },
+                                postMessage: (told) => { focused.push([name, told]); }});
+  const tap = async (url) => {
+    const e = event(null);
+    e.notification.data = {url: url};
+    handlers.notificationclick(e);
+    await Promise.all(e.waits);
+  };
+  windows = [page("today", "https://mac.example/"), page("other", "https://mac.example/apple/")];
+  await tap(at);
+  windows.push(page("app", "https://mac.example/app/line/?project=x"));
+  await tap(at);
+  say({opened: opened, focused: focused});""")
+        assert result == {"opened": ["/app/task/?key=a1"], "focused": [
+            "app", ["app", {"opens": "/app/task/?key=a1"}]]}
 
 
 # -- the CLI ----------------------------------------------------------------------------

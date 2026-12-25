@@ -294,7 +294,9 @@ heredoc that fails the scan takes the commit down with it.
 
 ### I need past a gate right now
 
-Each route records itself on the session, with your reason:
+`invariant check <rule>` lists every way past the gate that stops you, with
+what each one reaches, records and costs, and the line to type. Each route
+records itself on the session, with your reason:
 
 ```bash
 invariant pipeline advance <state> --force --reason "<why>"   # one transition

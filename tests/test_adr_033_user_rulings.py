@@ -536,7 +536,7 @@ class TestTheGateReadsTheBlock:
             with_entry("core", essential={"reason": "r", "ruled": RULED})))
         verdict = gate(context(project), self.RULE).verdict
         assert not verdict.ok and "core" in verdict.message
-        assert any("guidelines plugins" in fix for fix in verdict.fixes)
+        assert "asks the user, and writes the ruling with it" in verdict.fixes[0]
 
     def test_an_essential_the_user_recorded_passes(self, project, capsys, terminal, monkeypatch):
         monkeypatch.chdir(project)

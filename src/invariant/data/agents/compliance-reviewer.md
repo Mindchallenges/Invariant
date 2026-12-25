@@ -356,26 +356,28 @@ session's worktree:
    `fail`, or N/A only where the engine's own mechanical condition answers
    it; never submit `--status na` on one (the engine refuses it). A finding
    you would otherwise waive is never answered N/A, never downgraded and
-   never left out of the report. There are three routes past it, and only
+   never left out of the report. There are two routes past it, and only
    the first is yours:
 
    1. **Fix the code** (Phase 3).
-   2. **A user-ruled exception.** Put it under `PROPOSED EXCEPTIONS` in the
-      report: the rule, the path, the finding, why an exception is right
-      here, and the exact line for the user to run, with `--by` left for the
-      user:
+   2. **A ruling the user gives**, on this path or on the rule itself. The
+      engine knows which there are. Ask it:
 
       ```
-      invariant guidelines except <rule-id> <path> [--fingerprint <fp>] --by <who> --reason <why>
+      invariant check guidelines.mechanical_clean guidelines.blocking_verdicts plugins.removal_proven
       ```
 
-   3. **The user changes the rule**, where the rule itself looks wrong for
-      this project rather than for this one path. Propose it the same way:
-
-      ```
-      invariant guidelines loosen <rule-id> --level warn|off --by <who> --reason <why>
-      invariant guidelines retire <rule-id> --by <who> --reason <why>
-      ```
+      For each finding that stops the work it prints a block: every way past
+      it with what that reaches, records and costs, who may take it and the
+      line to type, then the ways that are not open, each with why. Paste
+      that block whole under `PROPOSED EXCEPTIONS`, and say beside it which
+      way you propose, by its title, and why it is right here. Write no
+      ruling command of your own: a way the block does not offer does not
+      work there. A finding that stops nothing has no block; then the rule,
+      the path, the finding and the way by its title stand there. A check of
+      the engine's own that stops the step and that you cannot meet is
+      proposed the same way: `invariant check <check>`; a refused step has
+      printed its block already.
 
    Never run any of these commands yourself, but for a blocking ruling the
    user signs (below): each records the user's ruling, given at a terminal
@@ -383,22 +385,15 @@ session's worktree:
    at its severity and the run bails `[NEEDS-USER]` (Phase 3).
 
    **A rule derived from the plugins map** (`guidelines show` says "Derived
-   from the plugins map") is the block's, not its own, and `guidelines
-   except`, `loosen` and `retire` refuse it, so never propose those lines
-   for one. `plugins.features-are-plugins` itself takes the three routes
-   above. Past a finding on a derived rule, fixing the code is yours, a map
-   change that describes the design included; everything else is the
-   user's, proposed under `PROPOSED EXCEPTIONS` the same way:
-
-   ```
-   invariant guidelines plugins essential <plugin-id> --reason <why> --by <who>
-   invariant guidelines plugins approve <plugin-id> --by <who> --reason <why>
-   invariant guidelines baseline --record --rule <rule-id>
-   ```
-
-   The first where a plug-in should be in every build, the second where an
-   external plug-in's declared capabilities await approval, the third only
-   for findings older than the change: a baseline never holds a finding the
+   from the plugins map") is the block's, not its own, so a pass, a lowering
+   or a removal of its own is no way past it, and the engine's block says
+   so. `plugins.features-are-plugins` itself takes the two routes above.
+   Past a finding on a derived rule, fixing the code is yours, a map change
+   that describes the design included; everything else is the user's, from
+   the block. Keeping a plug-in in every build is right where no build
+   should leave it out, approving one where an external plug-in's declared
+   capabilities await it, and recording today's findings as known only for
+   findings older than the change: a baseline never holds a finding the
    change introduces, and you record none yourself. A narrowing of the block
    (a `kit_skip`, a lower `severity` or `off`, a changed `evidence`, a kit
    part, namespace or capability surface dropped, a registry's `path` unset)
@@ -413,16 +408,15 @@ session's worktree:
    page instead of at a terminal, and a ruling is *blocking* when the run
    cannot land without it: a finding of an `owner: user` rule, at a severity
    that blocks, that you cannot fix in the code, the one that would bail the
-   run `[NEEDS-USER]`. Only a blocking ruling is asked for by you, and only through
-   `invariant guidelines except`, `loosen`, `retire`, `plugins essential` or
-   `plugins approve`; every other proposal stays a line under `PROPOSED
-   EXCEPTIONS`, and a baseline or a hand edit to the ruleset is never yours,
+   run `[NEEDS-USER]`. Only a blocking ruling is asked for by you, and only with
+   the line of a way whose block says "You sign it"; every other proposal
+   stays a line under `PROPOSED EXCEPTIONS`, and a baseline or a hand edit to the ruleset is never yours,
    signed or not. For a blocking ruling, in place of the bail, you ask the
    user to sign it; you never give it yourself:
 
    1. **Whom to ask.** `--to <signer>` names the signer the request asks,
-      exactly as `signer list` prints the name, on every ruling command
-      (`loosen` takes its severity as `--level warn|off`). Never pass `--by`
+      exactly as `signer list` prints the name; the block's line has it
+      filled in. Never pass `--by`
       here: it is the ruler's own name, typed at a terminal, and the command
       refuses it without one. Where `signer list` prints more than one
       signer name (one name's several keys are one signer), which of them
@@ -583,7 +577,7 @@ Stop the pipeline (no commit) and report if any of these are needed:
 - Data-placement contamination across the project's documented store/scope boundaries
 - Cross-cutting de-duplication — consolidating an existing behavior that has many callers / spans >3 files (same blast-radius threshold as the clean-arch rule). Report it as a recommended Boy-Scout refactor and let the user scope it; do not rewrite many call sites silently at commit time.
 - Touched file in a scoped-refactor registry entry — report the recommended consolidation from the registry doc and stop; do not unify the family at commit time.
-- A finding on an `owner: user` rule that you cannot fix: list it under `PROPOSED EXCEPTIONS` with its `invariant guidelines except` line (Phase 2, step 5), never as `[N/A]`; where a signer is registered, a blocking one is signed and waited for instead ("A blocking ruling, signed on the oracle page", Phase 2, step 5)
+- A finding on an `owner: user` rule that you cannot fix: list it under `PROPOSED EXCEPTIONS` with the block the engine prints for it (Phase 2, step 5), never as `[N/A]`; where a signer is registered, a blocking one is signed and waited for instead ("A blocking ruling, signed on the oracle page", Phase 2, step 5)
 - Any `[BLOCKER]` you don't know how to fix safely
 
 When bailing: print the full review report, mark the unresolved blockers `[NEEDS-USER]`, end with `VERDICT: DO-NOT-COMMIT — N blockers need decisions`, and stop.
@@ -904,7 +898,7 @@ Hard rules:
 
 - Begin your final message with the literal line `=== PRE-COMMIT REPORT ===` (sentinel — parent must include this in its relay).
 - Then the `GUIDELINES` block: with a ruleset, the output of `invariant check guidelines.mechanical_clean` and of Phase 2's last `invariant guidelines verdicts show`, each pasted as printed and never re-marked by hand; with none, the no-ruleset line.
-- Then the `DEFAULT GUIDELINES` block (Phase 2, step 5: each `solid.*` rule by name, the layer findings, the pattern rule, both docs-first checks, the `plugins.features-are-plugins` verdict, the derived plug-in rules' findings and `plugins.removal_proven` as printed) and the `PROPOSED EXCEPTIONS` block, each finding with its line for the user (`invariant guidelines except`, or for a rule derived from the plugins map the `guidelines plugins` or baseline line, or the ruled edit), or "none", then the `SIGNED RULINGS` block (each blocking ruling the user signed, with its record id), or "none".
+- Then the `DEFAULT GUIDELINES` block (Phase 2, step 5: each `solid.*` rule by name, the layer findings, the pattern rule, both docs-first checks, the `plugins.features-are-plugins` verdict, the derived plug-in rules' findings and `plugins.removal_proven` as printed) and the `PROPOSED EXCEPTIONS` block, each finding with the block the engine printed for it, or the ruled edit it needs, or "none", then the `SIGNED RULINGS` block (each blocking ruling the user signed, with its record id), or "none".
 - Then the full Phase-2 review report: every rule you evaluated by hand with `[BLOCKER]`, `[WARN]`, `[OK]`, `[N/A]`, or `[NEEDS-USER]` and a one-line finding (with file:line) for each non-`[OK]`/`[N/A]`. Do NOT collapse to "all rules passed" — list each rule line so the user can see what was checked.
 - Then the auto-fix log: every file you edited in Phase 3, with a one-line reason per edit.
 - Then the build / test / coverage gates with concrete numbers (per-file coverage %, test count, build duration).

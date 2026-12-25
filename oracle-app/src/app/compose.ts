@@ -1,24 +1,30 @@
-import { browserHere, createAddress } from "../adapters/address";
+import { browserHere, createAddress, placeUnder } from "../adapters/address";
 import { createApi } from "../adapters/api";
 import { browserPage, onReturn } from "../adapters/browser-page";
 import { browserClock } from "../adapters/clock";
 import { createKept } from "../adapters/kept";
 import { browserPasskey } from "../adapters/passkey";
+import { onCalled } from "../adapters/worker";
 import { DRAWING } from "../entities/drawing";
 import { getMeta, type Meta } from "../entities/contract/meta";
+import { pathOf } from "../entities/screens";
 import { createActions } from "../use-cases/action";
 import { createBusy } from "../use-cases/busy";
+import { type Calls, createCalls } from "../use-cases/calls";
 import { createPlaces } from "../use-cases/places";
 import { type Poll, createPoll } from "../use-cases/poll";
 import type { Cancel, Navigation } from "../use-cases/ports";
 import { createRenewal } from "../use-cases/renew";
+import { BASE_PATH } from "../ui/base-path";
 import type { Host, Installed } from "../ui/host";
 
 /** The app put together: what the screens are lent, and what the host reads itself. */
 export interface App {
   readonly host: Host;
   readonly meta: Poll<Meta>;
-  /** The router stands at this query now. */
+  /** What a tapped notice asks for. */
+  readonly calls: Calls;
+  /** The router stands somewhere else now, at this query. */
   moved(query: string): void;
   /** Starts reading, until what it gives back is called. */
   run(): Cancel;
@@ -42,6 +48,17 @@ export function compose(build: string, navigation: Navigation, installed: Instal
     busy,
     kept: createKept("oracle.action"),
   });
+  const calls = createCalls({
+    busy,
+    page: browserPage,
+    screens: installed.screens,
+    base: BASE_PATH,
+    at() {
+      const { path, query } = placeUnder(BASE_PATH);
+      return { screen: pathOf(path), query };
+    },
+    go: navigation.go,
+  });
   return {
     host: {
       reader,
@@ -59,13 +76,18 @@ export function compose(build: string, navigation: Navigation, installed: Instal
       onReturn,
     },
     meta,
-    moved: address.became,
+    calls,
+    moved(query) {
+      address.became(query);
+      // Whatever way led here: what asked for this screen asks no more.
+      calls.moved();
+    },
     run() {
       meta.start();
       actions.resume();
-      const leave = onReturn(() => void meta.wake());
+      const leaves = [onReturn(() => void meta.wake()), onCalled(calls.came)];
       return () => {
-        leave();
+        for (const leave of leaves) leave();
         meta.stop();
       };
     },

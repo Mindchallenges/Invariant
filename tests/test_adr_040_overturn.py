@@ -152,7 +152,7 @@ class TestTheOverturnedStanding:
         assert s.fix == (
             f"rework what the user's overturn names ({NOTE}), routed by {RULE}'s fix "
             f"kind, then judge the changed work again: invariant guidelines verdict {RULE} "
-            f"--status pass (refused while the change is still what was overturned; a fail does "
+            f"--status pass --note '<why>' --cite <path> <first> <last> (refused while the change is still what was overturned; a fail does "
             f"not clear the overturn)")
 
     def test_any_other_standing_carries_neither(self):

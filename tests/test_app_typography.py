@@ -27,6 +27,8 @@ MODULES = (
     "oracle.questions", "oracle.questionstep", "oracle.reads", "oracle.routes",
     "oracle.sessionreads", "oracle.settings", "oracle.slots", "oracle.speech", "oracle.stopkinds",
     "oracle.stopsheet", "oracle.talkwords", "oracle.titles", "oracle.todaycards",
+    "oracle.hostcards", "oracle.stepwords", "oracle.taskcards", "oracle.tasks",
+    "oracle.taskscreen", "oracle.taskwords",
     "oracle.documents.addresses", "oracle.documents.builds", "oracle.documents.compare",
     "oracle.documents.kept", "oracle.documents.looked", "oracle.documents.making",
     "oracle.documents.needs", "oracle.documents.pages", "oracle.documents.reading",

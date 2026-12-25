@@ -22,7 +22,7 @@ import subprocess
 import pytest
 from test_oracle_web import ENGINE, _script
 
-from invariant.oracle import panel
+from invariant.oracle import alerts, panel
 
 pytestmark = pytest.mark.skipif(ENGINE is None, reason="no JavaScript engine runs here")
 
@@ -249,6 +249,59 @@ class TestTheOverview:
         assert result["title"] == "(2) Sessions"
         assert result["fresh"] == "Live · updated 1 s ago"
         assert result["freshClass"] == "fresh"
+
+    def test_a_filed_question_opens_from_its_card_and_from_its_sessions_screen(self):
+        """BUG_236: a link of the page's own, for each question, wherever it stands."""
+        state = _state()
+        waiting = next(card for group in state["view"]["groups"] for card in group["cards"]
+                       if card.get("tap"))
+        links = [{"text": f"Answer {n}…", "href": f"/app/question/?id=a{n}"} for n in (1, 2)]
+        waiting |= {"tap": False, "links": links}
+        state["view"]["details"][waiting["row"]]["step"] = {
+            "name": "Answer its questions", "sentence": "Each opens whole in the new app.",
+            "button": None, "copy": None, "links": links}
+        result = _run({"/api/state": [200, state]}, r"""
+  const links = () => all(screen()).filter((n) => n.tagName === "A" && n.attrs.href
+                                                  && n.attrs.href.startsWith("/app/"));
+  const shown = (n) => [n.textContent, n.attrs.href, n.className];
+  const card = links().map(shown);
+  const row = withClass(screen(), "buttons").find((n) => n.children.includes(links()[0]));
+  const grid = row.className;
+  row.children[row.children.length - 1].fire("click");
+  await settle();
+  const step = withClass(screen(), "card").find((n) => withClass(n, "step").length);
+  say({card: card, grid: grid, detail: links().map(shown), label: texts(step, "label"),
+       stepGrid: withClass(step, "buttons")[0].className, square: withClass(step, "square").length,
+       cards: texts(screen(), "label")});""")
+        assert result["card"] == [["Answer 1…", "/app/question/?id=a1", "btn primary"],
+                                  ["Answer 2…", "/app/question/?id=a2", "btn primary"]]
+        assert result["grid"] == "buttons grid"
+        assert [one[:2] for one in result["detail"]] == [one[:2] for one in result["card"]]
+        # The approved card, its button grid, and no Copy, since it runs no command.
+        assert result["label"] == ["Suggested next step"]
+        assert result["stepGrid"] == "buttons grid" and result["square"] == 0
+        assert "What it asks you" not in result["cards"]
+
+    def test_settings_begins_with_what_its_view_says(self):
+        state = _state()
+        state["view"]["settings"] = {"intro": "This device stopped getting alerts."}
+        result = _run({"/api/state": [200, state]}, r"""
+  element("settings").fire("click");
+  await settle();
+  say(texts(withClass(screen(), "detail-head")[0], "note"));""")
+        assert result == ["This device stopped getting alerts."]
+
+    def test_alerts_that_were_lost_lead_to_settings(self):
+        state = _state()
+        state["view"] = panel.view({"projects": [], "now": NOW}, alerts=[
+            alerts.Standing("iPhone", alerts.LOST, None)])
+        result = _run({"/api/state": [200, state]}, r"""
+  const button = withClass(screen(), "primary")[0];
+  const text = button.textContent;
+  button.fire("click");
+  await settle();
+  say({text: text, title: texts(screen(), "detail-title")});""")
+        assert result == {"text": "Settings", "title": ["Settings"]}
 
     def test_a_read_only_page_has_no_primary_button(self):
         result = _run({"/api/state": [200, _state(acting=False)]}, r"""

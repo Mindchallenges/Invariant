@@ -1,0 +1,214 @@
+ADR-045: I15, the engine's half
+===============================
+
+.. dec:: ADR-045 increment 15 as built, the engine's half: every way to a conversation opens its own screen, one table for its first line, and a yes that says what it allows, for how long and where
+   :id: DEC_ADR_045_I15B
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_045_I15, DEC_ADR_045_I14B, DEC_ADR_029_D29, DEC_ADR_029_D49
+   :affects: COMP_ORACLE_CONVERSATIONS, COMP_ORACLE_TALKREADS, COMP_ORACLE_TALKWORDS, COMP_ORACLE_TALK, COMP_HOSTS_CLAUDE_CODE_TALK, COMP_ORACLE_TASKS, COMP_ORACLE_TASKSCREEN, COMP_ORACLE_TASKWORDS, COMP_ORACLE_TASKCARDS, COMP_ORACLE_SLOTS, COMP_ORACLE_STOPSHEET, COMP_ORACLE_LINEROUTES, COMP_ORACLE_APPADDRESS, COMP_ORACLE_READS, COMP_ORACLE_SESSIONREADS, COMP_ORACLE_CALLREADS, COMP_ORACLE_STOPKINDS, COMP_ORACLE_LINES, COMP_ORACLE_WATCHER, COMP_CLI_TASK_WIRING, COMP_CLI_MAIN
+
+   Every point is a *design reading*; none changes a ruling. The routes of :need:`DEC_ADR_045_I15` were built
+   with increment 14's; here everything leads to them, and what they say is right in every state.
+
+   .. mermaid::
+
+      flowchart LR
+          CARDS["cards, a task, a stop's sheet"] -- "slots.conversation" --> SCREEN["the screen: conversation"]
+          NOTICE["notices: watcher, talker"] -- "appaddress" --> SCREEN
+          SCREEN --> CONV["conversations"]
+          CONV --> READS["talkreads: how it stands"]
+          CONV --> WORDS["talkwords: FIRST"]
+          TASKS["tasks"] -. "what waits outside of it" .-> CONV
+
+   *What leads there.*
+
+   - **One place writes how a conversation is opened,** ``slots.conversation``: the app's screen where a feature here has it,
+     else today's page. The cards ``permission`` and ``input``, a task's answer and a stop's sheet ask it. The query is
+     ``of``, as the routes have it.
+   - **The notices.** A permission, a question of its host and a wait only its program knows of open the conversation, of a
+     task or of none. So does a message that was not confirmed: the talker's ``alert`` is told the row too.
+   - A conversation no task belongs to has no other screen, so every card of it opens its own. One that cannot be read opens
+     today's page.
+
+   *What calls the user is said in one place* (``callreads.calling``), and a task's stop, its card, its screen and its
+   conversation take it from there. **They call together or not at all, and none names a way that another denies.** The
+   scan's signals say what is so; how the conversation is and whether its agent is at work say what of it calls:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 46 54
+
+        * - What the scan found
+          - It calls
+        * - a permission, a question of its host, a wait only its program knows of
+          - while an agent is there. Where nobody can tell whether the conversation is open: "asked for something", and to
+            look on the Mac
+        * - it reported that it does not get on; the documents it needed are free
+          - unless its agent is at work: it was written to since, or has not ended its turn
+        * - a checkpoint refused its last step; finished; tests that fail
+          - the same, and not while a helper or a command it left goes on: the agent comes back by itself then, and may still
+            change that. Work a checkpoint refused is not finished
+        * - a failed check, no sign of life
+          - while the conversation is open and an agent is there
+        * - a lost folder, a question that was filed, a sign-off
+          - always
+        * - it has landed
+          - no more, but for what is still asked
+        * - any of these but a lost folder, a filed question and a sign-off, where its closed conversation reopens by itself
+          - not before the agent is back: it goes on with it then
+
+   - **The reads are of what is so now** (``talkreads.seen``). A record that names a prompt is written later than the answer: where
+     the program has no word of its own, the prompt is looked for, and one that is gone is no wait. So the stop, the card and the task drop what the
+     conversation drops, at the same moment. Today's page goes by the record until it is written again.
+   - **Gone needs evidence.** Where nobody could look, a prompt is one that cannot be read here, and the user is sent to the Mac: an
+     agent may be held there. The host said "nothing" where it had not looked: with no transcript, with one that cannot be opened, and
+     where a helper asks and the window itself has no open call. It looks at the tab now, and only Claude's input box there
+     means that nothing is asked. A record may also name another kind of prompt than the one that stands there, as after a helper's
+     tool ended under an open question. Then something is asked that cannot be answered from here: all four say that, and none says of which kind.
+   - **A typing that found no agent** is in the reads too, and lapses: when the program's own status says that it is at work or asks,
+     or when the record has a turn or a wait that began after it. An idle status is no such news, since a program that was put
+     in the background has it as well. **What is asked is never replaced by it.**
+   - **No first line denies what goes on.** "If you do nothing, it stays as it is." is said only where that is known: the
+     conversation is open or closed for good, no agent is at work, nothing was left going and nobody has been silent. Where the agent goes on the line says
+     that. "Nothing more happens here until you …" is left out while work the agent left goes on.
+   - ``Session.calls`` has all of it, ``Session.signoff`` the request that waits, and ``Session.asks`` what its agent waits for. No
+     feature asks a signal any more.
+   - **A stop calls for all of it.** It said "under way" of a task that is finished, whose tests fail, that lost its folder, or that waits
+     with free documents, a refused step or a sign-off. One of which nothing is heard says for how long, as board 3 has it.
+   - **How a closed conversation comes back** is one question too (``reads.comes_back``): by itself, once the project is resumed, or
+     not. A stop said that it reopens while its task said that nothing is under way.
+   - **"Closed" is said only of one that is known to be.** The line keeps why it lost a conversation for some minutes after nobody can
+     tell of it any more. Then the reads leave that out, and all four say that it cannot be told, and what comes if it is closed.
+   - **A closed conversation calls where the line has its task,** and where something is still wanted. One the user opened and closed by
+     hand calls nobody.
+   - **One exception to "together":** a conversation opened by hand of which nobody can tell whether it is open. Its task and the
+     conversation say "Look on the Mac.", to who opened them. It has no stop and no card, for most such are long closed, and each would call for ever.
+   - While an agent is at work this is less than today's page shows. That page groups by the signals alone.
+
+   *How it stands* (``talkreads.stands``), one value for the first line, the folded head and the steps that run:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 14 86
+
+        * - Value
+          - When
+        * - ``closed``
+          - no conversation is open
+        * - ``unknown``
+          - the Mac cannot tell whether it is. It was called closed before
+        * - ``left``
+          - the program is not in that place any more, as a typing found and nothing newer denies, and nothing is asked
+        * - ``asks``
+          - it waits on a prompt: the program's own status says so, or its record does and the prompt can be seen or
+            cannot be read. A record is written later than the answer, so a prompt that is gone asks nothing
+        * - ``ready``
+          - it takes a message now
+        * - ``still``
+          - its record says that the turn goes on, and nothing was heard of it for so long that the scan does not believe it. What is
+            written may then never be typed, so nobody is told that it will be
+        * - ``busy``
+          - any other
+
+   *The first line* is a table, ``talkwords.FIRST``, asked in its order, as a task's is. Each entry names what it needs, so
+   the line and the way cannot part.
+
+   - **What is asked in the conversation comes first,** then what waits outside of it. Where both wait, the line names both and
+     both ways are on the screen: ``asks`` and ``answer``. Of a sign-off and a filed question at the same time the sign-off is
+     first, as on a task's screen; the question takes its place once that is answered.
+   - ``Conversation.answer`` **is the way to what waits outside:** the sign-off's screen, or the filed question's, whose
+     own feature words it (``Contribution.steps``). The feature ``oracle-sessions`` says what waits (``tasks.outside``), a sign-off
+     first, then a question, then what the task itself calls with. In an app without that screen the line says to answer on the Mac.
+   - **A sign-off or a filed question outlives the conversation,** and then the line says how that is and what is still open.
+   - **"The agent waits for your reply"** is said only where that is what calls: it reported that it does not get on, a checkpoint
+     refused its step, or the documents it needed are free. One that only ended its turn calls nobody, on this screen
+     as on its task's.
+   - **Where its task calls with something else,** finished work or a folder that is gone, the line says "Nothing is asked in this
+     conversation, but its task calls for you.", and ``answer`` opens the task with the task's own first line.
+   - **Where nothing happens in it:** "Nothing has happened here for a while, and the agent does not wait for an answer. Look at what it
+     did last." That is true of one that stands still for hours and of a turn that is silent for twenty minutes, since the scan
+     finds both by the same silence. What else a task sends its reader here for is "Something went wrong here. Look at what the
+     agent did last."
+   - **Closed, but not for good:** "It reopens by itself.", "It reopens once you resume its project."
+   - **Nobody is told that they can write where they cannot:** then an agent that rests is "not at work", here and on its task's screen.
+   - ``short`` and ``tone`` come from the same entry, so the folded head never says another thing.
+   - **What cannot be done here is not named as a way.** A prompt that can be read and not answered is shown, and the line
+     sends to the Mac.
+
+   *On a task's screen and its card.*
+
+   - Whether an answer can be given in the conversation is asked of the prompt and not of the field to write in (``Lent.heard``
+     answers both). Where it cannot, the task says "on the Mac", and its card's button is "Look at it" and not "Answer".
+   - **A wait only the program's own status knows of** was called a wait for the next message. It is a prompt nobody here
+     can read: both now say that the answer is given on the Mac.
+   - A task whose sign-off waits has the sign-off's card alone; a permission in its conversation has one beside it. A sign-off or
+     a filed question whose screen this app lacks is said all the same, with "on the Mac".
+
+   *What a yes covers.* Every word about it says at least what it does.
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 18 82
+
+        * - The choice
+          - Its sheet
+        * - once
+          - this one time, in this conversation, and nothing else
+        * - always
+          - this now, and **everything the rule covers**, which is more than the line; in every conversation that works in **the
+            same folder**, since the program keeps it in that folder's settings and not in the project's
+        * - until it closes
+          - the choice in the prompt's own words, and that it can allow more than what is asked now
+        * - no
+          - it is not done, and the agent may stop there until the user writes
+
+   - Each yes also says what is not seen: a long line may be cut, and of a file only its name stands there,
+     not what is written into it.
+   - **Where it is kept and taken back** is named as that place is called, in one constant (``talkwords.STANDING``): today's page, "Phone rules".
+     The app has no such place before increment 26, which changes that constant.
+   - On the choice itself ``more`` says that a rule is added, and quotes it.
+   - **A stop** stops what the agent does now. It says so while it is held, and afterwards that this has stopped; not that the
+     agent waits, since the next message in the queue may start it again.
+
+   *What was sent.* ``Sent`` gains ``of``, so whoever sent from a task's screen knows where to go, and ``text``: what is typed,
+   with the Mac's own sentence of a choice. It is in the answer to the sending alone. The Mac keeps no text, and a read
+   has none (ADR-029 ruling 7). ``Prompt.short`` is what the folded foot says.
+
+   *Sentences of board 23 that changed,* since they were not true in every state they are shown in:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 50 50
+
+        * - As drawn
+          - As built
+        * - This conversation is not one that Oracle opened. Write to it where it runs.
+          - Oracle does not reach the place where this conversation is open. Write to the agent there.
+        * - This conversation cannot be read here. Use the Mac.
+          - Oracle cannot read all of this conversation, so nothing is sent to it from here. Write to the agent on the Mac.
+        * - The agent is not at work in this conversation any more.
+          - The agent is not in this conversation any more. Look on the Mac.
+        * - The agent waits for you.
+          - The agent waits for your reply. (:ref:`Ruling 37 <adr-045-ruling-37>` took "waits for you" away.)
+        * - It wants to run this line in the task's folder:
+          - This is what it asks for:
+        * - The agent may then run this line in Billing without asking you, in every conversation.
+          - It does this now, and may then do everything this rule covers, in every conversation that works in the same folder.
+        * - Delivered. The agent has stopped and waits for you.
+          - Delivered. The agent has stopped what it was doing.
+
+   *ADR-029's acceptance* is met over these routes by ``tests/test_oracle_conversations.py``. A phone or a real window alone
+   can show that a new turn appears by itself on the screen, that markup is drawn as text in a browser, and that what is
+   typed arrives in a real program: a message, a command, a stop, an answer and each kind of yes.
+
+   *The four answers* are read from one Mac in the states ``tests/test_oracle_four_answers.py`` counts (``STATES``). The state is a row of the
+   scan and its signals are the scan's own. Every value of each axis is crossed with every other, and what the scan can find at once with
+   itself. Beside that they agree, each sentence is held to what is so in the state.
+
+   *Real answers* of these states are recorded for the app's own tests by ``tests/tasks_recorded``, beside the tasks'.
+
+   ``talk`` and ``talkreads`` are still not on the surface, so these modules stay the host's (:need:`DEC_ADR_045_I14B`).
+
+   **Patterns.** Two tables of declared rows, and values (``patterns.rst#domain.value-object``). ``slots.conversation``
+   names none: it asks one question and answers one value.

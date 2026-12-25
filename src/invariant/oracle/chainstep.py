@@ -121,6 +121,7 @@ from ..core.errors import InvariantError, StateError
 from ..core.queue import FAILED, STARTED, Queue, carried_reason
 from ..core.room import Reading
 from . import batchstep, chain
+from .appaddress import FRONT, Addresses
 from .chain import AUTO, PROPOSE, START, Candidate, ChainSettings
 from .index import HomeStore
 from .notify import Notification, Notifier
@@ -963,6 +964,9 @@ class ChainStep:
     #: Told when a start has ended: ``(project, start, how, now)``, ``how`` the
     #: ledger's outcome (``oracle/history.History.note``). ``None`` tells nobody.
     ended: Callable[[str, Mapping[str, Any], str, float], None] | None = None
+    #: Where a notice leads in the app (ADR-045 I14); a step built without them leads to
+    #: the front.
+    addresses: Addresses = field(default_factory=lambda: Addresses(frozenset))
 
     def __post_init__(self) -> None:
         self.store = HomeStore(self.home)
@@ -971,7 +975,7 @@ class ChainStep:
         self._held_by_usage = False
         #: Each project's root by key, as the last document named it.
         self._roots: dict[str, str] = {}
-        #: Each project's name by key, as a hand-over named it (ADR-038).
+        #: Each project's name by key, as the last document or a hand-over named it (ADR-038).
         self._names: dict[str, str] = {}
         self._lines: list[_Line] = []
         self._reopens: list[_Reopen] = []
@@ -1055,7 +1059,7 @@ class ChainStep:
         key, name, root = entry.get("key"), entry.get("name") or "?", entry.get("root")
         if not key or not root or project.get("unread") is not None:
             return
-        self._roots[key] = root
+        self._roots[key], self._names[key] = root, name
         state = _project(ledger, key)
         for current in list(state["current"]):
             self._follow(project, ledger, state, current, now, actions)
@@ -1997,7 +2001,8 @@ class ChainStep:
         action = "not reopened" if current.get("window") == WINDOW_GONE else "stuck"
         text = chain.lost_line(current)
         actions.append(self._action(name, action, text))
-        self._notice(ledger, name, action, text, sound=None if due is not None else _SOUND)
+        self._notice(ledger, name, action, text, sound=None if due is not None else _SOUND,
+                     session=current.get("session"))
 
     @staticmethod
     def _succeeded(state, current) -> bool:
@@ -2084,7 +2089,8 @@ class ChainStep:
             # nothing reopens it by itself any more, from this moment on (BUG_209)
             lost["why"] = chain.LOST_SPENT
         actions.append(self._action(reopen.name, "not reopened", text))
-        self._notice(ledger, reopen.name, "not reopened", text, sound=_SOUND)
+        self._notice(ledger, reopen.name, "not reopened", text, sound=_SOUND,
+                     session=current.get("session"))
 
     # -- the health check (ADR-038 D9) --------------------------------------
 
@@ -2174,7 +2180,7 @@ class ChainStep:
                 else "; its last activity is not known")
         text = f"health check of {label}: {why}{seen}. The chain waits; nothing was closed"
         actions.append(self._action(name, "health", text))
-        self._notice(ledger, name, "health", text, sound=_SOUND)
+        self._notice(ledger, name, "health", text, sound=_SOUND, session=row.get("session_id"))
 
     @staticmethod
     def _close_check(record, answer: str, note: str | None, now: float) -> None:
@@ -2785,12 +2791,22 @@ class ChainStep:
     def _action(project: str, action: str, detail: str) -> dict[str, Any]:
         return {"project": project, "action": action, "detail": detail}
 
-    @staticmethod
-    def _notice(ledger, project: str, action: str, message: str, sound: str | None) -> None:
+    def _notice(self, ledger, project: str, action: str, message: str, sound: str | None,
+                session: str | None = None) -> None:
+        """Owe the user a notice. It opens the task of ``session``, else the project."""
         notices = ledger.setdefault("notices", [])
         notices.append({"title": f"invariant: {project}", "subtitle": f"chain {action}",
-                        "message": message, "sound": sound})
+                        "message": message, "sound": sound,
+                        "opens": self._opens(project, session)})
         del notices[:-NOTICES_KEPT]
+
+    def _opens(self, name: str, session: str | None) -> str:
+        """The front, where nobody or more than one project goes by ``name``."""
+        keys = [key for key, known in self._names.items() if known == name]
+        if len(keys) != 1:
+            return FRONT
+        return (self.addresses.project(keys[0]) if session is None
+                else self.addresses.task(keys[0], session))
 
     def _deliver(self) -> None:
         """Send every owed notice; what fails stays owed for the next tick."""
@@ -2811,7 +2827,8 @@ class ChainStep:
                             title=notice.get("title", "invariant"),
                             message=notice.get("message", ""),
                             subtitle=notice.get("subtitle", ""),
-                            sound=notice.get("sound")))
+                            sound=notice.get("sound"),
+                            opens=notice.get("opens", FRONT)))
                         continue
                     except Exception as exc:  # noqa: BLE001 - owed, retried next tick
                         self.log(f"oracle watch: could not notify: {exc}")

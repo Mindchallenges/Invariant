@@ -1,10 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Ago, Button, Heard, Technical, usePasskey, wordsOfProblem } from "../../../sdk";
+import { Ago, Button, Heard, ScreenFrame, ScreenHead, Technical, usePasskey, wordsOfProblem } from "../../../sdk";
 import type { Signers, SigningKey } from "../entities/contract";
 import { holdersOf } from "../entities/keys";
-import { Back } from "./Back";
 import { MakeSheet } from "./MakeSheet";
 import { RemoveSheet } from "./RemoveSheet";
 import styles from "./SignersScreen.module.css";
@@ -20,15 +19,16 @@ export function SignersScreen() {
   const desk = useSigners();
   const { data, problem } = desk.read;
   return (
-    <div className={styles.screen}>
-      <Back screen="settings">{WORDS.settings}</Back>
-      <h2 className={parts.title}>{SAID.title}</h2>
-      {data === null ? (
-        <p role="status">{problem === null ? WORDS.reading : wordsOfProblem(problem)}</p>
-      ) : (
-        <Whole signers={data} desk={desk} />
-      )}
-    </div>
+    <ScreenFrame back={{ screen: "settings", words: WORDS.settings }}>
+      <div className={styles.screen}>
+        <ScreenHead title={SAID.title} />
+        {data === null ? (
+          <p role="status">{problem === null ? WORDS.reading : wordsOfProblem(problem)}</p>
+        ) : (
+          <Whole signers={data} desk={desk} />
+        )}
+      </div>
+    </ScreenFrame>
   );
 }
 

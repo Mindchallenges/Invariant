@@ -13,6 +13,10 @@
    (``forbidden_for``), as it takes the instruction files
    (:need:`DEC_ADR_030_D4`)
 
+   A report also says which checkpoints were asked and, for each thing that stops the work, the ways past it as
+   ``core/routes`` has them (``choices``); ``declared`` answers for a checkpoint nobody can ask now, from its
+   declaration alone (:need:`DEC_ADR_044_I5`)
+
    **Never does:** Write anything; evaluate while a turn runs; persist an
    answer; raise an alert
 
@@ -122,9 +126,9 @@ prints, and keeps the answer in memory.
 |                                  | project, with a 10-second timeout. A   |
 |                                  | worker that timed out keeps its slot   |
 |                                  | until it really ends, so a hung        |
-|                                  | ``git`` cannot multiply threads. A     |
-|                                  | result later than the timeout is       |
-|                                  | dropped.                               |
+|                                  | ``git`` cannot multiply threads. Its   |
+|                                  | answer counts when it comes, unless    |
+|                                  | something newer is known by then.      |
 +----------------------------------+----------------------------------------+
 | **A failure keeps the last       | A timeout or an error keeps the        |
 | answer**                         | previous result, flagged ``timed_out`` |
@@ -142,7 +146,8 @@ prints, and keeps the answer in memory.
 ``refresh(snapshots, now, wait)`` starts what is owed, waits up to ``wait``
 seconds and returns a ``GateReport`` per ``(state root, session id)``: the gates
 not met, once each, blocking first, each with its level, the first line of
-its message, its first fix and every edge out of the state that owes it. A
+its message, its first fix and every edge out of the state that owes it, with the ways past what stops the work
+(``PipelineDomain.ways_past``, asked once for each step something blocks). A
 report whose fingerprint has moved since is ``stale``. The answers of sessions
 that are no longer live in a scanned project are forgotten.
 

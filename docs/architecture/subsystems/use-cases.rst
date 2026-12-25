@@ -161,6 +161,10 @@ What the use cases call, each arrow with what it carries:
        SESSION --> FSM
        PIPELINE -- "choices: ways_past, and the refusal of acknowledge (ADR-044 I1)" --> CBLOCKED
        PIPELINE -- "Step, the line that pushes through it (ADR-044 I1)" --> CROUTES
+       SESSION -- "choices: ways_past (ADR-044 I2)" --> CBLOCKED
+       SESSION -- "Step: a merge, a push, a move (ADR-044 I2)" --> CROUTES
+       WORKITEM -- "choices: ways_past (ADR-044 I2)" --> CBLOCKED
+       WORKITEM -- "Step: an item's move (ADR-044 I2)" --> CROUTES
        GDOM -- "Refusal: why a pass is refused (ADR-044 I1)" --> CROUTES
        PIPELINE --> FSM
        WORKITEM --> FSM

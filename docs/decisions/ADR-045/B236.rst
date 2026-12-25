@@ -1,0 +1,115 @@
+ADR-045: how a question reaches its user
+========================================
+
+.. dec:: BUG_236: a filed question has its way to it on today's page, and the host's own dialog is refused only where an alert reaches the user
+   :id: DEC_ADR_045_B236
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_045_D18, DEC_ADR_045_I8
+   :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE, COMP_ORACLE_WEB, COMP_CORE_RULES, COMP_CLI_QUESTION_DESK
+
+   BUG_236. An agent could not ask with its host's dialog as soon as a device was paired, and
+   the page the user opens had a card for the filed question that led nowhere. No ruling
+   changes here: where a question appears (:ref:`16 <adr-045-ruling-16>`) and what the agent does
+   meanwhile (:ref:`18 <adr-045-ruling-18>`) stand as they are.
+
+   - **The way to it.** The card of a session that asks shows what is asked, and a button
+     "Answer…" that opens the question in the app, at ``oracle/questionstep``'s ``address``. A
+     session with several has a button for each of the first three, numbered as the note
+     numbers them, and says how many more its Details has. Its own screen has every one: what
+     is asked under "What is going on", numbered, and the buttons under "Suggested next step".
+     The way is a plain link inside the page's own address, so Back returns.
+   - **Beside something else it waits for,** a permission prompt or its next message, the card
+     says both, the filed questions first. A button never has the name of another: "Answer…"
+     opens a filed question, and the one to the window's own prompt is then
+     "Conversation". Its questions are said wherever their buttons are drawn.
+   - **Once answered** it is gone from the page with the next read of the questions, which is
+     newer than the scan the card came from.
+   - **Where there is no such screen,** since the app is not built or was built without
+     ``oracle-questions``, no button is drawn: the card and the screen say what is asked and
+     that it is answered in the session's own window on the Mac. The same is said where the
+     questions cannot be read.
+   - **Who says what.** ``cli/question_desk`` lists each session's questions with their
+     address or none; ``oracle/web`` reads that list with every state read, and ``oracle/panel``
+     words it. The panel knows no feature of the app.
+   - **No new surface.** ``oracle.new-surface-gets-a-mockup`` asks for a mockup of a new
+     section, screen or kind of row, and nothing here is one. Each thing drawn is in a pattern
+     the user approved:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 44 56
+
+        * - Drawn
+          - Its pattern
+        * - the question on a session's card, with its button and Details
+          - the full card (:doc:`/architecture/interfaces/oracle-page/overview`), whose note is
+            a waiting prompt's first line and whose primary button is "Answer…"
+            (:need:`DEC_ADR_029_D10`)
+        * - two buttons and more, on the card or the screen
+          - the card button grid (:doc:`/architecture/interfaces/oracle-page/look`)
+        * - what is asked, on the session's screen
+          - the card "What is going on"
+            (:doc:`/architecture/interfaces/oracle-page/session-and-confirm`)
+        * - the buttons, on the session's screen
+          - the card "Suggested next step", there too
+        * - "Alerts reach no device" (:need:`DEC_ADR_027_B237`)
+          - the Problems card of the oracle's own condition (BUG_089)
+        * - the row "Alerts" (:need:`DEC_ADR_027_B237`)
+          - the rows of "Nothing here needs you" (:need:`DEC_ADR_043_D1`)
+
+   - **Reached another way.** ``questions.filed`` refuses the dialog where a paired device can
+     open the question whole **and** an alert reaches one: a paired device whose alerts are on
+     and whose last alert arrived (``oracle/alerts``, :need:`DEC_ADR_027_B237`). Where that
+     cannot be read, nobody knows whether the user is reached, so the dialog is allowed.
+   - **Not decided here:** whether the dialog and Oracle stand side by side. That is the
+     user's to say, and changes ruling 16 or 18.
+   - *Not chosen:* the first open question alone behind one button, which leaves the others
+     to be found; a card per question, which would show one waiting session several times; a card of its own on the session's
+     screen, "What it asks you", a new section nobody approved.
+
+.. dec:: BUG_237: a question is told once a device received its notice; the Mac's banner shows it once and counts only where no device is paired
+   :id: DEC_ADR_045_B237
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_027_D38, DEC_ADR_045_I8, DEC_ADR_045_I11
+   :affects: COMP_ORACLE_QUESTIONSTEP, COMP_DOMAINS_QUESTIONS, COMP_ORACLE_NOTIFY, COMP_CORE_QUESTIONS
+
+   :need:`DEC_ADR_027_D38` counts a notification delivered once any channel delivered it, so
+   that the Mac shows none twice. For a question that made the banner on a Mac nobody sat at
+   "told", and neither its notice nor its offer came again.
+
+   .. mermaid::
+
+      stateDiagram-v2
+          [*] --> Owed: filed, and the minutes of window_first are over
+          Owed --> Told: no device is paired, the Mac's banner is all there is
+          Owed --> Told: the Mac's banner, and a device received it
+          Owed --> OnTheMac: the Mac's banner alone
+          OnTheMac --> OnTheMac: no device has alerts, or the push failed
+          OnTheMac --> Told: a device received it, the Mac shows nothing again
+          OnTheMac --> Told: the last paired device is removed, nothing is sent
+          Told --> Offered: everything stands still, and a device can receive
+
+   - **Told** means that the push service took the notice for at least one paired device. With
+     no device paired the Mac is all there is, and its banner counts, as before.
+   - **The banner comes once.** That the Mac showed it is kept with the question
+     (``told.mac``), and from then on only the devices are tried. With no alerts on that is a
+     look at two files a tick, and nothing is logged. A push that failed is tried again after
+     a minute.
+   - **Once a device can receive again,** a question that is still open gets its notice, on the
+     devices alone. One already answered is owed nothing. Questions filed together are one
+     interruption still.
+   - **A reminder** opens its question when its hour has come, received or not. One no device
+     received is owed as a notice, in the reminder's words.
+   - **The offer to ask aloud** waits for a notice that was told, and is held while no device
+     can receive it. What was noted before it was sent stays noted: it comes once.
+   - **One send names its channel.** A ``Notification`` may be for one channel ``only``; the
+     fan-out passes over the others, so what it answers is what became of that one. The Mac
+     still goes first.
+   - **Everything else is as D38 has it:** the alerts of the watcher, the chain's notices and a
+     signing request are delivered once any channel delivered.
+   - **A record from before** has no ``told.mac`` and reads as it did.
+   - *Not chosen:* owing the whole notice until a device has it, which repeats the banner
+     every five seconds; settling it on the banner and trying the devices beside, in the
+     watcher's memory, which forgets at every restart.

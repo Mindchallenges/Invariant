@@ -1,17 +1,16 @@
 "use client";
 
 import { useRef } from "react";
-import { Button, ScreenLink, classes, tintOf, useHasScreen, useHost, useQuery } from "../../../sdk";
+import { Act, Button, ScreenLink, classes, tintOf, useFocusKept, useHasScreen, useHost, useQuery } from "../../../sdk";
 import type { Project } from "../entities/contract";
 import type { Looking, LookingState } from "../use-cases/lines";
-import { Act } from "./Acts";
 import { Down } from "./Down";
 import { Added } from "./Line";
 import styles from "./Screens.module.css";
 import { StopSheet } from "./StopSheet";
 import { Trouble } from "./Trouble";
 import { Waits } from "./Waits";
-import { useFocusKept, useKnown, useOne, useOpenStop } from "./looking";
+import { useKnown, useOne, useOpenStop } from "./looking";
 import { WORDS } from "./words";
 
 const SETTINGS = "settings";
@@ -35,7 +34,7 @@ const Back = () => (
 
 function OneProject({ project, query }: { project: string; query: Readonly<Record<string, string>> }) {
   const [state, looking] = useOne(project);
-  const { stop, open, close } = useOpenStop(query);
+  const { stop, open, close } = useOpenStop(query, state.lines);
   const known = useKnown(state.lines, stop);
   const { data } = state;
   const box = useRef<HTMLDivElement>(null);

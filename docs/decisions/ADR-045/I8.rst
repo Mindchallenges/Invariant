@@ -8,6 +8,9 @@ ADR-045: I8 to I11
    :amends: DEC_ADR_045_D22
    :affects: COMP_CORE_RULES, COMP_CORE_MANIFEST, COMP_HOSTS_CLAUDE_CODE, COMP_ORACLE_ATTENTION, COMP_ORACLE_SCAN, COMP_ORACLE_SIGNALS, COMP_ORACLE_WATCHER, COMP_ORACLE_CHAINSTEP, COMP_DATA_AGENTS, COMP_DATA_PROFILES, COMP_MACHINE_SESSION, COMP_CMD_SESSION
 
+   *Amended by* :need:`DEC_ADR_045_B236` and :need:`DEC_ADR_045_B237`: when the dialog is refused, the
+   question's way on today's page, and when its notice counts as told.
+
    Designed before the code, within :need:`DEC_ADR_045_D18` to :need:`DEC_ADR_045_D22`.
    Each point is a *design reading*.
 
@@ -317,6 +320,8 @@ ADR-045: I8 to I11
    :status: accepted
    :part_of: DEC_ADR_045
    :affects: COMP_ORACLE_WATCHER, COMP_ORACLE_NOTIFY, COMP_HOSTS_HOMEBREW, COMP_CMD_ORACLE
+
+   *Amended by* :need:`DEC_ADR_045_B237`: the offer waits while no device receives alerts.
 
    *As built* (2026-12-23): the sound is piped to the program and never written to a file.
 

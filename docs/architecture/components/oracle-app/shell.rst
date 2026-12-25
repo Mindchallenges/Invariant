@@ -33,9 +33,10 @@ features are :doc:`plug-ins <plug-ins>`; what stands here is the host's.
    (``patterns.rst#gof.command``): planned, said yes to once, signed where it is locked, and
    followed until it is over (``change.ts``, :need:`DEC_ADR_045_I13`); holding off a reload while
    something is typed or signed (``busy``, ``renew``); a few frames for many drawings
-   (``places``).
+   (``places``); an address a tapped notice names, gone to at once or kept while something is half
+   done (``calls.ts``, :need:`DEC_ADR_045_I14`).
 
-   What a use case hands its screen (``Signing``, ``Renewal``, ``Busy``, ``Place``, and the host's
+   What a use case hands its screen (``Signing``, ``Renewal``, ``Busy``, ``Place``, ``Calls``, and the host's
    ``Runs``) names no pattern: it is the state of one thing under way with what may be done to it,
    made in one place, and it stands between no two others.
 
@@ -52,7 +53,8 @@ features are :doc:`plug-ins <plug-ins>`; what stands here is the host's.
 
    **Owns:** the one client of ``/api/v1`` (``api.ts``, an Adapter,
    ``patterns.rst#gof.adapter``), the one place that compares ``build`` and ``boot``; the
-   browser's clock, its passkey, its store, its address, its clipboard; the page's colours as
+   browser's clock, its passkey, its store, its address, its clipboard; what the service worker says
+   (``worker.ts``); the page's colours as
    values for a canvas; and a recorded client for the tests. A passkey is made only while the
    browser says that somebody has just tapped.
 
@@ -66,10 +68,12 @@ features are :doc:`plug-ins <plug-ins>`; what stands here is the host's.
    **Owns:** the frame around every screen (the header with its tabs and how old the page
    is), the parts screens are made of (``parts/``: ``Sheet``, ``Card``, ``Choices``,
    ``Field``, ``Button``, ``Warning``, ``ActionSheet``, ``DrawingFrame`` and their like; ``Row``,
-   which opens in place, ``Line``, to copy, ``PasskeyStep``, ``Step``, which takes the keyboard where it
+   which opens in place, ``Line``, to copy, ``Exact``, a text that is run or allowed and breaks at its spaces alone, ``PasskeyStep``, ``Step``, which takes the keyboard where it
    takes the place of the step before it, and ``Follows`` and ``Ways``, what comes of a choice and
    every way through, for a sign-off and a task alike; what is typed to a way is the feature's to
-   keep), the
+   keep; ``Act`` and ``ActRow``, one thing that may be done as a button and as a row, for the lines and a
+   task alike; ``Mark``, a stop's mark on its rail; ``ScreenFrame`` and ``ScreenHead``, how a screen opened from another
+   begins), the
    colours and sizes made from the tokens, and, in ``app/``, the composition root:
    ``compose.ts`` gives every port its adapter, ``pages.ts`` reads which screens, tabs and
    blocks the registry holds. There is one route of Next.js, a catch-all, so no file of the

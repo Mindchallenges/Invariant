@@ -303,6 +303,8 @@ _RULE = re.compile(r"\s*[╭╰]?[─━]{8,}[╮╯]?\s*")
 _PROMPT = re.compile(r"\s*│?\s*[>❯](?: (?P<typed>.*?))?\s*│?\s*")
 #: The hint Claude Code shows in an empty input line.
 _HINT = re.compile(r'Try "[^"\n]*"')
+#: A numbered choice or line.
+_NUMBERED = re.compile(r"\s*\d+\. .*")
 #: How far up from the bottom of the tab the input box is looked for.
 BOX_LINES_UP = 30
 
@@ -379,6 +381,18 @@ def input_box(contents: str) -> tuple[str, bool] | None:
         empty = end == at + 1 and (not typed or _HINT.fullmatch(typed) is not None)
         return "\n".join(lines[at - 1:end + 1]), empty
     return None
+
+
+def asks_nothing(contents: str) -> bool:
+    """Whether the tab proves that nothing is asked: Claude's input box is there, and
+    it holds no more than one numbered line. Several may be a menu as well as a draft."""
+    box = input_box(contents)
+    if box is None:
+        return False
+    first, *others = box[0].splitlines()[1:-1]
+    typed = _PROMPT.fullmatch(first)
+    lines = [(typed.group("typed") or "") if typed else first, *others]
+    return sum(_NUMBERED.fullmatch(line) is not None for line in lines) < 2
 
 
 def normalise_prompt(text: str) -> str:
@@ -989,6 +1003,10 @@ def question_call(block: Any, version: str | None = None) -> Pending | Unreadabl
     return Pending(call, tuple(questions), version)
 
 
+#: Why nothing is known of what a window asks, where its transcript cannot be opened.
+NOT_OPENED = "a transcript that cannot be opened"
+
+
 def read_pending(path: Path, budget: int = READ_BUDGET_BYTES) -> Pending | Unreadable | None:
     """The question the transcript at ``path`` waits on: its newest
     ``AskUserQuestion`` call of the window's own (no subagent's) that no tool
@@ -997,7 +1015,8 @@ def read_pending(path: Path, budget: int = READ_BUDGET_BYTES) -> Pending | Unrea
     Read back from the end, the open last line left out. The newest call
     decides: answered, nothing waits. A person's prompt newer than any call
     ends the search, as a question waits only at the end of a turn. A line it
-    cannot read is ``Unreadable``, never a guess (ruling 11).
+    cannot read, or a transcript it cannot open, is ``Unreadable``, never a
+    guess (ruling 11).
     """
     results: set[str] = set()
     found: list[Pending | Unreadable | None] = []
@@ -1039,7 +1058,7 @@ def read_pending(path: Path, budget: int = READ_BUDGET_BYTES) -> Pending | Unrea
         with Path(path).open("rb") as handle:
             scan_tail(handle, take, TAIL_BLOCK_BYTES, budget)
     except OSError:
-        return None
+        return Unreadable(NOT_OPENED, None)
     return found[0] if found else None
 
 
@@ -1517,7 +1536,8 @@ def permission_choice(label: str) -> PermissionChoice | None:
 def open_calls(path: Path, budget: int = READ_BUDGET_BYTES) -> tuple[Call, ...] | Unreadable:
     """The window's own tool calls no result answers yet, oldest first: those
     newer than the person's last prompt, never a subagent's nor a question's.
-    A line or a call it cannot read is ``Unreadable`` (ruling 11)."""
+    A line or a call it cannot read, or a transcript it cannot open, is
+    ``Unreadable`` (ruling 11)."""
     results: set[str] = set()
     found: list[Call] = []
     stopped: list[Unreadable] = []
@@ -1559,7 +1579,7 @@ def open_calls(path: Path, budget: int = READ_BUDGET_BYTES) -> tuple[Call, ...] 
         with Path(path).open("rb") as handle:
             scan_tail(handle, take, TAIL_BLOCK_BYTES, budget)
     except OSError:
-        return ()
+        return Unreadable(NOT_OPENED, None)
     if stopped:
         return stopped[0]
     return tuple(reversed(found))
@@ -1837,22 +1857,27 @@ class ClaudeCodeTalk:
 
     def pending(self, host: Any) -> Pending | PermissionPrompt | Unreadable | None:
         """The question the window waits on (:func:`read_pending`), read fresh
-        each time from its transcript; else, with a tool call open, the
-        permission prompt its tab shows for it (ADR-029 D49); ``None`` when it
-        waits on neither."""
+        each time from its transcript; else the permission prompt its tab shows
+        for an open tool call of its own (ADR-029 D49).
+
+        ``None`` is a finding: the window waits on neither, since its transcript
+        has no open question and its tab shows Claude's input box and no prompt.
+        Where one of the two could not be looked at, or the tab shows a prompt
+        that is not the window's own, as a subagent's, it is ``Unreadable``: the
+        agent may be held there (DEC_ADR_045_I15B)."""
         host_id = getattr(host, "host_id", None)
-        if not isinstance(host_id, str) or not _HOST_ID.fullmatch(host_id):
-            return None
-        with self._lock:
-            path = self._transcript(host_id)
+        path = None
+        if isinstance(host_id, str) and _HOST_ID.fullmatch(host_id):
+            with self._lock:
+                path = self._transcript(host_id)
         if path is None:
-            return None
+            return Unreadable("a window whose transcript is not found", None)
         question = read_pending(path)
         if question is not None:
             return question
         calls = open_calls(path)
-        if isinstance(calls, Unreadable) or not calls:
-            return calls or None
+        if isinstance(calls, Unreadable):
+            return calls
         tty = getattr(host, "tty", None)
         if not tty:
             return Unreadable("a window with no tab to read its prompt from", None)
@@ -1860,10 +1885,12 @@ class ClaudeCodeTalk:
         if code != "contents":
             return Unreadable(f"the tab could not be read ({code})", None)
         screen = permission_screen(text)
-        if screen is None:
-            return None if input_box(text) is not None else Unreadable(
-                "the tab shows no prompt this build knows", None)
-        return permission_prompt(calls, screen)
+        if screen is not None:
+            return permission_prompt(calls, screen)
+        if question_screen(text) is not None:
+            return Unreadable("a question no open call of the window's own asks", None)
+        return None if asks_nothing(text) else Unreadable(
+            "the tab shows no prompt this build knows", None)
 
     def _read_tab(self, tty: str) -> tuple[str, str]:
         if self._reader is None:
@@ -2154,7 +2181,7 @@ class ClaudeCodeTalk:
             return "unknown_shape", ""
         seen = permission_screen(text)
         if seen is None:
-            return ("answered", "") if input_box(text) is not None else ("unknown_shape", "")
+            return ("answered", "") if asks_nothing(text) else ("unknown_shape", "")
         if not self._shows(seen, pending):
             return "answered", ""
         if seen.at != 0:

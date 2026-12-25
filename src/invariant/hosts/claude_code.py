@@ -53,6 +53,7 @@ from ..core.guidelines import render_edit, render_turn_index
 from ..core.manifest import Manifest, project_relative
 from ..core.modelline import forbidden_entry
 from ..core.privacy import AttributionTrailer, PrivacyScanner
+from ..core.routes import AN_ACTION, denied
 from ..core.rules import (
     AGENT_TOOLS,
     AGENTS_REPAIR,
@@ -2066,7 +2067,7 @@ class ClaudeCodeHost:
             return {
                 "decision": "block",
                 "reason": "invariant — the session is not finished:\n"
-                + "\n".join(v.render() for v in blocking),
+                + _refused(rule_ctx, blocking),
             }
 
         notices += [v.render() for v in verdicts if v.warns]
@@ -2372,9 +2373,7 @@ class ClaudeCodeHost:
                 "hookSpecificOutput": {
                     "hookEventName": "PreToolUse",
                     "permissionDecision": "deny" if denying else "ask",
-                    "permissionDecisionReason": "\n".join(
-                        v.render() for v in stopped
-                    ),
+                    "permissionDecisionReason": _refused(rule_ctx, stopped),
                 }
             }
         if notices:
@@ -3379,6 +3378,20 @@ def _spend_overrides(stopped, rule_ctx, ctx, *, surface: str):
         else:
             spent.append((verdict, record))
     return remaining, spent
+
+
+def _refused(rule_ctx: RuleContext, stopped) -> str:
+    """What a refused call, a question to the human or a turn that may not end
+    says: each verdict, then the ways past it (ADR-044 D6). The refusal stands
+    whether or not they can be worked out."""
+    from ..core.blocked import choices  # at a refusal alone: most calls pass
+
+    told = [verdict.render() for verdict in stopped]
+    try:
+        told += denied(choices(rule_ctx, stopped, lambda gate: AN_ACTION))
+    except Exception as exc:  # noqa: BLE001 - a hook answers, whatever fails in it
+        told.append(f"the ways past it cannot be shown: {exc}")
+    return "\n".join(told)
 
 
 def _override_notice(verdict, record: dict) -> str:

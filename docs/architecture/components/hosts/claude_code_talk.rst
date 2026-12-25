@@ -22,5 +22,11 @@
    written anew; ``commands`` lists the slash commands a phone may send, with
    what each does (:need:`DEC_ADR_045_I15`)
 
+   ``pending`` answers with the question or the permission prompt a window waits on, or with ``None``, and ``None`` is a
+   finding: its transcript has no open question, and its tab shows Claude's input box and no prompt. Where it could not
+   look it is ``Unreadable``, since the agent may be held there: no transcript is found or it cannot be opened, the tab cannot be
+   read, or it shows a prompt no open call of the window's own asks for, as a subagent's
+   (:need:`DEC_ADR_029_D49`, :need:`DEC_ADR_045_I15B`). Numbered choices between two rules are a menu and no input box
+
    **Never does:** import the oracle; write anything; read a shape it does
-   not know as anything but ``Unreadable``.
+   not know as anything but ``Unreadable``; say that nothing is asked where it did not look.

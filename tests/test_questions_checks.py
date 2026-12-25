@@ -51,12 +51,12 @@ def test_each_stops_the_work_in_every_profile(tmp_path, profile, rule, events):
 
 
 class TestFiled:
-    def asked(self, tmp_path, tool=TOOL, shown=True, own=TOOL):
+    def asked(self, tmp_path, tool=TOOL, reaches=True, own=TOOL):
         looked = []
 
         def page():
             looked.append(1)
-            return shown
+            return reaches
 
         ctx = RuleContext(
             manifest=manifest(tmp_path), cwd=tmp_path,
@@ -70,8 +70,8 @@ class TestFiled:
         assert found.blocks
         assert found.verdict.fixes[0].startswith("invariant ask file ")
 
-    def test_where_no_page_shows_a_question_the_hosts_tool_works(self, tmp_path):
-        found, _ = self.asked(tmp_path, shown=False)
+    def test_where_nobody_is_reached_another_way_the_hosts_tool_works(self, tmp_path):
+        found, _ = self.asked(tmp_path, reaches=False)
         assert found.verdict.skipped
 
     def test_another_call_does_not_even_look_for_a_page(self, tmp_path):
@@ -90,7 +90,7 @@ class TestFiled:
 
     def test_the_fact_is_the_name_and_a_look_at_the_page(self):
         found = question_tool_of(SimpleNamespace(question_tool=TOOL), lambda: True)
-        assert found == QuestionTool(TOOL, found.shown) and found.shown()
+        assert found == QuestionTool(TOOL, found.reaches) and found.reaches()
 
 
 # -- the landing ---------------------------------------------------------------------------

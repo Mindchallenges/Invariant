@@ -1,0 +1,10 @@
+.part {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.heading {
+  font-size: var(--type-reading);
+  font-weight: var(--weight-700);
+}

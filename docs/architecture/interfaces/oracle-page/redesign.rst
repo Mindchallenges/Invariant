@@ -105,7 +105,9 @@ Top to bottom, the spacing of screen 1:
    - "Reviews" over "<n> landings in <days> days · <k> worth a look",
      opening the Reviews screen;
    - "Leftovers" over the leftovers card's line, opening the Leftovers
-     screen. The leftovers card is no longer drawn on its own.
+     screen. The leftovers card is no longer drawn on its own;
+   - "Alerts" over how the paired devices stand, opening Settings, while none
+     of them gets any and none lost them (:need:`DEC_ADR_027_B237`).
 
 The Recent reviews, Signatures, Notifications and Phone rules blocks are
 not on the overview.
@@ -123,7 +125,9 @@ not on the overview.
    (:need:`DEC_ADR_043_D4`).
 
 The back link, the title "Settings", one sentence saying nothing here
-waits for the user (guideline 6), then four labelled lists of 64 px
+waits for the user (guideline 6), or, on a device that lost its alerts, that it
+did, what follows if nothing is done, and that they are turned on below, or why
+they cannot be (:need:`DEC_ADR_027_B237`), then four labelled lists of 64 px
 rows: **Signing** (the passkey rows, Register…, and a pending
 registration's Approve… or terminal line, each as "As built for ADR-037
 increment 1" and "increment 3" have them); **Notifications** (the "Alerts

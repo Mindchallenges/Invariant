@@ -1,4 +1,4 @@
-"""ADR-044 increment 1: the ways past a block, their words and their spelling.
+"""ADR-044 increments 1 and 2: the ways past a block, their words and their spelling.
 
 ``core/routes`` holds each way once. What a person reads of one is plain
 words; what is typed stands in its commands alone, and nowhere else in the
@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import ast
 import dataclasses
-import itertools
 import json
 import re
 from pathlib import Path
@@ -21,6 +20,10 @@ import pytest
 import invariant
 from invariant.core import guidelines, plainwords, routes
 from invariant.core.routes import (
+    AN_ACTION,
+    HELD,
+    MERGING,
+    PUSHING,
     ROUTES,
     Against,
     Case,
@@ -33,7 +36,11 @@ from invariant.core.routes import (
     Stopping,
     advance_to,
     choices,
+    denied,
+    for_task,
+    item_moves_to,
     lines,
+    task_moves_to,
 )
 
 RULE, PATH, STAMP = "billing.no-leak", "src/billing/secret_door.py", "0a1b2c3d4e5f"
@@ -56,6 +63,13 @@ def case(**more) -> Case:
 
 def against(*kinds: Against, **more) -> Stopped:
     return dataclasses.replace(case().stopped, against=kinds, **more)
+
+
+def check(gate: str, stopped: Stopped | None = None, **more) -> Case:
+    """The case of one of the engine's own checks."""
+    return case(**{"gates": (gate,), "checkpoint": Checkpoint(gate), "title": "It must hold",
+                   "stopped": stopped or against(Against.UNMET, rule=None, places=(), files=()),
+                   **more})
 
 
 NO = Refusal("This rule takes none.", f"{RULE} takes none", "invariant guidelines show")
@@ -89,16 +103,19 @@ SHAPES = {
     "others": case(stopping=(Stopping(TITLE, False), Stopping("The core stands alone", True),
                              Stopping("", None), Stopping("Seams are kept", True))),
     "others without a name": case(stopping=(Stopping("", None), Stopping("", None))),
-    "the privacy checkpoint": case(gates=("privacy.clean",), stopped=against(Against.NEW, rule=None),
-                                   returns=Returns.HISTORY, markable=True),
-    "a checkpoint": case(gates=("lint.clean",), stopped=against(Against.NEW, rule=None),
-                         checkpoint=Checkpoint("lint.clean")),
-    "a checkpoint the project raised": case(
-        gates=("lint.clean",), stopped=against(Against.NEW, rule=None),
-        checkpoint=Checkpoint("lint.clean", ruled=False), signers=("Ada",)),
-    "a floored checkpoint": case(
-        gates=("docs.builds_strict",), stopped=against(Against.NEW, rule=None),
-        checkpoint=Checkpoint("docs.builds_strict", refusal=NO)),
+    "the privacy checkpoint": check("privacy.clean", against(Against.NEW, rule=None, markable=True),
+                                    returns=Returns.HISTORY),
+    "a checkpoint": check("lint.clean"),
+    "a checkpoint, with a signer": check("lint.clean", signers=("Ada",)),
+    "a floored checkpoint": check("docs.builds_strict", checkpoint=Checkpoint(
+        "docs.builds_strict", refusal=NO)),
+    "an action": check("session.push_barrier", step=AN_ACTION),
+    "an action nobody can pass": check("config.rulings_by_user", step=AN_ACTION, override=NO),
+    "a merge": check("session.deliverables_complete", step=MERGING),
+    "a push": check("session.push_enabled", step=PUSHING),
+    "a task's move": check("pipeline.complete", step=task_moves_to("reviewed")),
+    "an item's move": check("item.residue_matches_status", step=item_moves_to("BUG_1", "done")),
+    "a held step": check("session.parts_declared", step=HELD),
 }
 ALL = [pytest.param(one, id=f"{name}, {returns.value}") for name, shape in SHAPES.items()
        for returns in Returns for one in [dataclasses.replace(shape, returns=returns)]]
@@ -165,7 +182,7 @@ def test_the_rule_the_path_and_the_fingerprint_stand_in_the_commands_alone(shape
         for own in (RULE, PATH, STAMP):
             assert own not in rest
         if way["id"] in ("once", "line", "file", "warn", "retire", "baseline"):
-            assert (RULE in typed) or shape.lowers_map
+            assert (RULE in typed) or shape.lowers_map or shape.rule is None
         if way["id"] == "line":
             assert PATH in typed and STAMP in typed
 
@@ -254,20 +271,83 @@ def test_a_plug_ins_approval_is_offered_only_where_it_is_the_question():
     assert "Approve what the plug-in needs" not in why(case())
 
 
-def test_who_may_lower_a_checkpoint():
-    def way(name):
-        (found,) = [w for w in choices(SHAPES[name]).offers if w.id == "check"]
-        return found.who, found.asks, found.command
+def way(shape: str, name: str):
+    (found,) = [one for one in choices(SHAPES[shape]).offers if one.id == name]
+    return found
 
-    assert way("a checkpoint")[:2] == ("Only you, at the Mac.", True)
-    signed = dataclasses.replace(SHAPES["a checkpoint"], signers=("Ada",))
-    (found,) = [w for w in choices(signed).offers if w.id == "check"]
-    assert found.who == "You sign it." and found.command == (
-        "invariant config set enforcement.rules.lint.clean warn --to Ada --reason '<why>' --json")
-    who, asks, command = way("a checkpoint the project raised")
-    assert not asks and who == "The agent may change it, and the change shows it."
-    assert command == "invariant config set enforcement.rules.lint.clean warn"
-    assert "Make this checkpoint only warn" in why(SHAPES["a floored checkpoint"])
+
+def test_lowering_a_checkpoint_always_asks_the_user():
+    alone, signed = (way(shape, "check") for shape in ("a checkpoint", "a checkpoint, with a signer"))
+    setting = "invariant config set enforcement.rules.lint.clean warn"
+    assert (alone.who, alone.asks, alone.at_mac) == ("Only you, at the Mac.", True, True)
+    assert alone.command == f"{setting} --by <who> --reason '<why>'"
+    assert (signed.who, signed.asks, signed.at_mac) == ("You sign it.", True, False)
+    assert signed.command == f"{setting} --to Ada --reason '<why>' --json"
+    assert why(SHAPES["a floored checkpoint"])["Make this checkpoint only warn"] == NO.plain
+
+
+def test_a_checkpoint_is_passed_once_where_it_stopped_one_action_alone():
+    once = way("an action", "once")
+    assert once.command == "invariant override session.push_barrier --reason '<why>'"
+    assert once.undo_command == "invariant override session.push_barrier --clear"
+    assert once.reach.startswith("The next action this checkpoint would stop, and no other.")
+    assert once.does != way("a refused pass", "force").does
+    for shape in ("a checkpoint", "a merge", "an item's move", "a held step"):
+        assert "once" not in ways(SHAPES[shape])
+    assert why(SHAPES["a merge"])["Give it a one-time pass"] == (
+        "A checkpoint at a step cannot be let through on its own.")
+    assert why(SHAPES["an action nobody can pass"])["Give it a one-time pass"] == NO.plain
+
+
+def test_a_rules_pass_keeps_the_words_of_a_landing():
+    once = way("a finding", "once")
+    assert once.reach == "This rule, in this one landing. Every other rule still holds."
+
+
+@pytest.mark.parametrize(("shape", "line"), [
+    ("a finding", "invariant pipeline advance committed --force --reason '<why>'"),
+    ("a merge", "invariant session merge --force"),
+    ("a push", "invariant session push --force"),
+    ("a task's move", "invariant session transition reviewed --force --reason '<why>'"),
+    ("an item's move", "invariant item transition BUG_1 done --force --reason '<why>'"),
+])
+def test_what_pushes_a_step_through_says_what_is_kept_of_it(shape, line):
+    force = way(shape, "force")
+    assert force.command == line
+    assert ("no reason" in force.recorded) is ("--reason" not in line)
+    # The project's own steps are due where the work moves on, and not at an item's move.
+    assert ("own steps" in force.reach) is (shape not in ("a push", "an item's move"))
+
+
+def test_what_nothing_pushes_through_says_so():
+    title = "Pass every checkpoint, this once"
+    assert why(SHAPES["a held step"])[title] == "This step cannot be pushed through."
+    assert why(SHAPES["an action"])[title] == (
+        "It stopped one action and no step, so there is none to push through.")
+    assert why(SHAPES["no step"])[title].startswith("No step waits for this")
+
+
+def test_a_path_that_begins_with_a_stroke_is_no_option():
+    odd = case(user_owned=True, signers=("Ada",), stopped=against(
+        Against.NEW, places=(Place("-odd.py", 3, STAMP),), files=("-odd.py",)))
+    typed = {one.id: one.command for one in choices(odd).offers}
+    assert typed["file"] == (
+        f"invariant guidelines except --to Ada --reason '<why>' --json -- {RULE} -odd.py")
+    assert typed["line"].endswith(f"--json -- {RULE} -odd.py")
+    assert f"--fingerprint {STAMP}" in typed["line"]
+
+
+@pytest.mark.parametrize(("line", "placed"), [
+    ("invariant override a.b --by Ada --reason 'it waits'",
+     "invariant override a.b --by Ada --reason 'it waits' --id s1"),
+    ("invariant guidelines except --by Ada --reason 'a -- b' -- a.b -odd.py",
+     "invariant guidelines except --by Ada --reason 'a -- b' --id s1 -- a.b -odd.py"),
+    ("invariant config set enforcement.rules.lint.clean warn --by Ada",
+     "cd <the task’s folder> && invariant config set enforcement.rules.lint.clean warn --by Ada"),
+    ("invariant item transition BUG_1 done --force", "invariant item transition BUG_1 done --force"),
+])
+def test_a_line_for_a_task_names_it_where_the_command_reads_it(line, placed):
+    assert for_task(line, "s1") == placed
 
 
 # -- the block a terminal prints ---------------------------------------------------------------------
@@ -279,6 +359,24 @@ def test_the_block_names_the_rule_the_ways_and_the_closed_ones():
     assert "  * Fix the cause [fix] (recommended)" in text
     assert f"      You sign it: invariant override {RULE} --to Ada --reason '<why>' --json" in text
     assert "  Not offered:" in text
+
+
+def test_a_checkpoint_is_named_by_its_title_and_a_line_shared_by_two_stands_once():
+    two = [choices(check(gate, title=title)) for gate, title in (
+        ("lint.clean", "The style must hold"), ("build.passes", "The build must pass"))]
+    text = "\n".join(lines(two))
+    assert text.startswith("“The style must hold” (lint.clean) stops this landing.\n")
+    assert "“The build must pass” (build.passes) stops this landing.\n" in text
+    assert text.count("pipeline advance committed --force") == 1
+
+
+def test_a_hook_says_two_lines_a_way():
+    told = denied([choices(SHAPES["an action"])])
+    assert told[0].startswith("“It must hold”. If it is let through: It comes back.")
+    once = next(n for n, line in enumerate(told) if "- Give it a one-time pass. Right when" in line)
+    assert told[once + 1].strip() == (
+        "The agent may do it itself: invariant override session.push_barrier --reason '<why>'")
+    assert not any("Fix the cause" in line for line in told)
 
 
 def test_the_block_quotes_an_inspector():
@@ -313,23 +411,16 @@ def test_many_lines_in_one_file_are_not_counted_as_files():
 SPELLED = re.compile(
     r"invariant override|guidelines (?:except|loosen|retire)|guidelines plugins (?:approve|essential)"
     r"|baseline --record --rule|pipeline advance [^ ]+ --force|rules loosen"
-    r"|enforcement\.rules\.\S+ warn")
+    r"|enforcement\.rules\.\S+ warn|session (?:merge|push) --force")
 ENGINE = Path(invariant.__file__).parent
 #: The modules the ways past a block go through.
 LOOKED_AT = [*(f"core/{name}.py" for name in (
     "blocked", "findings", "guidelines", "manifest", "rules", "rulings", "verdicts")),
-    "domains/guidelines.py", "domains/pipeline.py", "domains/session.py",
+    "domains/guidelines.py", "domains/pipeline.py", "domains/session.py", "domains/workitem.py",
+    "hosts/claude_code.py",
     # Since increment 4 a request carries them.
     "core/signing.py", "core/signingstore.py", "domains/signing.py", "oracle/signing.py",
     "oracle/panel.py", "cli/signed_entries.py"]
-#: The engine's own gates, whose fix lines and refusals still spell a way (increment 2).
-STILL = {
-    "_no_machine_wide_kill", "_forbidden_model_verdict", "_docs_updated",
-    "_docs_updated_in_store", "_judge_snapshots", "_rulings_by_user", "_log_refused",
-    "_ruled_by_user", "_docs_mandate_kept", "_guidelines_user_rules_ruled", "_sweep_no_full_run",
-    "_privacy_clean", "_review_boundary_content_in_scope", "_FORCED_LANDING",
-}
-
 
 def _spelled(path: Path) -> dict[str, list[str]]:
     """Each text of ``path`` that spells a way's command, by the function or
@@ -362,13 +453,7 @@ def _spelled(path: Path) -> dict[str, list[str]]:
 
 @pytest.mark.parametrize("module", LOOKED_AT)
 def test_no_ways_command_is_spelled_outside_core_routes(module):
-    left = set(_spelled(ENGINE / module)) - STILL
-    assert left == set(), {name: _spelled(ENGINE / module)[name] for name in left}
-
-
-def test_the_list_of_what_increment_2_still_owes_holds_nothing_finished():
-    spelled = set(itertools.chain.from_iterable(_spelled(ENGINE / m) for m in LOOKED_AT))
-    assert STILL - spelled == set()
+    assert _spelled(ENGINE / module) == {}
 
 
 def test_core_routes_reads_nothing_and_imports_nothing_of_the_engine():

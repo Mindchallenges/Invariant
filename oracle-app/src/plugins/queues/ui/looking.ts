@@ -1,10 +1,11 @@
 "use client";
 
-import { type RefObject, useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { type Reader, useActionState, useHere, useHost, useRunning } from "../../../sdk";
-import type { Lines, Project } from "../entities/contract";
+import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type Reader, useAfterAction, useHere, useHost, useRunning } from "../../../sdk";
+import type { Lines, Project, Stop } from "../entities/contract";
 import { type Looking, type LookingState, createFront, createOne } from "../use-cases/lines";
-import { type Known, useAfterAction } from "./StopSheet";
+import type { Known } from "./StopSheet";
+import { useOpenTask } from "./task";
 
 interface Lasting {
   front: Looking<Lines> | null;
@@ -47,22 +48,28 @@ export function useOne(project: string): [LookingState<Project>, Looking<Project
   return useLooking(one);
 }
 
-/** After an action whose button has gone with what it did, the screen has the keyboard, and not nothing. */
-export function useFocusKept(box: RefObject<HTMLElement | null>): void {
-  const { step } = useActionState();
-  const last = useRef(step);
-  useLayoutEffect(() => {
-    const isPutAway = step === "none" && last.current !== "none";
-    last.current = step;
-    if (isPutAway && document.activeElement === document.body) box.current?.focus({ preventScroll: true });
-  }, [step, box]);
-}
-
 type Query = Readonly<Record<string, string>>;
 
-/** The sheet that is open stands in the address, so that Back closes it. */
-export function useOpenStop(query: Query) {
+type Drawn = LookingState<unknown>["lines"];
+
+/** A stop that is drawn, with its line; null where no line has it. */
+function drawnIn(lines: Drawn, key: string | null): { readonly stop: Stop; readonly known: Known } | null {
+  for (const { line, shown } of lines.values()) {
+    const stop = [...shown.now, ...shown.next, ...shown.past].find((one) => one.key === key);
+    if (stop !== undefined) return { stop, known: { name: line.name, tint: line.tint, title: stop.title } };
+  }
+  return null;
+}
+
+/**
+ * Opens a stop: its task's own screen where it has one, else its sheet. The sheet
+ * that is open stands in the address, so that Back closes it.
+ */
+export function useOpenStop(query: Query, lines: Drawn) {
   const here = useHere();
+  const openTask = useOpenTask();
+  const drawn = useRef(lines);
+  drawn.current = lines;
   const { stop = null, ...rest } = query;
   const base = useRef<Query>(rest);
   base.current = rest;
@@ -70,10 +77,11 @@ export function useOpenStop(query: Query) {
   const pushed = useRef(false);
   const open = useCallback(
     (key: string) => {
+      if (openTask !== null && drawnIn(drawn.current, key)?.stop.opens === "task") return openTask(key);
       here.push({ ...base.current, stop: key });
       pushed.current = true;
     },
-    [here],
+    [here, openTask],
   );
   const close = useCallback(() => {
     if (pushed.current) here.back();
@@ -84,12 +92,5 @@ export function useOpenStop(query: Query) {
 }
 
 /** What the lines say of a stop. */
-export function useKnown(lines: LookingState<unknown>["lines"], key: string | null): Known | null {
-  return useMemo(() => {
-    for (const { line, shown } of lines.values()) {
-      const stop = [...shown.now, ...shown.next, ...shown.past].find((one) => one.key === key);
-      if (stop !== undefined) return { name: line.name, tint: line.tint, title: stop.title };
-    }
-    return null;
-  }, [lines, key]);
-}
+export const useKnown = (lines: Drawn, key: string | null): Known | null =>
+  useMemo(() => drawnIn(lines, key)?.known ?? null, [lines, key]);

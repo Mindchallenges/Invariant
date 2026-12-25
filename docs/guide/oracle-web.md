@@ -269,7 +269,8 @@ rulings](signed-rulings.md).
 
 Start with `invariant oracle status` and `invariant doctor`. When the page's
 agent is installed, `doctor` has rows for it: `oracle web interpreter`,
-`oracle web page`, `oracle web certificate` once the agent has reported
+`oracle web page`, `oracle alerts`, which says whether any paired device
+gets alerts, `oracle web certificate` once the agent has reported
 on its certificate, and `oracle talk` while the page runs. The agent's log
 is `~/.invariant/oracle/web.log`.
 
@@ -284,6 +285,7 @@ is `~/.invariant/oracle/web.log`.
 | `certificate  … last renewal failed: …` | The certificate is still valid and still served; the agent keeps asking every hour. `doctor` fails once fewer than 14 days remain. Fix what the reason says. |
 | The phone warns that the certificate does not match | You opened the `100.x.y.z` address. Open the `*.ts.net` name instead, or the link `pair` prints. |
 | `oracle talk` warns: `could not read …` with a Claude Code version | A Claude Code update changed a shape the page reads, so the sessions it met it in show "Can't read this session here — use the Mac", with send and answer off and Stop still offered. Use those sessions on the Mac. An invariant that knows the new shape reads them again; until then, file a bug with the row's text (it names the shape and the version, never the conversation). The row only warns, and clears 24 hours after the page last met the shape. |
+| "Alerts reach no device" on the page, or `oracle alerts` warns | No paired device gets alerts any more: the push service dropped its subscription, or they were never turned on. Open the page on the device, go to Settings and turn on "Alerts on this device". Until then an agent's question shows on the page and on the Mac alone. When one ended, and why, is in `~/.invariant/web/actions.log` (`alerts-ended`). |
 | `web python  MISSING` | The interpreter in the plist was moved or reinstalled, for example by `uv tool upgrade`. Run `invariant oracle install --web` to point the agent at the current one. |
 | The phone times out, but the Mac says serving | Allow Local Network for Python (see above). Check that Tailscale is connected on the phone, and that the address on the phone matches the one `status` prints. |
 | The phone shows "not paired" | The device was revoked, its cookie was cleared, or it is a different browser. Pair it again. |

@@ -283,6 +283,11 @@ plugins:
       root: "oracle-app/src/plugins/signing"
       paths: ["oracle-app/src/plugins/signing/**", "src/invariant/oracle/signoffs.py", "src/invariant/oracle/signoffwords.py", "src/invariant/oracle/signerkeys.py"]
       entry: ["oracle-app/src/plugins/signing/index.ts", "src/invariant/oracle/signoffs.py"]
+    - id: "oracle-sessions"
+      title: "the Oracle app's tasks and conversations"
+      root: "oracle-app/src/plugins/sessions"
+      paths: ["oracle-app/src/plugins/sessions/**", "src/invariant/oracle/tasks.py", "src/invariant/oracle/taskscreen.py", "src/invariant/oracle/taskwords.py", "src/invariant/oracle/taskcards.py"]
+      entry: ["oracle-app/src/plugins/sessions/index.ts", "src/invariant/oracle/tasks.py"]
 rules:
   - id: layers.only-the-cli-imports-the-oracle
     section: layers

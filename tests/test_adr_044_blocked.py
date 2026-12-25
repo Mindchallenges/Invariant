@@ -343,7 +343,8 @@ class TestWhatCouldNotBeRead:
     def test_rules_nobody_can_read_leave_the_fix_and_the_step(self, shop, rel, why):
         shop.change({"app/m.py": "print(1)\n", rel: "not what it should be\n"})
         (choices,) = shop.stopped().values()
-        assert choices["case"]["rule"] is None and choices["case"]["title"] is None
+        assert choices["case"]["rule"] is None and choices["case"]["title"] == (
+            "No change may break a house rule")
         assert set(offers(choices)) == {"fix", FORCE}
         assert {"title": "Every other way", "why": why} in choices["withheld"]
         assert choices["case"]["says"][0]
@@ -617,7 +618,8 @@ class TestTheSurfaces:
         (choices,) = gates[GATES[0]]["choices"]
         assert choices["case"]["rule"] == "shop.no-print"
         assert set(choices) == {"case", "follows", "offers", "withheld"}
-        assert "choices" not in gates["test.all_pass"]
+        (own,) = gates["test.all_pass"]["choices"]     # a check of the engine's (increment 2)
+        assert (own["case"]["rule"], own["case"]["title"]) == (None, "The tests must pass")
 
     def test_the_step_pushed_through_really_is(self, shop):
         broken(shop, "regex")
@@ -632,7 +634,7 @@ class TestTheSurfaces:
             "pipeline", "advance", "committed")["gates"]}
         first, _second = gates[GATES[0]]["choices"]
         skips = offers(first)[FORCE]["skips"]
-        assert "“The core stands alone”" in skips and "more" in skips
+        assert "“The core stands alone”" in skips and "“The tests must pass”" in skips
 
     def test_two_rules_with_the_same_ways_share_one_block(self, shop):
         shop.change({**CASES["exists"].write, **CASES["listed"].write})

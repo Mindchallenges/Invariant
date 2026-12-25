@@ -1,0 +1,29 @@
+/* In sight wherever the reader is: whoever types further down would not see it under the header. */
+.place {
+  max-width: var(--page-width);
+  position: sticky;
+  top: calc(var(--gap) + env(safe-area-inset-top));
+  z-index: 2;
+}
+
+/* Empty, it is there for who listens and takes no room of the page. */
+.place:empty {
+  margin-block-end: calc(var(--gap-wide) * -1);
+}
+
+.calling {
+  align-items: center;
+  background: var(--color-panel);
+  border: thin solid var(--color-edge);
+  border-radius: var(--radius-card);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: var(--type-row-most);
+  gap: var(--gap);
+  padding: var(--gap-wide);
+}
+
+.says {
+  flex: 1 1 calc(var(--page-width) / 3);
+  font-weight: var(--weight-700);
+}

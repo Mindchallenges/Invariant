@@ -103,7 +103,10 @@ class TestReadingThePrompt:
     def test_the_hosts_prompt_is_read_for_its_kind_only(self):
         world = _waiting()
         assert _read(world) == talk.QuestionRead(Prompt(), False, "permission")
-        assert talk.read_question(world.talk, TalkHost(HOST)) == talk.QuestionRead(None, False)
+        # As a question it is none, and it is there all the same.
+        other = talk.read_question(world.talk, TalkHost(HOST))
+        assert (other.question, other.unreadable, other.other) == (None, False, True)
+        assert talk.pending_view(other) == {"kind": "question", "unreadable": True}
 
     def test_none_unreadable_or_raising(self):
         world = _waiting()
@@ -266,7 +269,7 @@ class TestTheAnswerDelivered:
         world = _waiting()
         send = _delivered(world, _talker(world), 0, evidence=None)
         assert (send["state"], send["reason"]) == ("not_confirmed", "no_receipt")
-        assert world.alerts == [("Heap", "Ship it")]
+        assert world.alerts == [("Heap", "Ship it", "K|s1")]
 
     def test_a_window_with_a_delivery_under_way_waits_a_beat(self):
         world = _waiting()
@@ -395,6 +398,12 @@ class TestTheAnswerRefused:
         talker.tick()
         found = next(s for s in talker.sends(PHONE.id, "K|s1") if s["id"] == send["id"])
         assert (found["state"], found["reason"]) == ("refused", "unreadable")
+        # Another prompt may well be read: that this one could not be is so of it alone.
+        world.talk.permissions[HOST] = Prompt()
+        asked = lambda: talker.offered(fingerprint(world.row), True, False, _read(world))["answer"]
+        assert asked() is False
+        world.row["hosts"][0]["attention"]["waiting"]["since"] = "2026-11-20T11:30:00+00:00"
+        assert asked() is True
 
     def test_a_machine_that_cannot_be_read_or_a_gone_window(self):
         world = _waiting()

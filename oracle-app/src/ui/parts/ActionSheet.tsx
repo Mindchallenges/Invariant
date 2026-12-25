@@ -1,10 +1,11 @@
 "use client";
 
 import { useId } from "react";
+import { agoOf } from "../../entities/ago";
 import type { Confirm, Job } from "../../entities/contract/actions";
 import type { ActionState } from "../../use-cases/action";
-import { useActionState, useActions } from "../host";
-import { WORDS, wordsOfStop } from "../words";
+import { useActionState, useActions, useHost, useNow } from "../host";
+import { WORDS, wordsOfLeft, wordsOfStop } from "../words";
 import styles from "./ActionSheet.module.css";
 import { Button } from "./Button";
 import { Sheet } from "./Sheet";
@@ -22,7 +23,7 @@ export function ActionSheet() {
   const state = useActionState();
   if (state.step === "none") return null;
   return (
-    <Sheet title={titleOf(state)} onClose={actions.dismiss}>
+    <Sheet over={overOf(state)} title={titleOf(state)} onClose={actions.dismiss}>
       <div role="status" className={styles.said}>
         <Told state={state} />
       </div>
@@ -42,6 +43,12 @@ function titleOf(state: Shown): string {
   if (state.step === "running" || state.step === "done") return state.job?.headline ?? SAID.title;
   if (state.step !== "stopped") return SAID.title;
   return isKnown(state) ? SAID.notDone : SAID.notKnown;
+}
+
+/** Where it is done while it is asked, and after that whose it was. */
+function overOf(state: Shown): string | undefined {
+  if (state.step === "asked" || state.step === "sending") return state.confirm.place || undefined;
+  return (state.step === "running" || state.step === "done" ? state.job?.over : null) ?? undefined;
 }
 
 /** What is read out as it changes. */
@@ -70,7 +77,6 @@ function Question({ confirm }: { confirm: Confirm }) {
   return (
     <>
       <p>{confirm.sentence}</p>
-      {confirm.place !== "" && <p className={styles.dim}>{confirm.place}</p>}
       {confirm.ends.length > 0 && (
         <div>
           <p>{SAID.ends}</p>
@@ -90,7 +96,7 @@ function Outcome({ job }: { job: Job }) {
   return (
     <>
       <p>{job.line}</p>
-      {job.why !== null && <p className={styles.bad}>{job.why}</p>}
+      {job.why !== null && <p className={styles.why}>{job.why}</p>}
     </>
   );
 }
@@ -98,48 +104,83 @@ function Outcome({ job }: { job: Job }) {
 /** What can be done now, and what is there for who wants to look closer. */
 function Steps({ state }: { state: Shown }) {
   const actions = useActions();
-  const about = useId();
-  if (state.step === "asked" || state.step === "sending") {
-    const { run, technical } = state.confirm;
-    return (
-      <>
-        {run === null ? (
-          <Button onClick={() => void actions.askAgain()}>{SAID.askAgain}</Button>
-        ) : (
-          <Button main disabled={state.step === "sending"} onClick={() => void actions.run()}>
-            {run}
-          </Button>
-        )}
-        <Technical details={technical} />
-      </>
-    );
-  }
-  if (state.step === "done") {
-    const { output } = state.job;
-    return (
-      <>
+  switch (state.step) {
+    case "asked":
+    case "sending":
+      return <Answer confirm={state.confirm} waits={state.step === "sending"} />;
+    case "done":
+      return <After job={state.job} again={state.again} />;
+    case "stopped":
+      return isKnown(state) ? (
+        <Button onClick={() => void actions.askAgain()}>{SAID.askAgain}</Button>
+      ) : (
         <Button main onClick={actions.dismiss}>
           {SAID.done}
         </Button>
-        {output !== "" && (
-          <details className={styles.output}>
-            <summary id={about} className={styles.summary}>
-              {SAID.output}
-            </summary>
-            <pre className={styles.text} tabIndex={0} role="region" aria-labelledby={about}>
-              {output}
-            </pre>
-          </details>
-        )}
-      </>
-    );
+      );
+    default:
+      return null;
   }
-  if (state.step !== "stopped") return null;
-  return isKnown(state) ? (
-    <Button onClick={() => void actions.askAgain()}>{SAID.askAgain}</Button>
-  ) : (
-    <Button main onClick={actions.dismiss}>
-      {SAID.done}
-    </Button>
+}
+
+/** Half a minute, so that two minutes are not said to be one a moment later. */
+const HALF = 30_000;
+
+/** The yes, for as long as it can be given, and the way back. */
+function Answer({ confirm: { run, expires, technical }, waits }: { confirm: Confirm; waits: boolean }) {
+  const actions = useActions();
+  const now = useNow(useHost().clock);
+  const isOver = expires !== null && now >= expires * 1000;
+  const left = expires === null || now === 0 ? null : wordsOfLeft(agoOf(now / 1000, expires * 1000 + HALF));
+  return (
+    <>
+      <Technical title={SAID.exact} details={technical} />
+      <div className={styles.buttons}>
+        {run === null || isOver ? (
+          <Button onClick={() => void actions.askAgain()}>{SAID.askAgain}</Button>
+        ) : (
+          <Button main disabled={waits} onClick={() => void actions.run()}>
+            {run}
+          </Button>
+        )}
+        <Button onClick={actions.dismiss}>{SAID.goBack}</Button>
+      </div>
+      {run !== null && (
+        <p className={styles.stands}>
+          {isOver ? SAID.over : [SAID.nothingYet, ...(left === null ? [] : [SAID.stands(left)])].join(" ")}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** What it all said, and once more what did not work. */
+function After({ job: { ok, output }, again }: { job: Job; again: boolean }) {
+  const actions = useActions();
+  const about = useId();
+  const canAgain = again && ok === false;
+  return (
+    <>
+      {output !== "" && (
+        <details className={styles.output}>
+          <summary id={about} className={styles.summary}>
+            {SAID.output}
+          </summary>
+          <pre className={styles.text} tabIndex={0} role="region" aria-labelledby={about}>
+            {output}
+          </pre>
+        </details>
+      )}
+      <div className={styles.buttons}>
+        {canAgain && (
+          <Button main onClick={() => void actions.askAgain()}>
+            {SAID.tryAgain}
+          </Button>
+        )}
+        <Button main={!canAgain} onClick={actions.dismiss}>
+          {SAID.done}
+        </Button>
+      </div>
+    </>
   );
 }

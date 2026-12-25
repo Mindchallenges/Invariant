@@ -1,0 +1,355 @@
+ADR-044: I2
+===========
+
+.. dec:: ADR-044 increment 2 as built: every check says what must hold and whether it comes back, and shows the ways past it wherever it stops something
+   :id: DEC_ADR_044_I2
+   :status: accepted
+   :part_of: DEC_ADR_044
+   :amends: DEC_ADR_044_D2, DEC_ADR_044_D3, DEC_ADR_044_D4, DEC_ADR_044_D6, DEC_ADR_044_D12, DEC_ADR_044_I1, DEC_ADR_045_I16
+   :affects: COMP_CORE_ROUTES, COMP_CORE_BLOCKED, COMP_CORE_RULES, COMP_CORE_RULINGS, COMP_DOMAINS_PIPELINE, COMP_DOMAINS_SESSION, COMP_DOMAINS_WORKITEM, COMP_HOSTS_CLAUDE_CODE, COMP_CLI_MAIN, COMP_DATA_AGENTS
+
+   Every item below is a *design reading*; none changes a ruling.
+
+   .. mermaid::
+
+      flowchart LR
+          R["rule(id, title, returns, ...)"] --> G["a check that stops something"]
+          G -- "the verdict, its fix lines, and stopped where it knows more" --> B["core/blocked"]
+          B -- "may it be lowered? may it be passed once?" --> P["core/rulings, core/rules"]
+          B -- Case --> C["core/routes"]
+          C -- lines --> S["an advance, a merge, a task's or an item's move, check, pipeline ack"]
+          C -- "denied, two lines a way" --> H["a hook's denial"]
+
+   *What a check declares.*
+
+   - ``core/rules.rule`` takes ``title`` and ``returns`` as it takes ``summary``: without them the
+     module does not load. ``RuleSpec`` has both. A project's own step has its summary for a title
+     and answers ``change``.
+   - **A failing check is a case.** Its title is the check's, what follows is the check's answer, its
+     fix lines are the way "Fix the cause". Nobody writes ``stopped`` for that. A check fills it
+     only where it knows more: ``returns`` where one check has two answers (the known list: an
+     entry added is permanent, one that holds nothing is not), ``markable`` where a note in the
+     file can settle it, and ``plugin`` where one plug-in's "locked" run is all that is owed.
+   - What it found is said as "What this checkpoint asks for is missing or not in order.", beside the
+     check's own message (``says``), since a message names ids. The privacy check counts its places.
+     The new kind is ``Against.UNMET``.
+   - **A guideline gate that cannot judge has the gate's title** too, where increment 1 left it empty.
+   - **A setting's name is another text.** The catalogue names each check as a row of the settings
+     ("Tests pass"); the title says what must hold, for a sentence such as "“The tests must pass”
+     stops this landing". So a setting keeps its own name, which :need:`DEC_ADR_045_I16` had come
+     from the check.
+
+   *The titles and the answers.* :need:`DEC_ADR_044_D3`'s table, read in the code on 2026-12-25 and
+   through :ref:`ruling 37 <adr-045-ruling-37>`, with the checks it did not list:
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 34 50 16
+
+      * - Check
+        - Title
+        - Answer
+      * - ``test.all_pass``
+        - The tests must pass
+        - ``change``
+      * - ``test.new_test_fails``
+        - A new test must fail first
+        - ``once``
+      * - ``coverage.meets_floor``
+        - Tests must cover the changed files
+        - ``file``
+      * - ``build.passes``
+        - The build must pass
+        - ``change``
+      * - ``lint.clean``
+        - The changed files must pass the style check
+        - ``file``
+      * - ``sweep.no_full_run``
+        - One change may not start the full test run
+        - ``step``
+      * - ``sweep.fresh``
+        - The last full test run must be recent
+        - ``change``
+      * - ``docs.read_architecture``
+        - The architecture docs must be read first
+        - ``once``
+      * - ``docs.ahead_of_code``
+        - The design must be written before the code
+        - ``once``
+      * - ``docs.updated``
+        - The architecture docs must follow the change
+        - ``once``
+      * - ``docs.diagrams_current``
+        - The drawings of the docs must follow the change
+        - ``once``
+      * - ``docs.area_documented``
+        - Each touched part must be named in the docs
+        - ``change``
+      * - ``docs.assessment``
+        - The architecture docs must be complete
+        - ``change``
+      * - ``docs.page_size``
+        - A page of the docs may not outgrow its length
+        - ``main``
+      * - ``docs.page_level``
+        - A new page of the docs must lie on a level
+        - ``main``
+      * - ``docs.builds_strict``
+        - The docs must build cleanly
+        - ``change``
+      * - ``docs.needs_traceable``
+        - The entries of the docs must link cleanly
+        - ``change``
+      * - ``docs.decisions_recorded``
+        - Every decision must be written down
+        - ``once``
+      * - ``docs.increments_carried``
+        - Every planned increment must have a place
+        - ``change``
+      * - ``docs.plan_current``
+        - The plan page must match the line
+        - ``change``
+      * - ``docs.mandate_kept``
+        - The docs must stay held strictly
+        - ``main``
+      * - ``docs.design_home``
+        - Design must be written in its one place
+        - ``step``
+      * - ``items.decisions_linked``
+        - A backlog item may name only decisions that exist
+        - ``main``
+      * - ``item.bug_reproduced_before_fix``
+        - A bug must be proven before it is fixed
+        - ``once``
+      * - ``item.residue_matches_status``
+        - A finished item may owe nothing
+        - ``once``
+      * - ``item.history_matches_status``
+        - How an item stands must follow from its history
+        - ``step``
+      * - ``agents.design_agent_ran``, ``…review…``, ``…judge…``
+        - The design (inspection, judge) agent must run
+        - ``once``
+      * - ``agents.gated_dispatch_has_pipeline``
+        - Design and inspection must belong to a task
+        - ``step``
+      * - ``agents.rendered_current``
+        - The installed agents must be up to date
+        - ``change``
+      * - ``guidelines.ruleset_valid``
+        - The house rules must load
+        - ``change``
+      * - ``guidelines.generated_current``
+        - Copies of the house rules must be fresh
+        - ``change``
+      * - ``guidelines.mechanical_clean``, ``…verdicts_complete``, ``…blocking_verdicts``
+        - No change may break a house rule; Every house rule must have its finding; The strictest
+          house rules must hold. Shown where the gate can name no rule
+        - ``change``
+      * - ``guidelines.user_rules_ruled``
+        - A rule of yours may change only by your ruling
+        - ``main``
+      * - ``guidelines.baseline_only_shrinks``
+        - The list of known findings may only shrink
+        - ``main``, or ``file``
+      * - ``plugins.removal_proven``
+        - The build must work without each touched plug-in
+        - ``change``
+      * - ``privacy.clean``
+        - No personal data may be written down
+        - ``history``
+      * - ``config.rulings_by_user``
+        - Only you may loosen what is locked
+        - ``step``
+      * - ``config.changes_signed``
+        - Nothing locked may get looser without your yes
+        - ``main``
+      * - ``questions.filed``
+        - A question must reach you where you can see it
+        - ``step``
+      * - ``questions.settled``
+        - Your answers must be read before the work lands
+        - ``once``
+      * - ``pipeline.complete``
+        - Every step of the route must be taken first
+        - ``once``
+      * - ``pipeline.started_before_edit``
+        - Work must begin with the first step of its route
+        - ``step``
+      * - ``session.deliverables_complete``
+        - The plan of the task must be finished first
+        - ``once``
+      * - ``session.brief_accounted``
+        - The task must say what it did of its order
+        - ``once``
+      * - ``session.named_after_isolating``
+        - The task must have a name first
+        - ``once``
+      * - ``session.tested_as_landed``
+        - What lands must be tested as it lands
+        - ``once``
+      * - ``session.patches_settled``
+        - Changes sent between tasks must be answered first
+        - ``once``
+      * - ``session.parts_declared``
+        - A task on parallel tracks must say what it changes
+        - ``once``
+      * - ``session.shared_file_asked``
+        - A file another task is changing must be asked for
+        - ``step``
+      * - ``session.ff_merge_target``
+        - Work must land from the main copy
+        - ``step``
+      * - ``session.push_barrier``
+        - Work may be sent out once, after it has landed
+        - ``step``
+      * - ``session.push_enabled``
+        - Work may be sent out only where the project allows it
+        - ``step``
+      * - ``session.isolated_before_edit``
+        - A task must have its own copy before it changes a file
+        - ``step``
+      * - ``session.no_edit_in_main_checkout``
+        - The main copy must be left alone
+        - ``step``
+      * - ``session.own_file_set_only``
+        - A task may land only the files it named
+        - ``step``
+      * - ``session.no_machine_wide_kill``
+        - An agent may not end programs by their name
+        - ``step``
+      * - ``session.no_window_close``
+        - An agent may not break off another task
+        - ``step``
+      * - ``session.heavy_run_in_turn``
+        - A big run must wait for its turn
+        - ``step``
+      * - ``session.branch_is_current``
+        - A task must keep up with what has landed
+        - ``step``
+      * - ``session.teardown_complete``
+        - The copy of a finished task must be removed
+        - ``step``
+      * - ``session.work_would_be_stranded``
+        - Finished work may not be left behind
+        - ``step``
+      * - ``store.docs_lock_held``
+        - Shared docs may be changed by one task at a time
+        - ``step``
+      * - ``store.docs_lock_released``
+        - The docs must be given back first
+        - ``step``
+      * - ``memory.schema_valid``, ``…index_current``, ``…no_dead_links``, ``…no_duplicates``
+        - Every note must be readable; The list of notes must be complete; Every link in a note must
+          lead somewhere; No note may stand twice
+        - ``step``
+
+   Every row of D3 held but two of its last column:
+
+   - **A changed rule of the user's offers none of the rulings it lacks.** The commands that give one
+     write the change themselves. Typed over a change made by hand each is refused as one that stands
+     already, or signs something else than what was changed. The fix is to take the change out; then
+     its command makes it, with the ruling.
+   - **Writing a ruling by hand takes no one-time pass.** An agent that passed
+     ``config.rulings_by_user`` for itself would give the user's word. ``invariant override`` refuses
+     that check now, and the list says so (``check_override_refusal``).
+
+   *When a way is open.*
+
+   - ``once``, for a check, where it refused **one action**: a tool call, a turn that ends, a run the
+     command line asks about first. At any other step: "A checkpoint at a step cannot be let through
+     on its own." Its words are of an action: it lets the next one this check would stop go, and no
+     other. A rule's pass keeps the words of a landing.
+   - ``check`` for every check, a project's own step too, unless ``check_lowering_refusal`` of
+     ``core/rulings`` objects: a check held at every level (``Manifest.floored``, whose sentence it
+     is) or a project with no settings of its own; or the failure stops at every level, as work done
+     on a forbidden model does.
+   - **Lowering a check always asks the user.** Since :need:`DEC_ADR_045_D7` a level is a locked
+     setting, a level the project itself had raised as well. So D2's third *Who*, "the session may
+     change it", is gone, and the line is ``config set`` with or without a signer: it takes every
+     level and every step, where ``rules loosen`` refuses one that was raised. Its increment 6
+     keeps the spelling of ``rules loosen``.
+   - ``mark`` where the privacy check found something in files alone: a note settles nothing in a
+     commit's message.
+   - ``essential`` where all that is owed are "locked" runs of one plug-in. Beside another missing run
+     it would not be enough.
+   - ``force`` where the refused step has a line that pushes it through: an advance; ``session
+     review``, ``transition``, ``merge`` and ``push``; an item's move. Taking a task away, making its
+     copy, the hand-over and an item's other changes have none: "This step cannot be pushed
+     through." A merge and a push take no reason, an item's move does not name the checks, and the
+     way says what is kept for each (``Step.kept``).
+
+   - A signing request carries the ways as before. New to it is
+     the removal gate, judged beside the three of the house rules (``RULING_GATES``), so that a
+     request to keep a plug-in in every build carries its case.
+
+   *Fix lines.*
+
+   - None names a forced step, an override or a loosening. Each way that worked is in the list.
+   - **Each clears its check.** What was read before the code began cannot be mended by later work:
+     ``docs.ahead_of_code`` says to write the design as it stands, end the run and start it again on
+     the same branch. The same holds for work done on a forbidden model. A check that could not read
+     what it judges names what to mend, where it said nothing.
+   - **The lines are typed.** ``tests/test_adr_044_engine_gates.py`` breaks each check that can stop
+     work, does what its fix lines say, by the command as it is printed where it is one, and asks the
+     check again. Five are followed by the test of their own feature, which has the store, the passkey or
+     the tasks side by side they need; the suite holds that each of those types the fix's command.
+     What nobody types there:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 30 70
+
+        * - Check
+          - Why
+        * - ``session.no_window_close``
+          - its fix is to leave another task's conversation open and to ask the user: a person decides,
+            and nothing is typed
+
+     Where a line asks for a passkey (``--to <signer>``) the test gives the user's yes at the terminal.
+     A check has more than one way to fail; each has at least one of them followed, and the common ones
+     more than one.
+   - **A line is whole.** An inspection's line has its citation, without which the command refuses it. A red
+     or untrusted run and too little cover name the run to record next. A draft decision asks for the
+     build that makes it a need. Pushing is made a step with ``config set``: written into the file by
+     hand it was refused, since the setting is locked. Too little cover no longer advises to lower the
+     recorded cover, which is a loosening.
+   - ``config.rulings_by_user`` says how the setting is changed: ``config set`` with ``--to``, which
+     asks and then writes the record. A house rule's ruling is asked for with the command that gives
+     it.
+
+   *What is printed.*
+
+   - The block of increment 1, at a refused advance, merge, push, move of a task or an item,
+     ``pipeline ack``, a full run on a change, and ``check`` for a check named on its line; as
+     ``choices`` under ``--json`` in the same places. An item command that is refused answers
+     ``--json`` with that document. ``pipeline gates`` and a bare ``check`` have the one line that leads there, for every check that
+     stops the work.
+   - **A hook's denial** (``routes.denied``) has what the check said, its fix lines among it, then per
+     case what follows, then two lines a way: its title with when it is right, and what to type. It
+     does not lead to ``check``, as D6 has it: that has no call to judge and would find nothing.
+   - ``PipelineDomain.ways_past`` and ``step_held``, and the same two of ``SessionDomain`` and of the
+     backlog's domain, give the choices with the step they are about.
+   - A line shared by several cases is printed once. For ``check`` a gate is of the first step it holds
+     from here, a run's or the task's own, else of the actions a host asks it about.
+   - **A path that begins with a stroke** stands after ``--`` in a way's line, and ``for_task`` puts
+     the task's ``--id`` before it.
+
+   *The agents.* ``feature-architect`` and ``compliance-reviewer`` hold no list of ruling commands.
+   Under ``PROPOSED EXCEPTIONS`` stands the block ``invariant check <check>`` printed, with why this
+   way is right here. A finding that stops nothing has no block; then the rule, the path and the
+   reason stand there, and the way by its title.
+
+   *For the task's screen* (increment 5): ``core/blocked.choices`` answers for any check.
+   ``Choices.to_dict`` keeps its shape: ``case.title`` is the check's title, ``case.rule`` is null and
+   ``case.gates`` names the check.
+
+   **Patterns.** None added. ``Stopped``, ``Step`` and ``Case`` stay value objects
+   (``patterns.rst#domain.value-object``), the offers Specifications
+   (``patterns.rst#domain.specification``). ``check_override_refusal`` and ``check_lowering_refusal``
+   answer a ``Refusal``, as the guidelines' do.
+
+   **Arrows.** ``hosts/claude_code`` → ``core/blocked`` and ``core/routes``; ``domains/session`` and
+   ``domains/workitem`` → ``core/blocked`` and ``core/routes``. All inward.
+
+   **Plug-ins.** None added; every module is host code.

@@ -1,0 +1,54 @@
+/* What is asked, in the frame of what is to be chosen. */
+.asked {
+  border: medium solid var(--color-pick);
+  border-radius: var(--radius-card);
+  display: grid;
+  font-size: var(--type-row-most);
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  padding: var(--gap-wide);
+}
+
+.title {
+  font-weight: var(--weight-700);
+}
+
+.line,
+.short {
+  background: var(--sheet-inset);
+  border-radius: var(--radius-card);
+  font-size: var(--type-second-line-most);
+  line-height: 1.5;
+  margin: 0;
+  overflow-wrap: anywhere;
+  padding: var(--gap);
+  white-space: pre-wrap;
+}
+
+.short {
+  background: var(--color-panel);
+  max-height: calc(var(--type-second-line-most) * 1.5 * 4 + var(--gap) * 2);
+  overflow-y: auto;
+}
+
+.choice {
+  display: grid;
+  gap: calc(var(--gap-tight) / 2);
+}
+
+.more {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+}
+
+.question {
+  display: grid;
+  gap: var(--gap);
+}
+
+.list {
+  list-style: none;
+}
+

@@ -120,6 +120,12 @@ Code and is refused (:need:`DEC_ADR_029_D26`); one opening with ``/`` is a
 slash command, typed since increment 4 unless it opens a menu (below). A window with no tty, in another terminal, or
 whose tab holds only a shell, is not typed into.
 
+**What a tab answered is remembered** for the window's process and turns sending off
+(:need:`DEC_ADR_029_D29`). That no Claude runs in it holds only until something newer is known
+(:need:`DEC_ADR_045_I15B`): Claude Code's own status says it is at work or asks, or the
+window's record has a turn or a wait that began later. A prompt that could not be read
+when an answer was due turns answering off until then, not for good.
+
 **When it is typed.** Only while Claude waits for input
 (:need:`DEC_ADR_029_D28`), after its input box has been unchanged and empty
 for 3 seconds (:need:`DEC_ADR_029_D29`), and after a fresh scan finds the
@@ -133,8 +139,9 @@ chain's nudge takes it too.
 prompt: the SHA-256 of the prompt, normalised (:need:`DEC_ADR_029_D27`). A
 new one within 5 seconds carrying the message's digest is "Delivered";
 anything else is "Not confirmed", with one alert through the watcher's
-notifier (Mac banner and push) naming the project and the session. Nothing
-is ever typed twice.
+notifier (Mac banner and push) naming the project and the session, which opens
+that conversation in the app (:need:`DEC_ADR_045_I15B`). Nothing is ever typed
+twice.
 
 **What is written.** The talk audit lines in ``web/actions.log`` (``event``,
 ``send``, ``device``, ``device_name``, ``row``, ``host``, ``kind``,

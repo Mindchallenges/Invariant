@@ -66,4 +66,7 @@ the same arrow gains ``changed_ruled``, every ``ruled`` mapping an edit
 adds or changes, and the host is unchanged. ``config.changes_signed`` takes
 three answers from here at a landing (:need:`DEC_ADR_045_I17`): which level is a
 project's own, where the signed records of its settings lie, and what is loosened
-with no ruling, collected rather than refused.
+with no ruling, collected rather than refused. ``check_lowering_refusal``
+(:need:`DEC_ADR_044_I2`) says why a check of the engine cannot be made to warn, for a person and for
+the command: it is held at every level (``Manifest.floored``), or the project has no level of its own
+to write in.

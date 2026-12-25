@@ -1,0 +1,5 @@
+.next {
+  background: var(--color-panel);
+  border-radius: var(--radius-card);
+  padding: var(--gap-wide);
+}

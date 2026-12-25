@@ -1,11 +1,14 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Sheet, Technical, classes, tintOf, useActionState, useHost, usePoll, useRunning, wordsOfProblem } from "../../../sdk";
+import {
+  Button, Sheet, Technical, classes, tintOf, useActionState, useAfterAction, useHost, usePoll, useRunning, wordsOfProblem,
+} from "../../../sdk";
 import { createStop, isGone } from "../use-cases/stop";
 import { Acts } from "./Acts";
 import styles from "./StopSheet.module.css";
 import { cellIn } from "./cells";
+import { useOpenTask } from "./task";
 import { WORDS } from "./words";
 
 /** What the line already says of the stop, for the moment before its sheet is read. */
@@ -33,7 +36,10 @@ export function StopSheet({ stopKey, known, onClose, onStop }: StopSheetProps) {
   useFocusInside(inside);
   useFocusBack(stopKey);
 
+  const openTask = useOpenTask();
   const { data, problem } = state;
+  /** It got its conversation while its sheet is open. */
+  const hasTask = data?.opens === "task" && openTask !== null;
   const gone = isGone(state);
   const head = data ?? known;
   return (
@@ -56,9 +62,14 @@ export function StopSheet({ stopKey, known, onClose, onStop }: StopSheetProps) {
         )}
         {data !== null && !gone && (
           <>
-            {data.actions.length > 0 && (
+            {(hasTask || data.actions.length > 0) && (
               <div className={styles.acts}>
-                <Acts actions={data.actions} onStop={onStop} />
+                {hasTask && (
+                  <Button main onClick={() => openTask(data.key)}>
+                    {WORDS.openTask}
+                  </Button>
+                )}
+                <Acts actions={data.actions} hasMain={!hasTask} onStop={onStop} />
               </div>
             )}
             {data.facts.length > 0 && (
@@ -76,18 +87,6 @@ export function StopSheet({ stopKey, known, onClose, onStop }: StopSheetProps) {
       </div>
     </Sheet>
   );
-}
-
-/** Looks again as soon as an action is over. The engine reads anew from then on. */
-export function useAfterAction(then: () => void): void {
-  const { step } = useActionState();
-  const last = useRef(then);
-  useEffect(() => {
-    last.current = then;
-  });
-  useEffect(() => {
-    if (step === "done" || step === "stopped") last.current();
-  }, [step]);
 }
 
 /** A button that had the keyboard and is gone, since it was done, leaves it to the sheet. */

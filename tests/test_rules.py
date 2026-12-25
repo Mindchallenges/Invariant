@@ -1,3 +1,4 @@
+import dataclasses
 import shlex
 import subprocess
 import time
@@ -248,7 +249,7 @@ class TestRegistry:
             raise RuntimeError("kaboom")
 
         monkeypatch.setitem(
-            rules_mod._REGISTRY, "privacy.clean", type(spec)(spec.id, spec.summary, spec.events, boom)
+            rules_mod._REGISTRY, "privacy.clean", dataclasses.replace(spec, fn=boom)
         )
         result = only(evaluate(["privacy.clean"], ctx_factory()))
         assert not result.verdict.ok
@@ -590,7 +591,7 @@ class TestDocsRules:
         ctx = ctx_factory(cwd=wt)
         result = only(evaluate(["docs.updated"], ctx))
         assert "source changed but no architecture doc did" in result.verdict.message
-        assert any("--force" in fix for fix in result.verdict.fixes)
+        assert result.verdict.fixes == ("update the relevant doc under docs/architecture",)
 
     def test_source_change_with_a_doc_change_passes(self, ctx_factory):
         wt = ctx_factory.wt
@@ -3658,7 +3659,7 @@ class TestPublishingIsOptIn:
         ctx = ctx_factory(session={"state": "merged"})
         verdict = only(evaluate(["session.push_enabled"], ctx)).verdict
         assert not verdict.ok
-        assert "session.push: true" in " ".join(verdict.fixes)
+        assert "invariant config set session.push true" in " ".join(verdict.fixes)
 
     def test_the_pushed_state_opens_when_enabled(self, ctx_factory):
         write_manifest(
@@ -7306,18 +7307,16 @@ class TestTheDeliverablesGate:
         assert not verdict.ok and not verdict.skipped
         assert "2 of 3" in verdict.message
 
-    def test_the_recorded_route_is_named_before_the_forced_one(self, ctx_factory):
+    def test_the_recorded_routes_are_named_and_no_forced_one(self, ctx_factory):
         """What stops `--force` becoming the reflex.
 
         `plan remove` retires the number permanently, so the record still shows
         WHICH deliverable was abandoned. Forcing the merge records only that
-        somebody went past a gate.
+        somebody went past a gate, and is no fix (DEC_ADR_044_I2).
         """
         fixes = self.verdict(ctx_factory, self.session(open_=1)).fixes
-        first_remove = next(i for i, f in enumerate(fixes) if "plan remove" in f)
-        first_force = next(i for i, f in enumerate(fixes) if "--force" in f)
-        assert first_remove < first_force
-        assert any("plan done" in f for f in fixes)
+        assert [f.split()[3] for f in fixes] == ["done", "remove"]
+        assert not any("--force" in f for f in fixes)
 
     def test_a_finished_plan_passes_and_says_so(self, ctx_factory):
         verdict = self.verdict(ctx_factory, self.session(done=3))

@@ -22,6 +22,9 @@ prompt, a transcript or a path.
   endpoint that failed rests :data:`REST_SECONDS` before it is tried again, so
   a slow push service cannot stretch every tick, and an endpoint the service
   answers 404 or 410 is removed.
+* **Never lost in silence** (BUG_237): each way a subscription ends goes through
+  :meth:`PushBook._ended`, which keeps why a device's last one did and tells
+  whoever the book was given, for the audit log.
 * **Only to the push services browsers use** (:func:`check_subscription`): an
   endpoint elsewhere is refused, so a paired device cannot point the oracle's
   POSTs at another host.
@@ -43,7 +46,8 @@ import struct
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Callable, Mapping
+from collections import Counter
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -51,10 +55,11 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from ..core.errors import InvariantError, StateError
+from .alerts import FULL, GONE, MOVED, REVOKED, TURNED_OFF, Ended, Standing, standings
 from .devices import DeviceStore
 from .home import PRIVATE_FILE_MODE, private_dir
 from .index import HomeStore
-from .notify import NobodyToNotify, Notification, NotifyError, Outcome
+from .notify import PUSH, NobodyToNotify, Notification, NotifyError, Outcome
 
 PUSH_FILE = "web/push.json"
 VERSION = 1
@@ -282,6 +287,8 @@ class Delivery:
     ok: bool
     error: str | None = None
     gone: bool = False
+    #: What the push service answered, where it did.
+    status: int | None = None
 
 
 class PushBook:
@@ -291,12 +298,15 @@ class PushBook:
     and makes a new key, which each phone must subscribe to again. Like
     ``devices.json`` it is owner-only from creation, written under the home's
     lock, and a newer version or a malformed shape is refused, not rewritten.
+    ``ended`` is told of each subscription that ends, once it is written.
     """
 
-    def __init__(self, home: Path, clock: Callable[[], float] = time.time) -> None:
+    def __init__(self, home: Path, clock: Callable[[], float] = time.time,
+                 ended: Callable[[Ended], None] = lambda one: None) -> None:
         self.home = Path(home)
         self.store = HomeStore(self.home, mode=PRIVATE_FILE_MODE)
         self.clock = clock
+        self.ended = ended
 
     def _document(self) -> dict[str, Any]:
         return _checked(self.store.read(PUSH_FILE, {}))
@@ -316,10 +326,20 @@ class PushBook:
         return [dict(row) for row in self._document().get("subscriptions", [])]
 
     def for_device(self, device_id: str) -> dict[str, Any]:
-        """Whether ``device_id`` has push on, and the last delivery error to it."""
+        """Whether ``device_id`` has push on, the last delivery error to it, and with
+        none on, whether the push service ended it (``lost``)."""
         rows = [r for r in self.subscriptions() if r.get("device") == device_id]
         errors = [r["last_error"] for r in rows if r.get("last_error")]
-        return {"on": bool(rows), "count": len(rows), "error": errors[-1] if errors else None}
+        note = self._document().get("ended", {}).get(device_id) or {}
+        return {"on": bool(rows), "count": len(rows), "error": errors[-1] if errors else None,
+                "lost": not rows and note.get("why") == GONE}
+
+    def standings(self, names: Mapping[str, str]) -> tuple[Standing, ...]:
+        """How each device of ``names``, its id to its name, stands with alerts. Without
+        a key nothing can be sent, so no subscription counts."""
+        document = self._document()
+        return standings(names, document.get("subscriptions", []) if document.get("vapid") else (),
+                         document.get("ended", {}))
 
     # -- writes ----------------------------------------------------------
 
@@ -337,30 +357,57 @@ class PushBook:
         """Keep ``subscription`` for ``device_id``; one endpoint belongs to one device."""
         with self._locked() as document:
             rows = _checked(document).setdefault("subscriptions", [])
-            rows[:] = [r for r in rows if r.get("endpoint") != subscription["endpoint"]]
+            same = [r for r in rows if r.get("endpoint") == subscription["endpoint"]]
+            rows[:] = [r for r in rows if r not in same]
             rows.append({"device": device_id, **subscription, "origin": origin,
                          "added": _iso(self.clock())})
-            mine = [r for r in rows if r.get("device") == device_id]
-            for row in mine[:-MAX_PER_DEVICE]:
+            oldest = [r for r in rows if r.get("device") == device_id][:-MAX_PER_DEVICE]
+            for row in oldest:
                 rows.remove(row)
+            told = [*self._ended(document, [r for r in same if r.get("device") != device_id],
+                                 MOVED),
+                    *self._ended(document, oldest, FULL)]
+            document.get("ended", {}).pop(device_id, None)
+        self._tell(told)
 
     def unsubscribe(self, device_id: str, endpoint: str | None) -> int:
         """Drop the device's ``endpoint``, or every one of its subscriptions."""
         return self._drop(lambda r: r.get("device") == device_id and (
-            endpoint is None or r.get("endpoint") == endpoint))
+            endpoint is None or r.get("endpoint") == endpoint), TURNED_OFF)
 
     def drop_device(self, device_id: str) -> int:
         """Drop every subscription of a device that is being revoked."""
-        return self._drop(lambda r: r.get("device") == device_id)
+        return self._drop(lambda r: r.get("device") == device_id, REVOKED, forget=device_id)
 
-    def _drop(self, matches: Callable[[dict[str, Any]], bool]) -> int:
+    def _drop(self, matches: Callable[[dict[str, Any]], bool], why: str,
+              forget: str | None = None) -> int:
         if not self.store.exists(PUSH_FILE):
             return 0
         with self._locked() as document:
             rows = _checked(document).setdefault("subscriptions", [])
             gone = [r for r in rows if matches(r)]
             rows[:] = [r for r in rows if not matches(r)]
+            told = self._ended(document, gone, why)
+            document.get("ended", {}).pop(forget, None)
+        self._tell(told)
         return len(gone)
+
+    def _ended(self, document: dict[str, Any], dropped: Iterable[Mapping[str, Any]], why: str,
+               status: Mapping[Any, int | None] | None = None) -> list[Ended]:
+        """What is told of the subscriptions just ``dropped``. Why a device's last one
+        ended is kept with the document; ``status`` is each endpoint's answer."""
+        left = Counter(str(row.get("device")) for row in document["subscriptions"])
+        told = []
+        for row in dropped:
+            device = str(row.get("device"))
+            if not left[device]:
+                document.setdefault("ended", {})[device] = {"why": why, "at": _iso(self.clock())}
+            told.append(Ended(device, why, left[device], (status or {}).get(row.get("endpoint"))))
+        return told
+
+    def _tell(self, told: Iterable[Ended]) -> None:
+        for one in told:
+            self.ended(one)
 
     def record(self, deliveries: list[Delivery]) -> None:
         """Note each POST's result on its subscription; a gone one is removed."""
@@ -370,10 +417,11 @@ class PushBook:
         by_endpoint = {d.endpoint: d for d in deliveries}
         with self._locked() as document:
             rows = _checked(document).setdefault("subscriptions", [])
-            kept = []
+            kept, gone = [], []
             for row in rows:
                 delivery = by_endpoint.get(row.get("endpoint"))
                 if delivery is not None and delivery.gone:
+                    gone.append(row)
                     continue
                 if delivery is not None and delivery.ok:
                     row["last_ok"] = at
@@ -384,6 +432,9 @@ class PushBook:
                     row["last_error_at"] = at
                 kept.append(row)
             rows[:] = kept
+            told = self._ended(document, gone, GONE,
+                               {endpoint: one.status for endpoint, one in by_endpoint.items()})
+        self._tell(told)
 
 
 def _checked(document: Any) -> dict[str, Any]:
@@ -403,6 +454,8 @@ def _checked(document: Any) -> dict[str, Any]:
     if vapid is not None and not (isinstance(vapid, dict) and isinstance(
             vapid.get("private"), str) and isinstance(vapid.get("public"), str)):
         raise StateError(f"{PUSH_FILE} has a malformed vapid key; inspect or remove it")
+    if not isinstance(document.get("ended", {}), dict):
+        raise StateError(f"{PUSH_FILE} has a malformed list of what ended; inspect or remove it")
     return document
 
 
@@ -432,7 +485,7 @@ class PushNotifier:
     notification, so a subscription or a revoke takes effect at once.
     """
 
-    channel = "push"
+    channel = PUSH
 
     def __init__(self, book: PushBook, devices: DeviceStore, post: Post,
                  clock: Callable[[], float] = time.time,
@@ -513,7 +566,8 @@ class PushNotifier:
             self._resting.pop(endpoint, None)
             return None, Delivery(endpoint, ok=True)
         if status in _STATUS_GONE:
-            return "no longer subscribed; removed", Delivery(endpoint, ok=False, gone=True)
+            return "no longer subscribed; removed", Delivery(
+                endpoint, ok=False, gone=True, status=status)
         if status == 429 or status >= 500:
             self._resting[endpoint] = now + REST_SECONDS
         why = f"the push service answered {status}"

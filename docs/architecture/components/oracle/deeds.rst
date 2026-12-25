@@ -35,12 +35,13 @@ what the app's sheets need (:need:`DEC_ADR_045_I7`).
 .. comp:: ``oracle/actionroutes``
    :id: COMP_ORACLE_ACTIONROUTES
    :part_of: SUB_ORACLE
-   :uses: COMP_ORACLE_WEBACTIONS, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_DEEDWORDS, COMP_ORACLE_CONTRACT, COMP_ORACLE_ROUTES
+   :uses: COMP_ORACLE_WEBACTIONS, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_DEEDWORDS, COMP_ORACLE_STEPWORDS, COMP_ORACLE_CONTRACT, COMP_ORACLE_ROUTES
 
    **Owns:** ``/confirm``, ``/act`` and ``/job`` over ``RemoteActions``, whose nonce, one
    action at a time and audit lines stay as they are: an Adapter
    (``patterns.rst#gof.adapter``) from its documents to the contract's values, the chain's own
-   actions in the app's words and every other as today's page has it. ``dropping``, a
+   actions in ``deedwords``' words and every step in ``stepwords``'. A job says whose it was, and ``ran`` lists what a
+   device ran on one row (:need:`DEC_ADR_045_I14B`). ``dropping``, a
    Decorator (``patterns.rst#gof.decorator``) the composition root puts around every
    feature's routes, lets go of what the app's reads kept once something was sent, a
    refusal too; ``/job`` does so once an action has ended.

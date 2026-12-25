@@ -15,7 +15,9 @@ tells what in it is alike, and these hold a nonce and what others wrote.
 
 **What a message is about** is named and never worded by the app: a rule and
 the way past it, or a note. ``about`` turns that into the sentence, or finds
-that it does not hold any more, and then nothing is sent.
+that it does not hold any more, and then nothing is sent. What waits for the user outside
+of a conversation, a sign-off, a question that was filed or what its task calls with, is
+another feature's: ``outside`` names it with the way there.
 
 :class:`ConversationPage` is a Facade (``patterns.rst#gof.facade``) over the
 reads, the talk seam and the talker, for the routes.
@@ -24,13 +26,24 @@ reads, the talk seam and the talker, for the routes.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from http import HTTPStatus
-from typing import TYPE_CHECKING, Any
+from typing import Any, Literal
 
 from . import talkwords as words
+from .callreads import UNTOLD, calling
 from .contract import sessions as contract
-from .reads import NO_NAME
+from .contract.tasks import Said, Step
+from .reads import (
+    NO_NAME,
+    REPLY,
+    Reads,
+    Session,
+    asked,
+    comes_back,
+    session_stop,
+    silent,
+)
 from .routes import Answer, Call, Data, Endpoint, Refused, RouteGroup
 from .sessionreads import opened_as
 from .talk import (
@@ -40,6 +53,7 @@ from .talk import (
     KIND_PERMISSION,
     KIND_QUESTION,
     NONCE_TTL,
+    PROMPT_KINDS,
     ROLE_TOOL,
     Reply,
     SessionTalk,
@@ -48,8 +62,13 @@ from .talk import (
     pending_view,
 )
 from .talkreads import (
+    ASKS,
+    BUSY,
+    READY,
+    STILL,
     Piece,
     Window,
+    WindowRead,
     bind,
     confirm,
     find,
@@ -60,15 +79,19 @@ from .talkreads import (
     within,
 )
 
-if TYPE_CHECKING:
-    from .reads import Reads, Session
-
-#: What a session of the reads asks when its question was filed with invariant.
-FILED = "filed"
-
 #: The sentence of what a message is about in the conversation of a window, or
 #: ``None`` where that does not hold any more.
 Abouts = Callable[[Window, contract.About], "str | None"]
+
+#: What waits for the user outside of the conversation of a session, the first to be
+#: answered first, each with the way there or ``None`` where this app has none.
+Outside = Callable[[Session, Reads],
+                   Iterable[tuple[Literal["signoff", "question", "task", "look"], Step | None]]]
+
+
+def _nothing(session: Session, reads: Reads) -> tuple[()]:
+    """No feature has anything that waits outside of a conversation."""
+    return ()
 
 
 def _none(window: Window, about: contract.About) -> str | None:
@@ -83,16 +106,19 @@ class ConversationPage:
     key names and how it stands, and ``reads`` the same machine as the app's
     other screens see it, for a title, a colour and a filed question. ``talk``
     is the host's seam and ``talker`` the one today's page sends through, so
-    that the two share each conversation's order and its limits.
+    that the two share each conversation's order and its limits. ``about`` and
+    ``outside`` are what the features know of it.
     """
 
     def __init__(self, document: Callable[[], Mapping[str, Any]], reads: Callable[[], Reads],
-                 talk: SessionTalk, talker: Talker, *, about: Abouts = _none) -> None:
+                 talk: SessionTalk, talker: Talker, *, about: Abouts = _none,
+                 outside: Outside = _nothing) -> None:
         self._document = document
         self._reads = reads
         self._talk = talk
         self._talker = talker
         self._about = about
+        self._outside = outside
 
     def endpoints(self) -> tuple[Endpoint, ...]:
         """The routes, for the feature's one group."""
@@ -128,10 +154,31 @@ class ConversationPage:
 
     def _known(self, window: Window) -> tuple[str, int, Session | None]:
         """Its title, its project's colour and its session, as every screen has them."""
-        project = self._reads().project(window.project)
+        return self._seen(window, self._reads())
+
+    def _seen(self, window: Window, reads: Reads) -> tuple[str, int, Session | None]:
+        project = reads.project(window.project)
         session = project.session(window.session) if project is not None else None
         return (session.title if session is not None else opened_as(window.row) or NO_NAME,
                 project.tint if project is not None else 0, session)
+
+    def heard(self, document: Mapping[str, Any], key: str) -> tuple[tuple[Said, ...], bool, bool]:
+        """For a task's screen: the last thing each of the two said, the older first,
+        whether a message can be sent now, and whether what is asked can be answered. Nothing
+        is bound to it, so a sending still begins with a read of its own, and ``document`` is
+        one that was made already."""
+        window = find(document, key)
+        if window is None:
+            return (), False, False
+        found = read(window, self._talk, self._talker)
+        last: dict[str, Said] = {}
+        for piece in pieces(found.conversation).pieces:
+            if piece.role != ROLE_TOOL and piece.text:
+                last[piece.role] = Said(words.BY[piece.role], piece.text, piece.at)  # type: ignore[arg-type]
+        may = words.allowed(found.stands, found.offered)
+        # What a turn of which nothing is heard ends with, nobody can say, nor when.
+        tells = may.write and found.stands != STILL
+        return tuple(sorted(last.values(), key=lambda one: one.at)), tells, may.answer
 
     # -- reading -----------------------------------------------------------------------
 
@@ -139,27 +186,56 @@ class ConversationPage:
         window = self._window(call)
         if isinstance(window, Refused):
             return window
-        title, tint, session = self._known(window)
+        reads = self._reads()
+        title, tint, session = self._seen(window, reads)
+        project = reads.project(window.project)
+        waits = tuple(self._outside(session, reads)) if session is not None else ()
+        back = (comes_back(project, session) if project is not None and session is not None
+                else None)
         found = read(window, self._talk, self._talker)
         shown = within(pieces(found.conversation))
         new, joins = since(shown.pieces, call.query.get("after"), call.query.get("mark"))
-        may, prompt = found.offered, found.asked
-        busy = bool(may["running"]) and window.fp is not None and not window.fp.asking
+        may, prompt = words.allowed(found.stands, found.offered), found.asked
+        line = words.first(self._standing(window, session, found, may, waits, back))
         return Data(contract.Conversation(
             of=window.key,
-            task=f"{window.project}|stop:session:{window.session}" if window.session else None,
+            task=session_stop(window.project, window.session) if window.session else None,
             project=window.project, name=window.name, tint=tint, title=title,
-            says=words.stands(window, may, session is not None and session.asks == FILED),
-            turns=_turns(new, busy), joins=joins, mark=mark_of(shown.pieces),
+            says=line.says, short=line.short, tone=line.tone,
+            answer=waits[0][1] if waits else None,
+            turns=_turns(new, found.stands == BUSY), joins=joins, mark=mark_of(shown.pieces),
             earlier=shown.earlier, unread=words.UNREAD if shown.unread else None,
-            asks=words.prompt(pending_view(prompt),
-                              str(getattr(getattr(prompt, "question", None), "wants", "") or "")),
-            may=words.allowed(window, may),
+            asks=words.prompt(
+                pending_view(prompt),
+                str(getattr(getattr(prompt, "question", None), "wants", "") or ""),
+            ) if found.stands == ASKS else None,
+            may=may,
             sends=tuple(self._sent(send)
                         for send in self._talker.sends(call.device.id, window.key)),
-            commands=self._commands(window) if may["send"] else (),
+            commands=self._commands(window) if may.write else (),
             turn=bind(window, found, self._talker, call.device, title),
             boot=self._talker.boot))
+
+    @staticmethod
+    def _standing(window: Window, session: Session | None, found: WindowRead, may: contract.May,
+                  waits: Sequence[tuple[str, Step | None]], back: str | None) -> words.Standing:
+        """What the first line is chosen by. One no task belongs to calls by its own row."""
+        calls = session.calls if session is not None else calling(window.row)
+        if session is None and not waits and any(asked(one) is None for one in calls):
+            waits = ((words.LOOK, None),)
+        waiting = window.fp.waiting if window.fp is not None else None
+        kind, way = waits[0] if waits else (None, None)
+        return words.Standing(
+            found.stands,
+            waiting if waiting in PROMPT_KINDS and not (  # type: ignore[arg-type]
+                found.asked is not None and found.asked.other) else words.ANSWER,
+            may.answer, may.write and found.stands != STILL,
+            called=found.stands in (READY, STILL) and any(asked(one) in REPLY for one in calls),
+            silent=any(map(silent, calls)), back=back,
+            asked_before=any(one.kind == UNTOLD for one in calls),
+            missed=session is None or not session.landed,
+            behind=window.row.get("turn_state") == "background",
+            outside=kind, way=way is not None)
 
     def _commands(self, window: Window) -> tuple[contract.Command, ...]:
         fp = window.fp
@@ -171,7 +247,7 @@ class ConversationPage:
         if isinstance(window, Refused):
             return window
         if window.fp is None:
-            return Refused(HTTPStatus.CONFLICT, words.CLOSED)
+            return Refused(HTTPStatus.CONFLICT, words.not_open(window.untold))
         try:
             found = self._talk.earlier(TalkHost(window.fp.host), call.query.get("before", ""))
         except Exception:  # noqa: BLE001 - fail closed: it ends here, and says so
@@ -193,7 +269,7 @@ class ConversationPage:
                 return window
             said = self._about(window, sending.about)
             if said is None:
-                return Refused(HTTPStatus.CONFLICT, words.MOVED)
+                return Refused(HTTPStatus.CONFLICT, words.CHANGED)
             text = f"{said}\n\n{text}" if text.strip() else said
         return self._posted(call, sending.of, sending.turn, KIND_MESSAGE, text=text)
 
@@ -215,7 +291,7 @@ class ConversationPage:
         title, _, _ = self._known(window)
         reply = confirm(window, choice, self._talk, self._talker, call.device, title)
         if reply.status != HTTPStatus.OK:
-            return Refused(reply.status, words.not_offered(reply.body["reason"]))
+            return Refused(reply.status, words.not_offered(reply.body["reason"], window.untold))
         return Data(words.asked(window, title, reply.body, call.clock() + NONCE_TTL))
 
     def _choose(self, call: Call) -> Answer:
@@ -227,16 +303,17 @@ class ConversationPage:
 
     def _posted(self, call: Call, of: str, turn: str, kind: str, text: str | None = None,
                 **more: Any) -> Answer:
-        return self._replied(self._talker.post(call.device, of, turn, kind, text, **more))
+        return self._replied(self._talker.post(call.device, of, turn, kind, text, **more), text)
 
-    def _replied(self, reply: Reply) -> Answer:
-        """The talker's reply: how the sending stands, or why there is none."""
+    def _replied(self, reply: Reply, text: str | None = None) -> Answer:
+        """The talker's reply: how the sending stands, or why there is none. ``text`` goes
+        back once to who sent it: a choice is worded here, and nothing keeps it."""
         if "send" not in reply.body:
             return Refused(reply.status, words.refused(reply.body["reason"]))
-        return Data(self._sent(reply.body["send"]))
+        return Data(self._sent(reply.body["send"], text))
 
-    def _sent(self, send: Mapping[str, Any]) -> contract.Sent:
-        return words.sent(send, self._talker.inputs[send["kind"]].undo)
+    def _sent(self, send: Mapping[str, Any], text: str | None = None) -> contract.Sent:
+        return words.sent(send, self._talker.inputs[send["kind"]].undo, text)
 
 
 def _turns(shown: Sequence[Piece], busy: bool) -> tuple[contract.Turn, ...]:

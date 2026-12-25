@@ -15,7 +15,7 @@ The oracle's app
 
 **Built, and served beside today's page.** The app is at ``/app/``, behind a button, "New
 app", in today's page's header, and its interface at ``/api/v1``. It has the lines, a task's
-sheet, questions, sign-offs with who can sign, the library and the settings. Everything else opens today's page at the
+sheet and its screen, its conversation, questions, sign-offs with who can sign, the library and the settings. Everything else opens today's page at the
 right place, until the list in :need:`DEC_ADR_045_D17` is true; then the app takes ``/`` and
 today's page goes.
 
@@ -34,7 +34,7 @@ the ones the words say otherwise of:
            AAD["adapters: the one client, the browser"]
            AEN["entities: values, the contract's types"]
            ASDK["sdk: what a plug-in is lent"]
-           APL["plugins: queues, questions, documents, settings, signing"]
+           APL["plugins: queues, questions, documents, settings, signing, sessions"]
        end
        subgraph drv["oracle/: the web agent and the features' halves"]
            WEB["web: the listener, the Host, the token"]
@@ -50,8 +50,9 @@ the ones the words say otherwise of:
            OSET["settings, signedruns"]
            OSO["signoffs, signoffwords, signerkeys"]
            CONV["conversations, talkreads, talkwords"]
-           AR["actionroutes, deedwords"]
-           TODAY["todaycards"]
+           TASKS["tasks, taskscreen, taskwords, taskcards"]
+           AR["actionroutes, deedwords, stepwords"]
+           TODAY["callreads, hostcards, todaycards"]
            WACT["webactions: confirm, run, record"]
            CV["chainview, deeds: what may be done"]
            TALK["talk: Talker, the SessionTalk seam"]
@@ -124,6 +125,9 @@ the ones the words say otherwise of:
        OSO --> SLOTS
        OSO --> READS
        OSO --> ROUTES
+       TASKS --> READS
+       TASKS --> SLOTS
+       TASKS --> ROUTES
        CONV --> TALK
        CONV --> READS
        AR --> WACT
@@ -134,18 +138,20 @@ the ones the words say otherwise of:
        TODAY --> SLOTS
        CLI -. "hands over the route groups and the built files" .-> WEB
        CLI -. "one table, _ORACLE_FEATURES" .-> SLOTS
+       CLI -. "the conversation, the steps, the ways, lent" .-> TASKS
        CLI -. "a signature, checked by the page's own desk" .-> SIGNP
 
-``oracle/todaycards`` is the one part of the app's half that reads today's page
-(``oracle/panel``), so that both pages agree on what waits. It goes with that page.
+One part of the app's half still asks today's page (``oracle/panel``): ``stepwords``, what a step's sheet holds beside
+its words. What of a task calls for the user is said in ``callreads``, for the app alone. ``todaycards`` counts what only today's page shows. What each asks moves when that page goes.
 
 How a feature is handed in
 --------------------------
 
 ``cli/main.py`` holds one table, ``_ORACLE_FEATURES``, from an id to the function that makes
-that feature's ``Contribution``: its routes and, where it has them, its cards, its counts and
-its actions on a stop. In order: ``oracle-questions``, ``oracle-queues``, ``today``,
-``oracle-documents``, ``oracle-settings``, ``oracle-signing``, ``oracle-sessions``. The order decides which
+that feature's ``Contribution``: its routes and, where it has them, its cards, its counts,
+its actions on a stop and its steps on a task's screen. In order: ``oracle-questions``, ``oracle-queues``,
+``oracle-sessions``, ``host``, ``today``, ``oracle-documents``, ``oracle-settings``, ``oracle-signing``. A row also
+names the screens a notice may open (:need:`DEC_ADR_045_I14B`). The order decides which
 feature has a task's one card where two speak of it. A feature that cannot be made is said in
 the web agent's log and left out; today's page and the others are served all the same. What a
 feature does in the background is part of what it hands in, and what ``doctor`` says of it stands
@@ -187,10 +193,10 @@ What waits
 
    * - What
      - Until then
-   * - A task with its conversation, inspections, leftovers, adding a task, a new
+   * - Inspections, leftovers, adding a task, a new
        conversation, the week's budget, trusted devices, house rules (approved boards:
        :doc:`/architecture/interfaces/oracle-app/index`)
-     - today's page. The routes of a conversation are served already, and no screen asks them
+     - today's page
    * - Parallel tracks started from the app (board 28)
      - a line splits where several tasks are under way; none is started beside another
        (:need:`DEC_ADR_046`)

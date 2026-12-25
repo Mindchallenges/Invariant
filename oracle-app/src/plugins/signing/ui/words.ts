@@ -1,4 +1,4 @@
-import { type agoOf, wordsOfNotSigned } from "../../../sdk";
+import { wordsOfNotSigned } from "../../../sdk";
 import type { SigningKey } from "../entities/contract";
 import type { WhyNot } from "../use-cases/deciding";
 
@@ -41,7 +41,7 @@ export const WORDS = {
   ifNeither: (left: string | null) =>
     left === null
       ? "If you do neither, nothing is written, and the request ends by itself."
-      : `If you do neither, nothing is written, and the request ends ${left}.`,
+      : `If you do neither, nothing is written, and the request ends in ${left}.`,
   declining: {
     over: "Nothing is signed",
     title: "Decline this request?",
@@ -101,10 +101,6 @@ export const WORDS = {
     after: "It can sign nothing any more. What it signed before stays signed.",
   },
 } as const;
-
-/** How long a request has left, in the unit a reader would use. */
-export const wordsOfLeft = ({ count, unit }: ReturnType<typeof agoOf>): string =>
-  unit === "now" ? "in less than a minute" : `in ${count} ${unit}${count === 1 ? "" : "s"}`;
 
 /** What a passkey goes by: the devices that hold it, as far as the Mac knows them. */
 export const nameOf = ({ devices }: SigningKey): string => (devices.length === 0 ? WORDS.signers.unnamed : devices.join(", "));

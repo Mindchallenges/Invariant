@@ -1,29 +1,4 @@
 /* What the two screens of this feature and their sheets share. */
-.back {
-  align-items: center;
-  color: inherit;
-  display: inline-flex;
-  font-size: var(--type-second-line-most);
-  font-weight: var(--weight-700);
-  justify-self: start;
-  min-height: var(--target-min);
-  text-underline-offset: calc(var(--gap-tight) * 0.73);
-}
-
-.title {
-  font-size: var(--type-title);
-  font-weight: var(--weight-800);
-  line-height: 1.15;
-  overflow-wrap: anywhere;
-  text-wrap: balance;
-}
-
-.part {
-  display: grid;
-  gap: var(--gap);
-  grid-template-columns: minmax(0, 1fr);
-}
-
 .heading {
   font-size: var(--type-reading);
   font-weight: var(--weight-700);

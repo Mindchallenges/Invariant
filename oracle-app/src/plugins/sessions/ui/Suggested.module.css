@@ -1,0 +1,9 @@
+.answer {
+  background: var(--color-panel);
+  border-radius: var(--radius-card);
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  padding: var(--gap-wide);
+}

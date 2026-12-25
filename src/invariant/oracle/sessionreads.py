@@ -86,7 +86,8 @@ class Facts:
     that refused its last step. ``stops_old`` says that ``stops`` were found
     before the last change. ``behind_it`` is how many agents and commands it
     left at work while its turn is over. ``attach`` is the key that opens its
-    window in a terminal.
+    window in a terminal. ``choices`` are the things that stop its work with the ways past
+    each, as ``core/routes`` has them, and ``asked`` the checkpoints that answered.
     """
 
     route: str | None
@@ -105,20 +106,21 @@ class Facts:
     events: tuple[Event, ...]
     branch: str | None
     folder: str | None
+    choices: tuple[Mapping[str, Any], ...] = ()
+    asked: frozenset[str] = frozenset()
 
 
 def about(row: Mapping[str, Any]) -> Facts:
     """The facts of a session's row in the assessed document."""
     pipeline = _mapping(row.get("pipeline"))
-    record = _mapping(_window(row).get("attention"))
+    record = _mapping(window_of(row).get("attention"))
     gates = _mapping(row.get("gates"))
     failed = _mapping(pipeline.get("last_test")).get("failed")
     return Facts(
         route=_text(pipeline.get("methodology")), state=_text(pipeline.get("state")),
         over=bool(pipeline.get("terminal")),
         done=int(row.get("plan_done") or 0), parts=int(row.get("plan_total") or 0),
-        signs=tuple(Sign(str(s.get("kind") or ""), str(s.get("cause") or ""), bool(s.get("alert")))
-                    for s in _mappings(row.get("signals"))),
+        signs=signs_of(row),
         failed=failed if type(failed) is int and failed > 0 else None,
         refused=tuple(sorted(str(r) for r in _mapping(record.get(BLOCKED)).get("rules") or ())),
         due=_due(_mapping(row.get("recommendation"))),
@@ -128,19 +130,27 @@ def about(row: Mapping[str, Any]) -> Facts:
         stops_old=bool(gates.get("stale")),
         behind_it=_behind(row), attach=attach.offer(row), events=_events(row, record),
         branch=_text(row.get("branch")),
-        folder=_text(row.get("worktree")) or _text(row.get("path")) or _text(row.get("root")))
+        folder=_text(row.get("worktree")) or _text(row.get("path")) or _text(row.get("root")),
+        choices=tuple(_mappings(gates.get("choices"))),
+        asked=frozenset(str(gate) for gate in gates.get("asked") or ()))
+
+
+def signs_of(row: Mapping[str, Any]) -> tuple[Sign, ...]:
+    """What the oracle found about a row, in its order."""
+    return tuple(Sign(str(s.get("kind") or ""), str(s.get("cause") or ""), bool(s.get("alert")))
+                 for s in _mappings(row.get("signals")))
 
 
 def opened_as(row: Mapping[str, Any]) -> str | None:
     """The name its window was opened with, spelled as words; ``None`` where it has
     none or one that is no plain words. What a conversation no task belongs to
     goes by."""
-    name = re.sub(r"[-_\s]+", " ", _text(_window(row).get("launched_name")) or "").strip()
+    name = re.sub(r"[-_\s]+", " ", _text(window_of(row).get("launched_name")) or "").strip()
     return name[0].upper() + name[1:] if name and plain(name) else None
 
 
-def _window(row: Mapping[str, Any]) -> Mapping[str, Any]:
-    """The row's current window, else its first."""
+def window_of(row: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The row's current window, else its first; empty where it never had one."""
     hosts = _mappings(row.get("hosts"))
     return next((h for h in hosts if h.get("current")), hosts[0] if hosts else {})
 

@@ -101,6 +101,11 @@ table that holds wins.
 | ``your_turn``        | info     | none                                                                         | —                 |
 +----------------------+----------+------------------------------------------------------------------------------+-------------------+
 
+**Two exceptions to that order** (:need:`DEC_ADR_045_I14B`). A session that is ``gate_blocked``, ``stuck`` or
+stalled and whose window has ended (``parked``, ``host_gone``) is resumed first: nobody is there to read what is
+listed. Not where its folder is gone, nor where the chain lost its window (``stuck`` with the cause ``window``), since
+the chain says itself what brings it back; there merging, reviewing and clean-up come before ``context``.
+
 ``recommend`` never answers a prompt, and ADR-029 keeps that: the answers
 the phone gives are typed through a path of their own (``oracle/talk``),
 never offered as a step here (a question's since increment 5, "Shipped:

@@ -68,6 +68,7 @@ from pathlib import Path
 from typing import Any
 
 from ..core.errors import StateError
+from .appaddress import FRONT, Addresses
 from .chainstep import ChainStep, lost_jobs
 from .gates import GateCache
 from .index import HomeStore, ProjectIndex
@@ -75,8 +76,8 @@ from .notify import Notification, Notifier
 from .questionstep import QuestionStep
 from .reaper import Reaper
 from .recommend import assess, row_label
-from .scan import ROW_ERROR, ScanCache, scan_all
-from .signals import HIGH, MEDIUM, Thresholds
+from .scan import ROW_ERROR, ROW_SESSION, ScanCache, row_key, scan_all
+from .signals import HIGH, MEDIUM, WAITING, Thresholds
 
 SNAPSHOT_FILE = "oracle/snapshot.json"
 LEDGER_FILE = "oracle/alerts.json"
@@ -192,6 +193,7 @@ class Watcher:
         chain: ChainStep | None = None,
         reaper: Reaper | None = None,
         questions: QuestionStep | None = None,
+        addresses: Addresses | None = None,
     ) -> None:
         if not interval > 0:
             raise ValueError(f"the interval must be positive, not {interval!r}")
@@ -210,6 +212,8 @@ class Watcher:
         self.chain = chain
         self.reaper = reaper
         self.questions = questions
+        #: Where an alert leads in the app; the front alone without them.
+        self.addresses = addresses or Addresses(frozenset)
         self.store = HomeStore(index.home)
         #: Set when :meth:`run` returned because invariant changed under it.
         self.restarting = False
@@ -279,7 +283,8 @@ class Watcher:
                     continue
                 if delivering:
                     try:
-                        self.notifier.notify(_notification(project_name, row, signal))
+                        self.notifier.notify(_notification(
+                            project_name, row, signal, self.addresses))
                         entry["notified"] = True
                     except Exception as exc:  # noqa: BLE001 - owed, retried next tick
                         self.log(f"oracle watch: could not notify {key}: {exc}")
@@ -375,12 +380,24 @@ def _entries(ledger: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return alerts
 
 
-def _notification(project_name: str, row: dict, signal: dict) -> Notification:
+def _opens(row: dict, signal: dict, addresses: Addresses) -> str:
+    """Where a tap on the alert leads: to the conversation where it is answered in one, else
+    to the task."""
+    if signal["kind"] == WAITING:
+        return addresses.conversation(row_key(row))
+    if row["kind"] == ROW_SESSION and row.get("session_id"):
+        return addresses.task(row["project"], row["session_id"])
+    return addresses.project(row["project"]) if row["kind"] == ROW_ERROR else FRONT
+
+
+def _notification(project_name: str, row: dict, signal: dict,
+                  addresses: Addresses) -> Notification:
     return Notification(
         title=f"invariant: {project_name}",
         subtitle=row_label(row),
         message=signal["detail"],
         sound=ALERT_SOUND if signal["severity"] in _AUDIBLE else None,
+        opens=_opens(row, signal, addresses),
     )
 
 

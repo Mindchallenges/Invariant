@@ -1,0 +1,31 @@
+.warn {
+  color: var(--color-warn);
+}
+
+.bad {
+  color: var(--color-bad);
+}
+
+.dim {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.short {
+  flex: none;
+  font-size: var(--type-second-line-most);
+  font-weight: var(--weight-700);
+}
+
+.way {
+  display: grid;
+  padding: 0 var(--margin-side) var(--gap);
+}

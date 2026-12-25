@@ -1,0 +1,30 @@
+.said {
+  display: grid;
+  font-size: var(--type-row-most);
+  gap: calc(var(--gap-tight) / 2);
+  grid-template-columns: minmax(0, auto);
+  line-height: 1.5;
+  max-width: 92%;
+  min-width: 0;
+}
+
+.you {
+  background: var(--color-panel);
+  border-radius: var(--radius-card);
+  justify-self: end;
+  padding: var(--gap) var(--gap-wide);
+}
+
+.agent {
+  justify-self: start;
+}
+
+.by {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+}
+
+.text {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}

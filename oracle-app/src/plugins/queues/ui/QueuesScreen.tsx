@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { useQuery } from "../../../sdk";
+import { useFocusKept, useQuery } from "../../../sdk";
 import type { Lines } from "../entities/contract";
 import type { Looking, LookingState } from "../use-cases/lines";
 import { Leads } from "./Acts";
@@ -11,7 +11,7 @@ import styles from "./Screens.module.css";
 import { StopSheet } from "./StopSheet";
 import { Trouble } from "./Trouble";
 import { Waits } from "./Waits";
-import { useFocusKept, useFront, useKnown, useOpenStop } from "./looking";
+import { useFront, useKnown, useOpenStop } from "./looking";
 import { block, useHeldPage } from "./scrolling";
 import { WORDS } from "./words";
 
@@ -21,7 +21,7 @@ const RESTING = "resting";
 /** The first screen (boards 1, 2 and 28 B): the user's calls, a line for each project, the counts. */
 export function QueuesScreen() {
   const [state, looking] = useFront();
-  const { stop, open, close } = useOpenStop(useQuery() ?? {});
+  const { stop, open, close } = useOpenStop(useQuery() ?? {}, state.lines);
   const known = useKnown(state.lines, stop);
   const { data } = state;
   return (

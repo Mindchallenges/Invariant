@@ -233,9 +233,9 @@ class TestTheBaselineGateIgnoresAGuidelineGrant:
         assert "passed by override" not in result.verdict.message
         assert shrinks(repo).ok is False
 
-    def test_a_base_it_cannot_read_names_the_forced_advance(self, repo):  # noqa: F811
-        """Nothing spends a rule-id grant at a transition, so the fix names the
-        route that can pass this gate: a forced advance, recorded."""
+    def test_a_base_it_cannot_read_says_what_to_restore(self, repo):  # noqa: F811
+        """Nothing spends a rule-id grant at a transition, and a step pushed
+        through is a way past and no fix (DEC_ADR_044_I2)."""
         sh(repo, "checkout", "-q", "master")
         sh(repo, "rm", "-q", BASELINE_REL)
         commit(repo, "lost")
@@ -245,7 +245,7 @@ class TestTheBaselineGateIgnoresAGuidelineGrant:
         verdict = shrinks(repo)
         assert not verdict.ok
         assert not any("invariant override" in fix for fix in verdict.fixes)
-        assert any("pipeline advance" in fix and "--force" in fix for fix in verdict.fixes)
+        assert verdict.fixes == (f"restore {BASELINE_REL} on the base branch",)
 
 
 # -- granting one ----------------------------------------------------------------------

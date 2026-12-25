@@ -228,8 +228,8 @@ class SessionTalk(Protocol):
     Increment 5 adds what a question's answer needs (D41 to D43): ``pending``,
     the question the window waits on (``id``, ``kind`` ``question``,
     ``questions``, each with its ``text``, ``header``, ``multi`` and
-    ``choices`` of ``label`` and ``description``), ``None``, or
-    ``Unreadable``; ``answer``, which types the :class:`Pick` for each
+    ``choices`` of ``label`` and ``description``), ``None`` where it looked and
+    the window waits on nothing, or ``Unreadable``, also where it could not look; ``answer``, which types the :class:`Pick` for each
     question and answers ``(code, detail)``; and ``answer_digest``, the hash
     the answered tool's receipt will carry. ``quiet`` then also says what the
     tab ``shows``: Claude's input box (``input``) or a question
@@ -541,13 +541,21 @@ class Fingerprint:
     #: Whether a question or permission prompt is open: the record's
     #: ``waiting`` kind, or Claude Code's own ``waiting`` status (BUG_087).
     asking: bool = False
+    #: Whether the program says itself that it is at work or waits on a prompt:
+    #: it is there. That it is idle it also says of itself in the background.
+    active: bool = False
+
+
+def current_host(row: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The window a row's conversation is in: the current one, else its first."""
+    hosts = [h for h in row.get("hosts") or [] if isinstance(h, dict)]
+    return next((h for h in hosts if h.get("current")), hosts[0] if hosts else None)
 
 
 def live_host(row: Mapping[str, Any]) -> dict[str, Any] | None:
-    """The window a row's conversation is read from and typed into: the current
-    one, else its first, while it is known to be alive."""
-    hosts = [h for h in row.get("hosts") or [] if isinstance(h, dict)]
-    host = next((h for h in hosts if h.get("current")), hosts[0] if hosts else None)
+    """The window a row's conversation is read from and typed into, while it is
+    known to be alive."""
+    host = current_host(row)
     if not host or host.get("alive") is not True:
         return None
     host_id = host.get("host_session_id")
@@ -569,6 +577,14 @@ def attention_ready(record: Mapping[str, Any] | None) -> bool:
     return kind == "idle" or record.get("turn") == "ended"
 
 
+def own_status(host: Mapping[str, Any]) -> str | None:
+    """What the program's own per-process record says of a scanned window, where it
+    vouched for the pid and says something known; else ``None`` (BUG_087)."""
+    status = host.get("status")
+    return (status if host.get("pid_source") in _VERIFIED and status in _STATUS_KNOWN
+            else None)
+
+
 def host_ready(host: Mapping[str, Any]) -> bool:
     """Whether a scanned window waits for input now (D28).
 
@@ -577,8 +593,8 @@ def host_ready(host: Mapping[str, Any]) -> bool:
     for input; ``busy`` and ``waiting`` (on a prompt) do not. Otherwise the
     attention record decides (:func:`attention_ready`).
     """
-    status = host.get("status")
-    if host.get("pid_source") in _VERIFIED and status in _STATUS_KNOWN:
+    status = own_status(host)
+    if status is not None:
         return status in _STATUS_READY
     return attention_ready(host.get("attention") if isinstance(host.get("attention"), dict)
                            else None)
@@ -607,6 +623,7 @@ def fingerprint(row: Mapping[str, Any] | None) -> Fingerprint | None:
         since=since if isinstance(since, str) else None,
         ready=host_ready(host),
         asking=asking,
+        active=own_status(host) in ("busy", "waiting"),
     )
 
 
@@ -664,6 +681,16 @@ def _epoch(text: Any) -> float | None:
 
 def _start_thread(work: Callable[[], None]) -> None:
     threading.Thread(target=work, daemon=True, name="oracle-talk").start()
+
+
+@dataclass(frozen=True)
+class Mark:
+    """What a window's tab answered that keeps send off: why, when, and whether
+    it ``lapses`` once something newer is known of the window."""
+
+    why: str
+    at: float
+    lapses: bool = False
 
 
 @dataclass
@@ -758,7 +785,7 @@ class Talker:
     ``audit`` appends one audit line (``AuditLog.record``); ``attention``
     reads one window's record (:func:`read_attention`); ``typist`` holds a
     tab's lock (:func:`typist`); ``alert`` says a send was not confirmed,
-    naming its project and session; ``paired`` whether a device is still
+    naming its project and session and the row it went to; ``paired`` whether a device is still
     paired; ``alive`` whether a process still runs, without which a queued send
     waits as long as the record says its turn goes on;
     ``rules_book`` records an always's rule on the phone-rule list;
@@ -771,7 +798,7 @@ class Talker:
     audit: Callable[[dict[str, Any]], None]
     attention: Callable[[str, str], dict[str, Any] | None] = read_attention
     typist: Callable[[str], Any] | None = None
-    alert: Callable[[str, str], None] | None = None
+    alert: Callable[[str, str, str], None] | None = None
     paired: Callable[[str], bool] | None = None
     alive: Callable[[int], bool] | None = None
     #: Records an always's rule on the phone-rule list (D53, ``oracle/phonerules``).
@@ -793,7 +820,7 @@ class Talker:
         #: The confirm nonces of permission answers (D50), by device and row.
         self._confirms: dict[tuple[str, str], Issued] = {}
         #: What a window's tab answered that keeps send off, by window and pid.
-        self._marks: dict[tuple[str, int | None], str] = {}
+        self._marks: dict[tuple[str, int | None], Mark] = {}
         #: Each window's ``turn_since`` when a send was last typed into it: the
         #: next queued send waits for a turn after it to end (D7).
         self._typed_turn: dict[str, str | None] = {}
@@ -850,8 +877,7 @@ class Talker:
         if not live or fp is None:
             why = WHY_GONE
         else:
-            with self._lock:
-                mark = self._marks.get((fp.host, fp.pid))
+            mark = self._marked(fp)
             why = WHY_UNREADABLE if unreadable else mark
             if why is None and fp.tty is None:
                 why = WHY_NO_TAB
@@ -864,6 +890,26 @@ class Talker:
                       and getattr(prompt, "kind", KIND_QUESTION) == fp.waiting)
         return {"send": why is None, "answer": answer, "interrupt": stop, "why": why,
                 "running": bool(fp is not None and not fp.ready)}
+
+    def left(self, fp: Fingerprint) -> bool:
+        """Whether a typing found no agent in the window's place, and nothing newer says
+        that one is there."""
+        return self._marked(fp) == WHY_NO_CLAUDE
+
+    def _marked(self, fp: Fingerprint) -> str | None:
+        """What keeps send off for the window. A mark that lapses goes once its record has a
+        turn or a wait that began after it, or, where it says that no agent is there, once
+        the program says that it is at work or asks."""
+        with self._lock:
+            mark = self._marks.get((fp.host, fp.pid))
+            if mark is None:
+                return None
+            since = _epoch(fp.since)
+            if mark.lapses and (since is not None and since > mark.at
+                                or mark.why == WHY_NO_CLAUDE and fp.active):
+                del self._marks[(fp.host, fp.pid)]
+                return None
+            return mark.why
 
     def sends(self, device: str, row: str) -> list[dict[str, Any]]:
         """This device's sends to ``row``: those still going, and those finished
@@ -1331,7 +1377,7 @@ class Talker:
         host = TalkHost(now.host, now.tty, now.pid)
         asked = read_question(self.talk, host)
         if asked.unreadable:
-            self._mark(send.fp, WHY_UNREADABLE)
+            self._mark(send.fp, WHY_UNREADABLE, prompt=True)
             self._refuse(send, WHY_UNREADABLE)
             return False
         if asked.question is None or pending_view(asked) != pending_view(
@@ -1413,7 +1459,7 @@ class Talker:
         host = TalkHost(now.host, now.tty, now.pid)
         asked = read_prompt(self.talk, host, KIND_PERMISSION)
         if asked.unreadable:
-            self._mark(send.fp, WHY_UNREADABLE)
+            self._mark(send.fp, WHY_UNREADABLE, prompt=True)
             self._refuse(send, WHY_UNREADABLE)
             return False
         if asked.question is None or pending_view(asked) != pending_view(
@@ -1640,15 +1686,18 @@ class Talker:
         self._finish(send, NOT_CONFIRMED, why)
         if self.alert is not None:
             try:
-                self.alert(send.project_name, send.title)
+                self.alert(send.project_name, send.title, send.row)
             except Exception:  # noqa: BLE001, S110 - the page says it either way
                 pass
 
     # -- bookkeeping ------------------------------------------------------------------
 
-    def _mark(self, fp: Fingerprint, why: str) -> None:
+    def _mark(self, fp: Fingerprint, why: str, prompt: bool = False) -> None:
+        """Remember what a tab answered. That no agent is there, and that a ``prompt`` could
+        not be read, is so of this turn; a tab of no known shape stays one."""
         with self._lock:
-            self._marks[(fp.host, fp.pid)] = why
+            self._marks[(fp.host, fp.pid)] = Mark(why, self.clock(),
+                                                  prompt or why == WHY_NO_CLAUDE)
             while len(self._marks) > FINISHED_KEPT:
                 del self._marks[next(iter(self._marks))]
 
@@ -1883,17 +1932,24 @@ class Pick:
 class QuestionRead:
     """What a read found the window waiting on: a prompt of ``kind`` (a
     question, or since increment 6 a permission prompt) the host read, or
-    nothing, and whether the read could not say (``unreadable``)."""
+    nothing, whether the read could not say (``unreadable``), and whether a
+    prompt of an ``other`` kind stands there, so that something is asked."""
 
     question: Any
     unreadable: bool
     kind: str = KIND_QUESTION
+    other: bool = False
+
+    @property
+    def nothing(self) -> bool:
+        """Whether the host looked and the window waits on nothing."""
+        return self.question is None and not self.unreadable and not self.other
 
 
 def read_prompt(talk: SessionTalk, host: TalkHost, kind: str) -> QuestionRead:
     """The prompt of ``kind`` the window waits on now, read through the host;
-    a read that raises or answers ``Unreadable`` is unreadable (ruling 11),
-    and a pending prompt of another kind is nothing here."""
+    a read that raises or answers ``Unreadable``, or a value nobody knows, is
+    unreadable (ruling 11), and a prompt of another kind is said to be there."""
     try:
         found = talk.pending(host)
     except Exception:  # noqa: BLE001 - fail closed: the page says it cannot read it
@@ -1902,8 +1958,8 @@ def read_prompt(talk: SessionTalk, host: TalkHost, kind: str) -> QuestionRead:
         return QuestionRead(None, False, kind)
     named = getattr(found, "kind", None)
     if named is None:
-        return QuestionRead(None, hasattr(found, "reason"), kind)
-    return QuestionRead(found if named == kind else None, False, kind)
+        return QuestionRead(None, True, kind)
+    return QuestionRead(found if named == kind else None, False, kind, named != kind)
 
 
 def read_question(talk: SessionTalk, host: TalkHost) -> QuestionRead:
@@ -1925,7 +1981,7 @@ def _names_tool(rule: str, tool: str) -> bool:
 def pending_view(asked: QuestionRead | None) -> dict[str, Any] | None:
     """The prompt as the page is served it: plain words, the host's objects
     never (ADR-009 D17); ``None`` when none waits."""
-    if asked is None or (asked.question is None and not asked.unreadable):
+    if asked is None or asked.nothing:
         return None
     if asked.question is None:
         return {"kind": asked.kind, "unreadable": True}

@@ -195,7 +195,7 @@ describe("the frame", () => {
   });
   it("finds an action again that ran when the page was loaded again", async () => {
     sessionStorage.setItem("oracle.action", "j1");
-    const job = { id: "j1", state: "done", ok: true, headline: "Paused", line: "Billing is paused.", why: null, output: "" };
+    const job = { id: "j1", state: "done", ok: true, headline: "Paused", line: "Billing is paused.", why: null, output: "", over: null };
     fetch.mockImplementation(async (address: string) =>
       Response.json({ ...recorded, build: BUILD, ...(address.includes("/job") ? { data: job } : {}) }),
     );
@@ -204,6 +204,34 @@ describe("the frame", () => {
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(sessionStorage.getItem("oracle.action")).toBeNull();
+  });
+  it("goes where a tapped notice leads, unless something is being typed: then it says so and stays", async () => {
+    const worker = Object.assign(new EventTarget(), { startMessages: vi.fn() });
+    Object.defineProperty(navigator, "serviceWorker", { value: worker, configurable: true });
+    const called = (opens: string) => act(async () => void worker.dispatchEvent(new MessageEvent("message", { data: { opens } })));
+    const { rerender } = render(<Frame tabs={tabs} installed={installed}><textarea aria-label="Note" /></Frame>);
+    await screen.findByText(recorded.data.warning);
+    await called("/app/?stop=a");
+    expect(router.push.mock.calls).toEqual([["/?stop=a"]]);
+    act(() => screen.getByLabelText("Note").focus());
+    await called("/app/?stop=b");
+    expect(router.push).toHaveBeenCalledOnce();
+    expect(screen.getByText("Something else asks for you").closest('[role="status"]')).toBeTruthy();
+    // It is reached in another way: what asked for it asks no more.
+    window.history.replaceState(null, "", "/?stop=b");
+    query = "stop=b";
+    rerender(<Frame tabs={tabs} installed={installed}><textarea aria-label="Note" /></Frame>);
+    expect(screen.queryByText("Something else asks for you")).toBeNull();
+    window.history.replaceState(null, "", "/");
+    query = "";
+    await called("/app/?stop=b");
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(screen.queryByText("Something else asks for you")).toBeNull();
+    await called("/app/?stop=b");
+    fireEvent.click(screen.getByRole("button", { name: "Look at it" }));
+    expect(router.push.mock.calls.at(-1)).toEqual(["/?stop=b"]);
+    expect(screen.queryByText("Something else asks for you")).toBeNull();
+    Reflect.deleteProperty(navigator, "serviceWorker");
   });
   it("marks nothing where the address is not known", () => {
     pathname = null;

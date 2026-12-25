@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { browserHere } from "./address";
+import { browserHere, placeUnder } from "./address";
 import { browserPage, onReturn } from "./browser-page";
 import { browserClock } from "./clock";
 import { createKept, createStored } from "./kept";
@@ -11,6 +11,13 @@ afterEach(() => {
   sessionStorage.clear();
   localStorage.clear();
   document.body.replaceChildren();
+});
+
+it("knows where the app stands, below where it is served", () => {
+  window.history.replaceState(null, "", "/app/task/?key=a+b");
+  expect(placeUnder("/app")).toEqual({ path: "/task/", query: { key: "a b" } });
+  window.history.replaceState(null, "", "/");
+  expect(placeUnder("/app")).toEqual({ path: "/", query: {} });
 });
 
 describe("the page", () => {

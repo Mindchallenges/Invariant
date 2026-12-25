@@ -180,6 +180,22 @@ def test_the_page_shows_it_once_a_device_is_paired_and_the_app_has_the_feature(
     assert not desk.shown_on_the_page(lambda: ["a phone"])
 
 
+def test_each_question_of_a_session_is_listed_with_where_the_app_opens_it():
+    store = question_store()
+    for n, (state, session) in enumerate((("put_off", "s-1"), ("open", "s-1"), (READ, "s-1"),
+                                          ("open", "s-2"))):
+        store.create(replace(question(), id=f"{n:012x}", state=state, session=session,
+                             question=f"Question {n}?"), {})
+    project = question().project
+    assert desk.filed_questions([desk.FEATURE]) == {
+        (project, "s-1"): [
+            {"text": "Question 1?", "opens": f"/app/question/?id={1:012x}"},
+            {"text": "Question 0?", "opens": f"/app/question/?id={0:012x}"}],
+        (project, "s-2"): [{"text": "Question 3?", "opens": f"/app/question/?id={3:012x}"}]}
+    without = desk.filed_questions(["oracle-queues"])
+    assert [one["opens"] for one in without[(project, "s-1")]] == [None, None]
+
+
 def test_who_waits_and_what_an_agent_still_has_to_do_with():
     store = question_store()
     for n, state in enumerate(("open", "put_off", "answered", READ, TAKEN_BACK)):

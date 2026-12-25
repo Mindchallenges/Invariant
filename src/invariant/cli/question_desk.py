@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 import time
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -27,7 +27,7 @@ from ..core import questions as core
 from ..core.errors import InvariantError, StateError
 from ..core.manifest import Manifest
 from ..core.privacy import PrivacyScanner
-from ..core.questions import WAITING, WINDOW, Question, QuestionSettings
+from ..core.questions import OPEN, PUT_OFF, WAITING, WINDOW, Question, QuestionSettings
 from ..core.questionstore import QuestionStore, question_store
 from ..core.store import JsonStore
 from ..domains.questions import PairedDevice, Questions, TypedInWindow, Witness
@@ -168,6 +168,24 @@ def shown_on_the_page(devices: Callable[[], Iterable[Any]]) -> bool:
         return FEATURE in built and any(True for _ in devices())
     except (OSError, ValueError, AttributeError, InvariantError):
         return False
+
+
+def filed_questions(plugins: Collection[str], store: QuestionStore | None = None,
+                    ) -> dict[tuple[str, str], list[dict[str, str | None]]]:
+    """What each session waits on, by its project's key and its id, for today's page:
+    each question's ``text`` and where the app ``opens`` it, those put off last.
+    ``plugins`` are the served app's; without the feature a question opens nowhere."""
+    from ..oracle.questionstep import address
+
+    held = (store or question_store()).shelf().questions
+    found: dict[tuple[str, str], list[dict[str, str | None]]] = {}
+    for state in (OPEN, PUT_OFF):
+        for one in held:
+            if one.state == state:
+                found.setdefault((one.project, one.session), []).append(
+                    {"text": one.question,
+                     "opens": address(one.id) if FEATURE in plugins else None})
+    return found
 
 
 def waiting_counts(store: QuestionStore | None = None) -> dict[tuple[str, str], int]:

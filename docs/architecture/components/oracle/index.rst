@@ -56,6 +56,7 @@ One page per module of ``oracle/``, or per family of modules that change togethe
    deeds
    speech
    conversations
+   a-tasks-screen
    documents
    questions
    settings

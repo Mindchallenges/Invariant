@@ -185,6 +185,10 @@ Stand down and override
        `guidelines.baseline_only_shrinks` is not passed by any guideline grant;
        its route is a forced advance.
 
+       `config.rulings_by_user` takes no override (DEC_ADR_044_I2): a pass over
+       it would be an agent writing the user's own word. Exit 2, nothing written;
+       the refusal names `invariant config set <key> <value> --to <signer>`.
+
        This is the appeal for the surface the operator actually meets. Everything
        the CLI evaluates already had one; the twelve rules that fire from hooks
        did not, and a blocking verdict there was final, with the only relief a

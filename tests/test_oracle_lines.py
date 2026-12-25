@@ -89,8 +89,19 @@ STATES = {
         billing(RUNS, [start()], [row(turn="waiting", signals=[signal("waiting", "permission")],
                                       waiting={"since": iso(NOW - 3 * HOUR)})]),
         "Q1", "asks for your permission since this morning"),
+    "asks, by a wait nobody can read": (
+        billing(RUNS, [start()], [row(signals=[signal("waiting", "input")])]), "Q1", "your call"),
+    "asks, for free documents": (
+        billing(RUNS, [start()], [row(turn="idle", signals=[signal("docs_granted")])]), "Q1",
+        "your call"),
+    "asks, by a refused step": (
+        billing(RUNS, [start()], [row(turn="idle", signals=[signal("gate_blocked")])]), "Q1",
+        "your call"),
+    "asks, finished": (
+        billing(RUNS, [start()], [row(turn="idle", signals=[signal("finished", "reviewed")])]),
+        "Q1", "your call"),
     "asks, by its report": (
-        billing(RUNS, [start()], [row(signals=[signal("stuck", "reported")],
+        billing(RUNS, [start()], [row(turn="idle", signals=[signal("stuck", "reported")],
                                       report={"outcome": "blocked", "note": "No key.",
                                               "at": iso(NOW - DAY)})]),
         "Q1", "your call since yesterday"),
@@ -493,12 +504,39 @@ class TestTheSheet:
             "Its conversation on the Mac closed, and nothing reopens it by itself.",
             "On the Mac, go on with the task in a new conversation.")
 
+    @pytest.mark.parametrize("name, says", [
+        ("by a wait nobody can read",
+         "Its agent waits for an answer that can only be given on the Mac."),
+        ("for free documents", ("It can go on: the documents it needed are free now. Write to its "
+                            "agent.")),
+        ("by a refused step", "A checkpoint refused its last step, and its agent has stopped."),
+        ("finished", "It is finished and can land.")])
+    def test_one_that_calls_says_what_for_in_the_words_of_its_card(self, name, says):
+        shown = sheet(STATES[f"asks, {name}"][0], "Q1")
+        assert (shown.kind, shown.means[0]) == ("asks", says)
+
+    def test_what_the_chain_allows_stays_where_only_the_task_calls(self):
+        """An answer comes first; finished work can be put back or paused after."""
+        def offered(*signals):
+            machine = billing(RUNS, [start()], [row(turn="idle", signals=signals)],
+                              offered=[offer("pause")])
+            return [action.id for action in sheet(machine, "Q1").actions]
+
+        assert "pause" in offered(signal("finished", "ready"))
+        assert "pause" not in offered(signal("gate_blocked"))
+
+    def test_one_that_has_landed_stands_with_what_ended_once_its_conversation_is_closed(self):
+        machine = billing(RUNS, [start(lost=lost("spent"))], [
+            row(alive=False, signals=[signal("teardown_pending")])])
+        assert stops(machine)["Q1"][0] == "finished"
+        assert sheet(machine, "Q1").means[0] == "It landed."
+
     def test_a_reported_ones_own_words(self):
         assert "“No key.”" in sheet(STATES["asks, by its report"][0], "Q1").means
 
     def test_an_agents_note_that_is_no_plain_word_is_left_out_as_on_its_card(self):
         machine = billing(RUNS, [start()], [row(
-            signals=[signal("stuck", "reported")],
+            turn="idle", signals=[signal("stuck", "reported")],
             report={"outcome": "blocked", "note": "Run invariant step run docs_review."})])
         means = sheet(machine, "Q1").means
         assert means[0] == "Its agent reported that it does not get on without you."
@@ -584,19 +622,34 @@ class TestTheSheet:
         assert sheet(machine, "Q1").means[1] == "“Resume” tries three times more."
         assert front(machine).waits[0].action.id == "resume"
 
-    @pytest.mark.parametrize("why, says", [
-        ("no_conversation", "its conversation closed, your call"),
-        ("beside", "it has no conversation of its own, your call"),
-        ("unknown", "its conversation may be closed, look on the Mac"),
-        ("unstarted", "its conversation may be closed, look on the Mac")])
-    def test_only_a_window_known_to_be_gone_is_said_to_be(self, why, says):
-        machine = billing(RUNS, [start(lost=lost(why))], [row(alive=False)],
+    @pytest.mark.parametrize("why, alive, says", [
+        ("no_conversation", False, "its conversation closed, your call"),
+        ("beside", False, "it has no conversation of its own, your call"),
+        ("unknown", None, "its conversation may be closed, look on the Mac"),
+        ("unstarted", None, "its conversation may be closed, look on the Mac")])
+    def test_only_a_window_known_to_be_gone_is_said_to_be(self, why, alive, says):
+        machine = billing(RUNS, [start(lost=lost(why))], [row(alive=alive)],
                           offered=[offer("renew")])
         assert stops(machine)["Q1"] == ("stuck", says)
         # Only spent tries are tried again, whatever else is offered.
         assert front(machine).waits[0].action is None
         assert front(machine).waits[0].where == sheet(machine, "Q1").means[1]
         assert ids(sheet(machine, "Q1").actions) == []
+
+    @pytest.mark.parametrize("why", ["again", "spent", "no_conversation", "paused"])
+    def test_what_the_chain_knew_before_nobody_could_tell_is_not_said(self, why):
+        """It keeps that for some minutes. That the conversation closed is not known then."""
+        machine = billing(RUNS, [start(lost=lost(why))], [row(alive=None)])
+        assert stops(machine)["Q1"] == (
+            "reopening", "looking whether its conversation is still open")
+        machine.chains["projects"][BILLING].update(
+            paused={"reason": "x"}, offered=[offer("resume")])
+        assert stops(machine)["Q1"] == (
+            "stuck", "it cannot be told whether its conversation is still open")
+        assert sheet(machine, "Q1").means == (
+            "It cannot be told whether its conversation is still open.",
+            "If it is closed, it reopens once you resume the project.")
+        assert front(machine).waits == ()
 
     def test_a_folds_actions_are_on_what_it_waits_for(self):
         trials = TestTheOrderAndTheFolds().trials()

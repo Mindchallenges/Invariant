@@ -7,6 +7,8 @@ ADR-027: D39 to D61
    :part_of: DEC_ADR_027
    :affects: COMP_ORACLE_PUSH, COMP_ORACLE_DEVICES, COMP_CMD_ORACLE
 
+   *Amended by* :need:`DEC_ADR_027_B237`: why a device's last subscription ended is kept and audited.
+
    - ``<oracle home>/web/push.json`` holds the VAPID key pair (made the first
      time the page offers push) and the subscriptions: a record beside
      ``devices.json``, owner-only from creation, written under

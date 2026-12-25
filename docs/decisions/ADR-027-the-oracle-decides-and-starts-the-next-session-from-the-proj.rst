@@ -108,6 +108,7 @@ Decisions recorded
 - :need:`D79 <DEC_ADR_027_D79>`: A loop counts carried-by links and retries, and holds only with two waits in it
 - :need:`D80 <DEC_ADR_027_D80>`: Every write that would close a loop is refused, naming it and the edge to drop
 - :need:`D81 <DEC_ADR_027_D81>`: A loop already on a queue is flagged on each entry, said once and carded
+- :need:`B237 <DEC_ADR_027_B237>`: BUG_237: why a device's alerts ended is kept and audited, and the page and doctor say when no paired device has them
 
 .. toctree::
    :maxdepth: 1
@@ -120,6 +121,7 @@ Decisions recorded
    ADR-027/D39
    ADR-027/D62
    ADR-027/D81
+   ADR-027/B237
 
 Increments
 ----------

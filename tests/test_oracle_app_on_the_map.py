@@ -31,6 +31,7 @@ ENTRIES = {
     "oracle-settings": f"{ORACLE}/settings.py",
     "oracle-questions": f"{ORACLE}/questions.py",
     "oracle-signing": f"{ORACLE}/signoffs.py",
+    "oracle-sessions": f"{ORACLE}/tasks.py",
 }
 
 
@@ -101,8 +102,15 @@ def test_every_module_of_the_sign_offs_is_theirs(block):
         f"{ORACLE}/{name}.py" for name in ("signerkeys", "signoffs", "signoffwords")]
 
 
+def test_every_module_of_the_tasks_is_theirs(block):
+    assert [rel for rel in held_by(block, "oracle-sessions") if rel.startswith(ORACLE)] == [
+        f"{ORACLE}/{name}.py" for name in ("taskcards", "tasks", "taskscreen", "taskwords")]
+
+
 @pytest.mark.parametrize("module", [
-    "speech", "questionstep", "signedruns", "signing", "devices", "reads", "slots", "todaycards", "conversations"])
+    "speech", "questionstep", "signedruns", "signing", "devices", "reads", "slots", "todaycards",
+    "hostcards", "callreads", "stepwords", "waywords", "appaddress", "conversations", "talkreads",
+    "talkwords"])
 def test_what_others_need_too_stays_the_hosts(block, module):
     assert block.holders(f"{ORACLE}/{module}.py") == ()
 
@@ -156,7 +164,7 @@ def test_no_file_of_a_feature_or_a_root_imports_past_the_map(ruleset, block, ref
     named = tuple(f"plugins.{plugin_id}." for plugin_id in ENTRIES)
     rules = [rule for rule in ruleset.rules if rule.id.startswith(
         (*named, "plugins.host-imports", "plugins.composition-root", "plugins.presence"))]
-    assert len(rules) == 5 * 4 + 3
+    assert len(rules) == len(ENTRIES) * 4 + 3
     held = [rel for plugin_id in ENTRIES for rel in held_by(block, plugin_id)]
     assert len(held) > 150
     host = [rel for rel in files_under("oracle-app/src", ORACLE, "src/invariant/cli")

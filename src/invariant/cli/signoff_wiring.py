@@ -12,9 +12,9 @@ from typing import Any
 
 from ..core.errors import StateError
 from ..core.identity import repo_identity
-from ..oracle import deedwords
 from ..oracle.signedruns import SignedRuns
 from . import setting_wiring
+from .task_wiring import way_words
 
 Audit = Callable[[Mapping[str, Any]], None]
 
@@ -34,7 +34,7 @@ def signoff_page(screen: Any, *, signing: Any, devices: Any, audit: Audit,
     signing.looked_at = lambda run: before(run) or runs.knows(run)
     return screen.feature(
         signing, devices, runs, _refusing(signing.desk, audit),
-        (sys.executable, "-m", "invariant"), reads, deedwords.typeset,
+        (sys.executable, "-m", "invariant"), reads, way_words(),
         _names(registered))
 
 

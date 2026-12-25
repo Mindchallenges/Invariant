@@ -1,0 +1,137 @@
+/* It keeps the room it has while it is open, across the whole width of the page. What
+   is folded lets the page through. */
+.edge {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-inline: calc(var(--margin-side) * -1);
+  pointer-events: none;
+  position: sticky;
+  z-index: 1;
+}
+
+.top {
+  align-items: start;
+  top: 0;
+}
+
+/* The last thing on the page: it stands on its very edge. For the keyboard it comes right after the head. */
+.bottom {
+  align-items: end;
+  bottom: 0;
+  margin-block-end: calc((var(--margin-side) + env(safe-area-inset-bottom)) * -1);
+  order: 2;
+}
+
+.boxed {
+  margin: 0;
+}
+
+.boxed .inside {
+  padding-inline: 0;
+}
+
+.open,
+.folded {
+  background: var(--color-bg);
+  grid-area: 1 / 1;
+  outline: none;
+  pointer-events: auto;
+  position: relative;
+}
+
+.inside {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  padding: var(--gap) var(--margin-side);
+}
+
+.top > .open,
+.top > .folded {
+  border-bottom: thin solid var(--color-rule);
+}
+
+.top .inside {
+  padding-top: calc(var(--gap-tight) + env(safe-area-inset-top));
+}
+
+.top > .folded {
+  padding-top: env(safe-area-inset-top);
+}
+
+.bottom > .open,
+.bottom > .folded {
+  border-top: thin solid var(--color-rule);
+}
+
+.bottom .inside {
+  max-height: 70dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: calc(var(--gap) + env(safe-area-inset-bottom));
+}
+
+.bottom > .folded {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Not there for anybody, and its room stays. */
+.open[hidden] {
+  display: block;
+  visibility: hidden;
+}
+
+.folded[hidden] {
+  display: none;
+}
+
+.folded {
+  background: var(--color-panel);
+}
+
+.moves {
+  transition: opacity 0.18s ease-out;
+}
+
+@starting-style {
+  .moves {
+    opacity: 0%;
+  }
+}
+
+.open.moves[hidden] {
+  opacity: 0%;
+}
+
+.row {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: var(--color-ink);
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  font-size: var(--type-row-least);
+  gap: var(--gap);
+  line-height: 1.375;
+  min-height: calc(var(--button-height) + var(--gap-tight) * 0.73);
+  padding: var(--gap-tight) var(--margin-side);
+  text-align: start;
+  width: 100%;
+}
+
+.words {
+  display: flex;
+  flex: 1;
+  gap: var(--gap);
+  min-width: 0;
+}
+
+.sign {
+  fill: none;
+  flex: none;
+  height: var(--type-row-least);
+  stroke: var(--color-dim);
+  stroke-width: 2;
+  width: var(--type-row-least);
+}

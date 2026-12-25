@@ -25,6 +25,7 @@ from test_oracle_web import ENGINE, TS4, _get, _paired
 from test_oracle_webpage import _HELPERS, _PRELUDE, _script, _state
 from web_seams import builds_seam, speech_seam  # noqa: F401
 
+from invariant.cli import alerts_wiring
 from invariant.cli import main as cli_main
 from invariant.cli.main import main
 from invariant.core import questions as q
@@ -143,7 +144,8 @@ def test_each_feature_names_the_screens_its_half_in_the_app_has(
 
 
 def test_the_features_stand_in_the_order_of_a_tasks_one_card():
-    assert list(cli_main._ORACLE_FEATURES)[:3] == ["oracle-questions", "oracle-queues", "today"]
+    assert list(cli_main._ORACLE_FEATURES)[:5] == [
+        "oracle-questions", "oracle-queues", "oracle-sessions", "host", "today"]
 
 
 @pytest.mark.parametrize("gone", [*cli_main._ORACLE_FEATURES, "all of them"])
@@ -362,15 +364,17 @@ def test_a_project_nobody_registered_has_its_own_settings(billing, tmp_path):
     assert ask(tmp_path)
 
 
-def test_the_hosts_question_tool_is_known_to_the_rules_with_where_a_question_shows(
+def test_the_hosts_question_tool_is_known_to_the_rules_with_whether_the_user_is_reached(
         billing, monkeypatch):
     from invariant.hosts.claude_code import ClaudeCodeHost
 
     monkeypatch.setattr(ClaudeCodeHost, "question_tool", "AskUserQuestion", raising=False)
     tool = cli_main.Context().rule_context().question_tool
-    assert tool.name == "AskUserQuestion" and tool.shown() is False
+    assert tool.name == "AskUserQuestion" and tool.reaches() is False
     _paired(DeviceStore(oracle_home()))
-    assert tool.shown() is (appfiles.FOLDER / appfiles.RECORD).is_file()
+    assert tool.reaches() is False                      # paired, and no alert reaches it
+    monkeypatch.setattr(alerts_wiring, "reached", lambda home: True)
+    assert tool.reaches() is (appfiles.FOLDER / appfiles.RECORD).is_file()
 
 
 # -- the watcher, and what the oracle types ---------------------------------------------------------
@@ -405,7 +409,7 @@ def test_a_question_is_offered_aloud_where_an_answer_can_be_spoken(
     made, notifier = ask(tmp_path), RecordingNotifier()
     step = cli_main._oracle_question_step(cli_main._project_index(), notifier)
     filed, key = question_store().get(made).filed, str(billing.state_root)
-    step.shown = lambda: True
+    step.shown = step.reaches = lambda: True
     step.steps.settings = lambda _project: q.QuestionSettings(voice_hours=None)
     idle = {"projects": [{"project": {"key": key, "name": "Billing"}, "unread": None, "rows": [{
         "kind": "session", "project": key, "session_id": "s-1", "turn_state": "idle",

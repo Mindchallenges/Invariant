@@ -1,7 +1,7 @@
 The app's plug-ins
 ==================
 
-Five features are built in, each a folder under ``oracle-app/src/plugins/`` and a line in
+Six features are built in, each a folder under ``oracle-app/src/plugins/`` and a line in
 ``registry.ts``, and each with a half in the engine. A plug-in taken out takes its tab, its
 screens and its address with it (:doc:`building`).
 
@@ -14,7 +14,8 @@ screens and its address with it (:doc:`building`).
        S["settings: Settings"] -- "/settings, /setting" --> OS["oracle/settings"]
        SG["signing"] -- "/signing" --> SO["oracle/signoffs"]
        H["the host's action sheet"] -- "/confirm, /act, /job" --> AR["oracle/actionroutes"]
-       N["no screen yet"] -. "/conversation" .-> OC["oracle/conversations"]
+       SE["sessions"] -- "/task" --> OT["oracle/tasks"]
+       SE -- "/conversation: read, sent to, answered" --> OC["oracle/conversations"]
 
 .. comp:: ``plugins/queues``
    :id: COMP_APP_QUEUES
@@ -89,21 +90,55 @@ screens and its address with it (:doc:`building`).
    **Never does:** word what is signed, or what follows; decide who may approve a passkey; ask for
    a passkey outside the tap.
 
+.. comp:: ``plugins/sessions``
+   :id: COMP_APP_SESSIONS
+   :part_of: SUB_ORACLE_APP
+   :uses: COMP_APP_SDK, COMP_ORACLE_TASKS, COMP_ORACLE_CONVERSATIONS
+
+   **Owns:** ``oracle-sessions``: the screens ``task`` (``?key=``) and ``conversation`` (``?of=``), with no tab
+   (:need:`DEC_ADR_045_I14`, :need:`DEC_ADR_045_I15`). ``use-cases/exchange.ts`` is one conversation as the Mac
+   has it: every read of it and everything sent to it on a screen goes through this one, one at a time, since each
+   read ends the turn of the one before; what nobody answered it looks for and never sends again.
+   ``use-cases/talking.ts`` is what the user reads, types, picks and sends there; ``allowing.ts`` one choice of a
+   permission, asked about and then given; ``telling.ts`` which way past which rule is told about one task.
+   ``handing.ts`` takes a sending from the task's screen to the conversation's. ``presence.ts`` is whether somebody looks at the
+   screen, once for all of it: whoever reads rests while nobody does, and after a minute lets go of every text
+   (:need:`DEC_ADR_029_D24`, :need:`DEC_ADR_029_D30`). As pure functions in
+   ``entities/``: ``said.ts`` reads an agent's reply into a tree, ``talk.ts`` joins what is new to what is there,
+   ``mine.ts`` says where what was sent stands and what became of it, ``answers.ts`` what is picked,
+   ``folding.ts`` what of the head and the foot is open, ``slash.ts`` which commands a slash lists, ``told.ts`` and ``task.ts``
+   what is told about a task. A task's steps go through the host's action sheet. Of the browser it wants two things more: whether the page is in view, its port ``Sight``, and what scrolls, ``Scroller``.
+   ``ui/reading.ts`` keeps the page where its reader is.
+
+   **Never does:** keep what was said; draw a reply as markup, or make a link of it; word what the agent is told, or
+   what stops a task; decide which ways or choices there are; send anything a second time by itself.
+
 What a use case of these hands its screens (``Looking``, ``Reading``, ``Asking``, ``Spots``,
 ``Answering``, ``Drawing``, ``Speaking``, ``Changing``, ``Listing``, ``Deciding``, ``KeyRing``, ``Making``,
-``Removing``, ``Newest``) names no pattern: it is the
+``Removing``, ``Newest``, ``Telling``, ``Talking``, ``Allowing``, ``Exchange``, ``Handing``) names no pattern: it is the
 state of one thing on the screen with what may be done to it, made in one place. What a
 plug-in wants of the browser beyond the host's is a port of its own, an Adapter's
-(``patterns.rst#gof.adapter``): the Library's ``Steps`` and ``Front``, and the questions' three.
+(``patterns.rst#gof.adapter``): the Library's ``Steps`` and ``Front``, the conversation's ``Sight``, and the questions' three. ``Scroller`` (``ui/reading.ts``) is an Adapter
+too, with two entries: the page itself, which a browser asks and moves in one way, and a box of its own on a Mac, in another.
 
-Not in the app yet: a task, its conversation, inspections, leftovers, adding a
+Of what else a conversation brings:
+
+- ``Presence`` is the subject of an Observer (``patterns.rst#gof.observer``): it says that nobody looks, that all texts are
+  to go, and that somebody is back, and does not know who listens.
+- ``Talk``, ``Mine``, ``Laid``, ``Picked``, ``Outgoing``, ``Open`` and a reply's ``Block`` are value objects
+  (``patterns.rst#domain.value-object``).
+- ``EdgeRoom`` (``ui/Edge.tsx``) names no pattern: it answers one question, how much of its room an edge leaves free.
+- ``Sends``, what a sender tells the exchange, names none: it is two functions that go with one call. Nor does ``Exchanges``: a function
+  that gives each conversation of a screen its one exchange.
+
+Not in the app yet: inspections, leftovers, adding a
 task, the week's budget, trusted devices and house rules. Their boards are approved
 (:doc:`/architecture/interfaces/oracle-app/index`), and today's page has them until then.
 
 On the project's map
 --------------------
 
-The five are plug-ins of ``docs/guidelines/ruleset.yaml`` (:need:`DEC_ADR_045_I4B`), each with
+The six are plug-ins of ``docs/guidelines/ruleset.yaml`` (:need:`DEC_ADR_045_I4B`), each with
 its folder here and its half in the engine, beside the command line's groups:
 
 .. list-table::
@@ -129,6 +164,9 @@ its folder here and its half in the engine, beside the command line's groups:
    * - ``oracle-signing``
      - ``signoffs``, ``signoffwords``, ``signerkeys``
      - ``signoffs``
+   * - ``oracle-sessions``
+     - ``tasks``, ``taskscreen``, ``taskwords``, ``taskcards``
+     - ``tasks``
 
 ``registry.ts`` is a composition root and one of the two presence registries; ``cli/main.py`` is
 the other of both. What a plug-in may import of the host is ``host.sdk.surface``: ``src/sdk``, the

@@ -7,6 +7,7 @@ import { Header } from "../ui/Header";
 import { BUILD } from "../ui/generated/build";
 import { HostProvider, type Installed, usePoll } from "../ui/host";
 import { ActionSheet } from "../ui/parts/ActionSheet";
+import { Calling } from "../ui/parts/Calling";
 import { compose } from "./compose";
 import type { TabPlace } from "./pages";
 
@@ -14,9 +15,9 @@ import type { TabPlace } from "./pages";
  * Hands the query on. Apart, because an exported page knows none, and Next.js
  * leaves out of it all that asks, up to the next Suspense.
  */
-function Query({ moved }: { moved: (query: string) => void }) {
+function Query({ path, moved }: { path: string; moved: (query: string) => void }) {
   const query = useSearchParams().toString();
-  useEffect(() => moved(query), [moved, query]);
+  useEffect(() => moved(query), [moved, path, query]);
   return null;
 }
 
@@ -53,9 +54,10 @@ export function Frame({ tabs, installed, children }: FrameProps) {
   return (
     <HostProvider value={app.host}>
       <Suspense fallback={null}>
-        <Query moved={app.moved} />
+        <Query path={here} moved={app.moved} />
       </Suspense>
       <Header tabs={drawn} state={usePoll(app.meta)} clock={app.host.clock} />
+      <Calling calls={app.calls} />
       <main>{children}</main>
       <ActionSheet />
     </HostProvider>

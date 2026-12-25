@@ -28,7 +28,7 @@ import re
 import shlex
 import textwrap
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from enum import Enum
 
 # -- what follows ----------------------------------------------------------------------
@@ -99,6 +99,8 @@ class Against(Enum):
     STALE = "stale"
     FAILED = "failed"
     OVERTURNED = "overturned"
+    #: A check of the engine's own that does not hold (ADR-044 I2).
+    UNMET = "unmet"
     RULES_UNREAD = "rules-unread"
     LIST_UNREAD = "list-unread"
     CHANGE_UNREAD = "change-unread"
@@ -120,6 +122,7 @@ _FOUND = {
     Against.STALE: "The work changed after it was inspected, so that inspection no longer counts.",
     Against.FAILED: "The inspection found that the rule does not hold.",
     Against.OVERTURNED: "You sent its finding back.",
+    Against.UNMET: "What this checkpoint asks for is missing or not in order.",
     Against.RULES_UNREAD: "The house rules cannot be read.",
     Against.LIST_UNREAD: "The list of known findings cannot be read.",
     Against.CHANGE_UNREAD: "The change cannot be compared with the main branch.",
@@ -139,11 +142,21 @@ class Place:
 
 
 @dataclass(frozen=True)
+class Plugin:
+    """The plug-in a case is about (a value), and which question it asks: the
+    user's approval of what it uses, or whether a build may leave it out."""
+
+    id: str
+    approve: bool = False
+    essential: bool = False
+
+
+@dataclass(frozen=True)
 class Stopped:
-    """One rule a gate failed on, as that gate says it (a value)."""
+    """One rule a gate failed on, or the gate itself, as that gate says it (a value)."""
 
     against: tuple[Against, ...]
-    #: The house rule, ``None`` where the gate itself could not judge.
+    #: The house rule, ``None`` where it is about the gate itself.
     rule: str | None = None
     places: tuple[Place, ...] = ()
     #: The files a standing pass names; none where no such pass would help.
@@ -156,6 +169,12 @@ class Stopped:
     fixes: tuple[str, ...] = ()
     #: It would stop the work just the same if the rule only warned.
     holds_at_warn: bool = False
+    #: Whether this comes back, where a gate has more than the one answer it declares.
+    returns: Returns | None = None
+    #: Everything it found is in a file, where a note can say it may stand.
+    markable: bool = False
+    #: The plug-in whose ruling settles all of it.
+    plugin: Plugin | None = None
 
 
 @dataclass(frozen=True)
@@ -170,11 +189,26 @@ class Refusal:
 
 @dataclass(frozen=True)
 class Step:
-    """The step that was refused (a value): what a text calls it, and the line
-    that pushes it through."""
+    """What was refused (a value): what a text calls it, the line that pushes it
+    through, or why there is none, and what that line leaves behind."""
 
     name: str
-    forced: str
+    forced: str | None = None
+    #: Why no line pushes it through.
+    closed: str = "This step cannot be pushed through."
+    #: One action and no step: a pass given before it lets the next one go.
+    action: bool = False
+    #: Where a step pushed through is kept, and what takes it back.
+    kept: str = ("With the run, on this Mac, with your reason and each checkpoint it passed, and "
+                 "named under Inspections once the work lands. The house rules do not show it.")
+    undo: str = "None. Only a new change repairs the work."
+    #: The project's own steps are due there, and a pushed one runs none.
+    skips_steps: bool = True
+
+
+#: One tool call, the end of a turn, or a run the command line asks about first.
+AN_ACTION = Step("this action", action=True, closed=(
+    "It stopped one action and no step, so there is none to push through."))
 
 
 @dataclass(frozen=True)
@@ -187,22 +221,11 @@ class Stopping:
 
 
 @dataclass(frozen=True)
-class Plugin:
-    """The plug-in a case is about (a value), and which question it asks: the
-    user's approval of what it uses, or whether a build may leave it out."""
-
-    id: str
-    approve: bool = False
-    essential: bool = False
-
-
-@dataclass(frozen=True)
 class Checkpoint:
-    """A check of the engine's own that may be lowered (a value). ``ruled`` is
-    whether going down needs the user's ruling."""
+    """The check of the engine's own a case is about (a value), and why it cannot
+    be made to warn, if it cannot. Going down always asks the user."""
 
     id: str
-    ruled: bool = True
     refusal: Refusal | None = None
 
 
@@ -216,7 +239,7 @@ class Case:
     stopped: Stopped
     returns: Returns
     says: tuple[str, ...] = ()
-    #: The rule's own title; empty where the check itself could not judge.
+    #: The rule's own title, or the check's where the case is about the check.
     title: str = ""
     user_owned: bool = False
     #: The rule is answered by an inspection, not by the engine.
@@ -238,8 +261,6 @@ class Case:
     stopping: tuple[Stopping, ...] = ()
     plugin: Plugin | None = None
     checkpoint: Checkpoint | None = None
-    #: The privacy check found something in a file, where a note can stand.
-    markable: bool = False
 
     @property
     def rule(self) -> str | None:
@@ -297,6 +318,7 @@ RETIRE = "invariant guidelines retire"
 APPROVE = "invariant guidelines plugins approve"
 ESSENTIAL = "invariant guidelines plugins essential"
 RULES_LOOSEN = "invariant rules loosen"
+SET = "invariant config set"
 _PRUNE = "invariant guidelines baseline --prune"
 _WHY = "--reason '<why>'"
 
@@ -334,6 +356,49 @@ def advance_to(state: str, *, landing: bool = False) -> Step:
     return Step("this landing" if landing else "this step", forced_line(state))
 
 
+_WITH_THE_TASK = ("With the task, on this Mac, with each checkpoint it passed, and named under "
+                  "Inspections once the work lands. The house rules do not show it.")
+_NO_REASON = f"{_WITH_THE_TASK} This step takes no reason, so none is kept."
+
+
+def task_moves_to(state: str) -> Step:
+    """A task's own step into ``state``, moved by hand."""
+    return Step("this step", f"invariant session transition {state} --force {_WHY}",
+                kept=_WITH_THE_TASK)
+
+
+#: A task's own steps that have a command each.
+REVIEWING = Step("this step", f"invariant session review --force {_WHY}", kept=_WITH_THE_TASK,
+                 skips_steps=False)
+MERGING = Step("this landing", "invariant session merge --force", kept=_NO_REASON)
+PUSHING = Step("this step", "invariant session push --force", kept=_NO_REASON, skips_steps=False)
+#: A step nothing pushes through: a copy made or taken away, a hand-over, a write.
+HELD = Step("this step")
+
+
+def item_moves_to(item: str, status: str) -> Step:
+    """A backlog item's move."""
+    return Step("this step", f"invariant item transition {item} {status} --force {_WHY}",
+                kept=("On the item in the backlog, with your reason. Which checkpoints it passed is "
+                      "not written down."),
+                undo="Move the item back.", skips_steps=False)
+
+
+def for_task(line: str, task: str) -> str:
+    """``line`` for the task ``task``, wherever it is typed. What comes after the
+    two strokes is no option, so the task's stands before them. A setting is
+    written in the folder it is typed in, and an item is no task's."""
+    if line.startswith(SET):
+        return f"cd <the task’s folder> && {line}"
+    if line.startswith("invariant item "):
+        return line
+    words = shlex.split(line)
+    if "--" not in words:
+        return f"{line} --id {shlex.quote(task)}"
+    at = words.index("--")
+    return shlex.join([*words[:at], "--id", task, *words[at:]])
+
+
 def _signature(case: Case) -> str:
     """What ends a line the user rules on: the signer asked, or, with nobody
     registered, the name typed at a terminal."""
@@ -366,22 +431,34 @@ def _pruned(case: Case, dead: Callable[[Place], bool]) -> list[str]:
     return [_PRUNE] if any(dead(entry) for entry in case.known) else []
 
 
+def _passed(case: Case) -> str:
+    """What a one-time pass names: the house rule, or the check itself."""
+    return case.rule or case.gates[0]
+
+
 def _once(case: Case) -> list[str]:
     if case.user_owned:
         return [f"{ONCE} {case.rule} {_signature(case)}"]
-    return [override_line(str(case.rule))]
+    return [override_line(_passed(case))]
+
+
+def _pass_for(case: Case, path: str, options: str) -> str:
+    """The line that gives ``path`` a standing pass. One that begins like an
+    option stands after the two strokes."""
+    if path.startswith("-"):
+        return f"{EXCEPT} {options} -- {case.rule} {_as_itself(path)}"
+    return f"{EXCEPT} {case.rule} {_as_itself(path)} {options}"
 
 
 def _line(case: Case) -> list[str]:
     marks = dict.fromkeys((place.path, place.fingerprint) for place in case.stopped.places)
-    typed = [f"{EXCEPT} {case.rule} {_as_itself(path)} --fingerprint {stamp} {_signature(case)}"
+    typed = [_pass_for(case, path, f"--fingerprint {stamp} {_signature(case)}")
              for path, stamp in marks]
     return typed + _pruned(case, lambda entry: (entry.path, entry.fingerprint) in marks)
 
 
 def _file(case: Case) -> list[str]:
-    typed = [f"{EXCEPT} {case.rule} {_as_itself(path)} {_signature(case)}"
-             for path in case.stopped.files]
+    typed = [_pass_for(case, path, _signature(case)) for path in case.stopped.files]
     return typed + _pruned(case, lambda entry: entry.path in case.stopped.files)
 
 
@@ -396,12 +473,7 @@ def _retire(case: Case) -> list[str]:
 
 def _check(case: Case) -> list[str]:
     assert case.checkpoint is not None  # its offer is open only then
-    setting = f"invariant config set enforcement.rules.{case.checkpoint.id} warn"
-    if not case.checkpoint.ruled:
-        return [setting]
-    if case.signers:
-        return [f"{setting} {_signature(case)}"]
-    return [f"{RULES_LOOSEN} {case.checkpoint.id} --to warn {_signature(case)}"]
+    return [f"{SET} enforcement.rules.{case.checkpoint.id} warn {_signature(case)}"]
 
 
 def _plugin(verb: str) -> Callable[[Case], list[str]]:
@@ -433,6 +505,12 @@ def _of_a_rule(offer: Asked) -> Asked:
 
 
 def _offer_once(case: Case) -> Answer:
+    if case.rule is None:
+        if case.checkpoint is None:
+            return False
+        if case.step is None or not case.step.action:
+            return "A checkpoint at a step cannot be let through on its own."
+        return _open_unless(case.override)
     if case.against(Against.UNREADABLE):
         return _UNREAD
     return _open_unless(case.override)
@@ -473,9 +551,9 @@ def _offer_check(case: Case) -> Answer:
 
 
 def _offer_force(case: Case) -> Answer:
-    if case.step is not None:
-        return True
-    return "No step waits for this, so there is none to push through."
+    if case.step is None:
+        return "No step waits for this, so there is none to push through."
+    return True if case.step.forced is not None else case.step.closed
 
 
 # -- the words of a way that depend on the case ------------------------------------------------
@@ -501,11 +579,6 @@ def _passes(case: Case) -> Who:
     return _ruler(case) if case.user_owned else Who("The agent may do it itself.")
 
 
-def _lowers(case: Case) -> Who:
-    free = case.checkpoint is not None and not case.checkpoint.ruled
-    return Who("The agent may change it, and the change shows it.") if free else _ruler(case)
-
-
 def _lowered_reach(case: Case) -> str:
     whole = "The whole project, every change from now on."
     if not case.lowers_map:
@@ -526,8 +599,27 @@ def _also_stopped(case: Case) -> str:
     return f"All of them. These stop the step now: {_listed(named)}."
 
 
+def _forced_reach(case: Case) -> str:
+    every = "Every checkpoint of this step, not only this one."
+    if case.step is None or not case.step.skips_steps:
+        return every
+    return f"{every} The project's own steps due there do not run at all."
+
+
+def _of_the_step_itself(word: str) -> Callable[[Case], str]:
+    return lambda case: str(getattr(case.step, word))
+
+
 def _listed(named: Sequence[str]) -> str:
     return named[0] if len(named) == 1 else f"{', '.join(named[:-1])} and {named[-1]}"
+
+
+def _lines_of(case: Case) -> int:
+    return len({(place.path, place.fingerprint) for place in case.stopped.places})
+
+
+def _files_of(case: Case) -> int:
+    return len(case.stopped.files)
 
 
 def _each_of(what: str, count: Callable[[Case], int]) -> Callable[[Case], str | None]:
@@ -542,7 +634,7 @@ def _file_note(case: Case) -> str | None:
     if case.judged and case.stopped.left:
         return ("If other files of this change fall under the rule, it is inspected again over "
                 "those.")
-    return _each_of("files", lambda c: len(c.stopped.files))(case)
+    return _each_of("files", _files_of)(case)
 
 
 # -- what follows each way -----------------------------------------------------------------------
@@ -605,12 +697,19 @@ class Route:
     does: str
     reach: Words
     skips: Words
-    recorded: str
+    recorded: Words
     who: Who | Callable[[Case], Who]
-    undo: str
+    undo: Words
     good: str
     cost: str
     offer: Asked
+    #: Its words in place of these where it lets one action past a check, and no change
+    #: past a rule: what it reaches is another thing (DEC_ADR_045_I13B).
+    of_an_action: Mapping[str, str] = field(default_factory=dict)
+    #: Its words in place of these where one pass each is taken for several, and of how many
+    #: a case makes it: never narrower than what its commands do (DEC_ADR_045_I13B).
+    of_several: Mapping[str, str] = field(default_factory=dict)
+    many: Callable[[Case], int] = lambda case: 1
     #: "Right when ...", on every way but the fix.
     when: str | None = None
     note: Words | None = None
@@ -648,13 +747,16 @@ ROUTES: tuple[Route, ...] = (
     Route(
         id="mark", title="Mark it as safe to write down",
         does="Adds a note beside the text that says it may be written down.",
-        reach="That line, or the block the note stands over.",
+        reach=("That line. Where the note stands on a line of its own, the rest of that block and "
+               "the whole of the next one."),
         skips="The privacy checkpoint, there only.",
         recorded="In the file, where every reader sees it.", who=Who("The agent does it."),
         undo="Take the note out.", good="It settles a false alarm where it stands.",
         cost="Real personal data marked this way goes into the history for good.",
         when="Right when the text only looks like personal data.",
-        offer=lambda case: case.markable,
+        note=("It is written as a comment, at the end of that line, or on a line of its own above "
+              "it."),
+        offer=lambda case: case.stopped.markable,
         typed=lambda case: ["invariant: allow-privacy"],
     ),
     Route(
@@ -673,8 +775,21 @@ ROUTES: tuple[Route, ...] = (
         cost=("The house rules do not show it. If the rule is wrong it stays wrong and stops the "
               "next change too."),
         when="Right when the rule is right and this one change has to go first.",
-        offer=_of_a_rule(_offer_once), typed=_once,
-        untyped=lambda case: withdraw_line(str(case.rule)),
+        offer=_offer_once, typed=_once,
+        untyped=lambda case: withdraw_line(_passed(case)),
+        of_an_action={
+            "does": "Lets one action past this checkpoint, once. The checkpoint stays as it is.",
+            "reach": ("The next action this checkpoint would stop, and no other. Every other "
+                      "checkpoint still holds."),
+            "skips": "What this checkpoint finds about that action.",
+            "recorded": ("With the task, on this Mac, with the reason, and named under Inspections "
+                         "once the work lands. The house rules do not show it."),
+            "undo": ("Until an action has used it, it can be taken back. What that action did is not "
+                     "undone with it."),
+            "good": "It is the smallest step: one action, and no checkpoint changes.",
+            "cost": ("If the checkpoint is wrong it stays wrong, and stops the next action too."),
+            "when": "Right when the checkpoint is right and this one action really is different.",
+        },
     ),
     Route(
         id="line", title="Give this line a standing pass",
@@ -685,8 +800,16 @@ ROUTES: tuple[Route, ...] = (
         good="The narrowest pass that stays on record where everyone reads the rules.",
         cost="The pass outlives its reason until somebody takes it out.",
         when="Right when the rule is right and this one line really is different.",
-        note=_each_of("lines", lambda case: len(
-            {(p.path, p.fingerprint) for p in case.stopped.places})),
+        note=_each_of("lines", _lines_of), many=_lines_of,
+        of_several={
+            "title": "Give each of these lines a standing pass",
+            "does": "The rule stops asking about each of these exact texts in its file.",
+            "reach": ("This rule and each of these texts in its own file, in every change from now "
+                      "on, wherever in that file it stands. If a text changes, the rule asks "
+                      "again."),
+            "skips": "These findings only.",
+            "when": "Right when the rule is right and these lines really are different.",
+        },
         offer=_of_a_rule(_offer_line), typed=_line, follows=_of_a_pass,
     ),
     Route(
@@ -699,6 +822,14 @@ ROUTES: tuple[Route, ...] = (
         good="It says openly that the rule does not fit this file.",
         cost="It also hides mistakes nobody has made yet.",
         when="Right when the rule does not fit what this file is for.", note=_file_note,
+        many=_files_of,
+        of_several={
+            "title": "Give each of these files a standing pass",
+            "does": "The rule stops asking about each of these files.",
+            "reach": "This rule, each of these files whole, in every change from now on.",
+            "good": "It says openly that the rule does not fit these files.",
+            "when": "Right when the rule does not fit what these files are for.",
+        },
         offer=_of_a_rule(_offer_file), typed=_file, follows=_of_a_pass,
     ),
     Route(
@@ -735,7 +866,7 @@ ROUTES: tuple[Route, ...] = (
         reach="The whole project, every change from now on.", skips=_NOTHING_HELD,
         recorded=("In the project's configuration, with your name, the date and your reason. It "
                   "lands with this change."),
-        who=_lowers, undo="Raise the checkpoint again in a later change, with no signature.",
+        who=_ruler, undo="Raise the checkpoint again in a later change, with no signature.",
         good="It fits a project the checkpoint was not made for.",
         cost="Every task after this one works without the checkpoint.",
         when="Right when the checkpoint does not fit this project at all.",
@@ -779,6 +910,8 @@ ROUTES: tuple[Route, ...] = (
         good="It answers the question the rule asks, and is no way round it.",
         cost="The plug-in can no longer be sold apart.",
         when="Right when the product makes no sense without it.",
+        note=("The other tests that take a plug-in out run again after it, since the house rules "
+              "changed."),
         offer=lambda case: case.plugin is not None and case.plugin.essential,
         typed=_plugin(ESSENTIAL),
         follows=_always(Follows(False, (
@@ -787,17 +920,13 @@ ROUTES: tuple[Route, ...] = (
     Route(
         id="force", title="Pass every checkpoint, this once",
         does="Takes this one step past every checkpoint that stops it.",
-        reach=("Every checkpoint of this step, not only this one. The project's own steps due "
-               "there do not run at all."),
-        skips=_also_stopped,
-        recorded=("With the run, on this Mac, with your reason and each checkpoint it passed, and "
-                  "named under Inspections once the work lands. The house rules do not show it."),
-        who=_AT_MAC, undo="None. Only a new change repairs the work.",
+        reach=_forced_reach, skips=_also_stopped, recorded=_of_the_step_itself("kept"),
+        who=_AT_MAC, undo=_of_the_step_itself("undo"),
         good="It always works, even when a checkpoint is itself broken.",
         cost="It lets through what you were not asked about too.",
         when="Right when a checkpoint is itself broken and the work cannot wait.",
         offer=_offer_force,
-        typed=lambda case: [case.step.forced] if case.step is not None else [],
+        typed=lambda case: [str(case.step.forced)] if case.step is not None else [],
         follows=_of_the_step,
     ),
 )
@@ -1031,13 +1160,17 @@ def _said(words: Words | None, case: Case) -> str | None:
 
 
 def _offered(route: Route, case: Case) -> Offer:
+    if case.rule is None and route.of_an_action:
+        route = replace(route, **route.of_an_action)
+    if route.many(case) > 1:
+        route = replace(route, **route.of_several)
     who = route.who(case) if callable(route.who) else route.who
     return Offer(
         id=route.id, title=route.title, when=route.when, recommended=route.recommended,
         does=route.does, follows=None if route.follows is None else route.follows(case),
         reach=str(_said(route.reach, case)), skips=str(_said(route.skips, case)),
-        recorded=route.recorded, who=who.says, asks=who.asks, at_mac=who.at_mac,
-        undo=route.undo, good=route.good, cost=route.cost,
+        recorded=str(_said(route.recorded, case)), who=who.says, asks=who.asks,
+        at_mac=who.at_mac, undo=str(_said(route.undo, case)), good=route.good, cost=route.cost,
         note=_said(route.note, case), command="\n".join(route.typed(case)) or None,
         undo_command=route.untyped(case),
         how=case.stopped.fixes if route.recommended else (),
@@ -1060,6 +1193,13 @@ def choices(case: Case) -> Choices:
     if case.rule is not None:
         withheld.append(_TOO_FAR_FOR_A_RULE)
     return Choices(case, case.returns.follows, tuple(offers), tuple(withheld))
+
+
+def of_one(offer: Mapping) -> dict:
+    """``offer`` in the words for one file or line: a request asks for one, whichever of
+    several the case has."""
+    way = route(offer["id"])
+    return {**offer, **{key: getattr(way, key) for key in way.of_several}}
 
 
 # -- another way asked for -------------------------------------------------------------------------------
@@ -1119,7 +1259,7 @@ def _head(found: Mapping) -> list[str]:
     case = found["case"]
     where = case["step"] or "the work"
     if case["rule"] is None:
-        told = [f"{', '.join(case['gates'])} stops {where}."]
+        told = [f"“{case['title'] or ''}” ({', '.join(case['gates'])}) stops {where}."]
     else:
         whose = "yours" if case["owner"] == "user" else "the project's"
         told = [f"“{case['title'] or ''}” ({case['rule']}) stops {where}. The rule is {whose}."]
@@ -1130,7 +1270,8 @@ def _head(found: Mapping) -> list[str]:
 
 def _typed(ways: Sequence[Mapping]) -> list[str]:
     """What to type for one way, over every rule that shares it."""
-    typed = [line for way in ways for line in (way["command"] or "").splitlines()]
+    typed = list(dict.fromkeys(
+        line for way in ways for line in (way["command"] or "").splitlines()))
     who = ways[0]["who"].rstrip(".")
     if len(typed) == 1:
         return [f"      {who}: {typed[0]}"]
@@ -1197,4 +1338,21 @@ def drawn(many: Iterable[Mapping]) -> list[str]:
         told.append("  Not offered:")
         for closed in group[0]["withheld"]:
             told += _filled(f"{closed['title']}: {closed['why']}", "    ")
+    return told
+
+
+def denied(many: Iterable[Choices]) -> list[str]:
+    """The ways past what a hook refused, two lines each: a host caps what a denial
+    may say (ADR-044 D6). The fix lines are not repeated: they stand in the verdict
+    before it."""
+    told: list[str] = []
+    for found in many:
+        told += _filled(f"“{found.case.title}”. If it is let through: {found.follows.says}", "")
+        for offer in found.offers:
+            if offer.recommended:
+                continue
+            told.append(" ".join(part for part in (
+                f"  - {offer.title}. {offer.when}", offer.note) if part))
+            typed = (offer.command or "").splitlines()[:1]
+            told += [f"      {offer.who.rstrip('.')}: {line}" for line in typed]
     return told

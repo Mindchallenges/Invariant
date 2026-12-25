@@ -10,12 +10,14 @@ from __future__ import annotations
 import os
 import re
 import subprocess
-from collections.abc import Iterator, Sequence
+import threading
+from collections import OrderedDict
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, TypeVar
 
 #: Whether the git calls made in this context must take no optional lock.
 _NO_OPTIONAL_LOCKS: ContextVar[bool] = ContextVar("git_no_optional_locks", default=False)
@@ -409,6 +411,60 @@ def file_at(cwd: Path, rev: str, path: str) -> str | None:
     return out
 
 
+#: A commit named by its whole id. Any other name can move to another commit.
+_WHOLE_ID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
+#: How many answers about commits are kept, how many bytes of files among them, and how
+#: long one of these may be. The page and the watcher run for days.
+_KEPT_ANSWERS = 4096
+_KEPT_IN_ALL = 64 * 1024 * 1024
+_KEPT_BYTES = 1024 * 1024
+_answers: OrderedDict[tuple[str, str, str, str], bool | bytes] = OrderedDict()
+#: The page and the watcher ask from several threads.
+_keeping = threading.Lock()
+_kept_bytes = 0
+_Answer = TypeVar("_Answer", bool, bytes)
+
+
+def forget() -> None:
+    """Let go of every answer that is kept. For tests that count what git is asked."""
+    global _kept_bytes
+    with _keeping:
+        _answers.clear()
+        _kept_bytes = 0
+
+
+def _size(said: bool | bytes | None) -> int:
+    return len(said) if isinstance(said, bytes) else 0
+
+
+def _held(
+    what: str, cwd: Path, rev: str, path: str, ask: Callable[[], _Answer | None]
+) -> _Answer | None:
+    """``ask``'s answer about what ``rev`` holds, asked once where that cannot change.
+
+    What a commit holds is the same for ever, so a definite answer about one named by
+    its whole id is kept: the checks of a landing ask of the same few hundred files,
+    rule by rule (BUG_212). ``None`` is git unable to say, which a fetch may mend, and
+    is never kept. The oldest go when there are too many.
+    """
+    if not _WHOLE_ID.fullmatch(rev):
+        return ask()
+    global _kept_bytes
+    key = (what, os.path.abspath(cwd), rev, path)
+    with _keeping:
+        kept = _answers.get(key)
+    if kept is not None:
+        return kept     # type: ignore[return-value]
+    said = ask()
+    if said is not None and (isinstance(said, bool) or len(said) <= _KEPT_BYTES):
+        with _keeping:
+            _kept_bytes += _size(said) - _size(_answers.get(key))
+            _answers[key] = said
+            while len(_answers) > _KEPT_ANSWERS or _kept_bytes > _KEPT_IN_ALL:
+                _kept_bytes -= _size(_answers.popitem(last=False)[1])
+    return said
+
+
 def _is_revision(cwd: Path, rev: str) -> bool:
     """Whether ``rev`` names a commit here. A name opening with ``-`` never
     reaches git, where it would be read as an option."""
@@ -440,6 +496,10 @@ def exists_at(cwd: Path, rev: str, path: str) -> bool | None:
     read the second as unanswered. A directory is not a file. The path is
     read literally, never as a pathspec glob, from the top of the tree.
     """
+    return _held("exists", cwd, rev, path, lambda: _asked_exists(cwd, rev, path))
+
+
+def _asked_exists(cwd: Path, rev: str, path: str) -> bool | None:
     if not path or not _is_revision(cwd, rev):
         return None
     code, out = _run_bytes(
@@ -473,6 +533,10 @@ def blob_at(cwd: Path, rev: str, path: str) -> bytes | None:
     :func:`file_at` strips and decodes, which a comparison of two revisions
     tolerates and a reduction to executable text should not have to.
     """
+    return _held("blob", cwd, rev, path, lambda: _asked_blob(cwd, rev, path))
+
+
+def _asked_blob(cwd: Path, rev: str, path: str) -> bytes | None:
     if not path or not _is_revision(cwd, rev):
         return None
     code, out = _run_bytes(["show", f"{rev}:{path}"], cwd)

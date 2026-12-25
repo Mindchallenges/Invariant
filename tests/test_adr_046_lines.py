@@ -4,12 +4,14 @@ project whose tasks run side by side is true, and nobody is told that nothing el
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 from test_oracle_lines import RUNS, front, ids, sheet, stops
 from test_oracle_reads import BILLING, entry, lost, offer, row, signal, start, state
 from test_oracle_reads import Machine as Recorded
 
-from invariant.oracle import linescreens, questions, todaycards
+from invariant.oracle import linescreens, questions, taskcards
 
 FILED = signal("waiting", "filed")
 
@@ -43,7 +45,9 @@ def test_one_task_alone_in_a_batch_holds_no_other():
     assert sheet(ONE_ASKS, "Q1").means[-1] == MEANWHILE
     assert screen(ONE_ASKS).asked.endswith(f"one thing. {MEANWHILE}")
     assert still(ONE_ASKS) == f"Only this task stands still until you answer. {MEANWHILE}"
-    assert todaycards._still(ONE_ASKS.read().project(BILLING), row()) == MEANWHILE
+    asks = batch(RUNS, [start()], [row(signals=[signal("waiting", "input")])]).read()
+    [own] = taskcards.cards(asks, SimpleNamespace(declared=lambda _gate: None), ())
+    assert own.still == MEANWHILE
     [card] = front(batch(RUNS, [start(lost=lost("spent"))], [row(alive=False)],
                          offered=[offer("renew"), offer("pause")])).waits
     assert card.kind == "lost" and card.still is None

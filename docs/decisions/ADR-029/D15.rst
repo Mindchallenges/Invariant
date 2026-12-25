@@ -350,6 +350,7 @@ from the design of record.
      send off for that window's process, with its line in the composer's
      place ("Send from here works for Terminal windows only.", "Claude is not
      running in this window."); a new process starts afresh.
+     *Amended 2026-12-25 by* :need:`DEC_ADR_045_I15B`: ``no_claude`` lapses with newer word of the window.
    - **The typist's lock** is taken after the quiet wait, not before, and
      held for the fresh scan, the typing and the half second after it, as D6
      says; a minute of waiting for quiet under it would hold the chain's

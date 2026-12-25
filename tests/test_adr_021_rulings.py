@@ -782,7 +782,8 @@ class TestTheHook:
                                        "    coverage.meets_floor: 'off'\n" + ADD_RULING))
         assert judged.blocks
         assert "coverage.meets_floor" in judged.verdict.message
-        assert any("invariant rules loosen" in fix for fix in judged.verdict.fixes)
+        assert ("invariant config set enforcement.rules.coverage.meets_floor <value> --to <signer>"
+                in judged.verdict.fixes)
 
     def test_a_write_adding_a_ruling_is_refused(self, lowered):
         path = manifest_path(lowered)

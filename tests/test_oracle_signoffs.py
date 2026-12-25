@@ -32,7 +32,7 @@ from webauthn_fake import RP_ID, Authenticator, b64url
 
 from invariant.cli import main as cli
 from invariant.cli import setting_wiring, signer_removal, signoff_wiring
-from invariant.core import home
+from invariant.core import home, routes
 from invariant.core.errors import StateError
 from invariant.core.plainwords import plain
 from invariant.core.signing import Assertion, Part, unb64url
@@ -179,6 +179,14 @@ COMMANDS = {
                          {"New words": "“Letters are kept” and “Sums are round”",
                           "More to look at": "“Letters are kept”"}),
     "guidelines adopt": ({"added": {"rules": ["a", "b", "c"]}, "asked": {}}, {"House rules": "3 new"}),
+    "guidelines adopt, its layers filled": (
+        {"added": {"rules": ["a"], "layers": True},
+         "asked": {"layer": ["entities=core/**", "entities=kern/**", "adapters=io/**"]}},
+        {"House rules": "1 new", "The layers": (
+            "a map of them, filled: entities with core/** and kern/**, adapters with io/**")}),
+    "guidelines adopt, its layers empty": (
+        {"added": {"rules": ["a"], "layers": True}, "asked": {}},
+        {"The layers": "a map of them, to be filled"}),
     "config set": (CHANGE, {"Setting": "Commands", "Until now": "none", "From now on": "one"}),
     "queue add": ({"model": "large", "brief": "Round the sums. Then more."},
                   {"Task": "Round the sums", "Model": "Large"}),
@@ -199,6 +207,7 @@ class TestEachCommand:
     @pytest.mark.parametrize("command", COMMANDS)
     def test_it_has_its_words_and_its_table(self, desk, command):
         payload, wanted = COMMANDS[command]
+        command, _, _case = command.partition(", ")
         desk.machine = billing(
             entries=[entry("Q1", "BUG_1"), entry("Q2", "IDEA_2"), entry("Q3", "BUG_9")],
             rows=[row("s1")])
@@ -303,7 +312,7 @@ class TestTheOtherWays:
                     "title", "does", "reach", "skips", "recorded", "undo", "good", "cost", "note",
                     "recommended", "at_mac"))
             assert way.line == (
-                signoffwords.placed(same["command"], None) if way.at_mac else None)
+                signoffwords.placed(same["command"], None, routes.for_task) if way.at_mac else None)
         assert [(w.title, w.why) for w in found.others.withheld] == [
             (typeset(w["title"]), typeset(w["why"])) for w in given["withheld"]]
 

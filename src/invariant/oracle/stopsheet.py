@@ -12,14 +12,26 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
 from datetime import datetime, timezone
+from functools import partial
 
+from . import slots
 from .contract.lines import StopSheet
 from .contract.shared import Action, Detail, Opens
+from .contract.tasks import Step
 from .linehalts import comes
 from .linewords import headed, many, named
-from .reads import OPEN, Reads, Subject
+from .reads import OPEN, Reads, Session, Subject, session_stop
 from .reads import Project as Machine
-from .stopkinds import AGAIN, FAILED, Case, Kind, cause_of, judged_stops, never_for
+from .stopkinds import (
+    AGAIN,
+    FAILED,
+    Case,
+    Kind,
+    cause_of,
+    judged_stops,
+    never_for,
+    opened,
+)
 
 #: What an action is called on a stop. One that means more on one kind than on
 #: another is named again in :data:`_WORDS_ON`.
@@ -72,25 +84,41 @@ def _argument(case: Case, kind: Kind, action: str) -> str | None:
     return (task.id or task.item) if task is not None else None
 
 
+#: What opens a conversation in an app that has no screen for one.
+_TALK_TODAY = partial(slots.conversation, ())
+
+
 def _today(action: str, words: str, screen: str, key: str | None) -> Action:
     query = {"key": key} if key is not None else {}
     return Action(action, words, None, Opens("today", screen, query), None)
 
 
-def _shown(case: Case) -> Iterable[Action]:
-    """What only opens something: a page of today's that can already show it."""
+def _task(project: Machine, session: Session) -> Opens:
+    """The screen of the task a session is of."""
+    return Opens("screen", "task", {"key": session_stop(project.key, session.id)})
+
+
+def _shown(case: Case, tasks: bool, talk: Callable[[str], Opens]) -> Iterable[Action]:
+    """What only opens something: the task's own screen, or a page of today's that can
+    already show it."""
     session, task = case.session, case.task
+    if opened(case, tasks) == "task":
+        yield Action("session", "Open the task", None, Opens("screen", "task", {"key": case.key}),
+                     None)
     if session is not None and session.window == OPEN:
-        yield _today("conversation", "Open the conversation", "conversation", session.key)
-    elif session is not None:
+        yield Action("conversation", "Open the conversation", None, talk(session.key), None)
+    elif session is not None and not tasks:
         yield _today("session", "Open the task", "detail", session.key)
     idle = case.project.idle
     if idle is not None and idle.window:
         words = ("Show the conversations" if (case.project.windows or 1) > 1
                  else "Show the conversation")
         holder = case.project.session(idle.session)
-        yield (_today("windows", words, "detail", holder.key) if holder is not None
-               else _today("windows", words, "leftovers", None))
+        if holder is not None and tasks:
+            yield Action("windows", words, None, _task(case.project, holder), None)
+        else:
+            yield (_today("windows", words, "detail", holder.key) if holder is not None
+                   else _today("windows", words, "leftovers", None))
     if task is not None and task.landing is not None:
         failed = task.state == FAILED
         yield _today("why" if failed else "changed",
@@ -127,9 +155,13 @@ def _fold_means(cases: Sequence[Case], kind: Kind) -> tuple[str, ...]:
 
 
 def sheet(reads: Reads, key: str,
-          added: Callable[[Subject], Iterable[Action]]) -> StopSheet | None:
+          added: Callable[[Subject], Iterable[Action]], *,
+          tasks: bool = False,
+          talk: Callable[[str], Opens] = _TALK_TODAY) -> StopSheet | None:
     """The stop ``key`` names, whole; ``None`` when no line has it any more.
-    ``added`` is what the other features put on it."""
+    ``added`` is what the other features put on it, and ``tasks`` says that a task has
+    a screen of its own, which then comes first. ``talk`` is what opens a conversation, by
+    its key."""
     project = reads.project(key.rpartition("|stop:")[0])
     if project is None:
         return None
@@ -140,8 +172,8 @@ def sheet(reads: Reads, key: str,
     cases = [c for c, _ in found]
     actions = [*offered(case, kind, fold)]
     if not fold:
-        actions += [*_shown(case), *added(case.subject)]
-    known = {action: n for n, action in enumerate(kind.actions)}
+        actions += [*_shown(case, tasks, talk), *added(case.subject)]
+    known = {action: n for n, action in enumerate(kind.actions)} | ({"session": -1} if tasks else {})
     own = {*_WORDS, "conversation", "session", "windows", "why", "changed"}
     actions = sorted((a for a in actions if a.id in known or a.id not in own),
                      key=lambda a: known.get(a.id, len(known)))
@@ -149,7 +181,43 @@ def sheet(reads: Reads, key: str,
         key if fold else case.key, kind.id, project.key, project.name, project.tint,  # type: ignore[arg-type]
         many(len(cases), "task") if fold else case.title, headed(kind.says(case)) + ".",
         _fold_means(cases, kind) if fold else kind.means(case), tuple(actions),
-        () if fold else _facts(case), _technical(cases))
+        () if fold else _facts(case), _technical(cases),
+        "sheet" if fold else opened(case, tasks))
+
+
+#: What each of the chain's actions does to a task, on its own screen. One that means more
+#: on one kind of stop is said again in :data:`_SAYS_ON`.
+_SAYS = {
+    "pause": "It goes on, and nothing else starts in {project} until you resume it.",
+    "resume": "The tasks of {project} start again when their turn comes, and this one goes on.",
+    "renew": "The Mac tries three times more to open its conversation, where it stopped.",
+    "yield": "Its conversation closes, and it waits on the line for its turn once more.",
+    "done": "It counts as finished, and you say why in a sentence.",
+    "close": "The agent ends, and its place on the Mac closes.",
+}
+_SAYS_ON = {
+    ("reopening", "pause"): "Its conversation stays closed, and nothing starts in {project} until "
+                            "you resume it.",
+}
+
+
+def steps(session: Session, reads: Reads) -> Iterable[Step]:
+    """What the lines add to the screen of the task ``session`` works on: what the chain
+    allows on it now, and where it stands."""
+    project = reads.project(session.project)
+    found = next(((case, kind) for case, kind in judged_stops(project, reads.usage, reads.at)
+                  if case.session is not None and case.session.id == session.id),
+                 None) if project is not None else None
+    if project is None or found is None:
+        return
+    case, kind = found
+    for action in offered(case, kind, fold=False):
+        says = _SAYS_ON.get((kind.id, action.id)) or _SAYS.get(action.id)
+        if says is not None:
+            yield Step(action.words, says.format(project=project.name), action)
+    yield Step("Show it on the line", f"Where it stands on {project.name}’s line.",
+               Action("line", "Show it on the line", None,
+                      Opens("screen", "project", {"project": project.key}), None))
 
 
 def _facts(case: Case) -> tuple[Detail, ...]:

@@ -472,7 +472,7 @@
     },
     "Stop": {
       "additionalProperties": false,
-      "description": "One task on a line, or several alike as one.\n\n``key`` names the task and never its state, so it stays through a move and the task's own end; nobody takes it apart. ``count`` is 1, or how many tasks it folds. ``says`` is how it stands.",
+      "description": "One task on a line, or several alike as one.\n\n``key`` names the task and never its state, so it stays through a move and the task's own end; nobody takes it apart. ``count`` is 1, or how many tasks it folds. ``says`` is how it stands. ``opens`` is ``task`` for one that has a conversation, whose screen ``/task`` answers for under the same key.",
       "properties": {
         "count": {
           "type": "integer"
@@ -497,6 +497,13 @@
           ],
           "type": "string"
         },
+        "opens": {
+          "enum": [
+            "sheet",
+            "task"
+          ],
+          "type": "string"
+        },
         "says": {
           "type": "string"
         },
@@ -509,13 +516,14 @@
         "kind",
         "count",
         "title",
-        "says"
+        "says",
+        "opens"
       ],
       "type": "object"
     },
     "StopSheet": {
       "additionalProperties": false,
-      "description": "One stop, tapped: how it stands, what that means and what happens if nothing is done, then what may be done, the first of it as the main button.",
+      "description": "One stop, tapped: how it stands, what that means and what happens if nothing is done, then what may be done, the first of it as the main button.\n\n``opens`` turns ``task`` when it gets its conversation while the sheet is open.",
       "properties": {
         "actions": {
           "items": {
@@ -558,6 +566,13 @@
         "name": {
           "type": "string"
         },
+        "opens": {
+          "enum": [
+            "sheet",
+            "task"
+          ],
+          "type": "string"
+        },
         "project": {
           "type": "string"
         },
@@ -588,7 +603,8 @@
         "means",
         "actions",
         "facts",
-        "technical"
+        "technical",
+        "opens"
       ],
       "type": "object"
     },

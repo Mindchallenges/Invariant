@@ -39,6 +39,9 @@
    nothing injected (every builder but the CLI's item commands: the sweep,
    the queue, the oracle) it commits nothing and takes no lock.
 
+   ``ways_past`` (:need:`DEC_ADR_044_I2`): the ways past what refused an item's move or a write to it,
+   for the CLI to print; only a move has a line that pushes it through.
+
 **A new item's number** (:need:`DEC_ADR_046_D11`). ``new`` takes it from ``core/numbers`` once
 the fields, the title and the links have been checked, and before it takes the items lock. It does so
 whoever built the domain, so the sweep, the follow-up of an overturned verdict and ``item new`` count

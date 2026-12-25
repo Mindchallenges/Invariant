@@ -29,7 +29,7 @@ passkeys may answer. How the pieces play together when one is removed is
    **Owns:** what is asked, in plain words, from the signed plan. One table by what a ruling does and one
    by the plan's command, each entry with the card's words, the title and the rows of "What you sign". A
    command neither table knows has no rows, so the app shows the exact lines opened; so has whatever
-   nobody can name. The engine's ways are mapped to the contract's here, the one asked for left out.
+   nobody can name. The ways it offers beside the one asked for are made by ``oracle/waywords``, which it is lent.
 
    **Never does:** name what is asked from the ways beside the plan; read a fact out of a printed line; put
    an id into a sentence.

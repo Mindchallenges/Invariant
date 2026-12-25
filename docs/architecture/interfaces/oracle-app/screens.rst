@@ -21,11 +21,17 @@ own projects; this page uses made-up ones ("Billing", "Website"). What a project
    stateDiagram-v2
        [*] --> Lines
        Lines --> Stop: tap a stop, or a card's button
+       Lines --> Task: tap a stop that has a conversation
+       Stop --> Task: Open the task
        Lines --> Project: tap a line's name
        Project --> Stop: tap a stop
+       Project --> Task: tap a stop that has a conversation
        Project --> Settings: Settings
        Stop --> Question: Open the question
-       Stop --> Today: Open the conversation, See what changed
+       Stop --> Conversation: Open the conversation
+       Task --> Conversation: Open the conversation
+       Conversation --> Task: back
+       Stop --> Today: See what changed
        Lines --> Library: the header
        Library --> Page: a hit, a book, or something new
        Page --> Draft: Show the draft
@@ -105,6 +111,9 @@ and where to do it.
 Board 3 · A stop, tapped
 ------------------------
 
+A stop that has a conversation opens its task's screen instead (:doc:`task`). Where a task gets one while its sheet is
+open, the sheet offers "Open the task" as its main button (*design reading*).
+
 A sheet: the project in its colour, the title (24 px), Close; how it stands in bold; what that means and what
 happens if the user does nothing; then its actions, the first as the main button; its model and who signed it,
 where it has one; Technical details. The sentences and the actions, first to last:
@@ -127,13 +136,16 @@ where it has one; Technical details. The sentences and the actions, first to las
      - "It is under way in its own conversation on the Mac. The next task starts by itself when it is done."
      - Open the conversation; Pause after this task; Put it back on the line; It is done already
    * - Your call
-     - what the task asks, and "Nothing else starts in Billing until it goes on."
-     - Open the question, or the conversation
+     - what the task asks, and "Nothing else starts in Billing until it goes on.", or, where the task alone calls, "before it is done." It is so for whatever its task calls with: an answer or
+       a sign-off that is waited for, finished work, tests that fail, a refused step, free documents, a lost folder
+     - Open the question, or the conversation; where the task alone calls also Pause after this task, Put it back on the line,
+       It is done already
    * - Reopening
      - "Its conversation closed before the work was done. It reopens by itself, where it left off."
      - Pause, to keep it closed
    * - Closed for good
-     - what happened and what brings it back, or where to act on the Mac
+     - what happened and what brings it back, or where to act on the Mac. In a paused project "It reopens once you resume the project."; where
+       nobody can tell whether it is closed, that is said, and "If it is closed, it reopens once you resume the project."
      - Try to reopen it, or Resume; Put it back on the line; It is done already
    * - Quiet
      - "Nothing has happened in this conversation for 10 days. While it is open, the project's next task does
@@ -166,8 +178,8 @@ details. "It is done already" asks why, in one sentence kept with the task. Afte
 Mac. You can close this, it goes on by itself.", then what became of it, a sentence for each action ("It is off the
 line."), or why not.
 
-What has no screen in the app yet opens today's page at the right place: the conversation, the task, the open
-conversations, a landing.
+What has no screen in the app yet opens today's page at the right place: the open conversations, a landing. An
+app built without a task's screen opens the sheet for every stop.
 
 Board 5 · Settings
 ------------------
@@ -298,6 +310,6 @@ The second round
 ----------------
 
 Boards 19 to 31 were drawn and approved after these (ADR-045 :ref:`ruling 36 <adr-045-ruling-36>`), each on a page of its own:
-:doc:`sign-off`, which is built, :doc:`task`, :doc:`conversation`, :doc:`inspections`, :doc:`leftovers`, :doc:`new-task`, :doc:`budget`,
+:doc:`sign-off`, :doc:`task` and :doc:`conversation`, which are built, :doc:`inspections`, :doc:`leftovers`, :doc:`new-task`, :doc:`budget`,
 :doc:`parallel-tracks`, :doc:`trusted-devices`, :doc:`house-rules` and :doc:`be-careful`. "Add a task", "New conversation" and
 "Parallel tracks" on a project's screen are drawn once what they open is built.

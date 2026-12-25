@@ -1,21 +1,8 @@
+import type { MarkName } from "../../../sdk/entities";
 import type { Stop } from "./contract";
 
-/** The marks there are. Each has a shape of its own, so that none is told by its colour alone. */
-export type Mark =
-  | "disc"
-  | "diamond"
-  | "hub"
-  | "hub-dimmed"
-  | "call"
-  | "ring"
-  | "ring-dashed"
-  | "ring-dotted"
-  | "ring-still"
-  | "square"
-  | "count";
-
 export interface Look {
-  readonly mark: Mark;
+  readonly mark: MarkName;
   /** Its title is bold: it is under way, or the user is needed. */
   readonly strong: boolean;
   /** The colour of the line that says how it stands. */
@@ -24,7 +11,7 @@ export interface Look {
   readonly current: boolean;
 }
 
-const look = (mark: Mark, more: Partial<Look> = {}): Look => ({ mark, strong: false, tone: "dim", current: false, ...more });
+const look = (mark: MarkName, more: Partial<Look> = {}): Look => ({ mark, strong: false, tone: "dim", current: false, ...more });
 
 /**
  * How each kind of stop looks (oracle-app/line.rst, "A stop"). The one place

@@ -21,7 +21,7 @@ import re
 import pytest
 import test_oracle_scan
 
-from invariant.oracle import panel
+from invariant.oracle import alerts, panel
 from invariant.oracle.home import oracle_home
 from invariant.oracle.index import ProjectIndex
 from invariant.oracle.recommend import assess
@@ -1500,6 +1500,238 @@ class TestAnswer:
         assert panel.WORDS["cant_read_prompt"] == "Can't read this prompt here — use the Mac."
         assert panel.WORDS["talk_why_answered"] == (
             "Claude is no longer waiting on that question.")
+
+
+def _ask(*texts, opens=True):
+    return {("K", "w"): [{"text": text, "opens": f"/app/question/?id={n}" if opens else None}
+                         for n, text in enumerate(texts, start=1)]}
+
+
+FILED = sig("waiting", "filed", alert=False)
+HOW, COLOUR = "How large should it be?", "In which colour?"
+
+
+class TestFiledQuestions:
+    """BUG_236: a question an agent filed has its way to it on its session's card and
+    on its session's screen, every one of them, or says where to answer."""
+
+    def _view(self, asked, *signals, prompts=None, sending=True):
+        row = session("w", hosts=[host(SESSION_HOST)], signals=signals or [FILED])
+        return panel.view(doc(row), asked=asked, talking=True, sending=sending, prompts=prompts)
+
+    def _card(self, *args, **more):
+        return cards(self._view(*args, **more), "needs")[0]
+
+    def test_one_question_is_said_and_opens(self):
+        view = self._view(_ask(HOW))
+        card = cards(view, "needs")[0]
+        assert card["note"] == HOW and card["tap"] is False
+        assert card["links"] == [{"text": "Answer…", "href": "/app/question/?id=1"}]
+        detail = view["details"]["K|w"]
+        assert detail["going_on"] == [f"Claude asked you: {HOW}"]
+        assert detail["step"] == {
+            "name": "Answer its question", "sentence": "Opens it whole in the new app.",
+            "button": None, "copy": None, "links": card["links"]}
+
+    def test_several_are_numbered_as_their_buttons_are(self):
+        card = self._card(_ask("How large?", "Which colour?"))
+        assert card["note"] == "1. How large? 2. Which colour?"
+        assert [link["text"] for link in card["links"]] == ["Answer 1…", "Answer 2…"]
+
+    def test_past_three_the_card_counts_the_rest_and_the_screen_has_every_one(self):
+        view = self._view(_ask("A?", "B?", "C?", "D?", "E?"))
+        card = cards(view, "needs")[0]
+        assert card["note"] == "1. A? 2. B? 3. C? And 2 more, under Details."
+        assert len(card["links"]) == 3
+        detail = view["details"]["K|w"]
+        assert detail["going_on"] == ["Claude asked you 5 questions. 1. A? 2. B? 3. C? 4. D? 5. E?"]
+        assert detail["step"]["name"] == "Answer its questions"
+        assert [(link["text"], link["href"][-1]) for link in detail["step"]["links"]] == [
+            (f"Answer {n}…", str(n)) for n in range(1, 6)]
+
+    def test_without_the_apps_screen_no_button_leads_nowhere_and_it_says_where(self):
+        view = self._view(_ask("How large?", opens=False))
+        card = cards(view, "needs")[0]
+        assert card["links"] == [] and card["tap"] is True
+        assert card["note"] == "How large? Answer it in its own window on the Mac."
+        detail = view["details"]["K|w"]
+        assert detail["step"] is None
+        assert detail["going_on"] == [
+            "Claude asked you: How large? Answer it in its own window on the Mac."]
+
+    def test_where_the_questions_cannot_be_read_it_says_where_too(self):
+        view = self._view(None)
+        assert cards(view, "needs")[0]["note"] == "Answer it in its own window on the Mac."
+        detail = view["details"]["K|w"]
+        assert detail["step"] is None and detail["going_on"] == [
+            "Claude asked you a question. Answer it in its own window on the Mac."]
+
+    @pytest.mark.parametrize(("asked", "said", "names"), [
+        ((HOW,), HOW, ["Answer…"]),
+        ((HOW, COLOUR), f"1. {HOW} 2. {COLOUR}", ["Answer 1…", "Answer 2…"])])
+    def test_beside_a_prompt_in_its_window_both_are_said_and_no_two_buttons_share_a_name(
+            self, asked, said, names):
+        card = self._card(_ask(*asked), sig("waiting", "permission"), FILED,
+                          prompts={"K|w": {"text": "rm -r build", "unreadable": False}})
+        assert card["note"] == f"{said} Its window waits for your answer too: rm -r build"
+        assert [link["text"] for link in card["links"]] == names
+        assert card["answer"] == {"text": "Conversation"}
+
+    def test_beside_a_prompt_the_page_cannot_answer_it_says_where_that_is_answered(self):
+        card = self._card(_ask(HOW), sig("waiting", "permission"), FILED, sending=False,
+                          prompts={"K|w": {"text": "rm -r build", "unreadable": False}})
+        assert card["answer"] is None and card["note"] == (
+            f"{HOW} Its window waits for your answer too: rm -r build "
+            "Answer it in its own window on the Mac.")
+
+    def test_beside_its_next_message_both_are_said(self):
+        card = self._card(_ask(HOW), sig("waiting", "input"), FILED)
+        assert card["note"] == f"{HOW} Claude is waiting for your next message."
+        assert (card["links"][0]["text"], card["reply"]["text"]) == ("Answer…", "Reply…")
+
+    def test_its_screen_says_what_is_asked_whatever_else_there_is_to_say(self):
+        view = self._view(_ask(HOW), sig("waiting", "permission"), sig("gate_blocked"),
+                          sig("error", "degraded"), FILED)
+        detail = view["details"]["K|w"]
+        assert detail["going_on"][0] == f"Claude asked you: {HOW}"
+        assert len(detail["going_on"]) == 3 and detail["step"]["links"]
+
+    def test_one_that_was_answered_since_the_scan_is_gone(self):
+        """The questions are read with the page, the scan a moment before it."""
+        view = self._view({})
+        assert view["summary"]["needs"] == 0
+        assert "Claude asked" not in json.dumps(view["details"])
+
+    @pytest.mark.parametrize("lost", [False, True])
+    def test_a_session_whose_window_is_gone_had_no_other_step_for_this_one_to_hide(
+            self, tmp_path, lost):
+        """Through the real scan and recommender: a question comes before all else, so
+        the way to resume was words and never a step. The words are still there."""
+        manifest = test_oracle_scan.make_project(tmp_path, "Billing")
+        key = str(manifest.state_root)
+        test_oracle_scan.put_session(
+            manifest, id="s-1", name="round-the-sums", state="working",
+            worktree=str(manifest.root), host_session_id="w-1", hosts=["w-1"])
+        test_oracle_scan.put_attention(manifest, "w-1", pid=999999, turn="ended")
+        cache = ScanCache(probe=test_oracle_scan.FakeProbe(), asked=lambda: {(key, "s-1"): 1})
+        jobs = {(key, "s-1"): {"why": "no_hand", "line": "its window is gone", "since_epoch": 1}}
+        document = assess(scan_all(ProjectIndex(oracle_home()), cache=cache), NOW,
+                          lost=jobs if lost else None)
+        row = document["projects"][0]["rows"][0]
+        assert row["recommendation"]["kind"] == "info"
+        assert panel._step(row, "Billing", True) is None
+        view = panel.view(document, acting=True, asked={(key, "s-1"): _ask(HOW)[("K", "w")]})
+        (card,) = cards(view, "needs")
+        detail = view["details"][card["row"]]
+        assert detail["step"]["links"] == card["links"] != []
+        assert detail["going_on"][0] == f"Claude asked you: {HOW}"
+        assert any("window closed" in said for said in detail["going_on"][1:])
+        assert card["note"].startswith(HOW)
+        if lost:
+            assert card["note"].endswith("On the Mac, resume the session in a new window.")
+
+    def test_a_session_that_asked_nothing_has_neither(self):
+        view = self._view({}, sig("waiting", "input"))
+        assert cards(view, "needs")[0]["links"] == []
+        assert view["details"]["K|w"]["step"] is None
+
+
+HTTP = {"available": False, "why": "http"}
+
+
+class TestAlertsThatReachNobody:
+    """BUG_237: while no paired device gets alerts the page says so; as a problem
+    where one lost them, and in one quiet row where the user may have wanted it."""
+
+    AT = iso(NOW - 7200)
+
+    def _view(self, *found, push=None):
+        return panel.view(doc(), alerts=[alerts.Standing(*one) for one in found], push=push)
+
+    def _row(self, *found, push=None):
+        view = self._view(*found, push=push)
+        assert view["summary"]["problems"] == 0
+        (row,) = view["information"]["rows"]
+        assert (row["title"], row["opens"]) == ("Alerts", "settings")
+        return row["line"]
+
+    @pytest.mark.parametrize("found", [
+        (), (("iPhone", alerts.ON),), (("iPhone", alerts.LOST, AT), ("iPad", alerts.ON))])
+    def test_where_one_gets_them_nothing_is_said(self, found):
+        view = self._view(*found)
+        assert view["information"] is None and view["groups"] == []
+
+    def test_lost_ones_are_a_problem_with_the_way_to_turn_them_on(self):
+        view = self._view(("iPhone", alerts.LOST, self.AT), ("iPad", alerts.OFF, self.AT))
+        assert view["information"] is None and view["summary"]["problems"] == 1
+        (card,) = cards(view, "problems")
+        assert card["title"] == "Alerts reach no device" and card["age"] == "2 h"
+        assert card["note"] == (
+            "Lost on iPhone. Open this page there and turn them on again in Settings.")
+        assert card["links"] == [{"text": "Settings", "opens": "settings"}]
+        detail = view["details"][card["row"]]
+        assert "If you do nothing" in detail["lead"]
+        assert detail["step"]["name"] == "Turn alerts on again"
+        assert detail["step"]["links"] == card["links"] and detail["step"]["copy"] is None
+        assert detail["recent"] == [{"text": "Alerts ended on iPhone", "at": NOW - 7200}]
+
+    def test_every_device_that_lost_them_is_named(self):
+        view = self._view(("iPhone", alerts.LOST, self.AT), ("iPad", alerts.LOST, None),
+                          ("Laptop", alerts.LOST, self.AT))
+        (card,) = cards(view, "problems")
+        assert card["note"].startswith("Lost on iPhone, iPad and Laptop.")
+
+    def test_no_choice_of_the_users_is_called_a_problem(self):
+        assert self._row(("iPhone", alerts.OFF, self.AT)) == "You turned them off on every device."
+        assert self._row(("iPhone", alerts.NEVER), ("iPad", alerts.OFF, self.AT)) == (
+            "No device gets them. Turn them on in Settings.")
+        assert self._row(("iPhone", alerts.FAILING, self.AT, "503")) == (
+            "The last one did not arrive on iPhone.")
+
+    def test_it_says_that_the_user_turned_them_off_only_where_that_is_known(self):
+        """One whose browser is paired anew was turned off by nobody."""
+        assert self._row(("iPhone", alerts.MOVED_ON, self.AT)) == (
+            "No device gets them. Turn them on in Settings.")
+        assert self._row(("iPhone", alerts.OFF, self.AT), ("Phone", alerts.MOVED_ON, self.AT)) == (
+            "No device gets them. Turn them on in Settings.")
+
+    def test_where_the_mac_cannot_offer_them_it_says_why_and_sends_nobody_to_settings(self):
+        assert self._row(("iPhone", alerts.NEVER), push=HTTP) == (
+            "No device gets them. They need the page over HTTPS, which the Mac is not serving yet.")
+        view = self._view(("iPhone", alerts.LOST, self.AT), push=HTTP)
+        (card,) = cards(view, "problems")
+        assert card["links"] == [] and view["details"][card["row"]]["step"] is None
+
+    @pytest.mark.parametrize(("why", "reason", "act"), [
+        ("http", "push_needs_https", "To see why, run on the Mac: invariant oracle status."),
+        ("extra", "push_no_extra", "To see why, run on the Mac: invariant doctor."),
+        ("read", "push_unreadable", "To see why, run on the Mac: invariant doctor.")])
+    def test_then_the_card_and_its_screen_say_where_to_act_and_that_is_the_mac(
+            self, why, reason, act):
+        view = self._view(("iPhone", alerts.LOST, self.AT), push={"available": False, "why": why})
+        (card,) = cards(view, "problems")
+        assert card["note"] == f"Lost on iPhone. {panel.WORDS[reason]} {act}"
+        assert view["details"][card["row"]]["going_on"] == [
+            "The service that brings alerts to iPhone ended them.", panel.WORDS[reason], act]
+
+    def test_where_it_is_done_on_the_device_its_screen_says_that(self):
+        view = self._view(("iPhone", alerts.LOST, self.AT))
+        assert view["details"][panel.ALERTS_ROW]["going_on"][-1] == (
+            "Nothing on the Mac can turn them on again: that is done on the device.")
+
+    def test_the_command_is_the_one_the_pages_own_warning_names(self):
+        assert panel.WORDS["insecure"].endswith(panel.WORDS["see_status"])
+
+    @pytest.mark.parametrize(("push", "ends"), [
+        ({"available": True, "key": "K", "on": False, "error": None}, "Turn them on again below."),
+        (HTTP, "They need the page over HTTPS, which the Mac is not serving yet.")])
+    def test_settings_on_the_device_that_lost_them_begins_with_that(self, push, ends):
+        lost = panel.view(doc(), push={**push, "lost": True})["settings"]["intro"]
+        assert lost == ("This device stopped getting alerts. If you do nothing, what asks for you "
+                        f"shows here only when you open this page. {ends}")
+        for other in ({**push, "lost": False}, push, None):
+            assert panel.view(doc(), push=other)["settings"]["intro"] == (
+                panel.WORDS["settings_intro"])
 
 
 class TestThePermissionSheet:

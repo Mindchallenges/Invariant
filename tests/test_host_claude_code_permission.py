@@ -212,8 +212,8 @@ class TestTheOpenCalls:
         found = calls_of(you("go"), line, tmp_path=tmp_path)
         assert isinstance(found, Unreadable)
 
-    def test_a_transcript_that_cannot_be_opened_has_none(self, tmp_path):
-        assert talk.open_calls(tmp_path / "missing.jsonl") == ()
+    def test_a_transcript_that_cannot_be_opened_says_nothing_about_them(self, tmp_path):
+        assert isinstance(talk.open_calls(tmp_path / "missing.jsonl"), Unreadable)
 
 
 class TestThePrompt:
@@ -339,11 +339,30 @@ class TestPending:
         assert reader(home, tab).pending(Window()).kind == "question"
         assert tab.reads == 0
 
-    def test_no_open_call_or_claudes_input_box_is_nothing(self, home):
+    @pytest.mark.parametrize("records", [
+        [you("go")], [you("go"), call()], [you("go"), call(), result()],
+        [you("go"), call("Task", {"prompt": "x"}), call(ident="s", isSidechain=True)]])
+    def test_claudes_input_box_and_no_prompt_is_that_nothing_is_asked(self, home, records):
+        transcript(home, records)
+        tab = Tab(BOX)
+        assert reader(home, tab).pending(Window()) is None and tab.reads == 1
+
+    @pytest.mark.parametrize("records", [
+        [you("go")], [you("go"), call(), result()],
+        [you("go"), call(ident="s", isSidechain=True)],
+        [you("go"), call("Task", {"prompt": "x"}), call(ident="s", isSidechain=True)]])
+    def test_a_prompt_that_is_not_the_windows_own_is_unreadable(self, home, records):
+        """A subagent asks in the same tab, and the agent is held until it is answered."""
+        transcript(home, records)
+        assert isinstance(reader(home, Tab(bash_screen())).pending(Window()), Unreadable)
+
+    def test_where_nobody_could_look_it_never_says_that_nothing_is_asked(self, home):
+        assert isinstance(reader(home, Tab(BOX)).pending(Window()), Unreadable), "no transcript"
         transcript(home, [you("go")])
-        assert reader(home, Tab(bash_screen())).pending(Window()) is None
-        transcript(home, [you("go"), call()])
-        assert reader(home, Tab(BOX)).pending(Window()) is None
+        for shown in (("no_tab", ""), ("no_claude", ""), "a menu of its own\n",
+                      f"{RULE}\n❯ 1. Yes\n  2. No\n{RULE}\n"):
+            assert isinstance(reader(home, Tab(shown)).pending(Window()), Unreadable), shown
+        assert isinstance(reader(home, Tab(BOX)).pending(Window(tty=None)), Unreadable)
 
     @pytest.mark.parametrize("shown", [("no_tab", ""), ("failed", ""), "a menu of its own\n"])
     def test_a_tab_it_cannot_read_is_unreadable(self, home, shown):

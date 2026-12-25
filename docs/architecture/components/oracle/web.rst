@@ -26,6 +26,10 @@
    overturn key where the page may act, and ``/api/confirm``'s ``note``
    handed on with an overturn's key (:need:`DEC_ADR_040_I4`)
 
+   What each session has asked its user, and how the paired devices stand with alerts, read with
+   every state and handed to the panel; a read that fails costs its own part of the page alone
+   (:need:`DEC_ADR_045_B236`, :need:`DEC_ADR_027_B237`)
+
    The app beside this page (:need:`DEC_ADR_045_D2`, :need:`DEC_ADR_045_I4`):
    ``/app/`` and ``/api/v1`` are answered by ``oracle/appapi``, which is called
    only once the ``Host`` and the token have been checked here. It speaks HTTP/1.1

@@ -47,6 +47,9 @@ in the host adapter, at the delivery surface, and never inside
 ``core.rules.evaluate`` — a rule is a question about the world, and asking it must
 not change the world.
 
+One check takes no grant: ``config.rulings_by_user``, which keeps an agent from writing the user's
+word. The command refuses it (:need:`DEC_ADR_044_I2`).
+
 Spending one appends to ``overrides`` with the rule, the reason and the surface
 that spent it, so the compliance record shows a gate passed deliberately rather
 than a gate that quietly did not fire. An unspent grant prints in

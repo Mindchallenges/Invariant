@@ -82,8 +82,8 @@ class Signoffs:
     desk: SignDesk
     keys: SignerKeys
     reads: Callable[[], Reads]
-    #: Gives the engine's sentences the app's marks.
-    typeset: words.Typeset
+    #: The engine's ways and sentences as the app has them.
+    wording: words.WayMaker
     #: How a command is told a project, by the identity a plan has of it.
     named: Callable[[str], str | None]
 
@@ -116,7 +116,7 @@ class Signoffs:
         return "ended" if request.expires < int(now) else "open"
 
     def _set(self, said: str) -> str:
-        return words.in_the_apps_marks(self.typeset, said)
+        return self.wording.said(said)
 
     def _whole(self, request: SigningRequest, call: Call) -> contract.Signoff:
         plan, now = request.plan, call.clock()
@@ -137,15 +137,15 @@ class Signoffs:
                 f"request ends in {words.left(request.expires - now)} if you do not."),
             since=float(request.when), ends=float(request.expires),
             does=self._set(what.does),
-            follows=words.follows(way["follows"], self.typeset) if way is not None else None,
+            follows=self.wording.follows(way["follows"]) if way is not None else None,
             recorded=self._set(way["recorded"]) if way is not None else None,
-            more=words.more(way, self.typeset),
+            more=words.more(way, self.wording),
             who=(f"An agent working in {name} asks you to sign this as {request.who}." if name
                  else f"An agent asks you to sign this as {request.who}."),
             reason=words.reason_of(payload),
             warning=self._set(payload["warning"]) if payload.get("warning") else None, signs=signs,
             lines=tuple(str(line) for line in plan.get("shown") or ()), signing=signing, ask=ask,
-            others=words.others(request, it.session, self.typeset) if state == "open" else None,
+            others=words.others(request, it.session, self.wording) if state == "open" else None,
             said=self._said(request, state, what, signs),
             technical=tuple(Detail(called, str(value)) for called, value in (
                 ("Request", request.id), ("Command", plan.get("command")),
@@ -214,7 +214,8 @@ class Signoffs:
         return words.Asking(
             str(plan.get("command") or ""), plan.get("payload") or {}, request.who, way,
             tuple(one for part in parts if (one := words.project_name(part))), task,
-            lambda: tuple(map(self.named, parts or [str(plan.get("project") or "")])))
+            lambda: tuple(map(self.named, parts or [str(plan.get("project") or "")])),
+            for_task=self.wording.for_task)
 
     # -- the answers ----------------------------------------------------------------------
 
@@ -298,7 +299,7 @@ def _known(reads: Reads, name: str | None) -> Project | None:
 
 def feature(desk: SignDesk, book: KeyBook, runs: SignedRuns,
             refuse: Callable[[str, Any], bool], command: Sequence[str],
-            reads: Callable[[], Reads], typeset: words.Typeset,
+            reads: Callable[[], Reads], wording: words.WayMaker,
             named: Callable[[str], str | None]) -> Signoffs:
     """The feature put together from what the composition root lends it."""
-    return Signoffs(desk, SignerKeys(desk, book, runs, refuse, command), reads, typeset, named)
+    return Signoffs(desk, SignerKeys(desk, book, runs, refuse, command), reads, wording, named)

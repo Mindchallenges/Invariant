@@ -1,0 +1,19 @@
+.left {
+  background: var(--color-panel);
+  border-radius: var(--radius-card);
+  display: grid;
+  font-size: var(--type-row-most);
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  line-height: 1.5;
+  max-width: var(--page-width);
+  padding: var(--gap-wide);
+}
+
+.text {
+  border-left: medium solid var(--color-edge);
+  margin: 0;
+  overflow-wrap: anywhere;
+  padding-left: var(--gap);
+  white-space: pre-line;
+}

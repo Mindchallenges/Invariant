@@ -163,7 +163,7 @@ describe("the ways through", () => {
   it("have the line to copy in place of the button where one is only at the Mac", () => {
     draw({ instead: () => <p>Not from here.</p> });
     const row = within(rowOf("Pass every checkpoint, this once"));
-    expect(row.getByText("invariant pipeline advance").tagName).toBe("CODE");
+    expect(row.getByText((_, one) => one?.tagName === "CODE" && one.textContent === "invariant pipeline advance")).toBeTruthy();
     expect(row.getAllByRole("button", { hidden: true }).map((one) => one.textContent)).toEqual(["Copy the line"]);
     expect([row.queryByRole("textbox", { hidden: true }), row.queryByText("Not from here.")]).toEqual([null, null]);
   });

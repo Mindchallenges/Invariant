@@ -29,6 +29,17 @@ line before it, no device and no command (nothing was run from the page):
 ``cli/host_close``'s words) and ``closed`` whether the tmux session was ended
 after it.
 
+Each subscription to alerts that ends has a line too (:need:`DEC_ADR_027_B237`), from
+whichever process saw it end. It names the device and holds no endpoint and no key:
+
+.. code:: json
+
+   {"at": "<iso>", "event": "alerts-ended", "device": "<8 hex>", "device_name": "<--name>",
+    "why": "gone", "status": 410, "left": 0}
+
+``why`` is ``gone``, ``off``, ``revoked``, ``moved`` or ``full``, ``status`` the push service's
+answer where it gave one, and ``left`` how many the device still has.
+
 +----------------------------------+-------------------------------------+
 | Property                         | Why                                 |
 +==================================+=====================================+

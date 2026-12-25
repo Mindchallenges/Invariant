@@ -1,8 +1,21 @@
 /*
  * Written by scripts/generate.mjs, never by hand. Made from, each with its SHA-256:
- * oracle-app/contract/shared.schema.json 26f4b242ea50e2eb44f3dc228fb0a2e0f93034f03d31f0fae2455875ded64873
+ * oracle-app/contract/shared.schema.json 811788df56120b993c969c887360ad37b04330ddc73a5717384a8d63c6401da1
  * oracle-app/scripts/lib/schema.mjs 1455ef915bd3c2d00dd95be15cbdfbf9e3dcb3a8cf91e7f4c7c24cd0ee86f8a8
  */
+/**
+ * One thing that may be done, as a button.
+ *
+ * ``confirm`` is the key to ask about before it runs, ``opens`` what it only shows; exactly one of them is set. ``note`` names a field that must be filled first, or null.
+ */
+export type Action = {
+  readonly confirm: string | null;
+  readonly id: string;
+  readonly note: string | null;
+  readonly opens: Opens | null;
+  readonly words: string;
+};
+
 /**
  * A change that was begun, and how it stands.
  *
@@ -33,6 +46,17 @@ export type Follows = {
   readonly adds: string | null;
   readonly permanent: boolean;
   readonly says: string;
+};
+
+/**
+ * What a tap shows: a screen of the app, a screen of today's page, or a stop.
+ *
+ * ``to`` is the screen's name, or the stop's key; ``query`` is what the screen is told beside it.
+ */
+export type Opens = {
+  readonly kind: "screen" | "today" | "stop";
+  readonly query: Readonly<Record<string, string>>;
+  readonly to: string;
 };
 
 /**

@@ -26,7 +26,9 @@ One page per module of ``cli/``, or per family of modules that change together.
    session-patch
    session-parts
    ask
+   alerts-wired
    queue
    config
    speech-install
    signing-wired
+   tasks-wired

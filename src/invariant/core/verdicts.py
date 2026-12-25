@@ -1658,7 +1658,7 @@ class Overturn:
                     f"guidelines verdicts overturn <session> {rule} --note '<why>'; then {rework}"
                     f"it again")
         return (f"{rework}the changed work again: invariant guidelines verdict {rule} "
-                f"--status pass (refused while the change is still what was overturned; a fail "
+                f"--status pass --note '<why>' --cite <path> <first> <last> (refused while the change is still what was overturned; a fail "
                 f"does not clear the overturn)")
 
 

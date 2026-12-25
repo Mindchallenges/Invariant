@@ -126,7 +126,7 @@ class Machine:
             "usage": {"hold": None, "weekly": None, "why": None, "age": None, **(usage or {})},
             "projects": {s["key"]: s for s in states if s["key"] not in (unread or {})}}
 
-    def reader(self) -> Reader:
+    def reader(self, **more) -> Reader:
         def document():
             self.reads += 1
             return self.document
@@ -137,10 +137,10 @@ class Machine:
 
         return Reader(document, lambda document: self.chains, ended=lambda key: self.ends,
                       titles=titles, landings=lambda document: self.landings,
-                      loosened=lambda: self.loosened, clock=lambda: self.at)
+                      loosened=lambda: self.loosened, clock=lambda: self.at, **more)
 
-    def read(self):
-        return self.reader().read()
+    def read(self, **more):
+        return self.reader(**more).read()
 
     def project(self):
         (found,) = self.read().projects
@@ -271,16 +271,20 @@ class TestASession:
         ([signal("waiting", "question")], "question"),
         ([signal("waiting", "input")], "input"),
         ([signal("stuck", "reported"), signal("waiting", "filed")], "filed"),
-        ([signal("stuck", "reported")], "report"),
         ([signal("stuck", "background")], None), ([signal("your_turn")], None), ([], None)])
     def test_what_it_asks_of_the_user(self, signals, asks):
         assert self.one(signals=signals).asks == asks
+
+    @pytest.mark.parametrize("turn, asks", [
+        ("idle", "report"), ("background", "report"), ("busy", None)])
+    def test_that_it_does_not_get_on_is_asked_until_its_agent_is_at_work_again(self, turn, asks):
+        assert self.one(turn=turn, signals=[signal("stuck", "reported")]).asks == asks
 
     def test_since_when_and_what_it_reported(self):
         waits = self.one(signals=[signal("waiting", "permission")],
                          waiting={"kind": "permission", "since": iso(NOW - HOUR)})
         assert waits.asks_since == NOW - HOUR
-        said = self.one(signals=[signal("stuck", "reported")],
+        said = self.one(turn="idle", signals=[signal("stuck", "reported")],
                         report={"outcome": "blocked", "note": "No key.", "at": iso(NOW - DAY)})
         assert (said.note, said.asks_since) == ("No key.", NOW - DAY)
         assert self.one().note is None is self.one().asks_since

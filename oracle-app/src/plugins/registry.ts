@@ -5,6 +5,7 @@ import type { Plugin } from "../sdk";
 import documents from "./documents";
 import questions from "./questions";
 import queues from "./queues";
+import sessions from "./sessions";
 import settings from "./settings";
 import signing from "./signing";
 
@@ -14,4 +15,5 @@ export const registry: Readonly<Record<string, Plugin>> = {
   "oracle-settings": settings,
   "oracle-questions": questions,
   "oracle-signing": signing,
+  "oracle-sessions": sessions,
 };

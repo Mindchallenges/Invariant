@@ -1,0 +1,7 @@
+.warn {
+  color: var(--color-warn);
+}
+
+.bad {
+  color: var(--color-bad);
+}

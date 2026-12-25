@@ -75,4 +75,5 @@ def test_the_host_has_them_as_a_file_with_no_route():
     assert shared.FEATURE in FEATURES
     shown = document(shared.FEATURE)
     assert (shown["x-owner"], shown["x-routes"]) == (None, [])
-    assert set(shown["$defs"]) == {"Follows", "Way", "Withheld", "Ways", *MOVED}
+    assert set(shown["$defs"]) == {
+        "Follows", "Way", "Withheld", "Ways", "Action", "Opens", *MOVED}

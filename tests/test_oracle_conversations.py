@@ -19,9 +19,10 @@ from urllib.parse import urlencode
 
 import pytest
 from app_words import in_the_source_of, old_words
-from test_oracle_reads import BILLING, NOW, billing, entry, row, signal, start, window
+from test_oracle_reads import BILLING, NOW, billing, entry, row, start, window
 from test_oracle_talk import HUE, TOPPINGS, Asked, RecordedLook, World, _host, _iso
 from test_oracle_talk_permission import LOCAL, Prompt
+from test_oracle_talk_permission import Choice as PromptChoice
 
 from invariant.oracle import conversations, talk, talkwords
 from invariant.oracle.contract import sessions as contract
@@ -36,6 +37,21 @@ ADDRESS = "100.101.102.103"
 ORIGIN = f"http://{ADDRESS}:7341"
 HOST = "h-s1"
 OF = f"{BILLING}|s1"
+#: Of one the line follows.
+CLOSED = "This conversation is closed. It reopens by itself."
+UNTOLD = "It cannot be told whether this conversation is still open. Look on the Mac."
+#: What each yes says of what it is about, since the line need not be all of it.
+SHOWN = ("What is asked stands here as far as the Mac shows it: a long line may be cut, and of a file "
+         "only its name stands here, not what is written into it.")
+#: Why nothing can be written, for each reason ADR-029 has.
+WHY_NOT = {
+    talk.WHY_GONE: "Nothing can be sent to it any more.",
+    talk.WHY_NO_TAB: "You can read here, but not write: Oracle does not reach the place where this "
+                     "conversation is open. Write to the agent there.",
+    talk.WHY_NO_CLAUDE: "You can read here, but not write: no agent would read it.",
+    talk.WHY_UNREADABLE: "Oracle cannot read all of this conversation, so nothing is sent to it "
+                         "from here. Write to the agent on the Mac.",
+}
 
 
 @dataclass(frozen=True)
@@ -221,6 +237,8 @@ class TestAConversation:
         ({"turn": "ended"}, True, False), ({"turn": "running", "waiting": "permission"}, True, False)])
     def test_a_step_is_under_way_only_while_it_is(self, make, host, open_, going):
         mac = make(**host)
+        if "waiting" in host:       # one nobody finds any more was answered, and it goes on
+            prompting(mac)
         mac.talk.conversations[HOST] = Talked((Said("tool", "Ran ls", "k0"),
                                                Said("tool", "Ran npm test", "k1", open=open_)))
         (turn,) = mac.read()["turns"]
@@ -242,7 +260,9 @@ class TestAConversation:
         assert found["turns"][0]["text"] == "newest"
         assert found["unread"] == "What is further back cannot be read here. Use the Mac."
         assert found["may"]["write"] is False
-        assert found["may"]["why_not"] == "This conversation cannot be read here. Use the Mac."
+        assert found["may"]["why_not"] == (
+            "Oracle cannot read all of this conversation, so nothing is sent to it from here. Write "
+            "to the agent on the Mac.")
 
     def test_a_read_that_raises_shows_nothing_and_no_error(self, mac):
         mac.talk.conversations = None
@@ -368,6 +388,8 @@ class TestFurtherBack:
         assert mac.get("/earlier", before="k") == (409, talkwords.MOVED)
         mac.row["hosts"][0]["alive"] = False
         assert mac.get("/earlier", before="k") == (409, "This conversation is closed.")
+        mac.row["hosts"][0]["alive"] = None
+        assert mac.get("/earlier", before="k") == (409, UNTOLD)
 
     def test_a_role_nobody_knows_ends_it(self, mac):
         mac.talk.conversations[HOST] = said(("user", "a"), ("oracle", "b"), ("assistant", "c"))
@@ -382,23 +404,20 @@ class TestWhatMayBeDone:
     def test_an_agent_that_waits_for_a_reply(self, mac):
         mac.talk.listed = (("/clear", "Start the conversation anew"),)
         found = mac.read()
-        assert found["says"] == ("The agent waits for your reply. Nothing more happens here until "
-                                 "you write.")
+        assert (found["says"], found["short"], found["tone"]) == (
+            "No calls for you here. The agent has ended its turn and goes on when you write to it.",
+            "Idle", "plain")
         assert found["may"] == {"write": True, "stop": False, "answer": False, "why_not": None,
                                 "hint": "Message the agent"}
         assert found["commands"] == [{"command": "/clear", "does": "Start the conversation anew"}]
 
     def test_one_that_is_busy(self, make):
         found = make(turn="running").read()
-        assert found["says"].startswith("No calls for you here. The agent is busy; ")
+        assert (found["says"], found["short"], found["tone"]) == (
+            ("No calls for you here. The agent is under way; what you write is sent when it is "
+             "done with this turn."), "Under way", "plain")
         assert found["may"]["stop"] and found["may"]["write"]
         assert found["may"]["hint"] == "Message the agent, for when it is done"
-
-    def test_one_whose_question_was_filed(self, make):
-        mac = make(turn="running")
-        mac.row["signals"] = [signal("waiting", "filed")]
-        assert mac.read()["says"] == ("The agent has asked you a question. It goes on once you "
-                                      "have answered it.")
 
     @pytest.mark.parametrize("why, change", [
         (talk.WHY_GONE, lambda mac: mac.row["hosts"][0].update(alive=False)),
@@ -414,14 +433,14 @@ class TestWhatMayBeDone:
         found = mac.read()
         assert found["may"]["write"] is mac.old()["offered"]["send"] is False
         assert mac.old()["offered"]["why"] == why
-        assert found["may"]["why_not"] == talkwords.WHY_NOT[why] and found["commands"] == []
+        assert found["may"]["why_not"] == WHY_NOT[why] and found["commands"] == []
         assert found["turn"] is None
 
     def test_a_closed_one_shows_nothing_of_what_was_said(self, mac):
         mac.talk.conversations[HOST] = said(("user", "secret"))
         mac.row["hosts"][0]["alive"] = False
         found = mac.read()
-        assert found["turns"] == [] and found["says"] == "This conversation is closed."
+        assert found["turns"] == [] and found["says"] == CLOSED
         assert mac.talk.asked == []
 
     def test_a_question(self, make):
@@ -444,16 +463,19 @@ class TestWhatMayBeDone:
         assert found["says"].startswith("The agent waits for your yes or no.")
         asks = found["asks"]
         assert (asks["kind"], asks["says"], asks["line"]) == (
-            "permission", "The agent wants to use the terminal", "npm install date-tools")
+            "permission", "The agent asks to use the terminal", "npm install date-tools")
+        assert asks["short"] == "Your call: it asks to use the terminal"
         assert [(c["number"], c["says"], c["more"]) for c in asks["choices"]] == [
             (1, "Yes, this once", None),
-            (2, "Yes, and do not ask again for this", "python3 *"),
-            (3, "Yes, until this conversation closes", "Yes, and switch to auto mode"),
+            (2, "Yes, and do not ask again for this", "It adds the rule “python3 *”."),
+            (3, "Yes, until this conversation closes",
+             "In its own words: “Yes, and switch to auto mode”."),
             (4, "No", None)]
 
     def test_a_prompt_of_a_host_that_names_no_want(self, make):
         found = prompting(make(turn="running", waiting="permission"), Prompt()).read()
-        assert found["asks"]["says"] == "The agent asks for your permission"
+        assert (found["asks"]["says"], found["asks"]["short"]) == (
+            "The agent asks for your permission", "Your call: it asks for your permission")
 
     @pytest.mark.parametrize("waiting", ["question", "permission"])
     def test_what_it_asks_and_nobody_can_read(self, make, waiting):
@@ -465,7 +487,8 @@ class TestWhatMayBeDone:
 
     def test_a_prompt_only_the_programs_own_status_knows_of(self, make):
         found = make(turn="running", status="waiting").read()
-        assert found["says"].startswith("The agent waits for an answer.")
+        assert found["says"] == ("The agent waits for an answer. Give it on the Mac: nothing more "
+                                 "happens here until you do.")
         assert found["may"]["why_not"] == talkwords.NO_QUESTION
 
 
@@ -637,11 +660,12 @@ class TestSending:
         assert status == 200
         assert (sent["kind"], sent["state"], sent["says"], sent["tone"], sent["back"]) == (
             "message", "held", "Sending", "plain", "Undo")
+        assert (sent["of"], sent["text"]) == (OF, "Yes, the dates first.")
         assert sent["until"] == mac.wall + 5.0 and sent["again"] is False
         assert "dates" not in json.dumps(mac.last()) and "dates" not in repr(mac.lines)
         assert mac.post("undo", id=sent["id"]) == (200, {
             **sent, "state": "cancelled", "says": "Taken back. Nothing was sent.", "until": None,
-            "back": None})
+            "back": None, "text": None})
         mac.goes()
         assert mac.talk.typed == [] and mac.read()["sends"] == []
 
@@ -704,12 +728,13 @@ class TestSending:
         mac.row["hosts"][0]["alive"] = False
         mac.goes()
         found = mac.read()
-        assert found["says"] == "This conversation is closed."
+        assert found["says"] == CLOSED
         (sent,) = found["sends"]
         assert (sent["says"], sent["tone"], sent["again"]) == (
-            "Not sent: the conversation is closed.", "bad", False)
+            "Not sent: the Mac does not find the conversation open any more.", "bad", False)
         mac.rows.clear()
-        assert mac.get() == (404, f"{talkwords.GONE} What you wrote was not sent.")
+        assert mac.get() == (404, 
+            f"{talkwords.GONE} What was still on its way from here did not reach it.")
 
     def test_what_was_refused_for_now_may_be_sent_again(self, mac):
         mac.talk.code = "not_allowed"
@@ -722,7 +747,7 @@ class TestSending:
         mac.goes()
         sent = mac.last()
         assert (sent["says"], sent["tone"], sent["again"]) == (
-            "Not confirmed. Look at the conversation on the Mac.", "warn", False)
+            "Not confirmed. Look at it on the Mac.", "bad", False)
         assert len(mac.alerts) == 1
 
     def test_a_stop_that_arrived_says_what_the_agent_does(self, make):
@@ -730,8 +755,182 @@ class TestSending:
         mac.talk.receipts.append(RecordedReceipt(talk.text_hash("interrupt"), mac.wall * 9))
         assert mac.post("stop", of=OF, turn=mac.read()["turn"])[1]["back"] == "Undo"
         mac.goes()
+        # What waits behind it may start the agent again, so it never says that it waits.
+        assert mac.last()["says"] == "Delivered. The agent has stopped what it was doing."
+
+
+def _seen_while(mac, method):
+    """What the app reads of the sending while the host is at ``method``."""
+    seen, real = [], getattr(mac.talk, method)
+
+    def reading(*given):
+        seen.append(mac.last())
+        return real(*given)
+
+    setattr(mac.talk, method, reading)
+    return seen
+
+
+def _held(mac):
+    return mac.send()[1]
+
+
+def _due(mac):
+    seen = _seen_while(mac, "deliver")
+    mac.send()
+    mac.goes()
+    return seen[0]
+
+
+def _typed(mac):
+    seen = []
+    real = mac.sender.attention
+
+    def attention(project, host):
+        if mac.talk.typed and not seen:
+            seen.append(mac.last())
+        return real(project, host)
+
+    mac.sender.attention = attention
+    mac.send()
+    mac.goes()
+    return seen[0]
+
+
+def _delivered(mac):
+    _hooked(mac)
+    mac.send()
+    mac.goes()
+    return mac.last()
+
+
+def _unsure(mac):
+    mac.send()
+    mac.goes()
+    return mac.last()
+
+
+def _refused(mac):
+    mac.talk.code = "not_allowed"
+    return _unsure(mac)
+
+
+def _cancelled(mac):
+    return mac.post("undo", id=mac.send()[1]["id"])[1]
+
+
+def _queued(mac):
+    mac.row["hosts"][0]["attention"]["turn"] = mac.record["turn"] = "running"
+    return _unsure(mac)
+
+
+def _dropped(mac):
+    _queued(mac)
+    for _ in range(talk.RING_PER_HOST):
+        mac.send()
+        mac.goes()
+    return mac.read()["sends"][0]
+
+
+#: Each state a sending can have (``contract.State``), as a Mac comes to it, and what is said.
+BECAME = {
+    "held": (_held, "Sending", "plain", "Undo", False),
+    "due": (_due, "Sending", "plain", None, False),
+    "queued": (_queued, "It is sent when the agent is done", "plain", "Take it back", False),
+    "typed": (_typed, "Sent, checking that it arrived", "plain", None, False),
+    "delivered": (_delivered, "Delivered", "plain", None, False),
+    "not_confirmed": (_unsure, "Not confirmed. Look at it on the Mac.", "bad", None, False),
+    "refused": (_refused, "Not sent: the Mac did not let Oracle type.", "bad", None, True),
+    "cancelled": (_cancelled, "Taken back. Nothing was sent.", "plain", None, False),
+    "dropped": (_dropped, "Not sent: too many messages were waiting.", "bad", None, True),
+}
+
+
+class TestAdr029sAcceptance:
+    """The seven points IDEA_060 was accepted by, over the app's routes. What each names
+    that only a phone or a real program can show is in DEC_ADR_045_I15B."""
+
+    def test_every_state_a_sending_can_have_is_here(self):
+        assert set(BECAME) == set(contract.State.__args__)
+
+    @pytest.mark.parametrize("state", BECAME)
+    def test_each_state_of_a_sending_is_said(self, mac, state):
+        comes, says, tone, back, again = BECAME[state]
+        sent = comes(mac)
+        assert (sent["state"], sent["says"], sent["tone"], sent["back"], sent["again"]) == (
+            state, says, tone, back, again)
+        assert (sent["until"] is None) == (back != "Undo")
+
+    def test_each_reason_writing_can_be_off_for_has_its_sentence(self):
+        """Reached one by one in :class:`TestWhatMayBeDone`; the last is of a page that only
+        reads, which this one is not."""
+        off = {value for name, value in vars(talk).items() if name in (
+            "WHY_GONE", "WHY_NO_TAB", "WHY_NO_CLAUDE", "WHY_UNREADABLE")}
+        assert off == set(WHY_NOT) and off | {talk.WHY_READING_ONLY} == set(talkwords.WHY_NOT)
+
+    def test_text_that_holds_markup_is_handed_over_as_it_was_written(self, mac):
+        text = "<script>alert(1)</script> **bold** &amp;"
+        mac.talk.conversations[HOST] = said(("user", text), ("assistant", text))
+        assert [turn["text"] for turn in mac.read()["turns"]] == [text, text]
+
+    def test_a_message_lands_once_and_what_waits_goes_when_the_turn_is_over(self, mac):
+        assert _queued(mac)["state"] == "queued" and mac.talk.typed == []
+        mac.row["hosts"][0]["attention"].update(turn="ended",
+                                                turn_since="2026-11-20T10:30:00+00:00")
+        mac.record.update(turn="ended", turn_since="2026-11-20T10:30:00+00:00")
+        _hooked(mac)
+        for _ in range(4):
+            mac.goes()
+        assert mac.talk.typed == [(HOST, "ttys004", "Go on")]
+        assert mac.last()["state"] == "delivered"
+
+    @pytest.mark.parametrize("change, says", [
+        (lambda m: setattr(m.talk, "looks", [RecordedLook(None, None, "no_claude")]),
+         "Not sent: the agent is not in this conversation any more."),
+        (lambda m: m.row["hosts"][0].update(alive=False),
+         "Not sent: the Mac does not find the conversation open any more.")])
+    def test_nothing_is_typed_where_no_agent_would_read_it(self, mac, change, says):
+        mac.send()
+        change(mac)
+        mac.goes()
+        assert mac.last()["says"] == says and mac.talk.typed == []
+
+    def test_an_answer_nobody_waits_for_any_more_is_not_given(self, make):
+        mac = asking(make(turn="running", waiting="question"))
+        turn = mac.read()["turn"]
+        assert mac.post("answer", of=OF, turn=turn, answers=[
+            {"choices": [], "other": "Plum"}])[0] == 200
+        mac.talk.questions.clear()
+        mac.goes()
         assert mac.last()["says"] == (
-            "Delivered. The agent has stopped and waits for your reply.")
+            "Not sent: the agent does not wait for this answer any more.")
+        assert mac.talk.answered == []
+
+    def test_nothing_reaches_the_agent_before_the_undo_is_over(self, make):
+        mac = make(turn="running")
+        assert mac.post("stop", of=OF, turn=mac.read()["turn"])[1]["says"] == "Stopping"
+        mac.goes(4.9)
+        assert mac.talk.keys == []
+        mac.goes(0.2)
+        assert mac.talk.keys == [(HOST, "ttys004")]
+
+    def test_the_record_has_who_where_when_how_long_and_the_digest_and_no_text(self, mac):
+        _hooked(mac)
+        mac.send("A secret of eleven words")
+        mac.goes()
+        held = mac.lines[0]
+        assert (held["event"], held["row"], held["device_name"], held["length"], held["hash"]) == (
+            "talk-held", OF, "phone", 24, talk.text_hash("A secret of eleven words"))
+        assert "secret" not in repr(mac.lines)
+
+    @pytest.mark.parametrize("route, body", [
+        ("send", {"text": "x", "about": None}), ("stop", {}), ("answer", {"answers": []}),
+        ("choice", {"choice": 1})])
+    def test_who_is_not_paired_sends_nothing(self, mac, route, body):
+        turn = mac.read()["turn"]
+        response = mac.ask("POST", f"/api/v1/conversation/{route}",
+                           {"of": OF, "turn": turn, **body}, token="x")
+        assert response.status == 401 and mac.lines == []
 
 
 class TestWhatAMessageIsAbout:
@@ -747,10 +946,19 @@ class TestWhatAMessageIsAbout:
         assert mac.talk.typed == [
             (HOST, "ttys004", "About “Open/closed”: I choose “Fix it”.\n\nOnly this file.")]
 
+    def test_its_answer_has_all_the_conversation_needs_to_open_with_it(self, mac, about):
+        """The app that sent it from a task's screen goes there, and only the Mac knows what
+        it wrote. No later read has it: the Mac keeps none."""
+        mac.about[("solid.open-closed", "fix")] = "About “Open/closed”: I choose “Fix it”."
+        _, sent = mac.send("Only this file.", about=about)
+        assert (sent["of"], sent["back"], sent["until"]) == (OF, "Undo", mac.wall + 5.0)
+        assert sent["text"] == "About “Open/closed”: I choose “Fix it”.\n\nOnly this file."
+        assert mac.last() == {**sent, "text": None}
+
     def test_one_that_does_not_hold_any_more_sends_nothing(self, mac, about):
         turn = mac.read()["turn"]
         body = {"of": OF, "turn": turn, "text": "x", "about": about}
-        assert mac.post("send", **body) == (409, talkwords.MOVED)
+        assert mac.post("send", **body) == (409, talkwords.CHANGED)
         assert mac.post("send", **{**body, "of": "nobody"})[0] == 404
         assert mac.lines == []
         assert mac.post("send", **{**body, "about": None})[0] == 200
@@ -764,23 +972,42 @@ class TestAPermission:
     def asks(self, make):
         return prompting(make(turn="running", waiting="permission"))
 
+    def test_each_yes_says_how_long_it_holds_and_that_more_may_be_meant_than_is_seen(self, asks):
+        """The judge's rule: no word about a permission covers less than the yes does."""
+        lasts = {1: "this one time", 2: "every conversation that works in the same folder",
+                 3: "until this conversation closes"}
+        for number, how_long in lasts.items():
+            sheet = asks.get("/choice", choice=number)[1]
+            assert how_long in sheet["says"] and sheet["says"].endswith(SHOWN), sheet
+        assert "can allow more than what is asked now" in asks.get("/choice", choice=3)[1]["says"]
+        assert "nothing else" in asks.get("/choice", choice=1)[1]["says"]
+        assert SHOWN not in asks.get("/choice", choice=4)[1]["says"]
+
+    def test_an_always_whose_rule_the_host_does_not_name_says_its_own_words(self, make):
+        words = "Yes, and never ask about this again"
+        mac = prompting(make(turn="running", waiting="permission"), Wanting(choices=(
+            PromptChoice(words, "always"), PromptChoice("No", "deny"))))
+        assert mac.get("/choice", choice=1)[1]["adds"] == words
+        assert mac.read()["asks"]["choices"][0]["more"] == f"In its own words: “{words}”."
+
     def test_always_names_its_rule_and_where_it_is_kept(self, asks):
         status, sheet = asks.get("/choice", choice=2)
         assert status == 200 and sheet.pop("turn")
         assert sheet == {
             "title": "Always allow this?",
-            "says": "The agent may then do this in Billing without asking you, in every "
-                    "conversation.",
+            "says": "The agent does this now, and may then do everything this rule covers without "
+                    "asking you, in every conversation that works in the same folder of Billing. "
+                    + SHOWN,
             "line": "npm install date-tools", "adds": "python3 *",
-            "kept": "It is kept on the Mac, with Billing. You find it in the settings under "
-                    "Standing permissions, and can remove it there.",
+            "kept": "It is kept on the Mac, in the settings of that folder. You find it on today’s "
+                    "page under “Phone rules”, and can remove it there.",
             "run": "Always allow", "expires": asks.wall + 120.0}
 
     @pytest.mark.parametrize("number, title, says, run", [
         (1, "Allow this once?", "“Round the sums”, Billing", "Allow once"),
-        (3, "Allow this until the conversation closes?", "“Yes, and switch to auto mode”",
+        (3, "Say yes until the conversation closes?", "“Yes, and switch to auto mode”",
          "Allow until it closes"),
-        (4, "Say no to this?", "you said no", "Say no")])
+        (4, "Say no to this?", "may stop there", "Say no")])
     def test_every_other_choice_says_what_it_does(self, asks, number, title, says, run):
         sheet = asks.get("/choice", choice=number)[1]
         assert (sheet["title"], sheet["run"], sheet["adds"], sheet["kept"]) == (
@@ -811,6 +1038,8 @@ class TestAPermission:
         assert asks.get("/choice", choice=1) == (409, talkwords.NO_QUESTION)
         asks.row["hosts"][0]["alive"] = False
         assert asks.get("/choice", choice=1) == (409, "This conversation is closed.")
+        asks.row["hosts"][0]["alive"] = None
+        assert asks.get("/choice", choice=1) == (409, UNTOLD)
         assert asks.get("/choice", of="nobody", choice=1)[0] == 404
 
 
@@ -828,7 +1057,7 @@ class TestTheWords:
         for state in talk.EVENTS:
             for kind in talk.KINDS:
                 sent = talkwords.sent({"id": "s", "kind": kind, "state": state, "reason": None,
-                                       "at": 1.0}, undo=kind != talk.KIND_PERMISSION)
+                                       "at": 1.0, "row": OF}, undo=kind != talk.KIND_PERMISSION)
                 assert sent.says and (sent.until is None) == (sent.back != "Undo")
         assert set(contract.State.__args__) == set(talk.EVENTS) | {talk.DUE}
 
@@ -844,5 +1073,6 @@ class TestTheWords:
     def test_none_has_a_word_the_app_left_behind_or_a_programs_name(self):
         shown = [text for module in (talkwords, conversations) for text in in_the_source_of(module)]
         assert len(shown) > 50
-        assert old_words(shown) == []
+        # Today's page has its own names, and one of its places is called by it.
+        assert old_words(text for text in shown if text != talkwords.STANDING) == []
         assert not [text for text in shown if re.search(r"terminal|anthropic", text, re.IGNORECASE)]

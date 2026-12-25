@@ -14,7 +14,7 @@ def test_its_routes_belong_to_the_feature_of_tasks_and_conversations():
     shown = document(sessions.FEATURE)
     assert sessions.FEATURE in FEATURES and shown["x-owner"] == "oracle-sessions"
     assert [(r["method"], r["path"].removeprefix("/api/v1")) for r in shown["x-routes"]] == [
-        ("GET", "/conversation"), ("GET", "/conversation/earlier"),
+        ("GET", "/task"), ("GET", "/conversation"), ("GET", "/conversation/earlier"),
         ("POST", "/conversation/send"), ("POST", "/conversation/stop"),
         ("POST", "/conversation/answer"), ("GET", "/conversation/choice"),
         ("POST", "/conversation/choice"), ("POST", "/conversation/undo")]

@@ -1,6 +1,6 @@
 /*
  * Written by scripts/generate.mjs, never by hand. Made from, each with its SHA-256:
- * oracle-app/contract/actions.schema.json d1e62ab7f368be36b68ad8288deda07c899b1ba3b0d5dd22b791a0b90b3c917f
+ * oracle-app/contract/actions.schema.json b6e482ec92eb2234b2c6767d78012371653b40fdae8cf19312fbb7ce24afecdf
  * oracle-app/scripts/lib/schema.mjs 1455ef915bd3c2d00dd95be15cbdfbf9e3dcb3a8cf91e7f4c7c24cd0ee86f8a8
  */
 import type { Route } from "../route";
@@ -35,13 +35,14 @@ export type Detail = {
   readonly value: string;
 };
 
-/** An action that runs or ran. ``ok`` is null until it is done, and ``why`` is the reason of a failure, or null. */
+/** An action that runs or ran. ``ok`` is null until it is done, and ``why`` is the reason of a failure, or null. ``over`` says whose it is, "Billing, Invoice export", and is null where it is about no task. */
 export type Job = {
   readonly headline: string;
   readonly id: string;
   readonly line: string;
   readonly ok: boolean | null;
   readonly output: string;
+  readonly over: string | null;
   readonly state: "running" | "done";
   readonly why: string | null;
 };
