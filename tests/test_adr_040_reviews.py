@@ -190,7 +190,7 @@ class TestTheReader:
         read = _reader({"/a": (a, 3), "/b": (b, 7)}).read(
             _document(("A", "Alpha", "/a"), ("B", "Beta", "/b")))
         assert [x["id"] for x in read["landings"]] == ["B|s2"]
-        assert read["days"] == 7
+        assert (read["days"], read["fewest"]) == (7, 3)
 
     def test_a_file_older_than_the_window_is_never_opened(self, tmp_path, monkeypatch):
         a = tmp_path / "a"
@@ -248,6 +248,11 @@ class TestTheReader:
                                  {"project": {"key": "A", "name": "Alpha", "root": "/a"}}]}
         read = _reader({"/a": (tmp_path / "none", 14)}).read(document)
         assert read["landings"] == [] and read["errors"] == []
+
+    def test_where_no_project_could_be_read_there_is_no_shortest_window(self):
+        read = _reader({"/a": ManifestError("no manifest")}).read(_document(("A", "Alpha", "/a")))
+        assert (read["fewest"], read["days"], len(read["errors"])) == (None, 14, 1)
+        assert read["errors"][0]["project_key"] == "A"
 
     def test_one_landings_verdicts(self, tmp_path):
         a = tmp_path / "a"

@@ -62,10 +62,16 @@ describe("the pages", () => {
     // The front is lent to the books then; a question is on the lines, and they are not there.
     expect(tabsOf([books, asking]).map(({ pages }) => pages)).toEqual([["", "books", "page"]]);
   });
-  it("are known to each other, with what stands beside a document", () => {
-    const block = { id: "notes", View };
-    const notes = definePlugin({ id: "notes", documentBlocks: [block] });
-    expect(contributionsOf([plugin("lines", ""), notes])).toEqual({ screens: [""], documentBlocks: [block] });
+  it("are known to each other, with what stands beside a document and what opens on a project's screen", () => {
+    const [block, one, two] = [{ id: "notes", View }, { id: "ask", words: "Ask", View }, { id: "write", words: "Write", View }];
+    const notes = definePlugin({ id: "notes", documentBlocks: [block], projectSheets: [one] });
+    const more = definePlugin({ id: "more", projectSheets: [two] });
+    expect(contributionsOf([plugin("lines", ""), notes, more])).toEqual({
+      screens: [""],
+      documentBlocks: [block],
+      projectSheets: [one, two],
+    });
+    expect(contributionsOf([plugin("lines", "")]).projectSheets).toEqual([]);
   });
   it("are none without a plug-in, and never two at one address", () => {
     expect(pagesOf([])).toEqual([]);

@@ -115,9 +115,11 @@ class TestRanksAfter:
         assert queue_record.ranks_after(label, rank_key("IDEA_1", 1, "medium")) is False
         assert queue_record.ranks_after(rank_key("IDEA_1", 1, "medium"), label)
 
-    def test_an_untiered_label_ranks_after_every_tiered_item(self):
+    def test_an_untiered_label_ranks_after_the_tiered_items_of_its_priority(self):
+        """The priority comes first since ADR-045 ruling 46."""
         untiered = queue_record.label_key(None, "high")
-        assert queue_record.ranks_after(untiered, rank_key("IDEA_1", 9, "low"))
+        assert queue_record.ranks_after(untiered, rank_key("IDEA_1", 9, "high"))
+        assert queue_record.ranks_after(rank_key("IDEA_1", 1, "medium"), untiered)
 
     def test_last_ranks_after_everything_and_ties_with_itself(self):
         assert queue_record.ranks_after(queue_record.LAST, rank_key("IDEA_1", None, None))
@@ -159,7 +161,7 @@ class TestASessionsAddByRank:
     def test_a_work_item_ranks_by_its_own_fields(self, project):
         domain = _domain(project)
         first = _file(project, "first", tier=1, priority="high")
-        third = _file(project, "third", tier=3, priority="high")
+        third = _file(project, "third", tier=3, priority="medium")
         domain.mirror()
         second = _file(project, "second", tier=2, priority="medium")
         entry = domain.add(second, added_by=SESSION, priority="low", tier=9)
@@ -179,14 +181,14 @@ class TestASessionsAddByRank:
         served = _file(project, "served", tier=1, priority="low")
         later = _file(project, "later", tier=2, priority="high")
         domain.mirror()
-        domain.remove("Q1")
+        domain.remove(domain.list().serving(served).id)
         entry = domain.add("inc 1", added_by=SESSION, priority="high", serves=served)
         assert entry.rank == {"tier": "1", "priority": "high"}
         assert _refs(project) == ["inc 1", later]
 
-    def test_a_label_with_no_tier_ranks_after_every_tiered_item(self, project):
+    def test_a_label_with_no_tier_ranks_after_the_tiered_items_of_its_priority(self, project):
         domain = _domain(project)
-        tiered = _file(project, "tiered", tier=9, priority="low")
+        tiered = _file(project, "tiered", tier=9, priority="high")
         untiered = _file(project, "untiered", priority="low")
         domain.mirror()
         domain.add("follow-up", added_by=SESSION, priority="high")
@@ -286,7 +288,7 @@ class TestTheMirrorRanksAroundSessionEntries:
     def test_a_new_item_goes_around_a_placed_label(self, project):
         domain = _domain(project)
         domain.add("follow-up", added_by=SESSION, priority="high", tier=2)
-        ahead = _file(project, "ahead", tier=1, priority="low")
+        ahead = _file(project, "ahead", tier=1, priority="high")
         tie = _file(project, "tie", tier=2, priority="high")
         behind = _file(project, "behind", tier=3, priority="high")
         domain.mirror()

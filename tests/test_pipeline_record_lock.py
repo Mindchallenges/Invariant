@@ -689,12 +689,14 @@ class TestAHookOverAWedgedLock:
         host._wire_settings()
         settings = json.loads((tmp_path / ".claude" / "settings.json").read_text("utf-8"))
         timeouts = {
-            hook["timeout"]
+            hook["command"].rpartition("invariant-")[2].removesuffix(".sh"): hook["timeout"]
             for entries in settings["hooks"].values()
             for entry in entries
             for hook in entry["hooks"]
         }
-        assert timeouts == {HOOK_TIMEOUT_SECONDS}
+        # The one beside an open question dialog waits for a person (DEC_ADR_045_B236C).
+        assert timeouts.pop(claude_code.BESIDE_A_DIALOG) == claude_code.DIALOG_TIMEOUT_SECONDS
+        assert set(timeouts.values()) == {HOOK_TIMEOUT_SECONDS}
 
 
 class TestWhoGetsTheShortWait:

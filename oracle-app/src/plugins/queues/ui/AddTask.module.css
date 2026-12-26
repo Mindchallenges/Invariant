@@ -1,0 +1,82 @@
+.project {
+  font-weight: var(--weight-800);
+}
+
+.fill {
+  display: grid;
+  gap: var(--gap-wide);
+  grid-template-columns: minmax(0, 1fr);
+  outline: none;
+  overflow-wrap: anywhere;
+}
+
+.rest {
+  background: var(--sheet-inset);
+  border-radius: var(--radius-card);
+  padding: var(--gap) var(--gap-wide);
+}
+
+.sentence {
+  font-size: var(--type-reading);
+  line-height: 1.5;
+}
+
+/* As high as a thumb needs it, in the middle of a sentence. */
+.word {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-weight: var(--weight-700);
+  max-width: 100%;
+  min-height: var(--target-min);
+  overflow-wrap: anywhere;
+  padding: 0;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: calc(var(--gap-tight) * 0.73);
+}
+
+.word:disabled {
+  color: var(--color-dim);
+  cursor: default;
+}
+
+.dim {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+}
+
+.said {
+  display: grid;
+  gap: var(--gap-tight);
+  overflow-wrap: anywhere;
+}
+
+.said:empty,
+.how:empty {
+  display: none;
+}
+
+.bad {
+  color: var(--color-bad);
+}
+
+.reason {
+  align-items: center;
+  color: var(--color-warn);
+  display: flex;
+  font-size: var(--type-second-line-most);
+  gap: var(--gap-tight);
+}
+
+.stands {
+  font-size: var(--type-reading);
+  font-weight: var(--weight-700);
+}
+
+.buttons {
+  display: grid;
+  gap: var(--gap);
+}

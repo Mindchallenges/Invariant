@@ -18,6 +18,8 @@ from test_oracle_conversations import ADDRESS, HOST, OF, Mac, asking, prompting,
 from test_oracle_reads import BILLING, NOW, billing, entry, iso, row, signal, start
 
 from invariant.cli import task_wiring
+from invariant.cli.model_choices import effort_words
+from invariant.cli.setting_facts import route_words
 from invariant.core.routes import Returns, choices
 from invariant.oracle import (
     actionroutes,
@@ -25,7 +27,6 @@ from invariant.oracle import (
     lineroutes,
     slots,
     tasks,
-    todaycards,
 )
 from invariant.oracle.actions import Actions
 from invariant.oracle.contract.core import read, to_json
@@ -38,6 +39,13 @@ from invariant.oracle.webactions import AuditLog, RemoteActions
 KEY = f"{BILLING}|stop:Q1"
 BY_SESSION = f"{BILLING}|stop:session:s1"
 GATE = "guidelines.blocking_verdicts"
+#: What adding a task is lent. No task is added here.
+NOTHING_ADDED = lineroutes.Lent(desk=None, runs=None, signers=tuple, sign=None,
+                                command=("invariant",), root_of={}.get, fresh=lambda: None)
+#: What a new conversation is lent. None is opened here.
+NOTHING_OPENED = tasks.OpeningLent(desk=None, runs=None, signers=tuple, sign=None,
+                                   command=("invariant",), root_of={}.get, fresh=lambda: None,
+                                   most=0, clock=lambda: NOW)
 #: Another sign-off's screen, so that what opens one is not left out for want of it.
 SIGNING = slots.Contribution("oracle-signing", screens=("signoff",))
 
@@ -74,7 +82,8 @@ class TaskMac(Mac):
     """The Mac of the conversations' tests, with the task's feature in front of it."""
 
     def __init__(self, tmp_path, *, entries=None, current=None, turn="ended", waiting=None,
-                 host=None, record=None, chain=None, **fields) -> None:
+                 host=None, record=None, chain=None,
+                 never_landed=lambda path: None, **fields) -> None:
         super().__init__(tmp_path, turn=turn, waiting=waiting, **(host or {}))
         {"permission": prompting, "question": asking}.get(waiting, lambda _: None)(self)
         self.row.update({"turn_state": "idle", **fields})
@@ -88,19 +97,21 @@ class TaskMac(Mac):
             self.document, AuditLog(tmp_path / "home"), clock=lambda: self.wall,
             timer=lambda: self.now, spawn=lambda work: work())
         self.chains = billing(
-            entries or [entry("Q1", session="s1", state="started", model="large")],
+            entries or [entry("Q1", session="s1", state="started", model="large",
+                              effort="xhigh")],
             [start()] if current is None else current, self.rows, **(chain or {})).chains
         self.reader = Reader(self.document, lambda _: self.chains, ended=lambda _: {},
                              clock=lambda: self.wall, titles=lambda _: {},
+                             effort_words=effort_words, route_words=route_words,
                              **task_wiring.reads_more(self.talk, self.sender, self._desk()))
         self.features: list[slots.Contribution] = []
         self.made = task_wiring.task_page(
             tasks, document=self.document, last=self.document, reads=self.reader.read,
             talk=self.talk, sender=self.sender, remote=self.remote,
-            features=lambda: self.features)
-        self.features += [lineroutes.contribution(self.reader.read, lambda: self.features),
-                          self.made, hostcards.HostCards(self.document).contribution(),
-                          todaycards.TodayCards(self.document).contribution(), SIGNING]
+            features=lambda: self.features, opening=NOTHING_OPENED, unlanded=never_landed)
+        self.features += [lineroutes.contribution(
+                              self.reader.read, lambda: self.features, NOTHING_ADDED),
+                          self.made, hostcards.HostCards(self.document).contribution(), SIGNING]
         self.app = WebApp(
             self.store, lambda: Loaded(self.document(), SOURCE_SCAN, 60.0), [ADDRESS],
             clock=lambda: self.wall, talk=self.talk, sender=self.sender, remote=self.remote,

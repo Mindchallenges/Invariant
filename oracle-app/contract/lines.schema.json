@@ -50,6 +50,421 @@
       ],
       "type": "object"
     },
+    "Added": {
+      "additionalProperties": false,
+      "description": "How it stands. ``stop`` is its key on the line and ``off`` what takes it off again; each is null until that is so.",
+      "properties": {
+        "change": {
+          "$ref": "#/$defs/Change"
+        },
+        "off": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Action"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stop": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "change",
+        "stop",
+        "off"
+      ],
+      "type": "object"
+    },
+    "Adding": {
+      "additionalProperties": false,
+      "description": "What a new task can be in one project.\n\n``says`` is the sheet's first line. ``project`` is the one it is about, null where there is none to pick. ``unread`` says why nothing can be put on its line now, or is null; with it the lists are empty and ``then`` is null. ``then`` is what comes of the task once it is on the line. ``next`` names the first place, and ``ahead`` how many tasks stand before the last one. ``after`` are the tasks it may stand behind, and ``most`` is the letters of its words.",
+      "properties": {
+        "after": {
+          "items": {
+            "$ref": "#/$defs/AfterTask"
+          },
+          "type": "array"
+        },
+        "ahead": {
+          "type": "string"
+        },
+        "effort": {
+          "$ref": "#/$defs/TaskPicks"
+        },
+        "model": {
+          "$ref": "#/$defs/TaskPicks"
+        },
+        "most": {
+          "type": "integer"
+        },
+        "next": {
+          "type": "string"
+        },
+        "project": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "projects": {
+          "items": {
+            "$ref": "#/$defs/ProjectName"
+          },
+          "type": "array"
+        },
+        "route": {
+          "$ref": "#/$defs/TaskPicks"
+        },
+        "says": {
+          "type": "string"
+        },
+        "then": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unread": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "says",
+        "projects",
+        "project",
+        "unread",
+        "then",
+        "next",
+        "ahead",
+        "after",
+        "route",
+        "model",
+        "effort",
+        "most"
+      ],
+      "type": "object"
+    },
+    "AddingPlan": {
+      "additionalProperties": false,
+      "description": "A :class:`Planned` for a new task. ``was`` is how the project's own tasks work and ``becomes`` how this one would, \"A new feature, Fable, high effort\". ``steps`` is empty. ``title`` is what it will go by, null where it is refused, and ``marks`` are the words that caused a refusal, as they were typed.",
+      "properties": {
+        "becomes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "marks": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "refused": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "says": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SigningOffer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/PlannedStep"
+          },
+          "type": "array"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "turn": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "warning": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "was": {
+          "type": "string"
+        },
+        "where": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "turn",
+        "refused",
+        "where",
+        "was",
+        "becomes",
+        "locked",
+        "says",
+        "warning",
+        "steps",
+        "signing",
+        "title",
+        "marks"
+      ],
+      "type": "object"
+    },
+    "AfterTask": {
+      "additionalProperties": false,
+      "description": "A task a new one may stand behind: its stop's key, and what it goes by.",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "title"
+      ],
+      "type": "object"
+    },
+    "Budget": {
+      "additionalProperties": false,
+      "description": "How much of the week is used, in percent, and where the lines stop starting tasks.\n\n``stands`` is ``ahead`` once the user let the lines go on without it and nothing was read since. ``used`` and its words ``share`` are null in that case and where it is ``unread``: there is nothing to draw then, and ``last`` says what was known and how it is read again. ``limit`` is drawn as the mark, ``stops`` is how it is said. ``begins`` is when the week starts anew, or null, ``goes`` what goes on at the limit, and ``line`` what is to be run at the Mac once where it was never read, else null. ``action`` is \"Go ahead without it\" or null, and ``then`` for how long that counts, or why there is none. ``read`` is when it was read, by the Mac's clock, null where nothing is drawn, and ``counts`` what the numbers hold. ``setting`` opens the limit, null where nothing here can change it.",
+      "properties": {
+        "action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Action"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "begins": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "counts": {
+          "type": "string"
+        },
+        "goes": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Goes"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hours": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Hours"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "limit": {
+          "type": "number"
+        },
+        "line": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "read": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reads": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "says": {
+          "type": "string"
+        },
+        "setting": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Opens"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "share": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stands": {
+          "enum": [
+            "normal",
+            "reached",
+            "ahead",
+            "unread"
+          ],
+          "type": "string"
+        },
+        "stops": {
+          "type": "string"
+        },
+        "then": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "used": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "stands",
+        "says",
+        "used",
+        "share",
+        "limit",
+        "stops",
+        "begins",
+        "goes",
+        "last",
+        "line",
+        "action",
+        "then",
+        "hours",
+        "read",
+        "reads",
+        "counts",
+        "setting"
+      ],
+      "type": "object"
+    },
     "Card": {
       "additionalProperties": false,
       "description": "One thing that waits for the user, or a row that folds several.\n\n``project``, ``name`` and ``tint`` are null for the Mac itself. ``still`` says what stands still meanwhile and ``since`` when it began, in seconds since 1970. ``where`` says where to act when nothing can be done here. ``holds`` are the cards a fold opens in place, empty for a card.",
@@ -185,6 +600,90 @@
       ],
       "type": "object"
     },
+    "Change": {
+      "additionalProperties": false,
+      "description": "A change that was begun, and how it stands.\n\n``working`` until its request is filed or it is over, ``asks`` with ``ask`` while the passkey is waited for, ``done`` once at least one project was changed, ``not_done`` where none was: it was declined, too late, or could not be written, and ``says`` why. ``says`` is one sentence in every state, \"Changed to 85 %.\" when done. ``holds`` is \"In Billing, from the next task on.\" when done, else null. ``steps`` are there once it is over.",
+      "properties": {
+        "ask": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SettingAsk"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "holds": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "says": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "working",
+            "asks",
+            "done",
+            "not_done"
+          ],
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/ChangedStep"
+          },
+          "type": "array"
+        },
+        "turn": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "turn",
+        "state",
+        "ask",
+        "says",
+        "holds",
+        "steps"
+      ],
+      "type": "object"
+    },
+    "ChangedStep": {
+      "additionalProperties": false,
+      "description": "What became of one project's part. ``why`` is the reason where it was not changed, else null.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "why": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "ok",
+        "why"
+      ],
+      "type": "object"
+    },
     "Count": {
       "additionalProperties": false,
       "description": "One figure under the lines, and what it opens, or null.",
@@ -248,6 +747,44 @@
         "count",
         "says",
         "at"
+      ],
+      "type": "object"
+    },
+    "Goes": {
+      "additionalProperties": false,
+      "description": "What goes on although the limit is reached: the first sentence bold, then the rest.",
+      "properties": {
+        "first": {
+          "type": "string"
+        },
+        "rest": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "first",
+        "rest"
+      ],
+      "type": "object"
+    },
+    "Hours": {
+      "additionalProperties": false,
+      "description": "The plan's second limit, over the last five hours. ``share`` is ``used`` in words.",
+      "properties": {
+        "says": {
+          "type": "string"
+        },
+        "share": {
+          "type": "string"
+        },
+        "used": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "used",
+        "share",
+        "says"
       ],
       "type": "object"
     },
@@ -399,6 +936,76 @@
       ],
       "type": "object"
     },
+    "NewTask": {
+      "additionalProperties": false,
+      "description": "A task as it is wanted. ``after`` is a stop's key for that place and null for the others; ``route``, ``model`` and ``effort`` are null as the project has them.",
+      "properties": {
+        "after": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "effort": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "place": {
+          "enum": [
+            "next",
+            "end",
+            "after"
+          ],
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "route": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "words": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "project",
+        "words",
+        "place",
+        "after",
+        "route",
+        "model",
+        "effort"
+      ],
+      "type": "object"
+    },
     "Opens": {
       "additionalProperties": false,
       "description": "What a tap shows: a screen of the app, a screen of today's page, or a stop.\n\n``to`` is the screen's name, or the stop's key; ``query`` is what the screen is told beside it.",
@@ -425,6 +1032,30 @@
         "kind",
         "to",
         "query"
+      ],
+      "type": "object"
+    },
+    "PlannedStep": {
+      "additionalProperties": false,
+      "description": "One project's part, by its name. ``refused`` says why it is left out, or null.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "refused": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "refused"
       ],
       "type": "object"
     },
@@ -467,6 +1098,136 @@
         "parts",
         "waits",
         "actions"
+      ],
+      "type": "object"
+    },
+    "ProjectName": {
+      "additionalProperties": false,
+      "description": "A project to pick for something new. ``tint`` is its colour's number and ``unread`` why it cannot be picked now, or null.",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "tint": {
+          "type": "integer"
+        },
+        "unread": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "key",
+        "name",
+        "tint",
+        "unread"
+      ],
+      "type": "object"
+    },
+    "RunSignature": {
+      "additionalProperties": false,
+      "description": "What the passkey gave, and the request it is for.",
+      "properties": {
+        "authenticator_data": {
+          "type": "string"
+        },
+        "client_data_json": {
+          "type": "string"
+        },
+        "key_id": {
+          "type": "string"
+        },
+        "request": {
+          "type": "string"
+        },
+        "signature": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "request",
+        "key_id",
+        "authenticator_data",
+        "client_data_json",
+        "signature"
+      ],
+      "type": "object"
+    },
+    "RunTurn": {
+      "additionalProperties": false,
+      "description": "A turn alone: the yes to a plan, or \"Go back\" from the passkey.",
+      "properties": {
+        "turn": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "turn"
+      ],
+      "type": "object"
+    },
+    "SettingAsk": {
+      "additionalProperties": false,
+      "description": "What the passkey is asked, all but ``rp_id`` as base64url text.\n\n``request`` is the request that is signed and ``keys`` the keys that may sign it. It stays the same for as long as its change asks, so one that was read a while ago is still good.",
+      "properties": {
+        "challenge": {
+          "type": "string"
+        },
+        "keys": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "request": {
+          "type": "string"
+        },
+        "rp_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "request",
+        "challenge",
+        "keys",
+        "rp_id"
+      ],
+      "type": "object"
+    },
+    "SigningOffer": {
+      "additionalProperties": false,
+      "description": "Whether the change can be signed on this page now, and why not, or null. ``line`` is the command that makes the same change at the Mac.",
+      "properties": {
+        "can": {
+          "type": "boolean"
+        },
+        "line": {
+          "type": "string"
+        },
+        "why_not": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "can",
+        "why_not",
+        "line"
       ],
       "type": "object"
     },
@@ -634,6 +1395,80 @@
         "end"
       ],
       "type": "object"
+    },
+    "TaskPick": {
+      "additionalProperties": false,
+      "description": "One route, one model or one effort a new task can have.\n\n``value`` is what is sent for it, and null for \"As the project has it: Opus\". ``more`` is what it means, \"Smaller and faster.\", or null. ``short`` is how the sheet's one sentence says it, \"a new feature\", \"high effort\". ``locked`` says that it asks for the passkey, and ``warning`` what can go wrong with it, or null.",
+      "properties": {
+        "locked": {
+          "type": "boolean"
+        },
+        "more": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "says": {
+          "type": "string"
+        },
+        "short": {
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "warning": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "value",
+        "says",
+        "more",
+        "short",
+        "locked",
+        "warning"
+      ],
+      "type": "object"
+    },
+    "TaskPicks": {
+      "additionalProperties": false,
+      "description": "What can be picked of one kind. ``says`` stands above the list. The project's own is first and there once.",
+      "properties": {
+        "picks": {
+          "items": {
+            "$ref": "#/$defs/TaskPick"
+          },
+          "type": "array"
+        },
+        "says": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "says",
+        "picks"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -670,6 +1505,70 @@
       "method": "GET",
       "path": "/api/v1/stop",
       "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Budget"
+      },
+      "method": "GET",
+      "path": "/api/v1/budget",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Adding"
+      },
+      "method": "GET",
+      "path": "/api/v1/adding",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/AddingPlan"
+      },
+      "method": "POST",
+      "path": "/api/v1/adding/plan",
+      "request": {
+        "$ref": "#/$defs/NewTask"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Added"
+      },
+      "method": "POST",
+      "path": "/api/v1/adding/apply",
+      "request": {
+        "$ref": "#/$defs/RunTurn"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Added"
+      },
+      "method": "GET",
+      "path": "/api/v1/adding/added",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Added"
+      },
+      "method": "POST",
+      "path": "/api/v1/adding/sign",
+      "request": {
+        "$ref": "#/$defs/RunSignature"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Added"
+      },
+      "method": "POST",
+      "path": "/api/v1/adding/decline",
+      "request": {
+        "$ref": "#/$defs/RunTurn"
+      }
     }
   ]
 }

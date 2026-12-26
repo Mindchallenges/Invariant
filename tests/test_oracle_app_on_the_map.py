@@ -1,7 +1,7 @@
 """The Oracle app's features on this project's map of plug-ins
 (DEC_ADR_045_I4B): what each holds, by which file it is loaded, and what of the
 host it may import. The rules the map derives are asked over every file of the
-five and over the two composition roots, not only over a change's own.
+seven and over the two composition roots, not only over a change's own.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ ENTRIES = {
     "oracle-questions": f"{ORACLE}/questions.py",
     "oracle-signing": f"{ORACLE}/signoffs.py",
     "oracle-sessions": f"{ORACLE}/tasks.py",
+    "oracle-reviews": f"{ORACLE}/inspections.py",
 }
 
 
@@ -92,9 +93,17 @@ def test_the_features_of_the_built_app_are_on_the_map(block):
 
 def test_every_module_of_the_lines_is_theirs(block):
     named = [rel for rel in files_under(ORACLE)
-             if Path(rel).name.startswith(("line", "stop")) and Path(rel).parent.name == "oracle"]
-    assert len(named) == 8
+             if Path(rel).name.startswith(("line", "stop", "budget"))
+             and Path(rel).parent.name == "oracle"]
+    assert len(named) == 9
     assert all([p.id for p in block.holders(rel)] == ["oracle-queues"] for rel in named)
+
+
+def test_every_module_of_the_settings_is_theirs(block):
+    assert [rel for rel in held_by(block, "oracle-settings") if rel.startswith(ORACLE)] == [
+        f"{ORACLE}/{name}.py" for name in (
+            "ownalerts", "phones", "rulebook", "rulewords", "settings", "settingturns",
+            "taskmodel")]
 
 
 def test_every_module_of_the_sign_offs_is_theirs(block):
@@ -102,15 +111,22 @@ def test_every_module_of_the_sign_offs_is_theirs(block):
         f"{ORACLE}/{name}.py" for name in ("signerkeys", "signoffs", "signoffwords")]
 
 
-def test_every_module_of_the_tasks_is_theirs(block):
+def test_every_module_of_the_tasks_and_their_conversations_is_theirs(block):
     assert [rel for rel in held_by(block, "oracle-sessions") if rel.startswith(ORACLE)] == [
-        f"{ORACLE}/{name}.py" for name in ("taskcards", "tasks", "taskscreen", "taskwords")]
+        f"{ORACLE}/{name}.py" for name in (
+            "conversations", "leftovers", "newtalk", "talkwords", "taskcards", "tasks", "taskscreen",
+            "taskwords")]
+
+
+def test_the_inspections_have_one_module_and_are_lent_what_reads_the_landings(block):
+    assert [rel for rel in held_by(block, "oracle-reviews") if rel.startswith(ORACLE)] == [
+        f"{ORACLE}/inspections.py"]
+    assert all(block.holders(f"{ORACLE}/{name}.py") == () for name in ("reviews", "reviewactions"))
 
 
 @pytest.mark.parametrize("module", [
-    "speech", "questionstep", "signedruns", "signing", "devices", "reads", "slots", "todaycards",
-    "hostcards", "callreads", "stepwords", "waywords", "appaddress", "conversations", "talkreads",
-    "talkwords"])
+    "speech", "questionstep", "signedruns", "signing", "devices", "reads", "slots", "usage",
+    "hostcards", "callreads", "stepwords", "waywords", "appaddress", "talk", "talkreads"])
 def test_what_others_need_too_stays_the_hosts(block, module):
     assert block.holders(f"{ORACLE}/{module}.py") == ()
 
@@ -132,6 +148,14 @@ def test_the_surface_is_written_out(block, references):
     assert not [glob for glob in surface
                 if not any(guidelines.matches(rel, glob) for rel in imported)]
     assert f"{ORACLE}/chain.py" not in surface and block.host.sdk_version is None
+
+
+def test_the_surface_has_what_the_user_took_and_no_more(block):
+    """34 entries by ruling 40, and by ruling 42 how a conversation is read and written
+    to. Each further one is asked for, so this number moves with a ruling alone."""
+    surface = block.host.sdk_surface
+    assert {f"{ORACLE}/talk.py", f"{ORACLE}/talkreads.py"} <= set(surface)
+    assert len(surface) == len(set(surface)) == 36
 
 
 @pytest.mark.parametrize("plugin_id", ENTRIES)

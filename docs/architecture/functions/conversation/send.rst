@@ -128,7 +128,8 @@ when an answer was due turns answering off until then, not for good.
 
 **When it is typed.** Only while Claude waits for input
 (:need:`DEC_ADR_029_D28`), after its input box has been unchanged and empty
-for 3 seconds (:need:`DEC_ADR_029_D29`), and after a fresh scan finds the
+for 3 seconds (:need:`DEC_ADR_029_D29`; a suggestion Claude Code wrote there is
+nobody's text, :need:`DEC_ADR_029_B248`), and after a fresh scan finds the
 same window, process and terminal. A send read while Claude waited must also
 find the same waiting identity; one read mid-turn, or queued, waits for the
 turn to end. The typist's lock, ``locks/type-<tty>.lock`` in the oracle

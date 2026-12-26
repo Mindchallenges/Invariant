@@ -88,6 +88,11 @@ device's own setting, not an oracle action: it runs nothing on the Mac, and
 the browser's own permission prompt is its confirm, so it has no confirm
 sheet. On an iPhone, push works in the home-screen app (ADR-009 D10).
 
+**The app is a second way to the same book** (:need:`DEC_ADR_045_I18B`). Its settings have the row "Alerts on this
+device", for the device in hand alone: ``GET /api/v1/alerts`` says how it stands, ``POST /alerts``, ``/alerts/off`` and
+``/alerts/test`` turn them on and off and send one test there. It subscribes with the same key and the same worker, so a
+device that turned them on on one page has them on on the other. ``sub`` is then the page's name with no port.
+
 **When a subscription ends** (:need:`DEC_ADR_027_B237`). The push service drops it (404 or 410),
 the user turns alerts off, the device is revoked, its browser is paired anew, or a fifth one
 takes the oldest's place. Each leaves one line in the audit log (:doc:`audit-log`), and the

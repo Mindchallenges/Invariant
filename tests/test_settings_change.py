@@ -9,6 +9,7 @@ from webauthn_fake import Authenticator
 
 from invariant.cli.setting_facts import setting_facts
 from invariant.core.accepted import CONFIRMED, FIRST
+from invariant.core.errors import InvariantError
 from invariant.core.home import user_config_path
 from invariant.core.manifest import MANIFEST_RELPATH, Manifest
 from invariant.core.settings_signed import confirmed_for, signed_for
@@ -199,6 +200,17 @@ class TestBusy:
         _, done = change(PUSH, True, place(billing))
         assert not done.ok and "being written there right now" in done.steps[0].why
 
+    def test_documents_somebody_has_say_whose_they_are(self, billing):
+        def admit(paths):
+            raise InvariantError("task 1a2b has the documents")
+
+        at = place(billing, admit=admit)
+        assert at.busy() == "task 1a2b has the documents" and place(billing).busy() is None
+
+    def test_a_history_that_gives_no_answer(self, billing, monkeypatch):
+        monkeypatch.setattr("invariant.core.git.under_way", lambda top: None)
+        assert place(billing).busy() == "The project’s history cannot be read right now."
+
     def test_a_refused_commit_puts_everything_back(self, billing):
         hook = billing / ".git" / "hooks" / "pre-commit"
         hook.parent.mkdir(exist_ok=True)
@@ -207,6 +219,10 @@ class TestBusy:
         _, done = change(COVER, 90, place(billing))
         assert not done.ok and "not on my watch" in done.steps[0].why
         assert text_of(billing) == TEXT % "Billing"
+        # And nothing of it stays staged, or every later change would be refused.
+        assert git(billing, "status", "--porcelain") == ""
+        hook.unlink()
+        assert change(COVER, 90, place(billing))[1].ok
 
 
 @pytest.fixture
@@ -313,6 +329,7 @@ class TestSigned:
         hook.chmod(0o755)
         _, done = change(PUSH, True, place(billing), approval=passkey.approval())
         assert not done.ok and records(billing) == [] and text_of(billing) == TEXT % "Billing"
+        assert git(billing, "status", "--porcelain") == ""
 
 
 class TestTheMac:

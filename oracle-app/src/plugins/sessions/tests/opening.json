@@ -1,0 +1,1230 @@
+{
+ "talk": {
+  "usual": {
+   "says": "It opens on the Mac, in the project’s main folder. It stands beside the line and is yours: its agent does nothing before you write to it.",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "unread": null,
+   "model_says": "Conversations in Billing run on Opus. A bigger one spends more of the week’s budget, so it needs your passkey.",
+   "models": [
+    {
+     "value": null,
+     "says": "As the project has it: Opus",
+     "more": null,
+     "now": true,
+     "locked": false
+    },
+    {
+     "value": "sonnet",
+     "says": "Sonnet",
+     "more": "Smaller and faster.",
+     "now": false,
+     "locked": false
+    },
+    {
+     "value": "fable",
+     "says": "Fable",
+     "more": "Bigger. It spends more of the week’s budget.",
+     "now": false,
+     "locked": true
+    }
+   ],
+   "most": 4000,
+   "most_name": 60
+  },
+  "line_unread": {
+   "says": "It opens on the Mac, in the project’s main folder. It stands beside the line and is yours: its agent does nothing before you write to it.",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "unread": null,
+   "model_says": "Conversations in Billing run on Opus. A bigger one spends more of the week’s budget, so it needs your passkey.",
+   "models": [
+    {
+     "value": null,
+     "says": "As the project has it: Opus",
+     "more": null,
+     "now": true,
+     "locked": false
+    },
+    {
+     "value": "sonnet",
+     "says": "Sonnet",
+     "more": "Smaller and faster.",
+     "now": false,
+     "locked": false
+    },
+    {
+     "value": "fable",
+     "says": "Fable",
+     "more": "Bigger. It spends more of the week’s budget.",
+     "now": false,
+     "locked": true
+    }
+   ],
+   "most": 4000,
+   "most_name": 60
+  },
+  "another": {
+   "says": "It opens on the Mac, in the project’s main folder. It stands beside the line and is yours: its agent does nothing before you write to it.",
+   "project": "/work/website/.git",
+   "name": "Website",
+   "tint": 1,
+   "unread": null,
+   "model_says": "Conversations in Website run on Sonnet. A bigger one spends more of the week’s budget, so it needs your passkey.",
+   "models": [
+    {
+     "value": null,
+     "says": "As the project has it: Sonnet",
+     "more": null,
+     "now": true,
+     "locked": false
+    },
+    {
+     "value": "opus",
+     "says": "Opus",
+     "more": "Bigger. It spends more of the week’s budget.",
+     "now": false,
+     "locked": true
+    },
+    {
+     "value": "fable",
+     "says": "Fable",
+     "more": "Bigger. It spends more of the week’s budget.",
+     "now": false,
+     "locked": true
+    }
+   ],
+   "most": 4000,
+   "most_name": 60
+  },
+  "none_bigger": {
+   "says": "It opens on the Mac, in the project’s main folder. It stands beside the line and is yours: its agent does nothing before you write to it.",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "unread": null,
+   "model_says": "Conversations in Billing run on Fable.",
+   "models": [
+    {
+     "value": null,
+     "says": "As the project has it: Fable",
+     "more": null,
+     "now": true,
+     "locked": false
+    },
+    {
+     "value": "sonnet",
+     "says": "Sonnet",
+     "more": "Smaller and faster.",
+     "now": false,
+     "locked": false
+    },
+    {
+     "value": "opus",
+     "says": "Opus",
+     "more": "Smaller and faster.",
+     "now": false,
+     "locked": false
+    }
+   ],
+   "most": 4000,
+   "most_name": 60
+  },
+  "unread": {
+   "says": "Billing cannot be read now, so no conversation can be opened there from here. Look at it on the Mac.",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "unread": "Billing cannot be read now, so no conversation can be opened there from here. Look at it on the Mac.",
+   "model_says": "",
+   "models": [],
+   "most": 4000,
+   "most_name": 60
+  },
+  "works_unread": {
+   "says": "What a conversation in Billing works with cannot be read now, so none can be opened from here. Look at it on the Mac.",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "unread": "What a conversation in Billing works with cannot be read now, so none can be opened from here. Look at it on the Mac.",
+   "model_says": "",
+   "models": [],
+   "most": 4000,
+   "most_name": 60
+  },
+  "another_program": {
+   "says": "Oracle cannot open a conversation in Billing: its agents work in another program. Open one on the Mac.",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "unread": "Oracle cannot open a conversation in Billing: its agents work in another program. Open one on the Mac.",
+   "model_says": "",
+   "models": [],
+   "most": 4000,
+   "most_name": 60
+  }
+ },
+ "plans": {
+  "nothing_typed": {
+   "turn": "turn-1",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Opus, high effort",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "name": "Billing 1130 1053",
+   "checked": [
+    "It will go by “Billing 1130 1053”.",
+    "The Mac knows of no other open conversation in Billing.",
+    "While yours is open, the line there starts nothing new, unless work done in it has landed.",
+    "The main folder has no unsaved changes."
+   ],
+   "marks": [],
+   "technical": [
+    {
+     "name": "Command",
+     "value": "agent --name billing-1130-1053"
+    },
+    {
+     "name": "Folder",
+     "value": "billing"
+    }
+   ]
+  },
+  "named": {
+   "turn": "turn-2",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Opus, high effort",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "name": "Billing look at the slow report",
+   "checked": [
+    "It will go by “Billing look at the slow report”.",
+    "The Mac knows of no other open conversation in Billing.",
+    "While yours is open, the line there starts nothing new, unless work done in it has landed.",
+    "The main folder has no unsaved changes."
+   ],
+   "marks": [],
+   "technical": [
+    {
+     "name": "Command",
+     "value": "agent --name billing-look-at-the-slow-report"
+    },
+    {
+     "name": "Folder",
+     "value": "billing"
+    }
+   ]
+  },
+  "with_message": {
+   "turn": "turn-3",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Opus, high effort",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "name": "Billing look at the slow report",
+   "checked": [
+    "It will go by “Billing look at the slow report”.",
+    "The Mac knows of no other open conversation in Billing.",
+    "While yours is open, the line there starts nothing new, unless work done in it has landed.",
+    "The main folder has no unsaved changes."
+   ],
+   "marks": [],
+   "technical": [
+    {
+     "name": "Command",
+     "value": "agent --name billing-look-at-the-slow-report 'Look at the slow report.\\n\\nIt takes a minute since Monday. Say first what you find.'"
+    },
+    {
+     "name": "Folder",
+     "value": "billing"
+    }
+   ]
+  },
+  "taken": {
+   "turn": "turn-4",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Opus, high effort",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "name": "Billing look at the slow report 2",
+   "checked": [
+    "“Billing look at the slow report” is taken, so it will go by “Billing look at the slow report 2”.",
+    "One conversation is already open in Billing.",
+    "While yours is open, the line there starts nothing new, unless work done in it or in another open one has landed.",
+    "The main folder has no unsaved changes."
+   ],
+   "marks": [],
+   "technical": [
+    {
+     "name": "Command",
+     "value": "agent --name billing-look-at-the-slow-report-2"
+    },
+    {
+     "name": "Folder",
+     "value": "billing"
+    }
+   ]
+  },
+  "one_open": {
+   "turn": "turn-2",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Opus, high effort",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "name": "Billing look at the slow report",
+   "checked": [
+    "It will go by “Billing look at the slow report”.",
+    "One conversation is already open in Billing.",
+    "While yours is open, the line there starts nothing new, unless work done in it or in another open one has landed.",
+    "The main folder has no unsaved changes."
+   ],
+   "marks": [],
+   "technical": [
+    {
+     "name": "Command",
+     "value": "agent --name billing-look-at-the-slow-report"
+    },
+    {
+     "name": "Folder",
+     "value": "billing"
+    }
+   ]
+  },
+  "three_open": {
+   "turn": "turn-2",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Opus, high effort",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "name": "Billing look at the slow report",
+   "checked": [
+    "It will go by “Billing look at the slow report”.",
+    "3 conversations are already open in Billing.",
+    "While yours is open, the line there starts nothing new, unless work done in it or in another open one has landed.",
+    "The main folder has no unsaved changes."
+   ],
+   "marks": [],
+   "technical": [
+    {
+     "name": "Command",
+     "value": "agent --name billing-look-at-the-slow-report"
+    },
+    {
+     "name": "Folder",
+     "value": "billing"
+    }
+   ]
+  },
+  "under_way": {
+   "turn": "turn-2",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Opus, high effort",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "name": "Billing look at the slow report",
+   "checked": [
+    "It will go by “Billing look at the slow report”.",
+    "One conversation is already open in Billing.",
+    "Yours holds up neither the task under way nor those that follow right behind it. Once none is under way, the line there starts nothing new while yours is open, unless work done in it has landed.",
+    "The main folder has no unsaved changes."
+   ],
+   "marks": [],
+   "technical": [
+    {
+     "name": "Command",
+     "value": "agent --name billing-look-at-the-slow-report"
+    },
+    {
+     "name": "Folder",
+     "value": "billing"
+    }
+   ]
+  },
+  "two_under_way": {
+   "turn": "turn-2",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Opus, high effort",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "name": "Billing look at the slow report",
+   "checked": [
+    "It will go by “Billing look at the slow report”.",
+    "2 conversations are already open in Billing.",
+    "Yours holds up neither the tasks under way nor those that follow right behind them. Once none is under way, the line there starts nothing new while yours is open, unless work done in it has landed.",
+    "The main folder has no unsaved changes."
+   ],
+   "marks": [],
+   "technical": [
+    {
+     "name": "Command",
+     "value": "agent --name billing-look-at-the-slow-report"
+    },
+    {
+     "name": "Folder",
+     "value": "billing"
+    }
+   ]
+  },
+  "parallel": {
+   "turn": "turn-2",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Opus, high effort",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "name": "Billing look at the slow report",
+   "checked": [
+    "It will go by “Billing look at the slow report”.",
+    "2 conversations are already open in Billing.",
+    "Parallel tracks are switched on there. Once its agent has changed a file, a task that needs that file waits, and so does one whose files are not known.",
+    "The main folder has no unsaved changes."
+   ],
+   "marks": [],
+   "technical": [
+    {
+     "name": "Command",
+     "value": "agent --name billing-look-at-the-slow-report"
+    },
+    {
+     "name": "Folder",
+     "value": "billing"
+    }
+   ]
+  },
+  "by_hand": {
+   "turn": "turn-2",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Opus, high effort",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "name": "Billing look at the slow report",
+   "checked": [
+    "It will go by “Billing look at the slow report”.",
+    "The Mac knows of no other open conversation in Billing.",
+    "Nothing on the line there starts by itself, so yours holds up nothing.",
+    "The main folder has no unsaved changes."
+   ],
+   "marks": [],
+   "technical": [
+    {
+     "name": "Command",
+     "value": "agent --name billing-look-at-the-slow-report"
+    },
+    {
+     "name": "Folder",
+     "value": "billing"
+    }
+   ]
+  },
+  "line_unread": {
+   "turn": "turn-2",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Opus, high effort",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "name": "Billing look at the slow report",
+   "checked": [
+    "It will go by “Billing look at the slow report”.",
+    "The Mac knows of no other open conversation in Billing.",
+    "What the line there does meanwhile cannot be told now.",
+    "The main folder has no unsaved changes."
+   ],
+   "marks": [],
+   "technical": [
+    {
+     "name": "Command",
+     "value": "agent --name billing-look-at-the-slow-report"
+    },
+    {
+     "name": "Folder",
+     "value": "billing"
+    }
+   ]
+  },
+  "one_unsaved": {
+   "turn": "turn-2",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Opus, high effort",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "name": "Billing look at the slow report",
+   "checked": [
+    "It will go by “Billing look at the slow report”.",
+    "The Mac knows of no other open conversation in Billing.",
+    "While yours is open, the line there starts nothing new, unless work done in it has landed.",
+    "The main folder has 1 unsaved change."
+   ],
+   "marks": [],
+   "technical": [
+    {
+     "name": "Command",
+     "value": "agent --name billing-look-at-the-slow-report"
+    },
+    {
+     "name": "Folder",
+     "value": "billing"
+    }
+   ]
+  },
+  "three_unsaved": {
+   "turn": "turn-2",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Opus, high effort",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "name": "Billing look at the slow report",
+   "checked": [
+    "It will go by “Billing look at the slow report”.",
+    "The Mac knows of no other open conversation in Billing.",
+    "While yours is open, the line there starts nothing new, unless work done in it has landed.",
+    "The main folder has 3 unsaved changes."
+   ],
+   "marks": [],
+   "technical": [
+    {
+     "name": "Command",
+     "value": "agent --name billing-look-at-the-slow-report"
+    },
+    {
+     "name": "Folder",
+     "value": "billing"
+    }
+   ]
+  },
+  "unsaved_untold": {
+   "turn": "turn-2",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Opus, high effort",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "name": "Billing look at the slow report",
+   "checked": [
+    "It will go by “Billing look at the slow report”.",
+    "The Mac knows of no other open conversation in Billing.",
+    "While yours is open, the line there starts nothing new, unless work done in it has landed.",
+    "It cannot be told whether the main folder has unsaved changes."
+   ],
+   "marks": [],
+   "technical": [
+    {
+     "name": "Command",
+     "value": "agent --name billing-look-at-the-slow-report"
+    },
+    {
+     "name": "Folder",
+     "value": "billing"
+    }
+   ]
+  },
+  "another_project": {
+   "turn": "turn-5",
+   "refused": null,
+   "where": "In Website",
+   "was": "Sonnet, low effort",
+   "becomes": "Sonnet, low effort",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "name": "Website look at the slow report",
+   "checked": [
+    "It will go by “Website look at the slow report”.",
+    "The Mac knows of no other open conversation in Website.",
+    "While yours is open, the line there starts nothing new, unless work done in it has landed.",
+    "The main folder has no unsaved changes."
+   ],
+   "marks": [],
+   "technical": [
+    {
+     "name": "Command",
+     "value": "agent --name website-look-at-the-slow-report"
+    },
+    {
+     "name": "Folder",
+     "value": "website"
+    }
+   ]
+  },
+  "smaller": {
+   "turn": "turn-6",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Sonnet, high effort",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "name": "Billing look at the slow report",
+   "checked": [
+    "It will go by “Billing look at the slow report”.",
+    "The Mac knows of no other open conversation in Billing.",
+    "While yours is open, the line there starts nothing new, unless work done in it has landed.",
+    "The main folder has no unsaved changes."
+   ],
+   "marks": [],
+   "technical": [
+    {
+     "name": "Command",
+     "value": "agent --name billing-look-at-the-slow-report --model sonnet"
+    },
+    {
+     "name": "Folder",
+     "value": "billing"
+    }
+   ]
+  },
+  "bigger": {
+   "turn": "turn-7",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Fable, high effort",
+   "locked": true,
+   "says": "It is bigger than the project’s own, so it needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant oracle start-session Billing --name 'Look at the slow report' --model fable"
+   },
+   "name": "Billing look at the slow report",
+   "checked": [
+    "It will go by “Billing look at the slow report”.",
+    "The Mac knows of no other open conversation in Billing.",
+    "While yours is open, the line there starts nothing new, unless work done in it has landed.",
+    "The main folder has no unsaved changes."
+   ],
+   "marks": [],
+   "technical": [
+    {
+     "name": "Command",
+     "value": "agent --name billing-look-at-the-slow-report --model fable"
+    },
+    {
+     "name": "Folder",
+     "value": "billing"
+    }
+   ]
+  },
+  "bigger_with_message": {
+   "turn": "turn-8",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Fable, high effort",
+   "locked": true,
+   "says": "It is bigger than the project’s own, so it needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant oracle start-session Billing --name 'Look at the slow report' --prompt-file <file with your message> --model fable"
+   },
+   "name": "Billing look at the slow report",
+   "checked": [
+    "It will go by “Billing look at the slow report”.",
+    "The Mac knows of no other open conversation in Billing.",
+    "While yours is open, the line there starts nothing new, unless work done in it has landed.",
+    "The main folder has no unsaved changes."
+   ],
+   "marks": [],
+   "technical": [
+    {
+     "name": "Command",
+     "value": "agent --name billing-look-at-the-slow-report --model fable 'Look at the slow report.\\n\\nIt takes a minute since Monday. Say first what you find.'"
+    },
+    {
+     "name": "Folder",
+     "value": "billing"
+    }
+   ]
+  },
+  "bigger_and_nameless": {
+   "turn": "turn-9",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Fable, high effort",
+   "locked": true,
+   "says": "It is bigger than the project’s own, so it needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant oracle start-session Billing --name 1130-1053 --model fable"
+   },
+   "name": "Billing 1130 1053",
+   "checked": [
+    "It will go by “Billing 1130 1053”.",
+    "The Mac knows of no other open conversation in Billing.",
+    "While yours is open, the line there starts nothing new, unless work done in it has landed.",
+    "The main folder has no unsaved changes."
+   ],
+   "marks": [],
+   "technical": [
+    {
+     "name": "Command",
+     "value": "agent --name billing-1130-1053 --model fable"
+    },
+    {
+     "name": "Folder",
+     "value": "billing"
+    }
+   ]
+  },
+  "always": {
+   "turn": "turn-10",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Sonnet, high effort",
+   "locked": true,
+   "says": "This model always needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant oracle start-session Billing --name 'Look at the slow report' --model sonnet"
+   },
+   "name": "Billing look at the slow report",
+   "checked": [
+    "It will go by “Billing look at the slow report”.",
+    "The Mac knows of no other open conversation in Billing.",
+    "While yours is open, the line there starts nothing new, unless work done in it has landed.",
+    "The main folder has no unsaved changes."
+   ],
+   "marks": [],
+   "technical": [
+    {
+     "name": "Command",
+     "value": "agent --name billing-look-at-the-slow-report --model sonnet"
+    },
+    {
+     "name": "Folder",
+     "value": "billing"
+    }
+   ]
+  },
+  "no_passkey": {
+   "turn": "turn-8",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Fable, high effort",
+   "locked": true,
+   "says": "It is bigger than the project’s own, so it needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": false,
+    "why_not": "No passkey is registered for this page yet. Make one under “Who can sign”.",
+    "line": "invariant oracle start-session Billing --name 'Look at the slow report' --prompt-file <file with your message> --model fable"
+   },
+   "name": "Billing look at the slow report",
+   "checked": [
+    "It will go by “Billing look at the slow report”.",
+    "The Mac knows of no other open conversation in Billing.",
+    "While yours is open, the line there starts nothing new, unless work done in it has landed.",
+    "The main folder has no unsaved changes."
+   ],
+   "marks": [],
+   "technical": [
+    {
+     "name": "Command",
+     "value": "agent --name billing-look-at-the-slow-report --model fable 'Look at the slow report.\\n\\nIt takes a minute since Monday. Say first what you find.'"
+    },
+    {
+     "name": "Folder",
+     "value": "billing"
+    }
+   ]
+  },
+  "not_secure": {
+   "turn": "turn-7",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Fable, high effort",
+   "locked": true,
+   "says": "It is bigger than the project’s own, so it needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": false,
+    "why_not": "This page has no secure connection, so it cannot ask for your passkey.",
+    "line": "invariant oracle start-session Billing --name 'Look at the slow report' --model fable"
+   },
+   "name": "Billing look at the slow report",
+   "checked": [
+    "It will go by “Billing look at the slow report”.",
+    "The Mac knows of no other open conversation in Billing.",
+    "While yours is open, the line there starts nothing new, unless work done in it has landed.",
+    "The main folder has no unsaved changes."
+   ],
+   "marks": [],
+   "technical": [
+    {
+     "name": "Command",
+     "value": "agent --name billing-look-at-the-slow-report --model fable"
+    },
+    {
+     "name": "Folder",
+     "value": "billing"
+    }
+   ]
+  },
+  "private_words": {
+   "turn": null,
+   "refused": "There is something private in these words, such as an address or a key. A first message can be read in the Mac’s list of programs, so these cannot be one. Take out what is marked, or write them once the conversation is open.",
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": null,
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "name": null,
+   "checked": [],
+   "marks": [
+    "somebody@example.com"
+   ],
+   "technical": []
+  },
+  "private_name": {
+   "turn": null,
+   "refused": "There is something private in the name, such as an address or a key, and every list on the Mac shows it. Take out what is marked.",
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": null,
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "name": null,
+   "checked": [],
+   "marks": [
+    "somebody@example.com"
+   ],
+   "technical": []
+  },
+  "too_long": {
+   "turn": null,
+   "refused": "This message is too long: 4000 letters is the most. Shorten it, or write the rest once the conversation is open.",
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": null,
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "name": null,
+   "checked": [],
+   "marks": [],
+   "technical": []
+  },
+  "no_text": {
+   "turn": null,
+   "refused": "There is a character in these words that cannot be sent. Type them again without it.",
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": null,
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "name": null,
+   "checked": [],
+   "marks": [],
+   "technical": []
+  },
+  "a_command": {
+   "turn": null,
+   "refused": "The agent would take the beginning of this message for a command. Begin with a word.",
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": null,
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "name": null,
+   "checked": [],
+   "marks": [],
+   "technical": []
+  },
+  "no_letter": {
+   "turn": null,
+   "refused": "The name needs a letter from a to z or a digit.",
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": null,
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "name": null,
+   "checked": [],
+   "marks": [],
+   "technical": []
+  },
+  "name_too_long": {
+   "turn": null,
+   "refused": "This name is too long: 60 letters is the most. Shorten it.",
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": null,
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "name": null,
+   "checked": [],
+   "marks": [],
+   "technical": []
+  },
+  "unsayable": {
+   "turn": null,
+   "refused": "This name reads like a command or an id, so no list here could show it. Take other words.",
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": null,
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "name": null,
+   "checked": [],
+   "marks": [],
+   "technical": []
+  },
+  "choice_gone": {
+   "turn": null,
+   "refused": "What was picked cannot be picked any more. Look at the choices again.",
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": null,
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "name": null,
+   "checked": [],
+   "marks": [],
+   "technical": []
+  }
+ },
+ "opened": {
+  "opening": {
+   "change": {
+    "turn": "turn-2",
+    "state": "working",
+    "ask": null,
+    "says": "Opening it on the Mac.",
+    "holds": null,
+    "steps": []
+   },
+   "conversation": null,
+   "waits": false
+  },
+  "preparing": {
+   "change": {
+    "turn": "turn-7",
+    "state": "working",
+    "ask": null,
+    "says": "Getting it ready to sign.",
+    "holds": null,
+    "steps": []
+   },
+   "conversation": null,
+   "waits": false
+  },
+  "asks": {
+   "change": {
+    "turn": "turn-8",
+    "state": "asks",
+    "ask": {
+     "request": "0123456789ab",
+     "challenge": "bWFkZS11cC1jaGFsbGVuZ2U",
+     "keys": [
+      "bWFkZS11cA"
+     ],
+     "rp_id": "mac.example.ts.net"
+    },
+    "says": "It waits for your passkey.",
+    "holds": null,
+    "steps": []
+   },
+   "conversation": null,
+   "waits": false
+  },
+  "signed": {
+   "change": {
+    "turn": "turn-8",
+    "state": "done",
+    "ask": null,
+    "says": "“Billing look at the slow report” is open on the Mac.",
+    "holds": null,
+    "steps": []
+   },
+   "conversation": "/work/billing/.git|host:h-billing-look-at-the-slow-report",
+   "waits": false
+  },
+  "there": {
+   "change": {
+    "turn": "turn-2",
+    "state": "done",
+    "ask": null,
+    "says": "“Billing look at the slow report” is open on the Mac.",
+    "holds": null,
+    "steps": []
+   },
+   "conversation": "/work/billing/.git|host:h-billing-look-at-the-slow-report",
+   "waits": false
+  },
+  "nameless": {
+   "change": {
+    "turn": "turn-1",
+    "state": "done",
+    "ask": null,
+    "says": "“Billing 1130 1053” is open on the Mac.",
+    "holds": null,
+    "steps": []
+   },
+   "conversation": "/work/billing/.git|host:h-billing-1130-1053",
+   "waits": false
+  },
+  "looked_for": {
+   "change": {
+    "turn": "turn-2",
+    "state": "done",
+    "ask": null,
+    "says": "“Billing look at the slow report” opens on the Mac now.",
+    "holds": "As soon as it is there you can open it from here.",
+    "steps": []
+   },
+   "conversation": null,
+   "waits": true
+  },
+  "not_to_be_seen": {
+   "change": {
+    "turn": "turn-2",
+    "state": "done",
+    "ask": null,
+    "says": "“Billing look at the slow report” was opened, and cannot be seen from here. Look at it on the Mac.",
+    "holds": null,
+    "steps": []
+   },
+   "conversation": null,
+   "waits": false
+  },
+  "closed_since": {
+   "change": {
+    "turn": "turn-2",
+    "state": "done",
+    "ask": null,
+    "says": "“Billing look at the slow report” was opened, and cannot be seen from here. Look at it on the Mac.",
+    "holds": null,
+    "steps": []
+   },
+   "conversation": null,
+   "waits": false
+  },
+  "went_back": {
+   "change": {
+    "turn": "turn-7",
+    "state": "not_done",
+    "ask": null,
+    "says": "You went back. Nothing was changed.",
+    "holds": null,
+    "steps": []
+   },
+   "conversation": null,
+   "waits": false
+  },
+  "too_late": {
+   "change": {
+    "turn": "turn-7",
+    "state": "not_done",
+    "ask": null,
+    "says": "Nobody signed in time. Nothing was changed.",
+    "holds": null,
+    "steps": []
+   },
+   "conversation": null,
+   "waits": false
+  },
+  "taken_meanwhile": {
+   "change": {
+    "turn": "turn-7",
+    "state": "not_done",
+    "ask": null,
+    "says": "Another conversation took that name. Nothing was opened. Look at the new one first.",
+    "holds": null,
+    "steps": []
+   },
+   "conversation": null,
+   "waits": false
+  },
+  "not_opened": {
+   "change": {
+    "turn": "turn-2",
+    "state": "not_done",
+    "ask": null,
+    "says": "The conversation did not open. Try again, or open one on the Mac.",
+    "holds": null,
+    "steps": []
+   },
+   "conversation": null,
+   "waits": false
+  },
+  "open_all_the_same": {
+   "change": {
+    "turn": "turn-2",
+    "state": "not_done",
+    "ask": null,
+    "says": "A conversation of that name is open on the Mac. Look under “Leftovers” before you open another one.",
+    "holds": null,
+    "steps": []
+   },
+   "conversation": null,
+   "waits": false
+  }
+ },
+ "refused": {
+  "project_gone": {
+   "status": 404,
+   "sentence": "This project is not here any more."
+  },
+  "plan_project_gone": {
+   "status": 404,
+   "sentence": "This project is not here any more."
+  },
+  "plan_unread": {
+   "status": 409,
+   "sentence": "What a conversation in Billing works with cannot be read now. Look at it on the Mac."
+  },
+  "plan_works_unread": {
+   "status": 409,
+   "sentence": "What a conversation in Billing works with cannot be read now. Look at it on the Mac."
+  },
+  "plan_another_program": {
+   "status": 409,
+   "sentence": "Oracle cannot open a conversation in Billing: its agents work in another program. Open one on the Mac."
+  },
+  "busy": {
+   "status": 409,
+   "sentence": "Another change is still being made. Wait until it is done."
+  },
+  "name_taken": {
+   "status": 409,
+   "sentence": "Another conversation took that name. Nothing was opened. Look at the new one first."
+  },
+  "moved": {
+   "status": 409,
+   "sentence": "Something changed since this was shown. Nothing was opened. Look again first."
+  },
+  "no_passkey": {
+   "status": 409,
+   "sentence": "No passkey is registered for this page yet. Make one under “Who can sign”."
+  },
+  "never_begun": {
+   "status": 404,
+   "sentence": "What was shown is not known here any more. Nothing was opened. Try again."
+  },
+  "not_known": {
+   "status": 404,
+   "sentence": "It is not known here any more whether the conversation opened. Look under “Leftovers” before you open another one."
+  },
+  "misfit": {
+   "status": 409,
+   "sentence": "This passkey did not fit. Nothing was signed. Try again."
+  }
+ }
+}

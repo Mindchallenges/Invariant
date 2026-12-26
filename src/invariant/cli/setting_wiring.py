@@ -102,7 +102,7 @@ def places_for(
         return [project_place(Path.cwd(), committer, args.level, admit, here=True)], []
     entries = list(registered())
     if not args.all_projects:
-        entries = [_named(name, entries) for name in args.project]
+        entries = [registered_as(name, entries) for name in args.project]
     places: list[Place] = []
     unread: list[tuple[str, str]] = []
     for entry in entries:
@@ -116,7 +116,8 @@ def places_for(
     return places, unread
 
 
-def _named(name: str, entries: Sequence[Any]) -> Any:
+def registered_as(name: str, entries: Sequence[Any]) -> Any:
+    """The one registered project of this name or folder."""
     path = Path(name).expanduser()
     found = [e for e in entries if e.name.casefold() == name.casefold()
              or (path.is_absolute() and Path(e.root).resolve() == path.resolve())]
@@ -180,43 +181,38 @@ def settings_page(
     screen: Any, *, registered: Callable[[], Sequence[Any]],
     committer: Callable[[Path], RecordCommitter], signing: Any,
     audit: Callable[[Mapping[str, Any]], None],
-    clock: Callable[[], float], door: Callable[[str, str, Any], str | None] | None = None,
+    clock: Callable[[], float], entry_of: Callable[[str], Any], entries: Any, alerts: Any,
+    rules: Any, phones: Any, under_way: Callable[[str], int | None],
+    door: Callable[[str, str, Any], str | None] | None = None,
 ) -> Any:
     """The feature ``oracle-settings`` over the same pieces as the command.
     ``screen`` is its module, ``oracle/settings``, which only the composition
     root may import (DEC_ADR_045_I4B). ``signing`` is the page's
     ``SigningPage``, which checks a passkey's answer; ``registered`` the
-    oracle's list of projects."""
+    oracle's list of projects. ``entry_of``, ``entries``, ``alerts``,
+    ``rules``, ``phones`` and ``under_way`` are what the feature's other subjects
+    ask, as its ``Ports`` names them."""
     from ..oracle.reads import TINTS
-    from ..oracle.signedruns import SignedRuns
+    from .run_wiring import signed_runs, signs
 
     def projects() -> list[Any]:
         return [screen.Named(e.key, e.name, at % TINTS, Path(e.root))
                 for at, e in enumerate(registered())]
 
-    def sign(sent: Any, name: str | None) -> str | None:
-        if name is None:
-            return "This page has no secure connection, so it cannot ask for your passkey."
-        fields = ("key_id", "authenticator_data", "client_data_json", "signature")
-        status, _said = signing.sign({
-            "request": sent.request,
-            "assertion": {field: getattr(sent, field) for field in fields}}, name)
-        return None if status == 200 else "This passkey did not fit. Nothing was signed. Try again."
-
-    # What a run asks has no card of its own: its user is looking at it.
-    runs = SignedRuns(_start, signing.desk, clock, audit, variable=RUN_ENV)
-    signing.looked_at = runs.knows
     more = {} if door is None else {"door": door}
     return screen.SettingsPage(screen.Ports(
         projects=projects,
         standing=lambda root: standing_of(Manifest.locate(root, env=settings_env())),
         place=lambda root: project_place(root, committer),
         mac=mac_place,
-        files=_files, use=Settings(), runs=runs,
-        signers=lambda: home.signers_of(home.load_user_config()), sign=sign,
+        files=_files, use=Settings(),
+        runs=signed_runs(signing, _start, clock, audit, variable=RUN_ENV, named="setting"),
+        signers=lambda: home.signers_of(home.load_user_config()), sign=signs(signing),
         command=(sys.executable, "-m", "invariant"),
         # Looked at, never begun: opening a page keeps nobody's yes.
-        waits=lambda: mac_settings().problems(), **more))
+        waits=lambda: mac_settings().problems(),
+        entry_of=entry_of, entries=entries, alerts=alerts, rules=rules,
+        phones=phones, under_way=under_way, **more))
 
 
 def _files(standing: Standing) -> list[Path]:

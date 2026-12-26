@@ -191,11 +191,11 @@ Ideas from IDEA_077
         date: '2026-11-29'
       - from: accepted
         to: in_progress
-        reason: Proof run in the main checkout after the merge of d555682 (DEC_ADR_036_I2)
+        reason: Proof run in the main checkout after the merge (DEC_ADR_036_I2)
         forced: false
       - from: in_progress
         to: done
-        reason: 'Acceptance met, four results after d555682: (1) a residue added and cleared in the main checkout left it clean, with two commits ''Backlog: residue IDEA_081''; (2) item list reads the same before and after, and docs/backlog shows no net difference; (3) the sweep''s preconditions answer main, so no tracked change is refused (the sweep itself was not run); (4) invariant docs build is green. The queue is in the data store. A project without the switch is unchanged (DEC_ADR_036_I1).'
+        reason: 'Acceptance met, four results after the merge: (1) a residue added and cleared in the main checkout left it clean, with two commits ''Backlog: residue IDEA_081''; (2) item list reads the same before and after, and docs/backlog shows no net difference; (3) the sweep''s preconditions answer main, so no tracked change is refused (the sweep itself was not run); (4) invariant docs build is green. The queue is in the data store. A project without the switch is unchanged (DEC_ADR_036_I1).'
         forced: false
 
 .. idea:: A queue entry can name the entries it waits on, and the chain honours it

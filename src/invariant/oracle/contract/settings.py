@@ -1,4 +1,7 @@
-"""Every setting, read, planned, saved and signed for (ADR-045 I17, I18).
+"""Every setting, read, planned, saved and signed for (ADR-045 I17, I18), and with
+them the feature's other subjects: a waiting task's model and effort
+(``taskmodel``), the alerts of one device (``alerts``), a project's house rules
+(``rulebook``) and the trusted devices (``devices``).
 
 A project's key is a folder's path and a setting's key has dots, so both are
 always in the query: ``/settings?project=`` (without it: the first project),
@@ -9,7 +12,8 @@ pick and each pause in typing, and gets a :class:`Planned`: nothing is written.
 Its ``turn`` goes back in an :class:`Applying`, which begins the change, and
 ``/settings/change?turn=`` says how it stands until it is over. Where it asks
 for the passkey, what the passkey gave is sent to ``/settings/sign``;
-``/settings/decline`` is the "Go back" there.
+``/settings/decline`` is the "Go back" there. A task's model, a house rule and a
+device go the same way from their own plans on: these four serve every turn.
 
 **The turn is what makes a second tap harmless.** It is a seal over the
 device, the plan's digest and how many changes this device has begun, so the
@@ -29,24 +33,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from . import alerts, devices, rulebook, taskmodel
 from .core import Feature, Route
-from .shared import Change, Detail, Opens, Planned
+from .shared import Change, Detail, Opens, Planned, SettingsProject
 
 Lock = Literal["free", "looser", "always", "none"]
 
 
 # -- the list ----------------------------------------------------------------------
-
-
-@dataclass(frozen=True)
-class SettingsProject:
-    """One project's button. ``tint`` is its colour's number and ``unread`` why
-    its settings cannot be read, or null."""
-
-    key: str
-    name: str
-    tint: int
-    unread: str | None
 
 
 @dataclass(frozen=True)
@@ -216,4 +210,5 @@ POST_SIGN = Route("POST", "/settings/sign", answer=Change, request=SettingSignat
 POST_DECLINE = Route("POST", "/settings/decline", answer=Change, request=Declining)
 
 FEATURE = Feature("settings", "oracle-settings", (
-    GET_SETTINGS, GET_SETTING, POST_PLAN, POST_APPLY, GET_CHANGE, POST_SIGN, POST_DECLINE))
+    GET_SETTINGS, GET_SETTING, POST_PLAN, POST_APPLY, GET_CHANGE, POST_SIGN, POST_DECLINE,
+    *taskmodel.ROUTES, *alerts.ROUTES, *rulebook.ROUTES, *devices.ROUTES))

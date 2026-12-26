@@ -9,7 +9,7 @@ import {
   UNREACHED, aMacWith, answered, bodies, later, refused, settled,
 } from "./tests/a-desk";
 
-const EVERYWHERE = { screens: ["", "settings", "signoff", "signers"], documentBlocks: [] };
+const EVERYWHERE = { screens: ["", "settings", "signoff", "signers"], documentBlocks: [], projectSheets: [] };
 
 async function show(path: "signoff" | "signers", set: (at: ReturnType<typeof aMacWith>) => void = () => {}, query = {}) {
   const base = aHost();

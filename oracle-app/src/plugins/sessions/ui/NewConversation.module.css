@@ -1,0 +1,70 @@
+.project {
+  font-weight: var(--weight-800);
+}
+
+.fill {
+  display: grid;
+  gap: var(--gap-wide);
+  grid-template-columns: minmax(0, 1fr);
+  outline: none;
+  overflow-wrap: anywhere;
+}
+
+.looked {
+  display: grid;
+  gap: var(--gap);
+}
+
+/* Its place stays while the next is asked for, so the button does not jump under the thumb. */
+.old {
+  visibility: hidden;
+}
+
+.checked {
+  display: grid;
+  font-size: var(--type-second-line-most);
+  gap: var(--gap-tight);
+  list-style: none;
+}
+
+.said {
+  display: grid;
+  gap: var(--gap-tight);
+  overflow-wrap: anywhere;
+}
+
+.said:empty {
+  display: none;
+}
+
+.bad {
+  color: var(--color-bad);
+}
+
+.reason {
+  align-items: center;
+  color: var(--color-warn);
+  display: flex;
+  font-size: var(--type-second-line-most);
+  gap: var(--gap-tight);
+}
+
+/* As it was typed, each line of it. */
+.message {
+  background: var(--sheet-inset);
+  border-radius: var(--radius-card);
+  margin: var(--gap-tight) 0 0;
+  overflow-wrap: anywhere;
+  padding: var(--gap) var(--gap-wide);
+  white-space: pre-wrap;
+}
+
+.stands {
+  font-size: var(--type-reading);
+  font-weight: var(--weight-700);
+}
+
+.buttons {
+  display: grid;
+  gap: var(--gap);
+}

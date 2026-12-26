@@ -27,6 +27,17 @@ export interface DocumentBlock {
 }
 
 /**
+ * A sheet a feature opens on a project's screen, behind a button of its own there. The
+ * screen is another feature's: it draws the buttons and one sheet at a time, knowing none.
+ */
+export interface ProjectSheet {
+  readonly id: string;
+  /** What its button says. */
+  readonly words: string;
+  readonly View: ComponentType<{ readonly project: string; readonly onClose: () => void }>;
+}
+
+/**
  * What one feature contributes. Each slot is a list the host goes through; it
  * never asks which plug-in an entry came from (ADR-045 D14). A card in what
  * waits, a count and an action on a stop are the engine's half's: it alone can
@@ -37,12 +48,14 @@ export interface Plugin {
   readonly tabs: readonly Tab[];
   readonly screens: readonly Screen[];
   readonly documentBlocks: readonly DocumentBlock[];
+  readonly projectSheets: readonly ProjectSheet[];
 }
 
 const NOTHING: Omit<Plugin, "id"> = {
   tabs: [],
   screens: [],
   documentBlocks: [],
+  projectSheets: [],
 };
 
 /** Declares a plug-in; a slot it leaves out is empty. */

@@ -28,7 +28,7 @@ from invariant.oracle.recommend import recommend
 from invariant.oracle.waywords import WayWords
 
 NOTHING = "No calls for you here."
-TALK = Opens("today", "conversation", {"key": OF})
+TALK = Opens("screen", "conversation", {"of": OF})
 #: What it asks: the signals of it, and the wait its record holds.
 ASKED = {
     "nothing": (), "a sign-off": (), "a filed question": (("waiting", "filed"),),

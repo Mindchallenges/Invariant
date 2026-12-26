@@ -13,9 +13,11 @@ import datetime
 
 import pytest
 
+from invariant.cli.setting_facts import route_words
 from invariant.core.errors import StateError
 from invariant.core.plainwords import plain
-from invariant.oracle import chain
+from invariant.core.queue import Entry
+from invariant.oracle import chain, chainview
 from invariant.oracle.history import Ended
 from invariant.oracle.reads import (
     GONE,
@@ -68,7 +70,7 @@ def entry(entry_id, ref="BUG_1", state="queued", unmet=(), **more) -> dict:
             "added_by": "user", "reason": None, "triage_of": None, "retry_of": None,
             "serves": None, "blind": None, "waits_on": [w["on"] for w in waits], "unmet": waits,
             "waited_on": False, "session": None, "position": 0, "loop": None, "held": False,
-            "needs": None, "model": None, "signed": None, "closed": False, **more}
+            "needs": None, "model": None, "effort": None, "signed": None, "closed": False, **more}
 
 
 def start(entry_id="Q1", session="s1", **more) -> dict:
@@ -135,8 +137,9 @@ class Machine:
             self.titled += 1
             return TITLES
 
+        more.setdefault("titles", titles)
         return Reader(document, lambda document: self.chains, ended=lambda key: self.ends,
-                      titles=titles, landings=lambda document: self.landings,
+                      landings=lambda document: self.landings,
                       loosened=lambda: self.loosened, clock=lambda: self.at, **more)
 
     def read(self, **more):
@@ -215,6 +218,46 @@ class TestATask:
             entry("Q2")]).project().tasks
         assert (one.model, one.signed) == ("large", "Ada")
         assert (other.model, other.signed) == (None, None)
+
+    def test_its_effort_in_the_words_the_reader_is_handed(self):
+        machine = billing([entry("Q1", effort="xhigh"), entry("Q2")])
+        (one, other) = machine.project().tasks
+        assert (one.effort, other.effort) == ("xhigh", None)
+        said = machine.reader(effort_words={"xhigh": "Extra high"}.__getitem__).read()
+        assert [task.effort for task in said.projects[0].tasks] == ["Extra high", None]
+
+    @pytest.mark.parametrize("lane, says", [
+        ("tdd", "A new feature"), ("chore", "A small chore"), ("none", "No steps at all"),
+        ("a-projects-own", "a-projects-own")])
+    def test_its_own_route_in_the_settings_words(self, lane, says):
+        """Said as "Usual route" says it, so one route has one name in the app."""
+        machine = billing([entry("Q1", methodology=lane), entry("Q2")])
+        said = machine.reader(route_words=route_words).read()
+        assert [task.route for task in said.projects[0].tasks] == [says, None]
+        assert machine.project().task("Q1").route == lane
+
+    @pytest.mark.parametrize("given", [None, ""])
+    def test_no_route_of_its_own_asks_for_no_words(self, given):
+        """Neither an older read, which has no word of it, nor an empty one."""
+        machine = billing([entry("Q1", methodology=given), entry("Q2")])
+        said = machine.reader(route_words=lambda lane: f"asked for {lane!r}").read()
+        assert [task.route for task in said.projects[0].tasks] == [None, None]
+
+    @pytest.mark.parametrize("lane", ["chore", None])
+    def test_the_chain_hands_the_route_of_an_entry_on(self, lane):
+        found = chainview._entry(Entry(id="Q1", ref="BUG_1", methodology=lane), 1)
+        assert found["methodology"] == lane
+
+    def test_the_one_a_stops_key_names_however_it_stands(self):
+        read = billing([entry("Q1", state="done"), entry("Q2")], proposals=[
+            {"source": "backlog", "entry": None, "ref": "IDEA_3", "title": "Print them",
+             "brief": None, "mode": None, "since": "never"}]).read()
+        for name, state in (("Q1", "done"), ("Q2", "queued")):
+            project, task = read.entry_of(f"{BILLING}|stop:{name}")
+            assert (project.name, task.id, task.state) == ("Billing", name, state)
+        for key in ("Q9", "session:s1", "item:IDEA_3"):
+            assert read.entry_of(f"{BILLING}|stop:{key}") is None
+        assert read.entry_of("/work/other/.git|stop:Q1") is None and read.entry_of("Q1") is None
 
     def test_what_is_only_offered(self):
         proposals = [

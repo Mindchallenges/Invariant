@@ -8,13 +8,10 @@ import the other for it. Pure functions, so no pattern is named.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping
 from typing import Any
 
-from ..core.plainwords import plain
-
-TITLE_LETTERS = 80
+from ..core.plainwords import plain, sentence, short
 
 #: What stands between a project's key and what a stop of it is of.
 STOP = "|stop:"
@@ -53,20 +50,3 @@ def titled(entry: Mapping[str, Any], titles: Mapping[str, str]) -> str | None:
         if said and plain(said):
             return short(said)
     return None
-
-
-def sentence(text: str | None) -> str:
-    """A text's first sentence, without its full stop."""
-    line = (text or "").strip().partition("\n")[0]
-    found = re.match(r".*?[.!?](?=\s|$)", line)
-    return (found.group(0) if found else line).removesuffix(".").strip()
-
-
-def short(text: str) -> str:
-    text = " ".join(text.split())
-    if len(text) <= TITLE_LETTERS:
-        return text
-    cut = text[:TITLE_LETTERS - 1]
-    if text[TITLE_LETTERS - 1] != " " and " " in cut:
-        cut = cut[:cut.rindex(" ")]
-    return cut.rstrip() + "…"

@@ -1,16 +1,17 @@
 "use client";
 
-import { useRef } from "react";
-import { Act, Button, ScreenLink, classes, tintOf, useFocusKept, useHasScreen, useHost, useQuery } from "../../../sdk";
+import { useEffect, useRef } from "react";
+import { Act, Button, OpenProjectSheet, ProjectSheetButtons, ScreenLink, classes, tintOf, useFocusKept, useHasScreen, useHost, useQuery } from "../../../sdk";
 import type { Project } from "../entities/contract";
 import type { Looking, LookingState } from "../use-cases/lines";
+import { AddTask } from "./AddTask";
 import { Down } from "./Down";
 import { Added } from "./Line";
 import styles from "./Screens.module.css";
 import { StopSheet } from "./StopSheet";
 import { Trouble } from "./Trouble";
 import { Waits } from "./Waits";
-import { useKnown, useOne, useOpenStop } from "./looking";
+import { useKnown, useOne, useOpenAdding, useOpenSheet, useOpenStop } from "./looking";
 import { WORDS } from "./words";
 
 const SETTINGS = "settings";
@@ -35,17 +36,23 @@ const Back = () => (
 function OneProject({ project, query }: { project: string; query: Readonly<Record<string, string>> }) {
   const [state, looking] = useOne(project);
   const { stop, open, close } = useOpenStop(query, state.lines);
+  const { isAdding, openAdding, closeAdding } = useOpenAdding(query);
+  const { sheet, openSheet, closeSheet } = useOpenSheet(query);
   const known = useKnown(state.lines, stop);
   const { data } = state;
   const box = useRef<HTMLDivElement>(null);
   useFocusKept(box);
+  // However it is closed, by Back too: what was done there may show on the line.
+  useEffect(() => (sheet === null ? undefined : () => void looking.wake()), [sheet, looking]);
   return (
     <div ref={box} tabIndex={-1} className={styles.one}>
       <Back />
       {data === null && state.problem === null && <p role="status">{WORDS.reading}</p>}
       <Trouble state={state} />
-      {data !== null && <Whole data={data} state={state} looking={looking} onOpen={open} />}
+      {data !== null && <Whole data={data} state={state} looking={looking} onOpen={open} onAdd={openAdding} onSheet={openSheet} />}
       {stop !== null && <StopSheet key={stop} stopKey={stop} known={known} onClose={close} onStop={open} />}
+      {isAdding && <AddTask project={project} onClose={closeAdding} onChanged={() => void looking.wake()} />}
+      {sheet !== null && <OpenProjectSheet id={sheet} project={project} onClose={closeSheet} />}
     </div>
   );
 }
@@ -55,9 +62,11 @@ interface WholeProps {
   readonly state: LookingState<Project>;
   readonly looking: Looking<Project>;
   readonly onOpen: (stop: string) => void;
+  readonly onAdd: () => void;
+  readonly onSheet: (id: string) => void;
 }
 
-function Whole({ data, state, looking, onOpen }: WholeProps) {
+function Whole({ data, state, looking, onOpen, onAdd, onSheet }: WholeProps) {
   const { asked, parts, waits, actions } = data;
   const { project, name, tint, says, tone, totals, unread } = data.line;
   const line = state.lines.get(project);
@@ -76,6 +85,12 @@ function Whole({ data, state, looking, onOpen }: WholeProps) {
       <p className={styles.asked}>{asked}</p>
       <Waits cards={waits} open={state.open} onToggle={looking.toggle} onStop={onOpen} />
       <div className={styles.buttons}>
+        {unread === null && (
+          <Button main onClick={onAdd}>
+            {WORDS.adding.title}
+          </Button>
+        )}
+        <ProjectSheetButtons onOpen={onSheet} />
         {actions.map((action, n) => (
           // By its place: "Resume" is the button "Pause" was, and keeps its keyboard.
           <Act key={n} action={action} onStop={onOpen} />

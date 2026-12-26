@@ -2474,16 +2474,17 @@ _RULINGS: dict[str, tuple[str, str]] = {
         ("Makes the queue entries below one session, which does them one after the other. Each "
          "keeps its own acceptance.")),
     "queue add": (
-        "Sign a model for a new queue entry",
-        ("Adds an entry to the queue that runs on a model this project asks you to "
-         "sign for.")),
+        "Sign what a new queue entry runs on",
+        ("Adds an entry to the queue that runs, with every one joined into it, on the model, "
+         "the effort or both that are named below.")),
     "queue model": (
-        "Sign a model for a queued entry",
-        "Moves one queued entry to a model this project asks you to sign for."),
+        "Sign what a queued entry runs on",
+        ("Runs one queued entry, with every one joined into it, on the model, the effort or "
+         "both that are named below.")),
     "session next": (
-        "Sign a model for the next session",
-        ("Lets the chain continue this session on a model this project asks you to "
-         "sign for.")),
+        "Sign what the next session runs on",
+        ("Lets the chain continue this session on the model, the effort or both that are "
+         "named below.")),
 }
 
 

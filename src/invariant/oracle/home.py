@@ -22,12 +22,14 @@ from pathlib import Path
 
 from ..core.errors import StateError
 from ..core.home import HOME_ENV, invariant_home
+from ..core.store import JsonStore
 
 # HOME_ENV is named here too: the CLI's oracle commands report it by name.
 __all__ = [
     "HOME_ENV",
     "PRIVATE_DIR_MODE",
     "PRIVATE_FILE_MODE",
+    "HomeStore",
     "append_private",
     "oracle_home",
     "private_dir",
@@ -49,6 +51,21 @@ def oracle_home(env: Mapping[str, str] | None = None) -> Path:
     construction.
     """
     return invariant_home(env)
+
+
+class HomeStore(JsonStore):
+    """A JSON store over the oracle home.
+
+    The base class's ``ensure_root`` lays out a PROJECT state root, ``sessions/``
+    and ``pipelines/``, which has no meaning here: only the lock directory is
+    made.
+    """
+
+    def ensure_root(self) -> None:
+        try:
+            (self.root / "locks").mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise StateError(f"cannot create the oracle home {self.root}: {exc}") from exc
 
 
 def private_dir(path: Path) -> Path:

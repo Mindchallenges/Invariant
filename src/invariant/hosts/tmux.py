@@ -457,7 +457,15 @@ class TmuxReader(_Link):
     ``TerminalReader``'s contract: ``("contents", text)``, the pane's visible
     text (``capture-pane -p``), or ``no_claude`` or ``failed``. A tty no such
     pane holds goes to ``fallback``, or is ``no_tab`` with none.
+
+    Handed ``styled``, it captures with the styles (``-e``) and the text is what
+    that function makes of them (DEC_ADR_029_B248).
     """
+
+    def __init__(self, fallback: Any = None, panes: TmuxPanes | None = None,
+                 styled: Callable[[str], str] | None = None) -> None:
+        super().__init__(fallback, panes)
+        self.styled = styled
 
     def read(self, tty: str) -> tuple[str, str]:
         pane = self.panes.find(tty)
@@ -465,8 +473,11 @@ class TmuxReader(_Link):
             return self.fallback.read(tty) if self.fallback is not None else NO_TAB
         if pane.dead:
             return "no_claude", pane.session
-        ran, failed = self._ask("capture-pane", "-p", "-t", pane.id)
-        return failed if failed is not None else ("contents", ran.out)
+        with_styles = ("-e",) if self.styled is not None else ()
+        ran, failed = self._ask("capture-pane", *with_styles, "-p", "-t", pane.id)
+        if failed is not None:
+            return failed
+        return "contents", ran.out if self.styled is None else self.styled(ran.out)
 
 
 class TmuxLauncher:

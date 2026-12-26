@@ -24,12 +24,13 @@ from test_oracle_talk import HUE, Asked
 from test_oracle_talk_permission import Choice
 
 from invariant.core.plainwords import plain
-from invariant.oracle import panel, slots, talk, talkwords, watcher
+from invariant.oracle import slots, talk, talkwords, watcher
 from invariant.oracle.appaddress import Addresses
 from invariant.oracle.contract.core import read
 from invariant.oracle.contract.sessions import Conversation
 from invariant.oracle.contract.shared import Action, Opens
 from invariant.oracle.contract.tasks import Step
+from invariant.oracle.settings import DOORS
 
 NOTHING = "No calls for you here."
 TALK = Opens("screen", "conversation", {"of": OF})
@@ -113,8 +114,8 @@ def put(mac, asks="nothing", window_="open", turn="idle", off="on", beside="noth
     if fp is not None and off in ("no agent there", "its place cannot be read"):
         mac.sender._mark(fp, talk.WHY_NO_CLAUDE if off == "no agent there" else talk.WHY_UNREADABLE)
     mac.asked = [{"id": "a1", "session": "s1"}] if beside.startswith("a sign-off") else []
-    del mac.features[5:]
-    mac.features[4:] = [] if beside == "a sign-off, no screen" else [SIGNING]
+    del mac.features[4:]
+    mac.features[3:] = [] if beside == "a sign-off, no screen" else [SIGNING]
     if beside == "a question":
         mac.features.append(slots.Contribution(
             "oracle-questions", screens=("question",), steps=lambda *_: (QUESTION,)))
@@ -250,16 +251,15 @@ def test_everything_that_opens_a_conversation_opens_its_own_screen(mac):
         one["opens"] for one in sheet["actions"]]
 
 
-def test_an_app_without_that_screen_opens_todays_page(mac):
+def test_an_app_without_that_screen_says_where_to_act(mac):
     put(mac, "a permission")
     mine = next(n for n, one in enumerate(mac.features) if one is mac.made)
     mac.features[mine] = replace(mac.made, screens=("task",))
     try:
-        today = Opens("today", "conversation", {"key": OF})
-        assert mac.look().answer.action.opens == today
-        assert mac.cards()[0].action.opens == today
+        (card,) = mac.cards()
+        assert (card.action, card.where) == (None, "Look at it on the Mac.")
         _, sheet = mac.ask_app("/stop", key=KEY)
-        assert "today" in [one["opens"]["kind"] for one in sheet["actions"] if one["opens"]]
+        assert "conversation" not in [one["id"] for one in sheet["actions"]]
     finally:
         mac.features[mine] = mac.made
 
@@ -325,16 +325,16 @@ def test_a_message_that_was_not_confirmed_names_the_conversation_it_went_to(mac)
 # -- what a yes covers ------------------------------------------------------------------------------
 
 
-#: Where today's page lists what was allowed from here, as it is called there.
-PLACE = f"today’s page under “{panel.WORDS['phone_rules']}”"
+#: Where the app lists what was allowed from here, as the row that leads there is called.
+PLACE = "in Settings, under “{}”".format(
+    next(door.name for door in DOORS if door.id == "devices"))
 
 
 @pytest.mark.parametrize("why", [talk.WHY_RULES, talk.WHY_OTHER_RULE])
 def test_every_sentence_that_sends_to_the_permissions_names_the_place_as_it_is_called(why):
-    """The app has none yet, so it is the page's own name for it."""
     sent = talkwords.sent({"id": "s", "row": OF, "kind": "permission", "at": 1.0, "reason": why,
                            "state": talk.NOT_CONFIRMED}, undo=False)
-    assert PLACE in sent.says and "Standing permissions" not in sent.says
+    assert PLACE in sent.says and "Phone rules" not in sent.says
 
 
 CHOICES = (Choice("Yes", "once"), Choice("Yes, and don’t ask again for: npm *", "always", "npm *"),
@@ -401,7 +401,7 @@ def test_a_conversation_no_task_belongs_to_says_the_same(mac):
         alone["signals"] = [signal("waiting", "permission")]
         mac.reader.drop()
         (card,) = [one for one in mac.cards() if one.session is None]
-        assert card.action.opens == Opens("today", "detail", {"key": of}), "it cannot be read"
+        assert (card.action, card.where) == (None, "Look at it on the Mac."), "it cannot be read"
     finally:
         mac.rows.remove(alone)
 

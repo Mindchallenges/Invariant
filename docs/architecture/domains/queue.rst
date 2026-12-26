@@ -30,12 +30,21 @@ writes it through ``core/queue`` and the oracle only reads it (D9).
                  "brief": "<the continuation prompt>"},
                 {"id": "Q12", "ref": "IDEA_87", "added_by": "<session>",
                  "state": "queued", "model": "<the host's model text>",
+                 "effort": "<one of the host's levels>",
                  "signed": {"by": "<signer>", "request": "<request id>",
                             "record": {"id": "sr-<request id>", "...": "ADR-037 D5's record"}}},
                 {"id": "Q13", "ref": "BUG_14", "added_by": "<session>", "state": "queued",
                  "parts": ["src/app/store.py", "src/app/reports/", "thing:simulator"]},
                 {"id": "Q14", "ref": "<a label>", "added_by": "user", "state": "queued",
-                 "looked": "<why nobody can say what it changes>"}],
+                 "looked": "<why nobody can say what it changes>"},
+                {"id": "Q15", "ref": "Sort your notes", "added_by": "oracle",
+                 "state": "queued", "parts": ["thing:notes"],
+                 "brief": "<the first prompt of a sorting>"},
+                {"id": "Q16", "ref": "IDEA_9", "added_by": "backlog", "state": "queued",
+                 "placed": "hand"},
+                {"id": "Q17", "ref": "Send the invoice again", "added_by": "user",
+                 "state": "queued", "words": true, "brief": "<the user's own words>",
+                 "methodology": "chore", "confirmed": {"by": "<the user's name>"}}],
     "mirrored": ["BUG_12"]}
 
 ``triage_of`` and ``retry_of`` are written no more since ADR-038 increment 1
@@ -43,10 +52,12 @@ writes it through ``core/queue`` and the oracle only reads it (D9).
 ``invariant queue prune --triage`` removes the triage ones. ``resumes``
 (ADR-038 D5) marks a session's continuation, a launch vehicle the hand-over
 adds at the head and marks done once the resumed session is bound to its new
-window. ``model`` and ``signed`` (ADR-037 increment 7, :need:`DEC_ADR_037_D23`)
-name the model the entry's window runs on and, for one at or above the
-user's minimum model, the user's signature on it: the signer, the request
-and the full signed record, which the launch verifies.
+window. ``model`` and ``effort`` name what the entry's window runs on, each unset
+for the project's own, and ``signed`` is the user's signature on both
+(:need:`DEC_ADR_037_D23`, :need:`DEC_ADR_045_I18B`): the signer, the request
+and the full signed record, which the launch verifies. It is there for a model at or
+above the user's minimum model, and for whatever was signed because it is bigger than
+the project's own.
 
 +----------------------------------+----------------------------------+
 | Property                         | Why                              |
@@ -116,9 +127,22 @@ and the full signed record, which the launch verifies.
 |                                  | ``rank`` keeps the tier and      |
 |                                  | priority it was placed by. The   |
 |                                  | mirror ranks around it. A label  |
-|                                  | compares by tier and priority    |
+|                                  | compares by priority and tier    |
 |                                  | only and a newcomer goes behind  |
 |                                  | on a tie (:need:`DEC_ADR_031_I3`)|
++----------------------------------+----------------------------------+
+| **An entry moved up by hand**    | ``queue move`` marks it          |
+| (ADR-045 increment 24)           | ``placed: hand``, and no new     |
+|                                  | item is put before it. One moved |
+|                                  | down loses the mark: it is       |
+|                                  | ranked as before                 |
+|                                  | (:need:`DEC_ADR_045_I24B`).      |
++----------------------------------+----------------------------------+
+| **The sorting of notes**         | One open entry a project, its    |
+| (ADR-045 increment 24)           | ``ref`` "Sort your notes", added |
+|                                  | by the oracle before the first   |
+|                                  | queued entry                     |
+|                                  | (:need:`DEC_ADR_045_I24B`).      |
 +----------------------------------+----------------------------------+
 | **An entry's model** (ADR-037    | ``model`` is the host's own text |
 | increment 7)                     | for the model the entry's window |
@@ -135,6 +159,53 @@ and the full signed record, which the launch verifies.
 |                                  | (:need:`DEC_ADR_037_D26`). Both  |
 |                                  | are left out while unset, and an |
 |                                  | older build keeps them, BUG_061. |
++----------------------------------+----------------------------------+
+| **An entry's effort** (ADR-045   | ``effort`` is one of the host's  |
+| increment 18)                    | own levels; unset, the window    |
+|                                  | takes ``host.window_effort``. No |
+|                                  | line asks for a signature on it  |
+|                                  | alone, but the oracle has what   |
+|                                  | is bigger than the project's own |
+|                                  | signed. An entry that carries a  |
+|                                  | signature is held to it, below   |
+|                                  | the line too: its model and its  |
+|                                  | effort must be the signed ones.  |
+|                                  | Where that does not hold, or the |
+|                                  | host does not know the effort,   |
+|                                  | both are the project's and one   |
+|                                  | notice for each window opened    |
+|                                  | says why                         |
+|                                  | (:need:`DEC_ADR_045_I18B`).      |
++----------------------------------+----------------------------------+
+| **An entry's route** (ADR-045    | ``methodology`` is the route its |
+| increment 26)                    | pipeline runs on, one the        |
+|                                  | project can load; unset, it is   |
+|                                  | ``methodology.pipeline``. One    |
+|                                  | with fewer checkpoints than that |
+|                                  | is there only with the user's    |
+|                                  | yes: ``signed``, whose record    |
+|                                  | then names the route, or         |
+|                                  | ``confirmed: {"by"}``, a yes     |
+|                                  | typed at the Mac. A retry's and  |
+|                                  | a continuation's ``confirmed``   |
+|                                  | also has ``of``, the entry whose |
+|                                  | yes it is, and holds while that  |
+|                                  | one's does. Where none holds the |
+|                                  | task takes the project's own,    |
+|                                  | and a notice says why. Left out  |
+|                                  | while unset; an older build      |
+|                                  | keeps them, BUG_061              |
+|                                  | (:need:`DEC_ADR_045_I26C`).      |
++----------------------------------+----------------------------------+
+| **The user's own words**         | ``words: true`` says that the    |
+| (ADR-045 increment 26)           | ``brief`` is what the user typed,|
+|                                  | line breaks and all. The first   |
+|                                  | prompt is then the project's     |
+|                                  | own, which tells the agent to    |
+|                                  | begin as a task, with these      |
+|                                  | words after it. Lists show their |
+|                                  | first line                       |
+|                                  | (:need:`DEC_ADR_045_I26C`).      |
 +----------------------------------+----------------------------------+
 | **What an entry changes**        | ``parts`` lists what the work    |
 | (ADR-046 increment 3)            | changes, as whoever queued it    |

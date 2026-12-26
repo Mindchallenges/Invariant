@@ -23,7 +23,6 @@ from test_oracle_reads import (
     BILLING,
     NOW,
     Machine,
-    billing,
     entry,
     idle,
     iso,
@@ -52,12 +51,12 @@ from invariant.oracle import (
     taskcards,
     taskscreen,
     taskwords,
-    todaycards,
     watcher,
     waywords,
 )
 from invariant.oracle.appaddress import Addresses
 from invariant.oracle.chainstep import ChainStep
+from invariant.oracle.contract import opening
 from invariant.oracle.contract.shared import Action, Opens
 from invariant.oracle.contract.tasks import Step
 from invariant.oracle.lostwords import LOST_WORDS
@@ -419,17 +418,35 @@ def test_where_a_project_has_a_route_of_its_own_only_its_plan_is_counted(make):
     own = {"methodology": "ours", "state": "carving"}
     task = make(pipeline=own, plan_done=1, plan_total=1).look()
     assert (task.route, task.far.says, task.far.parts) == (
-        None, "The one part of its plan is done.", ())
+        "ours", "The one part of its plan is done.", ())
     assert make(pipeline=own).look().far is None
     known = make(pipeline={"methodology": "tdd", "state": "designing"}).look()
     assert (known.route, known.far.says) == ("a new feature", "It has reached “Design”.")
+
+
+@pytest.mark.parametrize("lane, called", [
+    ("tdd", "a new feature"), ("spec-first", "a design first"), ("bugfix", "a fix"),
+    ("chore", "a small chore"), ("docs", "a change to the documents"),
+    ("docs-project", "a project of documents only"), ("none", "no steps at all"),
+    ("Ours", "Ours")])
+def test_a_route_has_one_name_on_the_whole_screen(make, lane, called):
+    """The settings', by which the user picked it; a project's own is a name and stays one."""
+    task = make(pipeline={"methodology": lane}, entries=[
+        entry("Q1", session="s1", state="started", methodology=lane)]).look()
+    (own,) = task.facts
+    assert task.route == called and own.name == "Route"
+    assert own.value.lower() == called.lower() and own.value[:1].isupper()
+
+
+def test_a_task_that_is_on_no_route_yet_names_none(make):
+    assert make().look().route is None
 
 
 def test_every_route_that_is_shipped_has_its_parts():
     assert set(taskwords.ROUTES) == set(machines.pipeline_ids())
     for name, route in taskwords.ROUTES.items():
         machine = machines.load_machine(name)
-        told = [one for part in route.parts for one in part.states]
+        told = [one for part in route for one in part.states]
         assert len(told) == len(set(told))
         assert set(machine.states) - set(machine.terminal) <= set(told), name
 
@@ -476,18 +493,32 @@ def test_what_more_can_be_done_and_which_feature_adds_it(make):
 
 def test_what_it_runs_on_and_what_is_technical(make):
     task = make(**AT_THE_MAC, branch="session/s1", worktree="/work/billing-s1").look()
-    assert [(one.name, one.value) for one in task.facts] == [("Runs on", "large")]
+    assert [(one.name, one.value) for one in task.facts] == [
+        ("Runs on", "large"), ("Effort", "Extra high")]
     named = {one.name: one.value for one in task.technical}
     assert named["Task"] == "s1" and named["Folder"] == "/work/billing-s1"
     assert named["Branch"] == "session/s1" and named["Conversation"] == OF
+
+
+def test_a_route_of_its_own_stands_before_what_it_runs_on(make):
+    own = {"session": "s1", "state": "started", "methodology": "tdd"}
+    for more, facts in (({}, []), ({"model": "large"}, [("Runs on", "large")])):
+        task = make(**AT_THE_MAC, entries=[entry("Q1", **own, **more)]).look()
+        assert [(one.name, one.value) for one in task.facts] == [
+            ("Route", "A new feature"), *facts]
+
+
+def test_without_one_the_route_it_is_on_is_technical_alone(make):
+    task = make(**AT_THE_MAC, entries=[entry("Q1", session="s1", state="started")]).look()
+    assert task.facts == ()
 
 
 # -- the words of a step ----------------------------------------------------------------------
 
 
 def test_every_step_of_todays_page_has_the_apps_words():
-    known = {key for _, key in panel._COMMANDS} - {"overturn"} | {"resume", "resume_force"}
-    assert set(stepwords.STEPS) == known and len(known) == 13
+    known = {key for _, key in panel._COMMANDS} | {"resume", "resume_force"}
+    assert set(stepwords.STEPS) == known and len(known) == 14
     for named in stepwords.STEPS.values():
         said = [named.title, named.says, named.ask, named.sentence, named.run, named.done,
                 named.headline, named.failed, named.failure, *named.ran]
@@ -554,9 +585,16 @@ def test_what_is_the_macs_own_is_the_hosts_card(make):
     mac.machine["oracle"] = {"skew": {"detail": "x"}}
     said = [(card.kind, card.says, card.where) for card in mac.cards()]
     assert said == [
-        ("problem", "Oracle is older than what is installed on this Mac.", None),
+        ("problem", "Oracle is older than what is installed on this Mac.",
+         "Start it anew on the Mac."),
         ("problem", "Billing cannot be read on the Mac.", "Look at it on the Mac."),
         ("problem", "A task of Billing cannot be read on the Mac.", "Look at it on the Mac.")]
+    assert not any(card.action for card in mac.cards())
+    # Where it notices the newer one by itself, there is nothing to be done.
+    mac.machine["oracle"] = {"skew": {"reasons": ["changed"]}}
+    assert mac.cards()[0].where == (
+        "It starts anew by itself, within a minute as a rule. If this stays, start it anew on the "
+        "Mac.")
 
 
 def test_nothing_todays_page_shows_is_missing_and_nothing_is_drawn_twice(make):
@@ -581,7 +619,6 @@ def test_nothing_todays_page_shows_is_missing_and_nothing_is_drawn_twice(make):
              for card in feature.cards(reads)]
     assert len(drawn) == len(set(drawn)) and len(shown) == len(
         [key for key in drawn if "card:lost" not in key])
-    assert todaycards.TodayCards(mac.document).contribution().cards is None
 
 
 def test_a_wait_of_which_nobody_knows_more_is_still_said(make):
@@ -660,8 +697,10 @@ def test_the_conversation_that_holds_the_line_leads_to_its_task(make):
         return next(one["opens"] for one in sheet["actions"] if one["id"] == "windows")
 
     assert windows() == {"kind": "screen", "to": "task", "query": {"key": BY_SESSION}}
+    # Without the tasks' feature neither its screen nor the leftovers are there.
     mac.features.remove(mac.made)
-    assert windows() == {"kind": "today", "to": "detail", "query": {"key": OF}}
+    _, sheet = mac.ask_app("/stop", key=f"{BILLING}|stop:Q2")
+    assert "windows" not in [one["id"] for one in sheet["actions"]]
 
 
 # -- the notices ------------------------------------------------------------------------------
@@ -758,9 +797,12 @@ def test_no_two_features_say_a_cause_and_none_is_left_unsaid():
     assert ("stuck", "window") not in taskwords.CAUSES
 
 
-def test_a_landing_that_cannot_be_read_is_no_count():
-    def broken():
-        raise StateError("x")
-
-    counted = todaycards.TodayCards(lambda: billing().document, broken)
-    assert list(counted.counts(None)) == []
+def test_a_new_conversation_is_this_features_too(make):
+    """What it can be, its plan and how it ended are served with the task (ADR-045 I26D)."""
+    mac = make()
+    gone = (404, "This project is not here any more.")
+    assert mac.ask_app("/conversation/new", project="/gone") == gone
+    asked = {"project": "/gone", "name": None, "words": None, "model": None}
+    assert mac.ask_app("/conversation/new/plan", asked) == gone
+    served = {(one.route.method, one.route.path) for one in mac.made.routes.endpoints}
+    assert served >= {(one.method, one.path) for one in opening.ROUTES}

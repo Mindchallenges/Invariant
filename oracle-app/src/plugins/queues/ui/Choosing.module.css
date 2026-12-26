@@ -1,0 +1,31 @@
+.said:empty {
+  display: none;
+}
+
+.locked {
+  align-items: center;
+  color: var(--color-warn);
+  display: flex;
+  font-size: var(--type-second-line-most);
+  gap: var(--gap-tight);
+}
+
+.buttons {
+  display: grid;
+  gap: var(--gap);
+}
+
+/* As high as a choice, with nothing to tap. */
+.closed {
+  align-content: center;
+  border-top: thin solid var(--color-rule);
+  display: grid;
+  min-height: var(--target-min);
+  overflow-wrap: anywhere;
+  padding: var(--gap-tight) 0;
+}
+
+.why {
+  color: var(--color-dim);
+  font-size: var(--type-row-least);
+}

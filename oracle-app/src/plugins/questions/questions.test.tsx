@@ -21,7 +21,7 @@ type Says = Record<string, ReturnType<typeof answered> | ReturnType<typeof faile
 /** The screen at an address, over a Mac that says what the test wrote down. */
 async function open(question: Question | null = aQuestion(), says: Says = {}, query: Record<string, string> = { id: "q1" }, installed: readonly string[] = ["page"]) {
   if (question !== null) says[`GET ${AT}`] ??= answered(question);
-  const host = { ...aHost(says), installed: { screens: installed, documentBlocks: [] } };
+  const host = { ...aHost(says), installed: { screens: installed, documentBlocks: [], projectSheets: [] } };
   const drawn = await showScreen(questions, "question", { query, host });
   return { ...drawn, says, later: (ms = 5000) => act(() => host.clock.pass(ms)) };
 }

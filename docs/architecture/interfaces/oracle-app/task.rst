@@ -36,7 +36,7 @@ Board 21 · How it stands
 
 Top to bottom on a phone:
 
-1. "All lines", back. "**Billing**, a new feature" and the task's title.
+1. "All lines", back. "**Billing**, a new feature" and the task's title. A route is called what the settings call it, here and on every screen ("Billing, a small chore", "Billing, no steps at all"); one the project made itself keeps its own spelling.
 2. Whether anything is asked: "It needs you to look. If you do nothing, it stays as it is."
 3. **What is going on.** "The last test run had 3 failures. The agent has stopped and waits in its
    conversation on the Mac."
@@ -132,6 +132,7 @@ Each a *design reading*, the smallest that fits.
 - *"Show it on the line"* opens the project's own screen, where its line stands at now.
 - *Under "Recent"* a row whose result the Mac still knows is a button and opens that result.
 - *What it runs on* stands above the technical details as on a stop's sheet: "Runs on a large model".
+- *A route of its own* stands before it, "Route", "A new feature", and only where the task has one (:need:`DEC_ADR_045_I26C`).
 - *Hidden for a minute,* all of it goes from the screen and from memory, since it holds what the two said last
   (:need:`DEC_ADR_029_D24`), and is read again as soon as somebody looks: "Reading it again." What is typed to a way stays, in the
   tab's own store.

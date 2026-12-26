@@ -54,6 +54,14 @@ with "Look at it". The screen, top to bottom:
 7. **What you sign,** a table: Rule, Pass ("one-time, for this one landing"), Project, Task, Signed by.
    Under it, not on the board (*design reading*), the row "The exact lines you sign", which opens the
    plan's own lines whole, as the house rules have it.
+   For what a task works with (:need:`DEC_ADR_045_I18B`) the table has Task, or Tasks with the title of every one that is
+   done with it, then Model and Effort, each where it is signed; and the title says both, "Let “Round the sums” work
+   with Fable, high effort?".
+   A new task (:need:`DEC_ADR_045_I26C`) has Task, by the name it gets on the line, then Place ("Next on the line", "At the end of the line",
+   "Behind “The new report”") and Route before the two, each where it is signed. A route with fewer checkpoints has its warning above the button.
+   A new conversation (:need:`DEC_ADR_045_I26D`), asked for from the app whose Oracle started anew meanwhile, has Conversation, by the name it will go by, Model, Effort and, where there is one, First message, whole. Its title is "Open “Billing look at the slow report” with Fable, high effort?".
+   What it does: "Opens it on the Mac, in the project’s main folder.", then "Its agent begins with the message below." or "Its agent does nothing before you write to it." Where this page cannot ask for the passkey: "Without a passkey a conversation is opened at the Mac."
+   Where a task named there has no title here, there is no table and the exact lines are shown instead.
 8. "Sign with your passkey" (main) and "Decline".
 9. **Other ways through,** a row each, what it is and when it is right under it, opening in place:
 

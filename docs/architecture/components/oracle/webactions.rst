@@ -29,7 +29,8 @@
    its step, and a job says which action it runs (:need:`DEC_ADR_045_I7`)
 
    What a step's sheet says is the ``Wording``'s it is asked with, a Strategy (``patterns.rst#gof.strategy``): ``TODAY``
-   from ``panel``, and the app's from ``oracle/stepwords`` (:need:`DEC_ADR_045_I14B`)
+   from ``panel``, and the app's from ``oracle/stepwords`` (:need:`DEC_ADR_045_I14B`), a finding
+   sent back too (``sent_back``, :need:`DEC_ADR_045_I26B`). It is lent the scan for private text for that one's note
 
    **Never does:** Run an ``argv``, ``cwd`` or environment a client sent; add a
    refusal of its own; answer a prompt

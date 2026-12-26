@@ -1,9 +1,11 @@
-"""The lines' four routes (ADR-045 I5): every project's line, one project's
-screen, more stops of one side, and one stop's sheet.
+"""The lines' routes (ADR-045 I5, I26B, I26C): every project's line, one project's
+screen, more stops of one side, one stop's sheet, the week's budget, and those by
+which a task is added.
 
 Part of the feature ``oracle-queues``. Which stops there are and what is said
-of each are ``lines``', ``linescreens``' and ``stopsheet``'; here a request is
-matched to one of them, and what is no longer there is said in one sentence.
+of each are ``lines``', ``linescreens``' and ``stopsheet``', the budget is
+``budget``'s and a new task ``adding``'s; here a request is matched to one of
+them, and what is no longer there is said in one sentence.
 It is the feature's entry in the engine: :func:`contribution` is all the
 command line takes of it.
 Pure routing over the reads, so no pattern is named.
@@ -15,7 +17,9 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 from http import HTTPStatus
 
-from . import lines, linescreens, slots, stopsheet
+from . import budget, lines, linescreens, slots, stopsheet
+from .adding import AddingTasks, Lent
+from .contract.budget import GET_BUDGET
 from .contract.lines import FEATURE, GET_LINE, GET_LINES, GET_STOP, GET_STOPS
 from .reads import Reads
 from .routes import Answer, Call, Data, Endpoint, Refused, RouteGroup
@@ -27,17 +31,19 @@ NO_SIDE = "What was asked for could not be read."
 
 
 def contribution(read: Callable[[], Reads],
-                 features: Callable[[], Sequence[slots.Contribution]]) -> slots.Contribution:
+                 features: Callable[[], Sequence[slots.Contribution]],
+                 lent: Lent) -> slots.Contribution:
     """The feature as the host is handed it: its cards, its counts and its routes."""
-    return replace(linescreens.contribution(), routes=group(read, features))
+    return replace(linescreens.contribution(), routes=group(read, features, lent))
 
 
 def group(read: Callable[[], Reads],
-          features: Callable[[], Sequence[slots.Contribution]]) -> RouteGroup:
+          features: Callable[[], Sequence[slots.Contribution]],
+          lent: Lent) -> RouteGroup:
     """The routes. ``features`` are all that are handed to the host, this one
     among them, since each adds its cards to the first screen and its actions to
     a stop; it is asked at each request, because they are put together after the
-    routes they bring."""
+    routes they bring. ``lent`` is what adding a task needs of the Mac."""
     def front(call: Call) -> Answer:
         return Data(linescreens.front(read(), features()))
 
@@ -63,8 +69,11 @@ def group(read: Callable[[], Reads],
         found = stopsheet.sheet(reads, call.query.get("key", ""),
                                 lambda subject: slots.actions(known, subject, reads),
                                 tasks=slots.there(known, linescreens.TASK),
-                                talk=lambda key: slots.conversation(known, key))
+                                leads=lambda opens: slots.leads(known, opens))
         return Data(found) if found is not None else Refused(HTTPStatus.NOT_FOUND, NO_STOP)
 
-    return RouteGroup(FEATURE.id, (Endpoint(GET_LINES, front), Endpoint(GET_LINE, one),
-                                   Endpoint(GET_STOPS, more), Endpoint(GET_STOP, stop)))
+    return RouteGroup(FEATURE.id, (
+        Endpoint(GET_LINES, front), Endpoint(GET_LINE, one), Endpoint(GET_STOPS, more),
+        Endpoint(GET_STOP, stop),
+        Endpoint(GET_BUDGET, lambda call: Data(budget.budget(read()))),
+        *AddingTasks(read, lent).endpoints()))

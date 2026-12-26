@@ -22,7 +22,8 @@ ADR-038: nothing is typed over a question
         * - Where
           - What has to stand there
         * - the input line
-          - nothing at all; a hint Claude Code wrote there counts as text
+          - nothing at all; a hint Claude Code wrote there counts as text (the page's own look leaves
+            it out, :need:`DEC_ADR_029_B248`)
         * - right above it
           - Claude's own line of being at rest or at work: "✻ Worked for 3s · done <time>",
             "✻ Waiting for 1 background agent to finish", or "✽ Mustering… (4s)" with its tip.

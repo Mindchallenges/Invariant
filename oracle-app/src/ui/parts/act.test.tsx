@@ -14,7 +14,7 @@ import { useAfterAction, useFocusHeld, useFocusKept } from "../after";
 import { useRef } from "react";
 
 const within = (children: ReactNode, screens: readonly string[] = ["page", ""]) => {
-  const host = { ...aHost(), installed: { screens, documentBlocks: [] } };
+  const host = { ...aHost(), installed: { screens, documentBlocks: [], projectSheets: [] } };
   const drawn = render(<HostProvider value={host}>{children}</HostProvider>);
   return { host, ask: vi.spyOn(host.actions, "ask").mockResolvedValue(), ...drawn };
 };

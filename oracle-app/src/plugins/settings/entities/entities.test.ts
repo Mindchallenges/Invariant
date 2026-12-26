@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { PLANS, SETTINGS } from "../tests/a-mac";
+import { PLANS, SETTINGS, TASKS } from "../tests/a-mac";
 import { hoursOf, isTouched, isWhole, pickedOf, severalOf, spanOf, standingOf } from "./draft";
 import { keptOf, textOf } from "./kept";
+import { hasNow, isAnother } from "./picked";
 import { pressOf } from "./press";
 
 describe("a draft", () => {
@@ -39,11 +40,26 @@ describe("a draft", () => {
   });
 });
 
+describe("what is picked for a task", () => {
+  const nothing = { model: null, effort: null };
+  it("begins with what the task has of its own", () => {
+    expect(hasNow(TASKS.free)).toEqual(nothing);
+    expect(hasNow(TASKS.own)).toEqual({ model: "fable", effort: "low" });
+    // There is nothing to pick from any more.
+    expect(hasNow(TASKS["under-way"])).toEqual(nothing);
+  });
+  it("is another one once either list says something else", () => {
+    expect(isAnother(nothing, TASKS.free)).toBe(false);
+    expect(isAnother({ ...nothing, model: "fable" }, TASKS.free)).toBe(true);
+    expect(isAnother({ ...nothing, effort: "low" }, TASKS.free)).toBe(true);
+  });
+});
+
 describe("what is kept over a reload", () => {
-  const kept = { project: "a", key: "b", draft: { value: "4", everywhere: false }, run: null };
-  it("is found again for the same setting alone", () => {
-    expect(keptOf(textOf(kept), "a", "b")).toEqual(kept);
-    expect([keptOf(textOf(kept), "a", "c"), keptOf(null, "a", "b"), keptOf("{", "a", "b")]).toEqual([null, null, null]);
+  const kept = { of: "a", draft: { value: "4", everywhere: false }, run: null };
+  it("is found again for the same one alone", () => {
+    expect(keptOf(textOf(kept), "a")).toEqual(kept);
+    expect([keptOf(textOf(kept), "b"), keptOf(null, "a"), keptOf("{", "a")]).toEqual([null, null, null]);
   });
 });
 

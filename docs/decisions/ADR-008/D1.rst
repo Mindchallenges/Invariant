@@ -58,6 +58,9 @@ ADR-008: D1 to D18
    :part_of: DEC_ADR_008
    :affects: COMP_CMD_ORACLE
 
+   *Amended 2026-12-26 by* :need:`DEC_ADR_045_I19B`: a trusted device can ask for the code
+   too, with a passkey (``--to``); a device keeps when it was last here and which code it used.
+
    ``invariant oracle web pair [--name phone] [--ttl 300]`` issues a code: 10
    characters from a 32-letter alphabet with no ``0``/``O``/``1``/``I``, so 50 bits that
    can be typed off a screen. It lives 5 minutes and is spent by the first good

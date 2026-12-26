@@ -1,4 +1,5 @@
-"""The settings of every project and of this Mac, for the app (ADR-045 I17, I18).
+"""The settings of every project and of this Mac, for the app (ADR-045 I17, I18),
+and the entry of their feature (I18B).
 
 The engine's half of the feature ``oracle-settings``. How a setting reads,
 which way is looser and what a change would do is asked of the engine
@@ -9,19 +10,18 @@ begins the one command that writes. It writes nothing itself.
 files changes. One that cannot be read says so on its own button, and the
 others are shown.
 
-**A turn is a seal** over the device, the plan's digest and how many changes
-the device has begun (:func:`turn_of`), so the same plan made twice is one
-turn, and a second tap begins nothing.
+**How a change goes on** once it is planned is no setting's own: the turn it is
+given and what follows it are ``oracle/signedruns``'. The feature's
+other subjects are ``oracle/taskmodel``'s, ``oracle/ownalerts``', ``oracle/rulebook``'s
+and ``oracle/phones``'; this hands them in with its own.
 
-**A row with no screen yet has a sheet that says so** (:data:`DOORS`): what it
-is, that it is done at the Mac, and the lines to run there.
+**A row that is no setting leads to its own screen** (:data:`DOORS`). Its sheet stays for
+an app built without that screen: what it is, that it is done at the Mac, and the lines
+to run there.
 """
 
 from __future__ import annotations
 
-import hashlib
-import hmac
-import secrets
 import shlex
 import threading
 from collections.abc import Callable, Collection, Mapping, Sequence
@@ -38,7 +38,7 @@ from ..core.settings import Facts, Found
 from ..core.settings_orders import known_unset
 from ..core.settings_values import NotAValue, as_typed, read, typed
 from ..core.settings_words import unit_words
-from ..core.signing import Signer, b64url
+from ..core.signing import Signer
 from ..domains.settingplaces import ON_THIS_MAC, MacPlace, Place
 from ..domains.settingread import Reading, Standing
 from ..domains.settings import (
@@ -54,50 +54,43 @@ from ..domains.settings import (
 from .contract import settings as contract
 from .contract.settings import Lock
 from .contract.shared import (
-    Change,
     ChangedStep,
     Detail,
     Opens,
     Planned,
     PlannedStep,
-    SettingAsk,
     SigningOffer,
 )
+from .ownalerts import AlertDesk, OwnAlerts
+from .phones import LINES as DEVICE_LINES
+from .phones import SCREEN as DEVICES
+from .phones import DeviceDesk, Phones
+from .reads import Project, Task
 from .routes import Answer, Call, Data, Endpoint, Refused, RouteGroup
-from .signedruns import Busy, Run, SignedRuns
+from .rulebook import ADD, RULE, RULES, SHOW, WHO, Rulebooks, RuleDesk
+from .settingturns import ASKED, FOLLOWED, NO_PROJECT
+from .signedruns import Offered, SignedRuns, Told, Turns
 from .slots import Contribution
+from .taskmodel import SCREEN as TASK_MODEL
+from .taskmodel import EntryDesk, TaskModels
 
-#: The feature's id, in the app and here, and its one screen there.
+#: The feature's id, in the app and here, and its first screen there.
 FEATURE = "oracle-settings"
 SCREEN = "settings"
 
 #: The most a plan may be, since a value can be a command or a mapping.
 PLAN_CAP = 16 * 1024
-#: The secret of this start of the web agent: a turn from before is none.
-SECRET = secrets.token_bytes(32)
-#: Plans remembered at once, the oldest let go first.
-KEPT_PLANS = 200
 
-ASKED = "No calls for you here, and nothing changes by itself."
 UNCHECKED = ("Your call: your own settings on this Mac cannot be checked, so nothing starts by "
              "itself. Look at it on the Mac.")
 UNTIL = "Until you do, nothing starts by itself."
 #: How many settings that wait are named, before the rest is counted.
 NAMED = 3
-AT_THE_MAC = "At the Mac"
 LOCK = "A lock means: making it safer is free, making it looser asks for your passkey."
 LOOSER = "This makes it looser, so it needs your passkey."
 ALWAYS = "Every change here needs your passkey."
-NO_SECURE = "This page has no secure connection, so it cannot ask for your passkey."
-NO_PASSKEY = "No passkey is registered for this page yet."
 UNREAD = "Its settings cannot be read. Look at it on the Mac."
-NO_PROJECT = "This project is not here any more."
 NO_SETTING = "There is no such setting."
-NO_TURN = "This change is not known any more. Nothing was written. Pick the value again."
-NO_REQUEST = "Nothing waits for this passkey any more. Nothing was changed."
-WENT_BACK = "You went back. Nothing was changed."
-TOO_LATE = "Nobody signed in time. Nothing was changed."
-FAILED = "It could not be changed. Look at it on the Mac."
 
 _COUNTS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
            "eleven", "twelve")
@@ -115,16 +108,17 @@ class Named:
 
 @dataclass(frozen=True)
 class Door:
-    """A row of the screen that has no setting's sheet (I18), since what it is
-    about has no screen yet (increment 19).
+    """A row of the screen that has no setting's sheet (I18): what it is about has a
+    place of its own in the app.
 
     ``says`` is what it is and ``how`` what to do about it, in which "{name}" is
     the project's. ``lines`` are what is run at the Mac, each with what it does;
     in angle brackets stands what the reader fills in. ``stands`` is said beside
-    the name where the Mac gives no count. ``opens`` is the screen of today's
-    page that has it already; such a row has no sheet. ``screen`` is the app's own
-    screen, another feature's: the row leads there, and its sheet stays for an app
-    built without it. ``mac`` marks what is the Mac's own and no project's.
+    the name where the Mac gives no count. ``screen`` is the app's own screen: the
+    row leads there, for the project it is a row of unless it is the Mac's, and its
+    sheet stays for an app built without it. ``sheet`` is false where the app draws one
+    of its own, over routes of its own. ``mac`` marks what is the Mac's own and no
+    project's.
     """
 
     id: str
@@ -134,51 +128,48 @@ class Door:
     says: str = ""
     how: str = ""
     lines: tuple[Detail, ...] = ()
-    stands: str | None = AT_THE_MAC
-    opens: str | None = None
+    stands: str | None = None
     screen: str | None = None
+    sheet: bool = True
     mac: bool = False
 
-    @property
-    def leads(self) -> Opens | None:
+    def leads(self, project: str) -> Opens | None:
         """What a tap on its row opens, else its sheet."""
-        if self.screen is not None:
-            return Opens("screen", self.screen, {})
-        return None if self.opens is None else Opens("today", self.opens, {})
+        return None if self.screen is None else Opens(
+            "screen", self.screen, {} if self.mac else {"project": project})
 
 
-_WHO = "--by <your name> --reason <why>"
 _IN_ITS_FOLDER = ("It is done at the Mac, in the folder of {name}. Fill in what stands in angle "
                   "brackets. It asks you once more before anything changes.")
 
+_UNREAD_THERE = "Cannot be read"
+
 #: The rows without a setting's sheet, in the order they stand before their
-#: group's own. Declared rows, so no pattern: increment 19 takes one out for
-#: each screen it builds.
+#: group's own. Declared rows, so no pattern.
 DOORS = (
     Door("rules", "rules", "House rules in force", "none",
          "What every change in this project is held to.",
-         "They have no screen here yet. They are read at the Mac, in the folder of {name}.",
-         (Detail("Show them all", "invariant guidelines show"),)),
+         "They are read at the Mac, in the folder of {name}.", (SHOW,), stands=_UNREAD_THERE,
+         screen=RULES),
     Door("rule", "rules", "Add, loosen or retire a house rule", "always",
          "What every change in this project is held to, made stricter or looser.",
          _IN_ITS_FOLDER,
-         (Detail("Add a rule", f"invariant guidelines add <file with the rule> {_WHO}"),
+         (ADD,
           Detail("Let a rule only warn",
-                 f"invariant guidelines loosen <rule> --level warn {_WHO}"),
-          Detail("Retire a rule for good", f"invariant guidelines retire <rule> {_WHO}"))),
+                 f"invariant guidelines loosen <rule> --level warn {WHO}"),
+          Detail("Retire a rule for good", f"invariant guidelines retire <rule> {WHO}")),
+         screen=RULES),
     Door("pass", "rules", "Allow a pass", "always",
          "One file that a house rule does not hold for, until somebody takes the pass out.",
          _IN_ITS_FOLDER,
-         (Detail("Give a file a pass", f"invariant guidelines except <rule> <file> {_WHO}"),)),
+         (Detail("Give a file a pass", f"invariant guidelines except <rule> <file> {WHO}"),),
+         screen=RULES),
     Door("alerts", "phones", "Alerts on this device", "free",
-         stands="On today’s page, under Settings", opens="settings", mac=True),
+         stands=_UNREAD_THERE, sheet=False, mac=True),
     Door("devices", "phones", "Trusted devices", "always",
          "Which devices may open Oracle.",
          "A device is trusted or removed at the Mac. One you remove is out at once.",
-         (Detail("Show them all", "invariant oracle web devices"),
-          Detail("Trust another device", "invariant oracle web pair"),
-          Detail("Remove a device", "invariant oracle web revoke <its number in the list>")),
-         mac=True),
+         DEVICE_LINES, stands=_UNREAD_THERE, screen=DEVICES, mac=True),
     Door("signers", "phones", "Passkeys that can sign", "always",
          "The passkeys whose signature counts as yours.",
          "One is made where Oracle says who can sign, and approved or removed there or at the Mac.",
@@ -211,6 +202,17 @@ class Ports:
     sign: Callable[[contract.SettingSignature, str | None], str | None]
     #: How ``invariant`` is started, before its own arguments.
     command: Sequence[str]
+    #: The task a stop's key names, however it stands: ``Reads.entry_of`` over a fresh read.
+    entry_of: Callable[[str], tuple[Project, Task] | None]
+    #: What is asked about a waiting task beside that, about one device's alerts, about a
+    #: project's house rules and about the trusted devices.
+    entries: EntryDesk
+    alerts: AlertDesk
+    rules: RuleDesk
+    phones: DeviceDesk
+    #: How many tasks are under way in the project of this key, ``None`` where nobody can
+    #: tell.
+    under_way: Callable[[str], int | None]
     #: What a door says beside its name, for one device and project.
     door: Callable[[str, str, Named], str | None] = lambda door, device, project: None
     #: What in the user's own file is looser than they allowed, which holds every
@@ -220,13 +222,12 @@ class Ports:
 
 @dataclass(frozen=True)
 class _About:
-    """What a turn stands for, for the answers about it."""
+    """A planned setting, for what is said of it later."""
 
     plan: Plan
     wanted: Wanted
     where: str
     places: tuple[Place, ...]
-    argv: tuple[str, ...]
 
 
 @dataclass
@@ -236,11 +237,6 @@ class _Read:
     stamp: tuple[Any, ...]
     standing: Standing | None
     rows: tuple[Reading, ...] = ()
-
-
-def turn_of(device: str, digest: str, begun: int, secret: bytes) -> str:
-    """The seal of one change from one device."""
-    return hmac.new(secret, f"{device}\n{digest}\n{begun}".encode(), hashlib.sha256).hexdigest()
 
 
 def counted(number: int) -> str:
@@ -283,24 +279,36 @@ class SettingsPage:
     """The feature: its routes over :class:`Ports`."""
 
     ports: Ports
-    secret: bytes = SECRET
     _read: dict[Path, _Read] = field(default_factory=dict)
-    _plans: dict[str, tuple[str, _About]] = field(default_factory=dict)
     _lock: threading.RLock = field(default_factory=threading.RLock)
+
+    def __post_init__(self) -> None:
+        #: What follows any plan of the feature, not only a setting's.
+        self.turns = Turns(self.ports.runs, self.ports.signers, self.ports.sign, FOLLOWED)
+        self.tasks = TaskModels(self.ports.entries, self.ports.entry_of, self._root_of,
+                                self.turns, self.ports.command)
+        self.alerts = OwnAlerts(self.ports.alerts)
+        self.rules = Rulebooks(self.ports.rules, self.ports.projects, self.ports.signers,
+                               self.ports.under_way, self.turns, self.ports.command)
+        self.phones = Phones(self.ports.phones, self.ports.signers, self.turns,
+                             self.ports.command)
+        #: The doors the feature itself knows more of than its composition root.
+        self._stands: Mapping[str, Callable[[str], str | None]] = {
+            "alerts": self.alerts.row, "signers": lambda device: str(len(self.ports.signers()))}
 
     def contribution(self) -> Contribution:
         """The feature as the host is handed it."""
-        return Contribution(FEATURE, routes=self.routes(), screens=(SCREEN,))
+        return Contribution(FEATURE, routes=self.routes(),
+                            screens=(SCREEN, TASK_MODEL, DEVICES, RULES, RULE),
+                            actions=self.tasks.actions)
 
     def routes(self) -> RouteGroup:
         return RouteGroup(contract.FEATURE.id, (
             Endpoint(contract.GET_SETTINGS, self._list, packs=True),
             Endpoint(contract.GET_SETTING, self._one),
             Endpoint(contract.POST_PLAN, self._plan, cap=PLAN_CAP),
-            Endpoint(contract.POST_APPLY, self._apply),
-            Endpoint(contract.GET_CHANGE, self._change),
-            Endpoint(contract.POST_SIGN, self._sign),
-            Endpoint(contract.POST_DECLINE, self._decline),
+            *self.turns.endpoints(), *self.tasks.endpoints(), *self.alerts.endpoints(),
+            *self.rules.endpoints(), *self.phones.endpoints(),
         ))
 
     # -- reading ---------------------------------------------------------------------
@@ -369,7 +377,7 @@ class SettingsPage:
         rows = [contract.SettingRow(
             f"door.{door.id}", door.name,
             self._count(door, device, project) or door.stands, None, door.lock, False, True,
-            door.leads)
+            door.leads(project.key))
             for door in DOORS if door.group == id_]
         rows += [self._row(one, others, one.key in waits) for one in readings
                  if one.found.entry.group == id_ and one.key not in _AMONG_DOORS]
@@ -378,10 +386,10 @@ class SettingsPage:
                                       tuple(rows))
 
     def _count(self, door: Door, device: str, project: Named) -> str | None:
-        """How many there are of what a door is about, where that is known."""
-        if door.id == "signers":
-            return str(len(self.ports.signers()))
-        return self.ports.door(door.id, device, project)
+        """How many there are of what a door is about, or how it stands, where that is
+        known."""
+        own = self._stands.get(door.id)
+        return self.ports.door(door.id, device, project) if own is None else own(device)
 
     @staticmethod
     def _row(one: Reading, others: Sequence[Mapping[str, str]], waits: bool
@@ -402,12 +410,16 @@ class SettingsPage:
     def _project(self, key: str) -> Named | None:
         return next((p for p in self.ports.projects() if p.key == key), None)
 
+    def _root_of(self, key: str) -> Path | None:
+        project = self._project(key)
+        return project.root if project is not None else None
+
     def _one(self, call: Call) -> Answer:
         project = self._project(call.query.get("project", ""))
         if project is None:
             return Refused(HTTPStatus.NOT_FOUND, NO_PROJECT)
         key = call.query.get("key", "")
-        door = next((one for one in DOORS if f"door.{one.id}" == key and one.opens is None), None)
+        door = next((one for one in DOORS if f"door.{one.id}" == key and one.sheet), None)
         if door is not None:
             return Data(self._door(door, call.device.id, project))
         found = settings.catalogue().find(key)
@@ -558,12 +570,10 @@ class SettingsPage:
                                 False, None, None, (), None))
         argv = self._argv(wanted, found, plan, None if mac else (
             projects if asked.everywhere else [project]), asked.everywhere, call.rp_id)
-        turn = turn_of(call.device.id, plan.digest, self.ports.runs.begun(call.device.id),
-                       self.secret)
-        with self._lock:
-            self._plans[turn] = (call.device.id, _About(plan, wanted, where, tuple(places), argv))
-            while len(self._plans) > KEPT_PLANS:
-                self._plans.pop(next(iter(self._plans)))
+        about = _About(plan, wanted, where, tuple(places))
+        turn = self.turns.offer(call.device.id, plan.digest, Offered(
+            argv, plan.locked, "setting", moved=lambda: self._moved(about),
+            done=lambda said: _done(said, about), failed=_failed))
         steps = () if mac else (*(PlannedStep(s.name, s.left_out) for s in plan.steps), *unread)
         return Data(Planned(
             turn, None, where, plan.was_says, plan.becomes_says, plan.locked,
@@ -590,15 +600,11 @@ class SettingsPage:
         if projects is not None:
             words += ["--all-projects"] if everywhere else ["--project", str(projects[0].root)]
         if plan.locked:
-            words += ["--to", next((s.name for s in self._my_signers(rp_id)), "")]
+            words += ["--to", self.turns.signer(rp_id)]
         return tuple(words)
-
-    def _my_signers(self, rp_id: str | None) -> list[Signer]:
-        return [signer for signer in self.ports.signers() if signer.rp_id == rp_id]
 
     def _offer(self, wanted: Wanted, found: Found, project: Named, mac: bool, everywhere: bool,
                rp_id: str | None) -> SigningOffer:
-        why = self._cannot_ask(rp_id)
         where = [] if mac else ["--all-projects"] if everywhere else ["--project",
                                                                       shlex.quote(project.name)]
         value = _value(wanted, found)
@@ -606,86 +612,43 @@ class SettingsPage:
                          # Quoted so that no shell reads a word of it.
                          *map(shlex.quote, value),
                          *where, "--by <your name> --reason <why>"])
-        return SigningOffer(why is None, why, line)
+        return self.turns.signing(rp_id, line)
 
-    def _cannot_ask(self, rp_id: str | None) -> str | None:
-        """Why no passkey can be asked on this page, or ``None``."""
-        if rp_id is None:
-            return NO_SECURE
-        return None if self._my_signers(rp_id) else NO_PASSKEY
-
-    def _apply(self, call: Call) -> Answer:
-        turn, device = call.request.turn, call.device.id
-        run = self.ports.runs.find(turn, device)
-        if run is not None:
-            return Data(self._told(run, call.rp_id))
-        with self._lock:
-            whose, about = self._plans.get(turn, (None, None))
-        if about is None or whose != device:
-            return Refused(HTTPStatus.NOT_FOUND, NO_TURN)
-        if about.plan.locked and (why := self._cannot_ask(call.rp_id)) is not None:
-            return Refused(HTTPStatus.CONFLICT, why)
+    def _moved(self, about: _About) -> str | None:
+        """Why the plan is not what was shown any more, or ``None``."""
         try:
-            if self.ports.use.plan(about.wanted, about.places).digest != about.plan.digest:
-                return Refused(HTTPStatus.CONFLICT, MOVED_ON)
-            run = self.ports.runs.begin(turn, device, about.argv, about)
-        except (Busy, NotAllowed) as exc:
-            return Refused(HTTPStatus.CONFLICT, str(exc))
-        return Data(self._told(run, call.rp_id))
+            now = self.ports.use.plan(about.wanted, about.places)
+        except NotAllowed as exc:
+            return str(exc)
+        return None if now.digest == about.plan.digest else MOVED_ON
 
-    def _change(self, call: Call) -> Answer:
-        run = self.ports.runs.find(call.query.get("turn", ""), call.device.id)
-        return Refused(HTTPStatus.NOT_FOUND, NO_TURN) if run is None else Data(self._told(run, call.rp_id))
 
-    def _sign(self, call: Call) -> Answer:
-        sent: contract.SettingSignature = call.request
-        run = self.ports.runs.for_request(sent.request, call.device.id)
-        if run is None:
-            return Refused(HTTPStatus.CONFLICT, NO_REQUEST)
-        why = self.ports.sign(sent, call.rp_id)
-        if why is not None:
-            return Refused(HTTPStatus.CONFLICT, why)
-        return Data(self._told(run, call.rp_id))
+# -- how a change ended ----------------------------------------------------------------
 
-    def _decline(self, call: Call) -> Answer:
-        run = self.ports.runs.back(call.request.turn, call.device.id)
-        return Refused(HTTPStatus.NOT_FOUND, NO_TURN) if run is None else Data(self._told(run, call.rp_id))
 
-    # -- how it stands -------------------------------------------------------------------
+def _steps(said: Mapping[str, Any]) -> tuple[ChangedStep, ...]:
+    return tuple(ChangedStep(str(s.get("name")), bool(s.get("ok")), s.get("why"))
+                 for s in said.get("steps") or () if "ok" in s)
 
-    def _told(self, run: Run, rp_id: str | None) -> Change:
-        about: _About = run.about
-        if not run.over:
-            request = self.ports.runs.asks(run)
-            if request is not None:
-                keys = {signer.key_id for signer in self._my_signers(rp_id)}
-                return Change(run.turn, "asks", SettingAsk(
-                    request.id, b64url(request.challenge()),
-                    tuple(key for key in request.keys if key in keys), request.rp_id),
-                    "It waits for your passkey.", None, ())
-            signed = about.plan.locked and not self.ports.runs.signed(run)
-            return Change(run.turn, "working", None, "Getting it ready to sign."
-                          if signed else "Writing it down.", None, ())
-        steps = tuple(ChangedStep(str(s.get("name")), bool(s.get("ok")), s.get("why"))
-                      for s in run.said.get("steps") or () if "ok" in s)
-        if run.said.get("written"):
-            changed = [step.name for step in steps if step.ok]
-            return Change(
-                run.turn, "done", None, f"Changed to {about.plan.becomes_says}.",
-                f"{self._where(changed, len(steps), about)}, from the next task on.", steps)
-        said = {"declined": WENT_BACK, "late": TOO_LATE}.get(run.dropped or "")
-        if said is None:
-            why = next((step.why for step in steps if step.why), None) or run.said.get("refused")
-            said = str(why) if why else FAILED
-            said = said if said.endswith((".", "!", "?")) else f"{said}."
-        return Change(run.turn, "not_done", None, said, None, steps)
 
-    @staticmethod
-    def _where(changed: Sequence[str], count: int, about: _About) -> str:
-        if about.where == "On this Mac" or len(changed) == count:
-            return about.where
-        return "In " + (" and ".join([", ".join(changed[:-1]), changed[-1]])
-                        if len(changed) > 1 else changed[0])
+def _done(said: Mapping[str, Any], about: _About) -> Told:
+    steps = _steps(said)
+    changed = [step.name for step in steps if step.ok]
+    return Told(f"Changed to {about.plan.becomes_says}.",
+                f"{_where(changed, len(steps), about)}, from the next task on.", steps)
+
+
+def _failed(said: Mapping[str, Any]) -> Told:
+    steps = _steps(said)
+    why = next((step.why for step in steps if step.why), None) or said.get("refused")
+    return Told(str(why) if why else "", None, steps)
+
+
+def _where(changed: Sequence[str], count: int, about: _About) -> str:
+    if about.where == "On this Mac" or len(changed) == count:
+        return about.where
+    return "In " + (" and ".join([", ".join(changed[:-1]), changed[-1]])
+                    if len(changed) > 1 else changed[0])
 
 
 def _offered(found: Found, facts: Facts) -> list[tuple[Any, str]]:

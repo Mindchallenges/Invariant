@@ -474,14 +474,14 @@ Bugs from BUG_102
    .. invariant-history:
       - from: filed
         to: reproduced
-        reason: 'Fixed by the shared counter of ADR-046 increment 2, landed as d555682. Proof: tests/test_adr_046_numbers.py::TestAcrossWorktrees::test_from_one_commit_two_worktrees_get_two_numbers, red before the code in that pipeline and green after.'
+        reason: 'Fixed by the shared counter of ADR-046 increment 2. Proof: tests/test_adr_046_numbers.py::TestAcrossWorktrees::test_from_one_commit_two_worktrees_get_two_numbers, red before the code in that pipeline and green after.'
         forced: false
         ruling: 'user, 2026-12-23: Close it with this landing'
         evidence: d55568270c4ae7a54aea044c93b60b4867b43128
         intermediate: true
       - from: reproduced
         to: fixed
-        reason: 'Fixed by the shared counter of ADR-046 increment 2, landed as d555682. Proof: tests/test_adr_046_numbers.py::TestAcrossWorktrees::test_from_one_commit_two_worktrees_get_two_numbers, red before the code in that pipeline and green after.'
+        reason: 'Fixed by the shared counter of ADR-046 increment 2. Proof: tests/test_adr_046_numbers.py::TestAcrossWorktrees::test_from_one_commit_two_worktrees_get_two_numbers, red before the code in that pipeline and green after.'
         forced: false
         ruling: 'user, 2026-12-23: Close it with this landing'
         evidence: d55568270c4ae7a54aea044c93b60b4867b43128

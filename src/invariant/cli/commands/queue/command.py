@@ -1,4 +1,5 @@
-"""``queue unwait``, ``queue retry`` and ``queue remove`` (ADR-045 I7).
+"""``queue unwait``, ``queue retry``, ``queue remove`` (ADR-045 I7) and ``queue model``
+(ADR-037 D24, ADR-045 I18B).
 
 Each edits the queue through the use case it is handed, prints what changed
 and the queue as it then stands. A refusal is the use case's own error, which
@@ -28,7 +29,8 @@ GUARD = ("refuse, writing nothing, unless the queue is still the one this digest
 class Ports:
     """What the composition root hands the verbs."""
 
-    #: The queue's use case (``domains/queue.QueueDomain``).
+    #: The queue's use case (``domains/queue.QueueDomain``): of the project
+    #: ``args.project`` names where a verb takes one, else of the one it is run in.
     queue: Any
     #: Who adds an entry: the session the call resolves, else ``user``.
     adder: Callable[[], str]
@@ -96,6 +98,40 @@ def _remove(args: Any, ports: Ports) -> int:
                  [f"removed {e.id}: {e.ref}" for e in gone])
 
 
+def _model(args: Any, ports: Ports) -> int:
+    """What a queued entry runs on. What is not named stays as it is, so it is not
+    handed on."""
+    change: dict[str, str | None] = {}
+    for key, value, clear, flag in (("model", args.model, args.clear, "--clear"),
+                                    ("effort", args.effort, args.clear_effort, "--clear-effort")):
+        if value is not None and clear:
+            raise ports.usage(f"name the {key} the entry runs on, or give {flag}; not both")
+        if value is not None or clear:
+            change[key] = value
+    if not change:
+        raise ports.usage("name the model or the effort the entry is to run on, or give --clear "
+                          "or --clear-effort for the project's own")
+    try:
+        entry = ports.queue.set_model(args.entry, by=args.by, sign=args.sign,
+                                      unchanged=args.if_unchanged, **change)
+    except ports.refused as exc:
+        return ports.unsigned(exc)
+    ports.after()
+    return ports.emit(args, {"entry": entry.to_dict(), "written": True}, entry.id + (
+        runs_words(entry) or " runs on the default window model and effort"))
+
+
+def runs_words(entry: Any) -> str:
+    """`` (route R, model M, effort E, signed by NAME)``: what the entry names of them, and
+    whose yes it is there with; nothing for one that runs as the project has it."""
+    own = [f"{key} {value}" for key, value in (
+        ("route", entry.methodology), ("model", entry.model), ("effort", entry.effort)) if value]
+    for how, yes in (("signed", entry.signed), ("confirmed", entry.confirmed)):
+        if own and isinstance(yes, Mapping):
+            own.append(f"{how} by {yes.get('by')}")
+    return f" ({', '.join(own)})" if own else ""
+
+
 # -- the parser ------------------------------------------------------------------------
 
 
@@ -130,6 +166,26 @@ def _remove_arguments(parser: Any) -> None:
     _guard(parser)
 
 
+def _model_arguments(parser: Any) -> None:
+    parser.add_argument("entry", metavar="Q<n>", help="the queued entry")
+    parser.add_argument("model", nargs="?", default=None, metavar="MODEL",
+                        help="the model its window runs on, the host's own text; at or above "
+                             "the user's minimum model it waits for the user's signature")
+    parser.add_argument("--clear", action="store_true", help="it runs on the project's own model")
+    parser.add_argument("--effort", default=None, metavar="LEVEL",
+                        help="how long its agent thinks before it acts, one of the host's levels")
+    parser.add_argument("--clear-effort", action="store_true",
+                        help="it runs at the project's own effort")
+    parser.add_argument("--by", default=None, metavar="NAME",
+                        help="the registered signer who signs it (default: the only one)")
+    parser.add_argument("--sign", action="store_true",
+                        help="have the model and the effort signed though the model line would "
+                             "not ask")
+    parser.add_argument("--project", default=None,
+                        help="another registered project's queue, by its key, root or name")
+    _guard(parser)
+
+
 @dataclass(frozen=True)
 class Verb:
     """One verb: its help, its arguments and what it does."""
@@ -145,6 +201,8 @@ VERBS: Mapping[str, Verb] = {
     "retry": Verb("queue a failed entry's work once more, before what waits for it",
                   _retry_arguments, _retry),
     "remove": Verb("take entries off the queue", _remove_arguments, _remove),
+    "model": Verb("change the model or the effort a queued entry runs on",
+                  _model_arguments, _model),
 }
 
 

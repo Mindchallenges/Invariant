@@ -53,6 +53,7 @@ One page per module of ``oracle/``, or per family of modules that change togethe
    history
    slots
    lines
+   adding
    deeds
    speech
    conversations
@@ -62,3 +63,8 @@ One page per module of ``oracle/``, or per family of modules that change togethe
    settings
    scan-hosts
    sign-offs-and-who-can-sign
+   notes
+   inspections
+   leftovers
+   newtalk
+   the-week-s-budget

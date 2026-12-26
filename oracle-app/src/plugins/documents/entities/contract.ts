@@ -1,6 +1,6 @@
 /*
  * Written by scripts/generate.mjs, never by hand. Made from, each with its SHA-256:
- * oracle-app/contract/documents.schema.json d81891855ee170dc9a412bfdbffd58b0d4c891015f135334c09e708273b769ed
+ * oracle-app/contract/documents.schema.json 8bb89b5990caa19f980d84167497c5e1ac1c80c67f4dd1bdd4edc98ae2b76d2f
  * oracle-app/scripts/lib/schema.mjs 1455ef915bd3c2d00dd95be15cbdfbf9e3dcb3a8cf91e7f4c7c24cd0ee86f8a8
  */
 import type { Bytes, Route } from "../../../sdk/entities";
@@ -182,6 +182,109 @@ export type NodeRead = {
 };
 
 /**
+ * A note of the user's on a section, and what became of it.
+ *
+ * ``place`` is where it stands now, null where its section is gone. ``says`` is how it stands, whole. ``may`` is what can be done with it, and ``opens`` the task its sentence speaks of, on the line, or null. ``open``: something may still happen to it by itself.
+ */
+export type Note = {
+  readonly at: number;
+  readonly heading: string;
+  readonly id: string;
+  readonly item: NoteItem | null;
+  readonly may: ReadonlyArray<"change" | "take_back" | "try">;
+  readonly open: boolean;
+  readonly opens: Opens | null;
+  readonly place: string | null;
+  readonly quote: string;
+  readonly says: string;
+  readonly tone: "plain" | "warn";
+  readonly words: string;
+};
+
+/** An agent that can be written to from this page now, by its task's title. */
+export type NoteAgent = {
+  readonly session: string;
+  readonly title: string;
+};
+
+/** What is done with a note: other words, taken back, or tried again. ``words`` is there for ``change`` alone. */
+export type NoteChanged = {
+  readonly do: "change" | "take_back" | "try";
+  readonly id: string;
+  readonly words: string | null;
+};
+
+/** The item of the backlog a note became, or that covers it. */
+export type NoteItem = {
+  readonly id: string;
+  readonly title: string;
+};
+
+/** What came of it. ``refused`` says why nothing was kept, and ``marks`` are the words that caused it, as they were typed; else ``note`` is it, or null once it was taken back. */
+export type NoteKept = {
+  readonly marks: ReadonlyArray<string>;
+  readonly note: Note | null;
+  readonly refused: string | null;
+};
+
+/** A note to keep. ``once`` is made when the sheet opens, so sending it again is the same note. ``need`` is the need it stands on, or null. */
+export type NoteSent = {
+  readonly heading: string;
+  readonly need: string | null;
+  readonly once: string;
+  readonly page: string;
+  readonly place: string | null;
+  readonly project: string;
+  readonly quote: string;
+  readonly words: string;
+};
+
+/** A note for the agent of one task. It is one message and none of the backlog's. ``once`` is as in ``NoteSent``. */
+export type NoteTold = {
+  readonly heading: string;
+  readonly once: string;
+  readonly page: string;
+  readonly place: string | null;
+  readonly project: string;
+  readonly quote: string;
+  readonly session: string;
+  readonly words: string;
+};
+
+/** Taking a message back, while it has not gone out; ``id`` is the sending's. */
+export type NoteUntold = {
+  readonly id: string;
+};
+
+/**
+ * The notes on one page, in the order they are shown, and what a new one becomes.
+ *
+ * ``asked`` is the page's first line as they have it: what they ask of the user, or that nothing is asked. ``becomes`` stands under the field; where it is null no note can be kept, and ``why_not`` says why. ``most`` and ``most_quoted`` are letters. ``agents`` are those a note can go to instead, the one that changes this page first; where there is none, ``why_no_agent`` says why, or is null where nobody is at work.
+ */
+export type Notes = {
+  readonly agents: ReadonlyArray<NoteAgent>;
+  readonly asked: string;
+  readonly becomes: string | null;
+  readonly most: number;
+  readonly most_quoted: number;
+  readonly notes: ReadonlyArray<Note>;
+  readonly told: ReadonlyArray<Told>;
+  readonly why_no_agent: string | null;
+  readonly why_not: string | null;
+};
+
+/**
+ * What a tap shows: a screen of the app, a screen of today's page, or a stop.
+ *
+ * ``to`` is the screen's name, or the stop's key; ``query`` is what the screen is told beside it.
+ */
+export type Opens = {
+  readonly kind: "screen" | "today" | "stop";
+  readonly query: Readonly<Record<string, string>>;
+  readonly to: string;
+};
+
+/**
  * A page's head and one part of it: the one the place asked for is in, else the first.
  *
  * ``over`` is the project and the part of the book, ``line`` how the page stands and when it changed. ``edition`` is to be sent with every further part. ``older`` says why this is not the newest, ``missing`` that something cannot be shown; ``view`` is the need whose drawing belongs to the page. Each of these is null where there is nothing to say.
@@ -223,6 +326,46 @@ export type PartRead = {
 export type Piece = {
   readonly found: boolean;
   readonly text: string;
+};
+
+/**
+ * What was sent from this device, and what became of it.
+ *
+ * ``of`` is the conversation it went to, where it is followed. ``text`` is what is typed there, the Mac's own sentence of a choice with it, and stands in the answer to the sending alone: the Mac keeps none, so a read has null. ``until`` is when it can no longer be undone, or null. ``back`` are the words of the button that takes it back, or null, and ``again`` says that it may be sent anew.
+ */
+export type Sent = {
+  readonly again: boolean;
+  readonly back: string | null;
+  readonly id: string;
+  readonly kind: "message" | "interrupt" | "question" | "permission";
+  readonly of: string;
+  readonly says: string;
+  readonly state: "held" | "queued" | "due" | "typed" | "delivered" | "not_confirmed" | "refused" | "cancelled" | "dropped";
+  readonly text: string | null;
+  readonly tone: "plain" | "warn" | "bad";
+  readonly until: number | null;
+};
+
+/** A task whose design is on this page. ``says`` is how it stands, and ``opens`` shows it on its line. */
+export type TaskBehind = {
+  readonly key: string;
+  readonly opens: Opens;
+  readonly says: string;
+  readonly title: string;
+};
+
+/** The tasks behind a page, what is open first. ``more`` says how many there are beyond the first ``shown``, or is null. */
+export type TasksBehind = {
+  readonly more: string | null;
+  readonly shown: number;
+  readonly tasks: ReadonlyArray<TaskBehind>;
+};
+
+/** What was sent to an agent from this page, and what became of it. What it said is kept by nobody once it was typed. */
+export type Told = {
+  readonly heading: string;
+  readonly place: string | null;
+  readonly sent: Sent;
 };
 
 /**
@@ -286,3 +429,15 @@ export const getDocumentsSearch: Route<null, Hits> = { method: "GET", path: "/ap
 export const getDocumentsView: Route<null, View> = { method: "GET", path: "/api/v1/documents/view" };
 
 export const postDocumentsLooked: Route<Looked, null> = { method: "POST", path: "/api/v1/documents/looked" };
+
+export const getDocumentsTasks: Route<null, TasksBehind> = { method: "GET", path: "/api/v1/documents/tasks" };
+
+export const getNotes: Route<null, Notes> = { method: "GET", path: "/api/v1/notes" };
+
+export const postNotes: Route<NoteSent, NoteKept> = { method: "POST", path: "/api/v1/notes" };
+
+export const postNotesChange: Route<NoteChanged, NoteKept> = { method: "POST", path: "/api/v1/notes/change" };
+
+export const postNotesTell: Route<NoteTold, Sent> = { method: "POST", path: "/api/v1/notes/tell" };
+
+export const postNotesUntell: Route<NoteUntold, Sent> = { method: "POST", path: "/api/v1/notes/untell" };

@@ -1,0 +1,159 @@
+ADR-045: I19, as built
+======================
+
+.. dec:: ADR-045 increment 19 as built: house rules read, passed, loosened, tightened, reworded, removed and added from the app, and one device trusted on the word of another
+   :id: DEC_ADR_045_I19B
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_045_I19, DEC_ADR_045_I26, DEC_ADR_045_I1, DEC_ADR_032_D7, DEC_ADR_008_D3
+   :affects: COMP_ORACLE_SETTINGS, COMP_ORACLE_RULEBOOK, COMP_ORACLE_RULEWORDS, COMP_ORACLE_PHONES, COMP_ORACLE_SETTINGTURNS, COMP_ORACLE_SIGNEDRUNS, COMP_ORACLE_SIGNOFFWORDS, COMP_ORACLE_CONTRACT, COMP_ORACLE_DEVICES, COMP_ORACLE_PHONERULES, COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_TALKWORDS, COMP_CORE_GUIDELINES, COMP_CORE_ROUTES, COMP_DOMAINS_GUIDELINES, COMP_DOMAINS_CHECKOUTWRITE, COMP_DOMAINS_SETTINGPLACES, COMP_CLI_GUIDELINES, COMP_CLI_RULING_COMMIT, COMP_CLI_RULE_WIRING, COMP_CLI_DEVICE_WIRING, COMP_CLI_DEVICE_PAIRING, COMP_CLI_SETTING_WIRING, COMP_CLI_MAIN, COMP_APP_SETTINGS
+
+   What :need:`DEC_ADR_045_I19` designed, over its two approved boards. That a rule may be changed while a task is under way is the
+   user's (:ref:`ruling 44 <adr-045-ruling-44>`); every other point is a *design reading*. What each screen and each sheet says in each
+   state is on :doc:`/architecture/interfaces/oracle-app/house-rules` and :doc:`/architecture/interfaces/oracle-app/trusted-devices`, each
+   route on :doc:`/architecture/interfaces/oracle-app/api`, each command on :doc:`/architecture/interfaces/commands/guidelines-rulings` and
+   :doc:`/architecture/interfaces/commands/oracle-service`.
+
+   .. mermaid::
+
+      flowchart LR
+          APP["the app"] --> S["settings: the entry"]
+          S --> B["rulebook: a project's house rules"]
+          B --> W["rulewords: every sentence about them"]
+          S --> P["phones: the trusted devices"]
+          B --> T["settingturns: what a turn stands for"]
+          P --> T
+          T --> R["signedruns: one command, to its end"]
+          R -. "guidelines …, oracle web pair, revoke" .-> E["invariant"]
+          CR["cli/rule_wiring"] -. "fills RuleDesk" .-> B
+          CD["cli/device_wiring"] -. "fills DeviceDesk" .-> P
+
+   *One turn, as before.* There is no ``/rulebook/apply``, no ``/phones/pair``, ``/phones/remove`` or ``/passkeys/revoke``: each change is
+   planned by a route of its own and followed by the four there are (:need:`DEC_ADR_045_I18B`). A run is ``house-rule-begun`` or
+   ``device-begun`` in the audit.
+
+   - **What has to be there while a command runs** goes with the change: ``Offered.before`` is called once, right before its command starts,
+     and ``Offered.after`` once it is over, whatever became of it, also where it never started. The new words of a rule lie in a private
+     file for that long. Between a plan and its yes there is none, since most plans get no yes.
+   - **What a command answered is read by the feature alone** (``Turns.run_of``): the code for a new device is in the answer of its run and
+     nowhere else.
+
+   *House rules.*
+
+   - **Every change asks for the passkey,** a stricter one too: the first line of the list says so, and it is true.
+   - **Ruling 44's warning** is said by ``oracle/rulewords`` alone, as the page of the screens has it word for word (:ref:`"A task under
+     way" <oracle-app-rule-warning>`): "A task is under way in Billing. It may have to repeat its checks, which can cost it an hour or
+     more." It stands on the sheet from the moment that opens, and at the passkey. It is no part of what is signed, since a command typed at
+     the Mac says nothing of tasks; but it is in the turn's digest, so a task that starts meanwhile makes the plan another. Under way is a
+     session of the project that has not landed, unless its agent has left it for good; of a project nobody can read it is said that it
+     cannot be told.
+   - **"No work is held to this rule any more."** is the removal's own, said by ``core/guidelines`` for the terminal, the request and the app.
+   - **Making a rule hold again has a command,** ``guidelines tighten``. ``loosen`` only lowers, and board 30 has "It stops the work" among
+     the choices and says that a rule that was switched off can be switched on again. ``core/guidelines`` says by level why a rule cannot be
+     held like that (``raising_refusal``), as it does for the other rulings, and why its words cannot be changed (``amending_refusal``).
+   - **New words need a decision** in ``guidelines amend``, a need's id, which a person on a phone does not have. The key ``own_words:
+     true`` stands in for it: the ruling's reason is the note, and ``adr`` is left out. Both keys together are refused. A person's word is
+     given by the passkey or at a terminal, so an agent gains no way round the decision.
+   - **"Where it holds" is the whole list.** ``amend`` could only add. A rule's ``places`` in the file takes the place of the list there is.
+     It can take a place out, so it always asks, gets ``ruled`` and one more ``amended``, and the lines that are signed name what goes and
+     what comes. Beside ``applies_to`` it is refused.
+   - **A pass for one line** needs the finding's mark, which only a rule that a program checks has. The lines of one file that break the
+     rule now are found by the evaluator the baseline is recorded with (:need:`COMP_CORE_RULES`); the same text on several lines has one
+     mark, so it is one choice.
+   - **A pass from the app is for a file that is there** and that the rule looks at. The command takes a pattern and a file that is still to
+     come; on a phone either would mostly be a mistyped path, signed for nothing.
+     The lines a pass was shown for are in the turn's digest, as the warning is.
+   - **A new rule** goes into the topic "Your own rules" (``your-own``, a constant of ``core/guidelines``), added with the first of them; the passkey is
+     asked for that too. Its id is made from its name, with a
+     number where that is taken or was removed. An agent judges it by what a change cites, it is the user's own (``owner: user``), it holds
+     in design and in review, and a finding is owed for every change in its places. It has no case in which none is: a rule about comments has to be judged on a
+     change of comments alone, and the sheet and the passkey say that each change is.
+   - **What is signed is said whole, and no more than is so.** A pass for one line names every line it stands on and says that the same line elsewhere in
+     the file has it too, since the finding's mark is of the text; a rule that is switched off says so beside its new words; and where a checkpoint or a program does
+     the checking, the app says what goes on as before: a checkpoint goes neither by how a rule holds nor by what it says, a program not by its words. How
+     a rule holds does decide whether what a program finds stops the work.
+   - **What each screen says of a rule** comes from facts the wiring gives (``HouseRule``): the last ruling with its day and its name,
+     whether the words were changed, where it came from. The Mac cannot tell whether a ruling added a rule or changed it later, so "Since"
+     does not say "You added it".
+   - **Committing.** Nothing here committed a ruling before. ``--commit`` writes the log, the ruleset and every page ``render`` makes, as
+     one commit in the project's main checkout, or as two where the rules are in a store, and is asked for by the app's runs alone. It is
+     refused before anybody is asked and again once the signature is there and before it is spent; a commit git refuses puts every file back, and
+     what the store had taken by then is taken back by a commit of its own. What may be written there and how it is
+     put back was ``ProjectPlace``'s alone; it is ``domains/checkoutwrite``'s now, and both use it. It says why not as a fact, and each user
+     of it has the words.
+   - **The pages are planned from the text.** ``core/rules.ruleset_as`` makes the ruleset the new text would be and ``plan_render`` plans the pages of it,
+     so whether each can be made is known before a signature is asked and spent, and nothing stands in the real file until it is written for good.
+   - **"Cannot be told" is not "nothing breaks it".** ``RuleDesk.breaks`` answers nothing at all where the file is no text, no program can read it or
+     the rule's check names no line, and an empty list only where it was looked at.
+   - **What was shown is what is written.** ``--dry-run`` gives the plan with its digest for each of the six commands; ``--if-plan`` refuses
+     another. The digest is over the rules as they were, the entry with its ruling, and the act.
+   - **A run of the page is its own request's.** The six commands hand the run on, so the page finds its request and nobody is notified of
+     what they look at.
+
+   *Trusted devices.*
+
+   - **``oracle web pair`` gains** ``--to <signer>``. The code is made once the signature is there and before that nowhere. The record is
+     this Mac's own (``~/.invariant/signed-rulings.jsonl``), says the act and its warning, and holds neither the code nor the link; so does
+     the audit.
+   - **The link and the code are shown once,** to the device that asked, out of the run's answer in memory. Closed, loaded again, or after a
+     start of Oracle they are gone, and the code ends by itself.
+   - **A pairing has an id,** and the device that used it keeps it. So the screen learns that it was used, and "Stop, trust nothing" ends
+     that code and no other.
+   - **A device goes by what its browser says it is,** with a number for a second one, unless the command names it.
+   - **When it was last here** is kept with the device, written every ten minutes at most, by the web agent once its token held. A store
+     that cannot be written costs nothing but that.
+   - **Removing one is free and at once,** by ``oracle web revoke``, as a run without a passkey. The one in the hand is out before its run
+     is over: the next look is a 401, and the app takes that as done.
+   - **A permission is taken back** over today's desk. Its number is good for two minutes and once, and a newer one ends the older, so it
+     comes when the sheet opens (``GET /devices/permission``) and not with the list, which is read again and again.
+   - **A code that is over** says that no device can use it any more, and not that none was added: one that used it may have been removed since, which
+     the store does not keep.
+   - **Where a permission is taken back** is named by the conversation (``talkwords.STANDING``) as the app's own place now: Settings, "Trusted devices".
+   - **The page before trust** has the board's words where it is now, ``oracle/webpage``; the swap moves it.
+   - **Passkeys were built whole by increment 13.** Here is only the row "Who can sign", which counts passkeys, since that is what the Mac knows.
+
+   *Corrected in the design of record,* each on the pages of the screens: a level that is not open says why in the place of its second line,
+   so the ways to hold have a type of their own, ``RuleHold``; an act of a rule brings its own sentence and warning, true for how the rule
+   holds now (``RuleAct``); the alerts are not in the answer of ``/devices``, since ``/alerts`` has them already; a first line that would be
+   untrue is replaced by the reason and not followed by it.
+
+   *On the map* the feature has three more modules, ``rulebook``, ``rulewords`` and ``phones``. Its entry stays ``settings``. The six ruling
+   commands move into the plug-in ``guidelines``, which was on the map and had no file. **Nothing joins the surface:** the engine of the
+   rules and the store of the devices are asked through the two desks. How a list of places is read stands with what is sent, in
+   ``contract/rulebook.places_of``, for the feature and its desk alike. The app's SDK is 0.7.0: ``useRoomBeside``, which the library and the house rules
+   had each written, and ``main`` on a ``Line``.
+
+   **By name.**
+
+   - *Ports,* each an Adapter's (``patterns.rst#gof.adapter``): ``RuleDesk``, filled by ``cli/rule_wiring.HouseRules``, and ``DeviceDesk``,
+     filled by ``cli/device_wiring.PairedDevices``.
+   - *Value objects* (``patterns.rst#domain.value-object``), what the ports hand over: ``Book``, a project's rules as they were read;
+     ``Topic``; ``HouseRule``; ``RuleWord``, one ruling's day and name; ``Pass``; ``Break``, one line that breaks a rule; ``Drafted``, a
+     change as the command would make it; ``KnownDevice``; ``Permission``. What fills them: ``RulesAsKept``, ``RuleAsKept``, ``BrokenLine`` and ``RuleDraft`` in
+     ``cli/rule_wiring``. For a module's own use: ``_Of``, a project with its rules and who looks; ``_Wanted``, a change that can be drafted; ``_Judged``, one
+     as it is judged now; ``_Told``, one as its command is told of it. ``Offered``, ``Told`` and ``Planned`` stay what they were, and
+     the contract's types (``Rulebook``, ``RuleTopic``, ``RuleRow``, ``RuleHold``, ``RuleAct``, ``RuleAdding``, ``Rule``, ``RulePass``,
+     ``FoundLine``, ``FoundLines``, ``RulePlanning``, ``RulePlanned``, ``Devices``, ``TrustedDevice``, ``StandingPermission``,
+     ``DevicePlanning``, ``DeviceCode``, ``CodeStopping``, ``PermissionAsked``, ``PermissionBack``) are values as every type there.
+   - *Command* (``patterns.rst#gof.command``): a planned change of a rule or of a device, begun as a signed run.
+   - *Dependency injection* (``patterns.rst#enterprise.dependency-injection``): ``Ports`` of ``cli/commands/guidelines``, what the
+     composition root hands its verbs, as the plug-in ``queue`` has it.
+   - *None named:* ``Rulebooks`` and ``Phones`` are each the routes of one subject. ``rulewords`` is tables of sentences and functions over
+     them, of which ``ROWS`` has a ``_Row`` for an entry; ``cli/ruling_commit`` is three functions over one edit; ``VERBS`` of the commands is a table with a
+     ``Verb`` for a row, and ``ACTS`` of ``rulebook`` one with an ``_Act``. ``domains/checkoutwrite`` is functions, asked over the ``RecordCommitter`` there is.
+     ``cli/device_pairing`` is one function: the request, the signature, then the code.
+   - *In the app,* the use cases ``House``, ``Ruling``, ``Devices``, ``Trusting`` and ``Removing`` name none, as every use case of a plug-in
+     there: the state of one thing on the screen with what may be done to it.
+
+   **SOLID.** *Single responsibility:* ``rulebook`` knows a project's rules, ``rulewords`` how they are said, ``phones`` the devices,
+   ``ruling_commit`` how a ruling becomes one commit, ``rule_wiring`` what the app asks of a project, ``checkoutwrite`` whether a checkout can be written and
+   how it is put back. *Open/closed:* a new kind of change is one more ``Offered``;
+   a ruling command is one entry of ``VERBS``. An act of a rule is one entry of a table wherever something has to be known of it: ``ACTS`` of ``rulebook``, ``ROWS`` of
+   ``rulewords`` for its row and its reasons, ``_TOLD`` of ``rule_wiring`` for its command, and in the app ``DEEDS`` for its fields, ``FIELDS`` for its sheet and one word for its
+   button; nothing beside them asks which act it is. *Liskov:* each desk has its real
+   filling and the tests' one, held to the same cases (``test_oracle_rule_and_device_ports``); ``RulePlanned`` is a ``Planned`` wherever one is taken. *Interface segregation:* two
+   desks, each with what its one module asks. *Dependency inversion:* the feature names no module of the host that is not on the surface,
+   and ``checkoutwrite`` is given the committer and what holds the documents.
+
+   **Left out on purpose:** taking a pass out from the app, which no command does; a rule that a program checks, written on a phone; a name
+   typed for a new device; a second look at the code; a change of the lists of layers and plug-ins.

@@ -213,7 +213,7 @@ class TestTokens:
     def test_the_device_list_says_when_but_not_the_hash(self, store):
         device, _ = store.redeem(store.issue("phone", ttl=300).code)
         listed = device.to_dict()
-        assert set(listed) == {"id", "name", "paired"}
+        assert set(listed) == {"id", "name", "paired", "seen"}
         assert listed["paired"].endswith("+00:00")
 
     def test_the_store_is_private_to_the_user(self, store):
@@ -574,7 +574,7 @@ class TestUnpaired:
         response = _get(app, path)
         assert response.status == 401
         body = response.body.decode()
-        assert "not paired" in body
+        assert "This device is not trusted yet" in body
         assert "a-live" not in body and "alpha" not in body
         assert loads == []
 
@@ -647,6 +647,40 @@ class TestPairingOverHttp:
         response = _post(app, "/pair", f"code={pairing.code}".encode())
         assert response.status == 403
         assert response.header("set-cookie") is None
+        body = response.body.decode()
+        assert ("This code does not work. It is wrong, it was used before, or it has ended. "
+                "Make a new one on a device that is trusted, or at the Mac.") in body
+        assert 'action="/pair"' in body and pairing.code not in body
+
+    def test_a_store_that_cannot_keep_it_says_so_and_trusts_nobody(self, store, monkeypatch):
+        def full(code, agent=""):
+            raise StateError(f"{DEVICES_FILE} is version 9")
+
+        monkeypatch.setattr(store, "redeem", full)
+        response = _post(_app(store), "/pair", b"code=AVR7YTBRDE")
+        assert response.status == 503 and response.header("set-cookie") is None
+        body = response.body.decode()
+        assert ("The Mac could not keep this device. Nothing was changed. Look at it on the "
+                "Mac.") in body
+        assert "version 9" not in body and 'action="/pair"' in body
+
+    def test_a_device_goes_by_what_its_browser_says(self, store):
+        app = _app(store)
+        for name in ("iPhone", "iPhone 2"):
+            code = store.issue().code
+            _post(app, "/pair", f"code={code}".encode(),
+                  headers={"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X)"})
+            assert store.devices()[-1].name == name
+
+    def test_a_visit_is_noted_once_its_token_held(self, store, clock):
+        token = _paired(store)
+        app = _app(store)
+        _get(app, "/")
+        _get(app, "/", token="forged")
+        assert store.devices()[0].seen is None
+        clock.now += 5
+        _get(app, "/api/state", token=token)
+        assert store.devices()[0].seen == clock.now
 
     def test_an_expired_code_is_refused(self, store, clock):
         pairing = store.issue("phone", ttl=60)
@@ -661,6 +695,7 @@ class TestPairingOverHttp:
         response = _post(_app(store), "/pair", f"code={pairing.code}".encode(),
                          headers={"origin": origin})
         assert response.status == 403
+        assert b"This code did not come from this page, so nothing was changed." in response.body
         assert store.pending() == 1
 
     def test_a_same_origin_post_is_accepted(self, store):
@@ -1249,7 +1284,7 @@ class TestTheServer:
             server.serve_in_background()
             url = urls[0] + "api/state"
             status, body, _ = _http(url)
-            assert status == 401 and b"not paired" in body
+            assert status == 401 and b"not trusted yet" in body
             status, body, _ = _http(url, headers={"Cookie": f"{COOKIE_NAME}={token}"})
             assert status == 200
             assert json.loads(body)["freshness"]["source"] == "snapshot"
@@ -1611,6 +1646,7 @@ class TestThePlainHttpWarning:
         assert 'id="insecure"' in page and "no certificate: &lt;HTTPS off&gt;" in page
         form = _get(app, "/pair?code=X").body.decode()
         assert 'id="insecure"' in form and "&lt;HTTPS off&gt;" in form
+        assert 'id="insecure"' in _get(app, "/").body.decode()
 
     def test_without_one_neither_does(self, store):
         token = _paired(store)
@@ -1925,7 +1961,7 @@ class TestTheHomeScreenApp:
         loads = []
         response = _get(_app(store, loads=loads), path)
         assert response.status == 401
-        assert b"not paired" in response.body and b"PNG" not in response.body
+        assert b"not trusted yet" in response.body and b"PNG" not in response.body
         assert loads == []
 
     def test_neither_reads_the_machine(self, store):
@@ -2015,9 +2051,12 @@ class TestTheHomeScreenApp:
         for body in (_get(app, "/").body.decode(), _get(app, "/pair").body.decode()):
             assert 'rel="manifest"' not in body and "apple-touch-icon" not in body
 
-    def test_the_not_paired_page_links_to_the_pairing_form(self, store):
-        body = _get(_app(store), "/").body.decode()
-        assert 'href="/pair"' in body
+    def test_the_page_of_a_device_that_is_not_trusted_has_the_form_itself(self, store):
+        # A home-screen app may not share the browser's cookie, so it is paired from inside.
+        app = _app(store)
+        body = _get(app, "/").body.decode()
+        assert '<form method="post" action="/pair">' in body and 'value=""' in body
+        assert body == _get(app, "/pair").body.decode()
 
 
 # -- sending a message (ADR-029 increment 3) -----------------------------------------

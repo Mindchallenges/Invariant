@@ -1,0 +1,65 @@
+.whole {
+  display: grid;
+  gap: calc(var(--gap-wide) * 1.5);
+  grid-template-columns: minmax(0, 1fr);
+  max-width: var(--page-width);
+  padding-top: var(--gap);
+}
+
+.rows {
+  list-style: none;
+}
+
+.row {
+  border-top: thin solid var(--color-rule);
+  display: grid;
+  gap: var(--gap-tight);
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  padding: var(--gap) 0;
+}
+
+.title {
+  font-size: var(--type-row-most);
+  font-weight: var(--weight-700);
+  line-height: 1.375;
+}
+
+/* As high as whatever else is tapped, and no taller to look at. */
+.link {
+  color: inherit;
+  display: inline-block;
+  margin-block: calc(var(--gap) * -1);
+  padding-block: var(--gap);
+  text-decoration: underline;
+  text-underline-offset: calc(var(--gap-tight) * 0.73);
+}
+
+.dim {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+  line-height: 1.45;
+}
+
+.act {
+  padding-top: var(--gap-tight);
+}
+
+.rest {
+  border-top: thin solid var(--color-rule);
+}
+
+.more {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--type-row-least);
+  font-weight: var(--weight-700);
+  line-height: 1.375;
+  min-height: calc(var(--target-min) * 1.25);
+  padding: var(--gap-tight) 0;
+  text-align: start;
+  width: 100%;
+}

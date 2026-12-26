@@ -226,6 +226,10 @@ ADR-045: I17 to I20
    Of the rows that are no setting, alerts open today's page at its Settings; each other one,
    the passkeys among them, has a sheet with what it is and the lines to run at the Mac.
 
+   *Finished* (2026-12-26) by :need:`DEC_ADR_045_I18B`: a waiting task's model and effort have a screen
+   and not a sheet, and the alerts a sheet of their own here. What is said below of the routes ``task`` and
+   ``alerts``, of ``Planning`` and of the command reads as corrected there.
+
    Designed before the code, as boards 5 to 8 draw it. Each point is a *design reading*.
 
    - **The routes,** the group ``settings`` of the plug-in ``oracle-settings``
@@ -379,11 +383,13 @@ ADR-045: I17 to I20
    :affects: COMP_CMD_GUIDELINES, COMP_ORACLE_DEVICES, COMP_ORACLE_SIGNING, COMP_ORACLE_WEBSERVICE, COMP_ORACLE_PHONERULES
 
    *Amended 2026-12-23 by* :need:`DEC_ADR_045_I13`: a passkey is revoked under
-   ``/signing/signers/remove``, and ``GET /phones`` is ``GET /devices``.
+   ``/signing/signers/remove``, and ``GET /phones`` is ``GET /devices``. *By*
+   :ref:`ruling 44 <adr-045-ruling-44>`: a rule may be changed while a task is under way, with a warning.
+   *Built* (2026-12-26) *as* :need:`DEC_ADR_045_I19B` *has it:* a plan of each subject and the settings' own four routes after it,
+   ``/rulebook/lines``, ``/devices``; ``/rulebook/apply``, ``/phones/*`` and ``/passkeys/revoke`` never came.
 
-   Designed before the code. **Its screens are drawn by no board yet** and wait for the second
-   round (:need:`DEC_ADR_045_D17`); what is said here is what they need from the engine. Each
-   point is a *design reading*.
+   Designed before the code and before its boards, which are approved since
+   (:ref:`ruling 36 <adr-045-ruling-36>`). Each point is a *design reading*.
 
    - **Two groups of routes** in ``oracle-settings``. ``oracle/rulebook``: ``GET /rulebook``
      (the rules by topic, counted, with how each holds and since whose word), ``GET

@@ -1684,27 +1684,45 @@
        "lock": "none",
        "mac": false,
        "first": true,
-       "opens": null
+       "opens": {
+        "kind": "screen",
+        "to": "rules",
+        "query": {
+         "project": "/made/up/billing"
+        }
+       }
       },
       {
        "key": "door.rule",
        "name": "Add, loosen or retire a house rule",
-       "value": "At the Mac",
+       "value": null,
        "others": null,
        "lock": "always",
        "mac": false,
        "first": true,
-       "opens": null
+       "opens": {
+        "kind": "screen",
+        "to": "rules",
+        "query": {
+         "project": "/made/up/billing"
+        }
+       }
       },
       {
        "key": "door.pass",
        "name": "Allow a pass",
-       "value": "At the Mac",
+       "value": null,
        "others": null,
        "lock": "always",
        "mac": false,
        "first": true,
-       "opens": null
+       "opens": {
+        "kind": "screen",
+        "to": "rules",
+        "query": {
+         "project": "/made/up/billing"
+        }
+       }
       },
       {
        "key": "guidelines.ruleset",
@@ -2313,16 +2331,12 @@
       {
        "key": "door.alerts",
        "name": "Alerts on this device",
-       "value": "On today’s page, under Settings",
+       "value": "Off",
        "others": null,
        "lock": "free",
        "mac": false,
        "first": true,
-       "opens": {
-        "kind": "today",
-        "to": "settings",
-        "query": {}
-       }
+       "opens": null
       },
       {
        "key": "door.devices",
@@ -2332,7 +2346,11 @@
        "lock": "always",
        "mac": false,
        "first": true,
-       "opens": null
+       "opens": {
+        "kind": "screen",
+        "to": "devices",
+        "query": {}
+       }
       },
       {
        "key": "door.signers",
@@ -4123,27 +4141,45 @@
        "lock": "none",
        "mac": false,
        "first": true,
-       "opens": null
+       "opens": {
+        "kind": "screen",
+        "to": "rules",
+        "query": {
+         "project": "/made/up/website"
+        }
+       }
       },
       {
        "key": "door.rule",
        "name": "Add, loosen or retire a house rule",
-       "value": "At the Mac",
+       "value": null,
        "others": null,
        "lock": "always",
        "mac": false,
        "first": true,
-       "opens": null
+       "opens": {
+        "kind": "screen",
+        "to": "rules",
+        "query": {
+         "project": "/made/up/website"
+        }
+       }
       },
       {
        "key": "door.pass",
        "name": "Allow a pass",
-       "value": "At the Mac",
+       "value": null,
        "others": null,
        "lock": "always",
        "mac": false,
        "first": true,
-       "opens": null
+       "opens": {
+        "kind": "screen",
+        "to": "rules",
+        "query": {
+         "project": "/made/up/website"
+        }
+       }
       },
       {
        "key": "guidelines.ruleset",
@@ -4752,16 +4788,12 @@
       {
        "key": "door.alerts",
        "name": "Alerts on this device",
-       "value": "On today’s page, under Settings",
+       "value": "Off",
        "others": null,
        "lock": "free",
        "mac": false,
        "first": true,
-       "opens": {
-        "kind": "today",
-        "to": "settings",
-        "query": {}
-       }
+       "opens": null
       },
       {
        "key": "door.devices",
@@ -4771,7 +4803,11 @@
        "lock": "always",
        "mac": false,
        "first": true,
-       "opens": null
+       "opens": {
+        "kind": "screen",
+        "to": "devices",
+        "query": {}
+       }
       },
       {
        "key": "door.signers",
@@ -5718,7 +5754,7 @@
    "lock": "always",
    "technical": [
     {
-     "name": "Show them all",
+     "name": "Show the trusted devices",
      "value": "invariant oracle web devices"
     },
     {
@@ -6008,6 +6044,182 @@
     }
    ],
    "signing": null
+  },
+  "task-smaller": {
+   "turn": "79fc40e67f32fd1dc675385df53f44c5afd30e8d62f6c1b4ae6a5bd66bfe0a37",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Sonnet, high effort",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null
+  },
+  "task-bigger": {
+   "turn": "ed1ecc3af19d7be01ea8a8614b4e7e7310bc288559bc294f2a3c407c6d4d1167",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Fable, high effort",
+   "locked": true,
+   "says": "It is bigger than the project’s own, so it needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant queue model Q7 fable --clear-effort --project Billing --by <your name>"
+   }
+  },
+  "task-both": {
+   "turn": "9f5ba3baba1df1d9657621334fe38fca279953ac89a8f32dcff9887c4a6aa5bb",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Fable, extra high effort",
+   "locked": true,
+   "says": "It is bigger than the project’s own, so it needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant queue model Q7 fable --effort xhigh --project Billing --by <your name>"
+   }
+  },
+  "task-same": {
+   "turn": null,
+   "refused": "It stands like this already.",
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Opus, high effort",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null
+  },
+  "task-joined": {
+   "turn": "848a974aff6fe31c62a1ab411f01d3a8e65f8b883b901864c1da06c82678234b",
+   "refused": null,
+   "where": "In Billing, for all 3 tasks",
+   "was": "Opus, high effort",
+   "becomes": "Fable, high effort",
+   "locked": true,
+   "says": "It is bigger than the project’s own, so it needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant queue model Q10 fable --clear-effort --project Billing --by <your name>"
+   }
+  },
+  "task-always": {
+   "turn": "0c3b09da00a61ae745253f12eed3b85d1159a2ceba41e265f91ed63c6a6fde7e",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Fable, low effort",
+   "becomes": "Fable, medium effort",
+   "locked": true,
+   "says": "This model always needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant queue model Q8 fable --effort medium --project Billing --by <your name>"
+   }
+  },
+  "task-plain": {
+   "turn": "ed1ecc3af19d7be01ea8a8614b4e7e7310bc288559bc294f2a3c407c6d4d1167",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Opus, high effort",
+   "becomes": "Fable, high effort",
+   "locked": true,
+   "says": "It is bigger than the project’s own, so it needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": false,
+    "why_not": "This page has no secure connection, so it cannot ask for your passkey.",
+    "line": "invariant queue model Q7 fable --clear-effort --project Billing --by <your name>"
+   }
+  },
+  "trust": {
+   "turn": "3385d86f7bd7cf24325d10ece81e5f4d10c5416d177bebaadfe705ffe6375fd6",
+   "refused": null,
+   "where": "On this Mac",
+   "was": "4 devices are trusted.",
+   "becomes": "One more is, as soon as it uses the code. The code works once, for five minutes.",
+   "locked": true,
+   "says": "It lets one more device in, so it needs your passkey.",
+   "warning": "That device can then read every project and talk to its agents.",
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant oracle web pair"
+   }
+  },
+  "remove": {
+   "turn": "d41841a3009587c0d76541af96a929bdda2ad5f4676ae39816f9cd46d8c70098",
+   "refused": null,
+   "where": "On this Mac",
+   "was": "“Ada’s iPad” is trusted.",
+   "becomes": "It is out, and sees nothing any more.",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null
+  },
+  "remove-here": {
+   "turn": "08dcf02d2a0d8dd74c956d72dd241c4e2798ee2d9b0a689344eb728defacd1a0",
+   "refused": null,
+   "where": "On this Mac",
+   "was": "“Ada’s iPhone” is trusted.",
+   "becomes": "It is out, and sees nothing any more.",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null
+  },
+  "trust-plain": {
+   "turn": "3385d86f7bd7cf24325d10ece81e5f4d10c5416d177bebaadfe705ffe6375fd6",
+   "refused": null,
+   "where": "On this Mac",
+   "was": "4 devices are trusted.",
+   "becomes": "One more is, as soon as it uses the code. The code works once, for five minutes.",
+   "locked": true,
+   "says": "It lets one more device in, so it needs your passkey.",
+   "warning": "That device can then read every project and talk to its agents.",
+   "steps": [],
+   "signing": {
+    "can": false,
+    "why_not": "This page has no secure connection, so it cannot ask for your passkey.",
+    "line": "invariant oracle web pair"
+   }
+  },
+  "trust-no-passkey": {
+   "turn": "3385d86f7bd7cf24325d10ece81e5f4d10c5416d177bebaadfe705ffe6375fd6",
+   "refused": null,
+   "where": "On this Mac",
+   "was": "4 devices are trusted.",
+   "becomes": "One more is, as soon as it uses the code. The code works once, for five minutes.",
+   "locked": true,
+   "says": "It lets one more device in, so it needs your passkey.",
+   "warning": "That device can then read every project and talk to its agents.",
+   "steps": [],
+   "signing": {
+    "can": false,
+    "why_not": "No passkey is registered for this page yet. Make one under “Who can sign”.",
+    "line": "invariant oracle web pair"
+   }
   }
  },
  "changes": {
@@ -6096,6 +6308,3986 @@
      "why": "Its settings file has changes nobody has kept yet."
     }
    ]
+  },
+  "task-saved": {
+   "turn": "79fc40e67f32fd1dc675385df53f44c5afd30e8d62f6c1b4ae6a5bd66bfe0a37",
+   "state": "done",
+   "ask": null,
+   "says": "Changed to Sonnet, high effort.",
+   "holds": "In Billing, when its turn comes.",
+   "steps": []
+  },
+  "task-asks": {
+   "turn": "ed1ecc3af19d7be01ea8a8614b4e7e7310bc288559bc294f2a3c407c6d4d1167",
+   "state": "asks",
+   "ask": {
+    "request": "0123456789ab",
+    "challenge": "Y2hhbGxlbmdl",
+    "keys": [
+     "a2V5"
+    ],
+    "rp_id": "localhost"
+   },
+   "says": "It waits for your passkey.",
+   "holds": null,
+   "steps": []
+  },
+  "task-signed": {
+   "turn": "ed1ecc3af19d7be01ea8a8614b4e7e7310bc288559bc294f2a3c407c6d4d1167",
+   "state": "done",
+   "ask": null,
+   "says": "Changed to Fable, high effort.",
+   "holds": "In Billing, when its turn comes.",
+   "steps": []
+  },
+  "task-joined": {
+   "turn": "848a974aff6fe31c62a1ab411f01d3a8e65f8b883b901864c1da06c82678234b",
+   "state": "done",
+   "ask": null,
+   "says": "Changed to Fable, high effort, for all 3 tasks.",
+   "holds": "In Billing, when their turn comes.",
+   "steps": []
+  },
+  "task-moved": {
+   "turn": "ed1ecc3af19d7be01ea8a8614b4e7e7310bc288559bc294f2a3c407c6d4d1167",
+   "state": "not_done",
+   "ask": null,
+   "says": "Something changed since this was shown. Nothing was written. Look again first.",
+   "holds": null,
+   "steps": []
+  },
+  "rule-pass": {
+   "turn": "bf64e39be7b9a457ec48bf766e44154b41c129301b7f35e9fb4e3632869c3a45",
+   "state": "done",
+   "ask": null,
+   "says": "It may break the rule from now on: src/billing/sums.py",
+   "holds": "In Billing, from the next task on.",
+   "steps": []
+  },
+  "rule-pass-line": {
+   "turn": "272f61761eea833c49a63a4e57f618789822ef7cd6d2e69026fe216b363b49d9",
+   "state": "done",
+   "ask": null,
+   "says": "Lines 1 and 4 may break the rule from now on: a = float(net), in src/billing/sums.py",
+   "holds": "In Billing, from the next task on.",
+   "steps": []
+  },
+  "rule-looser": {
+   "turn": "804267772f80addd228b868e6802e52a63120a1dadc33d11c049d5daf6c30cb1",
+   "state": "done",
+   "ask": null,
+   "says": "It only warns from now on.",
+   "holds": "In Billing, from the next task on.",
+   "steps": []
+  },
+  "rule-off": {
+   "turn": "ae80b424e54a2d9140c2466c2903f038fca70252c8febfc55762f5234a6c1647",
+   "state": "done",
+   "ask": null,
+   "says": "It is switched off from now on.",
+   "holds": "In Billing, from the next task on.",
+   "steps": []
+  },
+  "rule-stricter": {
+   "turn": "039939f76e90cd952f3d7c4330721ab6c1b8c7336cb5654c148fddef16110b4b",
+   "state": "done",
+   "ask": null,
+   "says": "It stops the work from now on.",
+   "holds": "In Billing, from the next task on.",
+   "steps": []
+  },
+  "rule-again": {
+   "turn": "01914bffc096c34b86044562a61e011a6468bd54d5df51240f4f3cbaa4512502",
+   "state": "done",
+   "ask": null,
+   "says": "It only warns from now on.",
+   "holds": "In Billing, from the next task on.",
+   "steps": []
+  },
+  "rule-words": {
+   "turn": "2a0db947abf1d08fb9205b1c6d5879b3ab6bba08c4017fde872b78fb5a5f2071",
+   "state": "done",
+   "ask": null,
+   "says": "The rule has your words now.",
+   "holds": "In Billing, from the next task on.",
+   "steps": []
+  },
+  "rule-words-off": {
+   "turn": "70fdd4ed9e7402b9559954ab3e33c1b1e2a9c1bbd928b3d8e820a1ab2783e52c",
+   "state": "done",
+   "ask": null,
+   "says": "The rule has your words now. It is switched off, so nobody is held to it until you switch it on.",
+   "holds": "In Billing.",
+   "steps": []
+  },
+  "rule-places": {
+   "turn": "b44c56ca30d8d63bce9c1aca5008732d8acf80623de3eb7ee67deaa9752f276f",
+   "state": "done",
+   "ask": null,
+   "says": "The rule holds here from now on: src/billing/**, lib/**",
+   "holds": "In Billing, from the next task on.",
+   "steps": []
+  },
+  "rule-words-and-places": {
+   "turn": "87f25f6e245c7ef136be8ed6a2b2ed0ed75506c65fcf8c7057444d0258bf7af4",
+   "state": "done",
+   "ask": null,
+   "says": "The rule has your words now.",
+   "holds": "In Billing, from the next task on.",
+   "steps": []
+  },
+  "rule-remove": {
+   "turn": "3bb04b90c532b242662dcafc37643f0e5023b0f6cddb8db8bfc2f5bea4abb64a",
+   "state": "done",
+   "ask": null,
+   "says": "The rule is removed.",
+   "holds": "In Billing, from the next task on.",
+   "steps": []
+  },
+  "rule-add": {
+   "turn": "408ad297be989628217ab06708c2b7c0f60d2373f53e2511b1562c3cb4858ec9",
+   "state": "done",
+   "ask": null,
+   "says": "The rule is added.",
+   "holds": "In Billing, from the next task on.",
+   "steps": []
+  },
+  "rule-asks": {
+   "turn": "3bb04b90c532b242662dcafc37643f0e5023b0f6cddb8db8bfc2f5bea4abb64a",
+   "state": "asks",
+   "ask": {
+    "request": "0123456789ab",
+    "challenge": "Y2hhbGxlbmdl",
+    "keys": [
+     "a2V5"
+    ],
+    "rp_id": "localhost"
+   },
+   "says": "It waits for your passkey.",
+   "holds": null,
+   "steps": []
+  },
+  "rule-unsaved": {
+   "turn": "3bb04b90c532b242662dcafc37643f0e5023b0f6cddb8db8bfc2f5bea4abb64a",
+   "state": "not_done",
+   "ask": null,
+   "says": "The house rules of Billing have changes nobody has kept yet. Keep them at the Mac, then try again.",
+   "holds": null,
+   "steps": []
+  },
+  "rule-failed": {
+   "turn": "3bb04b90c532b242662dcafc37643f0e5023b0f6cddb8db8bfc2f5bea4abb64a",
+   "state": "not_done",
+   "ask": null,
+   "says": "It could not be changed. Look at it on the Mac.",
+   "holds": null,
+   "steps": []
+  },
+  "trust-asks": {
+   "turn": "3385d86f7bd7cf24325d10ece81e5f4d10c5416d177bebaadfe705ffe6375fd6",
+   "state": "asks",
+   "ask": {
+    "request": "0123456789ab",
+    "challenge": "Y2hhbGxlbmdl",
+    "keys": [
+     "a2V5"
+    ],
+    "rp_id": "localhost"
+   },
+   "says": "It waits for your passkey.",
+   "holds": null,
+   "steps": []
+  },
+  "trusted": {
+   "turn": "3385d86f7bd7cf24325d10ece81e5f4d10c5416d177bebaadfe705ffe6375fd6",
+   "state": "done",
+   "ask": null,
+   "says": "The code is there.",
+   "holds": "It works once, for five minutes.",
+   "steps": []
+  },
+  "trust-no-address": {
+   "turn": "3385d86f7bd7cf24325d10ece81e5f4d10c5416d177bebaadfe705ffe6375fd6",
+   "state": "not_done",
+   "ask": null,
+   "says": "This Mac has no address in your private network now, so no other device could open Oracle. Connect it, then try again.",
+   "holds": null,
+   "steps": []
+  },
+  "trust-failed": {
+   "turn": "3385d86f7bd7cf24325d10ece81e5f4d10c5416d177bebaadfe705ffe6375fd6",
+   "state": "not_done",
+   "ask": null,
+   "says": "No code was made, and no device is trusted. Try again, or make one at the Mac.",
+   "holds": null,
+   "steps": []
+  },
+  "remove-failed": {
+   "turn": "d41841a3009587c0d76541af96a929bdda2ad5f4676ae39816f9cd46d8c70098",
+   "state": "not_done",
+   "ask": null,
+   "says": "It could not be removed, so it still sees Oracle. Try again, or remove it at the Mac.",
+   "holds": null,
+   "steps": []
+  },
+  "removed": {
+   "turn": "d41841a3009587c0d76541af96a929bdda2ad5f4676ae39816f9cd46d8c70098",
+   "state": "done",
+   "ask": null,
+   "says": "“Ada’s iPad” is out. It sees nothing any more.",
+   "holds": null,
+   "steps": []
+  }
+ },
+ "tasks": {
+  "free": {
+   "stop": "/made/up/billing|stop:Q7",
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "tint": 0,
+   "title": "Send the invoice again",
+   "more": null,
+   "joined": [],
+   "says": "What this task works with once its turn comes.",
+   "models": [
+    {
+     "value": null,
+     "says": "As the project has it: Opus",
+     "more": null,
+     "now": true,
+     "locked": false
+    },
+    {
+     "value": "sonnet",
+     "says": "Sonnet",
+     "more": "Smaller and faster.",
+     "now": false,
+     "locked": false
+    },
+    {
+     "value": "fable",
+     "says": "Fable",
+     "more": "Bigger. It spends more of the week’s budget.",
+     "now": false,
+     "locked": true
+    }
+   ],
+   "efforts": [
+    {
+     "value": null,
+     "says": "As the project has it: High",
+     "more": null,
+     "now": true,
+     "locked": false
+    },
+    {
+     "value": "low",
+     "says": "Low",
+     "more": null,
+     "now": false,
+     "locked": false
+    },
+    {
+     "value": "medium",
+     "says": "Medium",
+     "more": null,
+     "now": false,
+     "locked": false
+    },
+    {
+     "value": "xhigh",
+     "says": "Extra high",
+     "more": null,
+     "now": false,
+     "locked": true
+    },
+    {
+     "value": "max",
+     "says": "Highest",
+     "more": null,
+     "now": false,
+     "locked": true
+    }
+   ],
+   "fixed": null,
+   "technical": [
+    {
+     "name": "Queue entry",
+     "value": "Q7"
+    },
+    {
+     "name": "Work",
+     "value": "IDEA_007"
+    }
+   ]
+  },
+  "own": {
+   "stop": "/made/up/billing|stop:Q8",
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "tint": 0,
+   "title": "Round the amounts",
+   "more": null,
+   "joined": [],
+   "says": "What this task works with once its turn comes.",
+   "models": [
+    {
+     "value": null,
+     "says": "As the project has it: Opus",
+     "more": null,
+     "now": false,
+     "locked": false
+    },
+    {
+     "value": "sonnet",
+     "says": "Sonnet",
+     "more": "Smaller and faster.",
+     "now": false,
+     "locked": false
+    },
+    {
+     "value": "fable",
+     "says": "Fable",
+     "more": "Bigger. It spends more of the week’s budget.",
+     "now": true,
+     "locked": false
+    }
+   ],
+   "efforts": [
+    {
+     "value": null,
+     "says": "As the project has it: High",
+     "more": null,
+     "now": false,
+     "locked": true
+    },
+    {
+     "value": "low",
+     "says": "Low",
+     "more": null,
+     "now": true,
+     "locked": false
+    },
+    {
+     "value": "medium",
+     "says": "Medium",
+     "more": null,
+     "now": false,
+     "locked": true
+    },
+    {
+     "value": "xhigh",
+     "says": "Extra high",
+     "more": null,
+     "now": false,
+     "locked": true
+    },
+    {
+     "value": "max",
+     "says": "Highest",
+     "more": null,
+     "now": false,
+     "locked": true
+    }
+   ],
+   "fixed": null,
+   "technical": [
+    {
+     "name": "Queue entry",
+     "value": "Q8"
+    },
+    {
+     "name": "Work",
+     "value": "IDEA_007"
+    }
+   ]
+  },
+  "under-way": {
+   "stop": "/made/up/billing|stop:Q9",
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "tint": 0,
+   "title": "Name the files",
+   "more": null,
+   "joined": [],
+   "says": null,
+   "models": [],
+   "efforts": [],
+   "fixed": "It is under way, so it goes on with what it has.",
+   "technical": [
+    {
+     "name": "Queue entry",
+     "value": "Q9"
+    },
+    {
+     "name": "Work",
+     "value": "IDEA_007"
+    }
+   ]
+  },
+  "joined": {
+   "stop": "/made/up/billing|stop:Q10",
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "tint": 0,
+   "title": "Send the letters",
+   "more": "and 2 more tasks, done as one:",
+   "joined": [
+    "Print the letters",
+    "Sort the letters by day"
+   ],
+   "says": "What these tasks work with once their turn comes.",
+   "models": [
+    {
+     "value": null,
+     "says": "As the project has it: Opus",
+     "more": null,
+     "now": true,
+     "locked": false
+    },
+    {
+     "value": "sonnet",
+     "says": "Sonnet",
+     "more": "Smaller and faster.",
+     "now": false,
+     "locked": false
+    },
+    {
+     "value": "fable",
+     "says": "Fable",
+     "more": "Bigger. It spends more of the week’s budget.",
+     "now": false,
+     "locked": true
+    }
+   ],
+   "efforts": [
+    {
+     "value": null,
+     "says": "As the project has it: High",
+     "more": null,
+     "now": true,
+     "locked": false
+    },
+    {
+     "value": "low",
+     "says": "Low",
+     "more": null,
+     "now": false,
+     "locked": false
+    },
+    {
+     "value": "medium",
+     "says": "Medium",
+     "more": null,
+     "now": false,
+     "locked": false
+    },
+    {
+     "value": "xhigh",
+     "says": "Extra high",
+     "more": null,
+     "now": false,
+     "locked": true
+    },
+    {
+     "value": "max",
+     "says": "Highest",
+     "more": null,
+     "now": false,
+     "locked": true
+    }
+   ],
+   "fixed": null,
+   "technical": [
+    {
+     "name": "Queue entry",
+     "value": "Q10"
+    },
+    {
+     "name": "Work",
+     "value": "IDEA_007"
+    },
+    {
+     "name": "Done with it",
+     "value": "Q11, IDEA_007"
+    },
+    {
+     "name": "Done with it",
+     "value": "Q12, IDEA_007"
+    }
+   ]
+  }
+ },
+ "alerts": {
+  "off": {
+   "on": false,
+   "can": true,
+   "why_not": null,
+   "key": "BPublicKeyOfThisMac",
+   "says": "They are off."
+  },
+  "on": {
+   "on": true,
+   "can": true,
+   "why_not": null,
+   "key": "BPublicKeyOfThisMac",
+   "says": "They are on."
+  },
+  "failing": {
+   "on": true,
+   "can": true,
+   "why_not": null,
+   "key": "BPublicKeyOfThisMac",
+   "says": "They are on, but the last one did not arrive."
+  },
+  "lost": {
+   "on": false,
+   "can": true,
+   "why_not": null,
+   "key": "BPublicKeyOfThisMac",
+   "says": "They were lost: this device was dropped by the service that brings them."
+  },
+  "unable": {
+   "on": true,
+   "can": false,
+   "why_not": "This Mac cannot send alerts: a part they need is missing there. Look at it on the Mac.",
+   "key": null,
+   "says": "They are on, but this Mac can send none now."
+  },
+  "plain-on": {
+   "on": true,
+   "can": false,
+   "why_not": "This page has no secure connection, so alerts cannot be turned on from here.",
+   "key": null,
+   "says": "They are on, but the last one did not arrive."
+  },
+  "plain": {
+   "on": false,
+   "can": false,
+   "why_not": "This page has no secure connection, so alerts cannot be turned on from here.",
+   "key": null,
+   "says": "They are off."
+  }
+ },
+ "rulebooks": {
+  "billing": {
+   "asked": "No calls for you here. The rules hold until you change one, and every change asks for your passkey.",
+   "projects": [
+    {
+     "key": "/made/up/billing",
+     "name": "Billing",
+     "tint": 0,
+     "unread": null
+    },
+    {
+     "key": "/made/up/website",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/made/up/billing",
+   "unread": null,
+   "changed": [
+    {
+     "id": "code.floats",
+     "title": "No sum is a float",
+     "says": "2 files and 1 line have a standing pass. Only warns. By you, on 10 December."
+    },
+    {
+     "id": "tests.fast",
+     "title": "Tests are fast",
+     "says": "1 file has a standing pass. By you, on 2 December."
+    },
+    {
+     "id": "code.sums",
+     "title": "Sums are round",
+     "says": "Your own words. By you, on 1 December."
+    },
+    {
+     "id": "parts.seams",
+     "title": "Seams are kept",
+     "says": "Switched off. By you, on 20 November."
+    }
+   ],
+   "topics": [
+    {
+     "id": "parts",
+     "title": "How the parts may use each other",
+     "says": "1 is switched off.",
+     "rules": [
+      {
+       "id": "parts.inward",
+       "title": "The inside knows nothing outside",
+       "says": "It stops the work."
+      },
+      {
+       "id": "parts.seams",
+       "title": "Seams are kept",
+       "says": "It is switched off."
+      }
+     ]
+    },
+    {
+     "id": "code",
+     "title": "How code is built",
+     "says": "1 only warns.",
+     "rules": [
+      {
+       "id": "code.floats",
+       "title": "No sum is a float",
+       "says": "It only warns."
+      },
+      {
+       "id": "code.sums",
+       "title": "Sums are round",
+       "says": "It stops the work."
+      },
+      {
+       "id": "code.names",
+       "title": "Names are whole words",
+       "says": "It stops the work."
+      }
+     ]
+    },
+    {
+     "id": "tests",
+     "title": "Tests",
+     "says": "Every one stops the work.",
+     "rules": [
+      {
+       "id": "tests.first",
+       "title": "The test comes first",
+       "says": "It stops the work."
+      },
+      {
+       "id": "tests.fast",
+       "title": "Tests are fast",
+       "says": "It stops the work."
+      }
+     ]
+    }
+   ],
+   "adding": {
+    "holds": [
+     {
+      "level": "blocker",
+      "says": "It stops the work",
+      "more": null,
+      "now": false,
+      "why_not": null
+     },
+     {
+      "level": "warn",
+      "says": "It only warns",
+      "more": "A good start for a new rule on old code.",
+      "now": false,
+      "why_not": null
+     }
+    ],
+    "warning": null,
+    "why_not": null
+   },
+   "technical": [
+    {
+     "name": "File",
+     "value": "docs/rules.yaml"
+    },
+    {
+     "name": "Show them all",
+     "value": "invariant guidelines show"
+    },
+    {
+     "name": "Add a rule",
+     "value": "invariant guidelines add <file with the rule> --by <your name> --reason <why>"
+    },
+    {
+     "name": "Show which page was changed by hand",
+     "value": "invariant check guidelines.generated_current"
+    }
+   ]
+  },
+  "none-yet": {
+   "asked": null,
+   "projects": [
+    {
+     "key": "/made/up/billing",
+     "name": "Billing",
+     "tint": 0,
+     "unread": null
+    },
+    {
+     "key": "/made/up/website",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/made/up/website",
+   "unread": "Website has no house rules yet. They are begun at the Mac. Until then no change is held to any.",
+   "changed": [],
+   "topics": [],
+   "adding": null,
+   "technical": [
+    {
+     "name": "Begin them",
+     "value": "invariant guidelines adopt"
+    }
+   ]
+  },
+  "under-way": {
+   "asked": "No calls for you here. The rules hold until you change one, and every change asks for your passkey.",
+   "projects": [
+    {
+     "key": "/made/up/billing",
+     "name": "Billing",
+     "tint": 0,
+     "unread": null
+    },
+    {
+     "key": "/made/up/website",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/made/up/billing",
+   "unread": null,
+   "changed": [
+    {
+     "id": "code.floats",
+     "title": "No sum is a float",
+     "says": "2 files and 1 line have a standing pass. Only warns. By you, on 10 December."
+    },
+    {
+     "id": "tests.fast",
+     "title": "Tests are fast",
+     "says": "1 file has a standing pass. By you, on 2 December."
+    },
+    {
+     "id": "code.sums",
+     "title": "Sums are round",
+     "says": "Your own words. By you, on 1 December."
+    },
+    {
+     "id": "parts.seams",
+     "title": "Seams are kept",
+     "says": "Switched off. By you, on 20 November."
+    }
+   ],
+   "topics": [
+    {
+     "id": "parts",
+     "title": "How the parts may use each other",
+     "says": "1 is switched off.",
+     "rules": [
+      {
+       "id": "parts.inward",
+       "title": "The inside knows nothing outside",
+       "says": "It stops the work."
+      },
+      {
+       "id": "parts.seams",
+       "title": "Seams are kept",
+       "says": "It is switched off."
+      }
+     ]
+    },
+    {
+     "id": "code",
+     "title": "How code is built",
+     "says": "1 only warns.",
+     "rules": [
+      {
+       "id": "code.floats",
+       "title": "No sum is a float",
+       "says": "It only warns."
+      },
+      {
+       "id": "code.sums",
+       "title": "Sums are round",
+       "says": "It stops the work."
+      },
+      {
+       "id": "code.names",
+       "title": "Names are whole words",
+       "says": "It stops the work."
+      }
+     ]
+    },
+    {
+     "id": "tests",
+     "title": "Tests",
+     "says": "Every one stops the work.",
+     "rules": [
+      {
+       "id": "tests.first",
+       "title": "The test comes first",
+       "says": "It stops the work."
+      },
+      {
+       "id": "tests.fast",
+       "title": "Tests are fast",
+       "says": "It stops the work."
+      }
+     ]
+    }
+   ],
+   "adding": {
+    "holds": [
+     {
+      "level": "blocker",
+      "says": "It stops the work",
+      "more": null,
+      "now": false,
+      "why_not": null
+     },
+     {
+      "level": "warn",
+      "says": "It only warns",
+      "more": "A good start for a new rule on old code.",
+      "now": false,
+      "why_not": null
+     }
+    ],
+    "warning": "A task is under way in Billing. It may have to repeat its checks, which can cost it an hour or more.",
+    "why_not": null
+   },
+   "technical": [
+    {
+     "name": "File",
+     "value": "docs/rules.yaml"
+    },
+    {
+     "name": "Show them all",
+     "value": "invariant guidelines show"
+    },
+    {
+     "name": "Add a rule",
+     "value": "invariant guidelines add <file with the rule> --by <your name> --reason <why>"
+    },
+    {
+     "name": "Show which page was changed by hand",
+     "value": "invariant check guidelines.generated_current"
+    }
+   ]
+  },
+  "nothing-changed": {
+   "asked": "No calls for you here. The rules hold until you change one, and every change asks for your passkey.",
+   "projects": [
+    {
+     "key": "/made/up/billing",
+     "name": "Billing",
+     "tint": 0,
+     "unread": null
+    },
+    {
+     "key": "/made/up/website",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/made/up/billing",
+   "unread": null,
+   "changed": [],
+   "topics": [
+    {
+     "id": "parts",
+     "title": "How the parts may use each other",
+     "says": "Every one stops the work.",
+     "rules": [
+      {
+       "id": "parts.inward",
+       "title": "The inside knows nothing outside",
+       "says": "It stops the work."
+      },
+      {
+       "id": "parts.seams",
+       "title": "Seams are kept",
+       "says": "It stops the work."
+      }
+     ]
+    },
+    {
+     "id": "code",
+     "title": "How code is built",
+     "says": "Every one stops the work.",
+     "rules": [
+      {
+       "id": "code.floats",
+       "title": "No sum is a float",
+       "says": "It stops the work."
+      },
+      {
+       "id": "code.sums",
+       "title": "Sums are round",
+       "says": "It stops the work."
+      },
+      {
+       "id": "code.names",
+       "title": "Names are whole words",
+       "says": "It stops the work."
+      }
+     ]
+    },
+    {
+     "id": "tests",
+     "title": "Tests",
+     "says": "Every one stops the work.",
+     "rules": [
+      {
+       "id": "tests.first",
+       "title": "The test comes first",
+       "says": "It stops the work."
+      },
+      {
+       "id": "tests.fast",
+       "title": "Tests are fast",
+       "says": "It stops the work."
+      }
+     ]
+    }
+   ],
+   "adding": {
+    "holds": [
+     {
+      "level": "blocker",
+      "says": "It stops the work",
+      "more": null,
+      "now": false,
+      "why_not": null
+     },
+     {
+      "level": "warn",
+      "says": "It only warns",
+      "more": "A good start for a new rule on old code.",
+      "now": false,
+      "why_not": null
+     }
+    ],
+    "warning": null,
+    "why_not": null
+   },
+   "technical": [
+    {
+     "name": "File",
+     "value": "docs/rules.yaml"
+    },
+    {
+     "name": "Show them all",
+     "value": "invariant guidelines show"
+    },
+    {
+     "name": "Add a rule",
+     "value": "invariant guidelines add <file with the rule> --by <your name> --reason <why>"
+    },
+    {
+     "name": "Show which page was changed by hand",
+     "value": "invariant check guidelines.generated_current"
+    }
+   ]
+  },
+  "older": {
+   "asked": "No calls for you here. The rules hold until you change one.",
+   "projects": [
+    {
+     "key": "/made/up/billing",
+     "name": "Billing",
+     "tint": 0,
+     "unread": null
+    },
+    {
+     "key": "/made/up/website",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/made/up/billing",
+   "unread": null,
+   "changed": [
+    {
+     "id": "code.floats",
+     "title": "No sum is a float",
+     "says": "2 files and 1 line have a standing pass. Only warns. By you, on 10 December."
+    },
+    {
+     "id": "tests.fast",
+     "title": "Tests are fast",
+     "says": "1 file has a standing pass. By you, on 2 December."
+    },
+    {
+     "id": "code.sums",
+     "title": "Sums are round",
+     "says": "Your own words. By you, on 1 December."
+    },
+    {
+     "id": "parts.seams",
+     "title": "Seams are kept",
+     "says": "Switched off. By you, on 20 November."
+    }
+   ],
+   "topics": [
+    {
+     "id": "parts",
+     "title": "How the parts may use each other",
+     "says": "1 is switched off.",
+     "rules": [
+      {
+       "id": "parts.inward",
+       "title": "The inside knows nothing outside",
+       "says": "It stops the work."
+      },
+      {
+       "id": "parts.seams",
+       "title": "Seams are kept",
+       "says": "It is switched off."
+      }
+     ]
+    },
+    {
+     "id": "code",
+     "title": "How code is built",
+     "says": "1 only warns.",
+     "rules": [
+      {
+       "id": "code.floats",
+       "title": "No sum is a float",
+       "says": "It only warns."
+      },
+      {
+       "id": "code.sums",
+       "title": "Sums are round",
+       "says": "It stops the work."
+      },
+      {
+       "id": "code.names",
+       "title": "Names are whole words",
+       "says": "It stops the work."
+      }
+     ]
+    },
+    {
+     "id": "tests",
+     "title": "Tests",
+     "says": "Every one stops the work.",
+     "rules": [
+      {
+       "id": "tests.first",
+       "title": "The test comes first",
+       "says": "It stops the work."
+      },
+      {
+       "id": "tests.fast",
+       "title": "Tests are fast",
+       "says": "It stops the work."
+      }
+     ]
+    }
+   ],
+   "adding": {
+    "holds": [],
+    "warning": null,
+    "why_not": "They are written in an older form, which keeps no word of yours, so they are changed at the Mac."
+   },
+   "technical": [
+    {
+     "name": "File",
+     "value": "docs/rules.yaml"
+    },
+    {
+     "name": "Show them all",
+     "value": "invariant guidelines show"
+    },
+    {
+     "name": "Bring them into the newer form",
+     "value": "invariant guidelines adopt"
+    }
+   ]
+  },
+  "unread": {
+   "asked": null,
+   "projects": [
+    {
+     "key": "/made/up/billing",
+     "name": "Billing",
+     "tint": 0,
+     "unread": "The house rules of Billing cannot be read. Look at them on the Mac. Until then none can be changed here."
+    },
+    {
+     "key": "/made/up/website",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/made/up/billing",
+   "unread": "The house rules of Billing cannot be read. Look at them on the Mac. Until then none can be changed here.",
+   "changed": [],
+   "topics": [],
+   "adding": null,
+   "technical": [
+    {
+     "name": "Show what is wrong",
+     "value": "invariant check guidelines.ruleset_valid"
+    }
+   ]
+  },
+  "other-unread": {
+   "asked": null,
+   "projects": [
+    {
+     "key": "/made/up/billing",
+     "name": "Billing",
+     "tint": 0,
+     "unread": "The house rules of Billing cannot be read. Look at them on the Mac. Until then none can be changed here."
+    },
+    {
+     "key": "/made/up/website",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/made/up/website",
+   "unread": "Website has no house rules yet. They are begun at the Mac. Until then no change is held to any.",
+   "changed": [],
+   "topics": [],
+   "adding": null,
+   "technical": [
+    {
+     "name": "Begin them",
+     "value": "invariant guidelines adopt"
+    }
+   ]
+  },
+  "no-project": {
+   "asked": null,
+   "projects": [],
+   "project": null,
+   "unread": "No project is registered on this Mac yet. The house rules of the first one stand here once it is.",
+   "changed": [],
+   "topics": [],
+   "adding": null,
+   "technical": []
+  }
+ },
+ "rules": {
+  "own": {
+   "id": "code.sums",
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "tint": 0,
+   "topic": "How code is built",
+   "title": "Sums are round",
+   "says": "No calls for you. It holds as it is until you change it.",
+   "asks": "Every sum is rounded once, where it is shown.",
+   "facts": [
+    {
+     "name": "How it holds",
+     "value": "It stops the work."
+    },
+    {
+     "name": "Who checks it",
+     "value": "An agent judges each change."
+    },
+    {
+     "name": "Where",
+     "value": "In 1 place of Billing."
+    },
+    {
+     "name": "Since",
+     "value": "As it is now since 1 December, by you."
+    }
+   ],
+   "passes": [],
+   "acts": [
+    {
+     "id": "pass",
+     "title": "Give a pass",
+     "says": "One file.",
+     "about": "The rule stops asking there, from now on, until somebody takes the pass out.",
+     "warning": null,
+     "why_not": null
+    },
+    {
+     "id": "hold",
+     "title": "Make it looser",
+     "says": "Only warn, or switch it off and keep it.",
+     "about": "What lands in the meantime is never asked about.",
+     "warning": null,
+     "why_not": null
+    },
+    {
+     "id": "words",
+     "title": "Change its words",
+     "says": "What it asks, or where it holds.",
+     "about": "Every agent is held to the new words from the next task on. What was found by the old words is inspected again.",
+     "warning": null,
+     "why_not": null
+    },
+    {
+     "id": "remove",
+     "title": "Remove it",
+     "says": "For good, in this project.",
+     "about": "It goes to the list of removed rules, with your name, the date and your reason. It comes back only as a new rule.",
+     "warning": "No work is held to this rule any more.",
+     "why_not": null
+    }
+   ],
+   "holds": [
+    {
+     "level": "blocker",
+     "says": "It stops the work",
+     "more": null,
+     "now": true,
+     "why_not": null
+    },
+    {
+     "level": "warn",
+     "says": "It only warns",
+     "more": "It still looks and reports, but stops nothing.",
+     "now": false,
+     "why_not": null
+    },
+    {
+     "level": "off",
+     "says": "Switched off, but kept",
+     "more": "Nobody looks, and you can switch it on again.",
+     "now": false,
+     "why_not": null
+    }
+   ],
+   "places": [
+    "src/**"
+   ],
+   "one_line": false,
+   "technical": [
+    {
+     "name": "Rule",
+     "value": "code.sums"
+    },
+    {
+     "name": "File",
+     "value": "docs/rules.yaml"
+    },
+    {
+     "name": "Holds in",
+     "value": "src/**"
+    },
+    {
+     "name": "Show them all",
+     "value": "invariant guidelines show"
+    },
+    {
+     "name": "Show which page was changed by hand",
+     "value": "invariant check guidelines.generated_current"
+    }
+   ]
+  },
+  "warns": {
+   "id": "code.floats",
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "tint": 0,
+   "topic": "How code is built",
+   "title": "No sum is a float",
+   "says": "No calls for you. It holds as it is until you change it.",
+   "asks": "A sum is counted in whole cents and never as a float.",
+   "facts": [
+    {
+     "name": "How it holds",
+     "value": "It only warns."
+    },
+    {
+     "name": "Who checks it",
+     "value": "A program checks each change."
+    },
+    {
+     "name": "Where",
+     "value": "Every file that ends in .py or .ts, but for 1 place."
+    },
+    {
+     "name": "Since",
+     "value": "As it is now since 3 December, by you."
+    }
+   ],
+   "passes": [
+    {
+     "path": "src/old.py",
+     "says": "Until somebody takes the pass out. By you, on 10 December."
+    },
+    {
+     "path": "src/billing/tax.py",
+     "says": "One line of it. Until somebody takes the pass out. By you, on 8 December."
+    },
+    {
+     "path": "src/by-hand.py",
+     "says": "Until somebody takes the pass out. Written into the rules by hand."
+    },
+    {
+     "path": "src/letters.py",
+     "says": "Until somebody takes the pass out. By Bo, on 10 December 2025."
+    }
+   ],
+   "acts": [
+    {
+     "id": "pass",
+     "title": "Give a pass",
+     "says": "One file, or one line.",
+     "about": "The rule stops asking there, from now on, until somebody takes the pass out.",
+     "warning": null,
+     "why_not": null
+    },
+    {
+     "id": "hold",
+     "title": "Make it stricter or looser",
+     "says": "Stop the work again, or switch it off and keep it.",
+     "about": "What lands while it is looser is never asked about.",
+     "warning": null,
+     "why_not": null
+    },
+    {
+     "id": "words",
+     "title": "Change its words",
+     "says": "What it asks, or where it holds.",
+     "about": "Every agent reads the new words from the next task on. The program that checks it does not read these words: what it looks for stays the same.",
+     "warning": null,
+     "why_not": null
+    },
+    {
+     "id": "remove",
+     "title": "Remove it",
+     "says": "For good, in this project.",
+     "about": "It goes to the list of removed rules, with your name, the date and your reason. It comes back only as a new rule.",
+     "warning": "No work is held to this rule any more.",
+     "why_not": null
+    }
+   ],
+   "holds": [
+    {
+     "level": "blocker",
+     "says": "It stops the work",
+     "more": null,
+     "now": false,
+     "why_not": null
+    },
+    {
+     "level": "warn",
+     "says": "It only warns",
+     "more": "It still looks and reports, but stops nothing.",
+     "now": true,
+     "why_not": null
+    },
+    {
+     "level": "off",
+     "says": "Switched off, but kept",
+     "more": "Nobody looks, and you can switch it on again.",
+     "now": false,
+     "why_not": null
+    }
+   ],
+   "places": [
+    "**/*.py",
+    "**/*.ts"
+   ],
+   "one_line": true,
+   "technical": [
+    {
+     "name": "Rule",
+     "value": "code.floats"
+    },
+    {
+     "name": "File",
+     "value": "docs/rules.yaml"
+    },
+    {
+     "name": "Holds in",
+     "value": "**/*.py"
+    },
+    {
+     "name": "Holds in",
+     "value": "**/*.ts"
+    },
+    {
+     "name": "Not in",
+     "value": "src/old/**"
+    },
+    {
+     "name": "Show them all",
+     "value": "invariant guidelines show"
+    },
+    {
+     "name": "Show which page was changed by hand",
+     "value": "invariant check guidelines.generated_current"
+    }
+   ]
+  },
+  "off": {
+   "id": "parts.seams",
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "tint": 0,
+   "topic": "How the parts may use each other",
+   "title": "Seams are kept",
+   "says": "No calls for you. It is switched off until you change it.",
+   "asks": "A part is reached through its door alone.",
+   "facts": [
+    {
+     "name": "How it holds",
+     "value": "It is switched off."
+    },
+    {
+     "name": "Who checks it",
+     "value": "An agent judges each change."
+    },
+    {
+     "name": "Where",
+     "value": "In 1 place of Billing."
+    },
+    {
+     "name": "Since",
+     "value": "As it is now since 20 November, by you."
+    }
+   ],
+   "passes": [],
+   "acts": [
+    {
+     "id": "pass",
+     "title": "Give a pass",
+     "says": "One file.",
+     "about": "The rule stops asking there, from now on, until somebody takes the pass out.",
+     "warning": null,
+     "why_not": "It is switched off, so it asks nothing anywhere. Switch it on again first."
+    },
+    {
+     "id": "hold",
+     "title": "Switch it on again",
+     "says": "Stop the work again, or only warn.",
+     "about": "What lands while it is looser is never asked about.",
+     "warning": null,
+     "why_not": null
+    },
+    {
+     "id": "words",
+     "title": "Change its words",
+     "says": "What it asks, or where it holds.",
+     "about": "It is switched off, so nobody is held to the new words until you switch it on.",
+     "warning": null,
+     "why_not": null
+    },
+    {
+     "id": "remove",
+     "title": "Remove it",
+     "says": "For good, in this project.",
+     "about": "It goes to the list of removed rules, with your name, the date and your reason. It comes back only as a new rule.",
+     "warning": "No work is held to this rule any more.",
+     "why_not": null
+    }
+   ],
+   "holds": [
+    {
+     "level": "blocker",
+     "says": "It stops the work",
+     "more": null,
+     "now": false,
+     "why_not": null
+    },
+    {
+     "level": "warn",
+     "says": "It only warns",
+     "more": "It still looks and reports, but stops nothing.",
+     "now": false,
+     "why_not": null
+    },
+    {
+     "level": "off",
+     "says": "Switched off, but kept",
+     "more": "Nobody looks, and you can switch it on again.",
+     "now": true,
+     "why_not": null
+    }
+   ],
+   "places": [
+    "src/**"
+   ],
+   "one_line": false,
+   "technical": [
+    {
+     "name": "Rule",
+     "value": "parts.seams"
+    },
+    {
+     "name": "File",
+     "value": "docs/rules.yaml"
+    },
+    {
+     "name": "Holds in",
+     "value": "src/**"
+    },
+    {
+     "name": "Show them all",
+     "value": "invariant guidelines show"
+    },
+    {
+     "name": "Show which page was changed by hand",
+     "value": "invariant check guidelines.generated_current"
+    }
+   ]
+  },
+  "default": {
+   "id": "code.names",
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "tint": 0,
+   "topic": "How code is built",
+   "title": "Names are whole words",
+   "says": "No calls for you. It holds as it is until you change it.",
+   "asks": "A name says what it is, unshortened.",
+   "facts": [
+    {
+     "name": "How it holds",
+     "value": "It stops the work."
+    },
+    {
+     "name": "Who checks it",
+     "value": "An agent judges each change."
+    },
+    {
+     "name": "Where",
+     "value": "Everywhere in Billing."
+    },
+    {
+     "name": "Since",
+     "value": "It came with the rules every project starts with."
+    }
+   ],
+   "passes": [],
+   "acts": [
+    {
+     "id": "pass",
+     "title": "Give a pass",
+     "says": "One file.",
+     "about": "The rule stops asking there, from now on, until somebody takes the pass out.",
+     "warning": null,
+     "why_not": null
+    },
+    {
+     "id": "hold",
+     "title": "Make it looser",
+     "says": "Only warn, or switch it off and keep it.",
+     "about": "What lands in the meantime is never asked about.",
+     "warning": null,
+     "why_not": null
+    },
+    {
+     "id": "words",
+     "title": "Change its words",
+     "says": "What it asks, or where it holds.",
+     "about": "Every agent is held to the new words from the next task on. What was found by the old words is inspected again.",
+     "warning": null,
+     "why_not": null
+    },
+    {
+     "id": "remove",
+     "title": "Remove it",
+     "says": "For good, in this project.",
+     "about": "It goes to the list of removed rules, with your name, the date and your reason. It comes back only as a new rule.",
+     "warning": "No work is held to this rule any more.",
+     "why_not": null
+    }
+   ],
+   "holds": [
+    {
+     "level": "blocker",
+     "says": "It stops the work",
+     "more": null,
+     "now": true,
+     "why_not": null
+    },
+    {
+     "level": "warn",
+     "says": "It only warns",
+     "more": "It still looks and reports, but stops nothing.",
+     "now": false,
+     "why_not": null
+    },
+    {
+     "level": "off",
+     "says": "Switched off, but kept",
+     "more": "Nobody looks, and you can switch it on again.",
+     "now": false,
+     "why_not": null
+    }
+   ],
+   "places": [
+    "**"
+   ],
+   "one_line": false,
+   "technical": [
+    {
+     "name": "Rule",
+     "value": "code.names"
+    },
+    {
+     "name": "File",
+     "value": "docs/rules.yaml"
+    },
+    {
+     "name": "Holds in",
+     "value": "**"
+    },
+    {
+     "name": "Show them all",
+     "value": "invariant guidelines show"
+    },
+    {
+     "name": "Show which page was changed by hand",
+     "value": "invariant check guidelines.generated_current"
+    }
+   ]
+  },
+  "of-layers": {
+   "id": "parts.inward",
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "tint": 0,
+   "topic": "How the parts may use each other",
+   "title": "The inside knows nothing outside",
+   "says": "No calls for you. It holds as it is until you change it.",
+   "asks": "Nothing under the core names anything outside of it.",
+   "facts": [
+    {
+     "name": "How it holds",
+     "value": "It stops the work."
+    },
+    {
+     "name": "Who checks it",
+     "value": "A program checks each change."
+    },
+    {
+     "name": "Where",
+     "value": "In 2 places of Billing."
+    },
+    {
+     "name": "Since",
+     "value": "It follows from the project’s list of layers."
+    }
+   ],
+   "passes": [],
+   "acts": [
+    {
+     "id": "pass",
+     "title": "Give a pass",
+     "says": "One file, or one line.",
+     "about": "The rule stops asking there, from now on, until somebody takes the pass out.",
+     "warning": null,
+     "why_not": null
+    },
+    {
+     "id": "hold",
+     "title": "Make it looser",
+     "says": "It stops the work.",
+     "about": "What lands in the meantime is never asked about.",
+     "warning": null,
+     "why_not": "It holds as the whole list of layers does. The list is changed at the Mac."
+    },
+    {
+     "id": "words",
+     "title": "Change its words",
+     "says": "What it asks, or where it holds.",
+     "about": "Every agent reads the new words from the next task on. The program that checks it does not read these words: what it looks for stays the same.",
+     "warning": null,
+     "why_not": "Its words are made from the list of layers, so they change with it, at the Mac."
+    },
+    {
+     "id": "remove",
+     "title": "Remove it",
+     "says": "For good, in this project.",
+     "about": "It goes to the list of removed rules, with your name, the date and your reason. It comes back only as a new rule.",
+     "warning": null,
+     "why_not": "It goes only with what the list of layers says of it, and that is changed at the Mac."
+    }
+   ],
+   "holds": [
+    {
+     "level": "blocker",
+     "says": "It stops the work",
+     "more": null,
+     "now": true,
+     "why_not": null
+    },
+    {
+     "level": "warn",
+     "says": "It only warns",
+     "more": "It still looks and reports, but stops nothing.",
+     "now": false,
+     "why_not": "It holds as the whole list of layers does. The list is changed at the Mac."
+    },
+    {
+     "level": "off",
+     "says": "Switched off, but kept",
+     "more": "Nobody looks, and you can switch it on again.",
+     "now": false,
+     "why_not": "It holds as the whole list of layers does. The list is changed at the Mac."
+    }
+   ],
+   "places": [
+    "src/**",
+    "lib/**"
+   ],
+   "one_line": true,
+   "technical": [
+    {
+     "name": "Rule",
+     "value": "parts.inward"
+    },
+    {
+     "name": "File",
+     "value": "docs/rules.yaml"
+    },
+    {
+     "name": "Holds in",
+     "value": "src/**"
+    },
+    {
+     "name": "Holds in",
+     "value": "lib/**"
+    },
+    {
+     "name": "Make the whole list of layers looser",
+     "value": "invariant guidelines loosen layers --level <warn or off> --by <your name> --reason <why>"
+    },
+    {
+     "name": "Make the whole list of layers stricter",
+     "value": "invariant guidelines tighten layers --level <warn or blocker> --by <your name> --reason <why>"
+    },
+    {
+     "name": "Show which page was changed by hand",
+     "value": "invariant check guidelines.generated_current"
+    }
+   ]
+  },
+  "checkpoint": {
+   "id": "tests.first",
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "tint": 0,
+   "topic": "Tests",
+   "title": "The test comes first",
+   "says": "No calls for you. It holds as it is until you change it.",
+   "asks": "Each change has a test that failed.",
+   "facts": [
+    {
+     "name": "How it holds",
+     "value": "It stops the work."
+    },
+    {
+     "name": "Who checks it",
+     "value": "One of Oracle’s own checkpoints answers it."
+    },
+    {
+     "name": "Where",
+     "value": "Everywhere in Billing."
+    },
+    {
+     "name": "Since",
+     "value": "It is Billing’s own."
+    }
+   ],
+   "passes": [],
+   "acts": [
+    {
+     "id": "pass",
+     "title": "Give a pass",
+     "says": "One file.",
+     "about": "The rule stops asking there, from now on, until somebody takes the pass out.",
+     "warning": null,
+     "why_not": "A checkpoint answers this rule, and no standing pass reaches that. What the checkpoint does is changed in Settings, under “Checkpoints”."
+    },
+    {
+     "id": "hold",
+     "title": "Make it looser",
+     "says": "Switch it off and keep it.",
+     "about": "What lands in the meantime is never asked about. Its checkpoint goes on all the same. What that does is changed in Settings, under “Checkpoints”.",
+     "warning": null,
+     "why_not": null
+    },
+    {
+     "id": "words",
+     "title": "Change its words",
+     "says": "What it asks, or where it holds.",
+     "about": "Every agent reads the new words from the next task on. Its checkpoint goes on all the same. What that does is changed in Settings, under “Checkpoints”.",
+     "warning": null,
+     "why_not": null
+    },
+    {
+     "id": "remove",
+     "title": "Remove it",
+     "says": "For good, in this project.",
+     "about": "It goes to the list of removed rules, with your name, the date and your reason. It comes back only as a new rule. Its checkpoint goes on all the same. What that does is changed in Settings, under “Checkpoints”.",
+     "warning": "No work is held to this rule any more.",
+     "why_not": null
+    }
+   ],
+   "holds": [
+    {
+     "level": "blocker",
+     "says": "It stops the work",
+     "more": null,
+     "now": true,
+     "why_not": null
+    },
+    {
+     "level": "warn",
+     "says": "It only warns",
+     "more": "It still looks and reports, but stops nothing.",
+     "now": false,
+     "why_not": "It says itself which finds stop the work, so it cannot only warn."
+    },
+    {
+     "level": "off",
+     "says": "Switched off, but kept",
+     "more": "Nobody looks, and you can switch it on again.",
+     "now": false,
+     "why_not": null
+    }
+   ],
+   "places": [
+    "**"
+   ],
+   "one_line": false,
+   "technical": [
+    {
+     "name": "Rule",
+     "value": "tests.first"
+    },
+    {
+     "name": "File",
+     "value": "docs/rules.yaml"
+    },
+    {
+     "name": "Holds in",
+     "value": "**"
+    },
+    {
+     "name": "Show them all",
+     "value": "invariant guidelines show"
+    },
+    {
+     "name": "Show which page was changed by hand",
+     "value": "invariant check guidelines.generated_current"
+    }
+   ]
+  },
+  "of-plug-ins": {
+   "id": "tests.fast",
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "tint": 0,
+   "topic": "Tests",
+   "title": "Tests are fast",
+   "says": "No calls for you. It holds as it is until you change it.",
+   "asks": "No test waits.",
+   "facts": [
+    {
+     "name": "How it holds",
+     "value": "It stops the work."
+    },
+    {
+     "name": "Who checks it",
+     "value": "A program checks each change."
+    },
+    {
+     "name": "Where",
+     "value": "In 1 place of Billing."
+    },
+    {
+     "name": "Since",
+     "value": "It follows from the project’s list of plug-ins."
+    }
+   ],
+   "passes": [
+    {
+     "path": "tests/slow.py",
+     "says": "Until somebody takes the pass out. By you, on 2 December."
+    }
+   ],
+   "acts": [
+    {
+     "id": "pass",
+     "title": "Give a pass",
+     "says": "One file, or one line.",
+     "about": "The rule stops asking there, from now on, until somebody takes the pass out.",
+     "warning": null,
+     "why_not": "The project’s list of plug-ins takes no pass for one of its rules. It is changed at the Mac."
+    },
+    {
+     "id": "hold",
+     "title": "Make it looser",
+     "says": "It stops the work.",
+     "about": "What lands in the meantime is never asked about.",
+     "warning": null,
+     "why_not": "It holds as the whole list of plug-ins does. The list is changed at the Mac."
+    },
+    {
+     "id": "words",
+     "title": "Change its words",
+     "says": "What it asks, or where it holds.",
+     "about": "Every agent reads the new words from the next task on. The program that checks it does not read these words: what it looks for stays the same.",
+     "warning": null,
+     "why_not": "Its words are made from the list of plug-ins, so they change with it, at the Mac."
+    },
+    {
+     "id": "remove",
+     "title": "Remove it",
+     "says": "For good, in this project.",
+     "about": "It goes to the list of removed rules, with your name, the date and your reason. It comes back only as a new rule.",
+     "warning": null,
+     "why_not": "It goes only with what the list of plug-ins says of it, and that is changed at the Mac."
+    }
+   ],
+   "holds": [
+    {
+     "level": "blocker",
+     "says": "It stops the work",
+     "more": null,
+     "now": true,
+     "why_not": null
+    },
+    {
+     "level": "warn",
+     "says": "It only warns",
+     "more": "It still looks and reports, but stops nothing.",
+     "now": false,
+     "why_not": "It holds as the whole list of plug-ins does. The list is changed at the Mac."
+    },
+    {
+     "level": "off",
+     "says": "Switched off, but kept",
+     "more": "Nobody looks, and you can switch it on again.",
+     "now": false,
+     "why_not": "It holds as the whole list of plug-ins does. The list is changed at the Mac."
+    }
+   ],
+   "places": [
+    "src/**"
+   ],
+   "one_line": true,
+   "technical": [
+    {
+     "name": "Rule",
+     "value": "tests.fast"
+    },
+    {
+     "name": "File",
+     "value": "docs/rules.yaml"
+    },
+    {
+     "name": "Holds in",
+     "value": "src/**"
+    },
+    {
+     "name": "Show them all",
+     "value": "invariant guidelines show"
+    },
+    {
+     "name": "Show which page was changed by hand",
+     "value": "invariant check guidelines.generated_current"
+    }
+   ]
+  },
+  "under-way": {
+   "id": "code.sums",
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "tint": 0,
+   "topic": "How code is built",
+   "title": "Sums are round",
+   "says": "No calls for you. It holds as it is until you change it.",
+   "asks": "Every sum is rounded once, where it is shown.",
+   "facts": [
+    {
+     "name": "How it holds",
+     "value": "It stops the work."
+    },
+    {
+     "name": "Who checks it",
+     "value": "An agent judges each change."
+    },
+    {
+     "name": "Where",
+     "value": "In 1 place of Billing."
+    },
+    {
+     "name": "Since",
+     "value": "As it is now since 1 December, by you."
+    }
+   ],
+   "passes": [],
+   "acts": [
+    {
+     "id": "pass",
+     "title": "Give a pass",
+     "says": "One file.",
+     "about": "The rule stops asking there, from now on, until somebody takes the pass out.",
+     "warning": "A task is under way in Billing. It may have to repeat its checks, which can cost it an hour or more.",
+     "why_not": null
+    },
+    {
+     "id": "hold",
+     "title": "Make it looser",
+     "says": "Only warn, or switch it off and keep it.",
+     "about": "What lands in the meantime is never asked about.",
+     "warning": "A task is under way in Billing. It may have to repeat its checks, which can cost it an hour or more.",
+     "why_not": null
+    },
+    {
+     "id": "words",
+     "title": "Change its words",
+     "says": "What it asks, or where it holds.",
+     "about": "Every agent is held to the new words from the next task on. What was found by the old words is inspected again.",
+     "warning": "A task is under way in Billing. It may have to repeat its checks, which can cost it an hour or more.",
+     "why_not": null
+    },
+    {
+     "id": "remove",
+     "title": "Remove it",
+     "says": "For good, in this project.",
+     "about": "It goes to the list of removed rules, with your name, the date and your reason. It comes back only as a new rule.",
+     "warning": "No work is held to this rule any more. A task is under way in Billing. It may have to repeat its checks, which can cost it an hour or more.",
+     "why_not": null
+    }
+   ],
+   "holds": [
+    {
+     "level": "blocker",
+     "says": "It stops the work",
+     "more": null,
+     "now": true,
+     "why_not": null
+    },
+    {
+     "level": "warn",
+     "says": "It only warns",
+     "more": "It still looks and reports, but stops nothing.",
+     "now": false,
+     "why_not": null
+    },
+    {
+     "level": "off",
+     "says": "Switched off, but kept",
+     "more": "Nobody looks, and you can switch it on again.",
+     "now": false,
+     "why_not": null
+    }
+   ],
+   "places": [
+    "src/**"
+   ],
+   "one_line": false,
+   "technical": [
+    {
+     "name": "Rule",
+     "value": "code.sums"
+    },
+    {
+     "name": "File",
+     "value": "docs/rules.yaml"
+    },
+    {
+     "name": "Holds in",
+     "value": "src/**"
+    },
+    {
+     "name": "Show them all",
+     "value": "invariant guidelines show"
+    },
+    {
+     "name": "Show which page was changed by hand",
+     "value": "invariant check guidelines.generated_current"
+    }
+   ]
+  },
+  "older": {
+   "id": "code.sums",
+   "project": "/made/up/billing",
+   "name": "Billing",
+   "tint": 0,
+   "topic": "How code is built",
+   "title": "Sums are round",
+   "says": "No calls for you. It stops the work. The rules are written in an older form, which keeps no word of yours, so they are changed at the Mac.",
+   "asks": "Every sum is rounded once, where it is shown.",
+   "facts": [
+    {
+     "name": "How it holds",
+     "value": "It stops the work."
+    },
+    {
+     "name": "Who checks it",
+     "value": "An agent judges each change."
+    },
+    {
+     "name": "Where",
+     "value": "In 1 place of Billing."
+    },
+    {
+     "name": "Since",
+     "value": "As it is now since 1 December, by you."
+    }
+   ],
+   "passes": [],
+   "acts": [
+    {
+     "id": "pass",
+     "title": "Give a pass",
+     "says": "One file.",
+     "about": "The rule stops asking there, from now on, until somebody takes the pass out.",
+     "warning": null,
+     "why_not": "A pass is given at the Mac."
+    },
+    {
+     "id": "hold",
+     "title": "Make it looser",
+     "says": "Only warn, or switch it off and keep it.",
+     "about": "What lands in the meantime is never asked about.",
+     "warning": null,
+     "why_not": "It is held otherwise at the Mac."
+    },
+    {
+     "id": "words",
+     "title": "Change its words",
+     "says": "What it asks, or where it holds.",
+     "about": "Every agent is held to the new words from the next task on. What was found by the old words is inspected again.",
+     "warning": null,
+     "why_not": "It gets other words at the Mac."
+    },
+    {
+     "id": "remove",
+     "title": "Remove it",
+     "says": "For good, in this project.",
+     "about": "It goes to the list of removed rules, with your name, the date and your reason. It comes back only as a new rule.",
+     "warning": null,
+     "why_not": "It is removed at the Mac."
+    }
+   ],
+   "holds": [
+    {
+     "level": "blocker",
+     "says": "It stops the work",
+     "more": null,
+     "now": true,
+     "why_not": null
+    },
+    {
+     "level": "warn",
+     "says": "It only warns",
+     "more": "It still looks and reports, but stops nothing.",
+     "now": false,
+     "why_not": null
+    },
+    {
+     "level": "off",
+     "says": "Switched off, but kept",
+     "more": "Nobody looks, and you can switch it on again.",
+     "now": false,
+     "why_not": null
+    }
+   ],
+   "places": [
+    "src/**"
+   ],
+   "one_line": false,
+   "technical": [
+    {
+     "name": "Rule",
+     "value": "code.sums"
+    },
+    {
+     "name": "File",
+     "value": "docs/rules.yaml"
+    },
+    {
+     "name": "Holds in",
+     "value": "src/**"
+    },
+    {
+     "name": "Bring them into the newer form",
+     "value": "invariant guidelines adopt"
+    }
+   ]
+  }
+ },
+ "found": {
+  "some": {
+   "says": null,
+   "lines": [
+    {
+     "at": [
+      1,
+      4
+     ],
+     "text": "a = float(net)",
+     "mark": "mark-a = float(net)"
+    },
+    {
+     "at": [
+      3
+     ],
+     "text": "c = float(net)",
+     "mark": "mark-c = float(net)"
+    }
+   ]
+  },
+  "nothing": {
+   "says": "Nothing in this file breaks the rule now, so there is no line to pick. Name another file, or give the whole file a pass.",
+   "lines": []
+  },
+  "no-file": {
+   "says": "There is no such file in Billing. Type it as it stands in the project, with its folders.",
+   "lines": []
+  },
+  "not-looked-at": {
+   "says": "The rule does not look at this file, so it needs no pass.",
+   "lines": []
+  },
+  "by-an-agent": {
+   "says": "An agent judges this rule by the whole change, so it has no line to pick. Give the whole file a pass.",
+   "lines": []
+  },
+  "many": {
+   "says": "These are the first 50 of 312. For the others, give the file a pass.",
+   "lines": [
+    {
+     "at": [
+      1
+     ],
+     "text": "a0 = float(net)",
+     "mark": "mark-a0 = float(net)"
+    },
+    {
+     "at": [
+      2
+     ],
+     "text": "a1 = float(net)",
+     "mark": "mark-a1 = float(net)"
+    },
+    {
+     "at": [
+      3
+     ],
+     "text": "a2 = float(net)",
+     "mark": "mark-a2 = float(net)"
+    },
+    {
+     "at": [
+      4
+     ],
+     "text": "a3 = float(net)",
+     "mark": "mark-a3 = float(net)"
+    },
+    {
+     "at": [
+      5
+     ],
+     "text": "a4 = float(net)",
+     "mark": "mark-a4 = float(net)"
+    },
+    {
+     "at": [
+      6
+     ],
+     "text": "a5 = float(net)",
+     "mark": "mark-a5 = float(net)"
+    },
+    {
+     "at": [
+      7
+     ],
+     "text": "a6 = float(net)",
+     "mark": "mark-a6 = float(net)"
+    },
+    {
+     "at": [
+      8
+     ],
+     "text": "a7 = float(net)",
+     "mark": "mark-a7 = float(net)"
+    },
+    {
+     "at": [
+      9
+     ],
+     "text": "a8 = float(net)",
+     "mark": "mark-a8 = float(net)"
+    },
+    {
+     "at": [
+      10
+     ],
+     "text": "a9 = float(net)",
+     "mark": "mark-a9 = float(net)"
+    },
+    {
+     "at": [
+      11
+     ],
+     "text": "a10 = float(net)",
+     "mark": "mark-a10 = float(net)"
+    },
+    {
+     "at": [
+      12
+     ],
+     "text": "a11 = float(net)",
+     "mark": "mark-a11 = float(net)"
+    },
+    {
+     "at": [
+      13
+     ],
+     "text": "a12 = float(net)",
+     "mark": "mark-a12 = float(net)"
+    },
+    {
+     "at": [
+      14
+     ],
+     "text": "a13 = float(net)",
+     "mark": "mark-a13 = float(net)"
+    },
+    {
+     "at": [
+      15
+     ],
+     "text": "a14 = float(net)",
+     "mark": "mark-a14 = float(net)"
+    },
+    {
+     "at": [
+      16
+     ],
+     "text": "a15 = float(net)",
+     "mark": "mark-a15 = float(net)"
+    },
+    {
+     "at": [
+      17
+     ],
+     "text": "a16 = float(net)",
+     "mark": "mark-a16 = float(net)"
+    },
+    {
+     "at": [
+      18
+     ],
+     "text": "a17 = float(net)",
+     "mark": "mark-a17 = float(net)"
+    },
+    {
+     "at": [
+      19
+     ],
+     "text": "a18 = float(net)",
+     "mark": "mark-a18 = float(net)"
+    },
+    {
+     "at": [
+      20
+     ],
+     "text": "a19 = float(net)",
+     "mark": "mark-a19 = float(net)"
+    },
+    {
+     "at": [
+      21
+     ],
+     "text": "a20 = float(net)",
+     "mark": "mark-a20 = float(net)"
+    },
+    {
+     "at": [
+      22
+     ],
+     "text": "a21 = float(net)",
+     "mark": "mark-a21 = float(net)"
+    },
+    {
+     "at": [
+      23
+     ],
+     "text": "a22 = float(net)",
+     "mark": "mark-a22 = float(net)"
+    },
+    {
+     "at": [
+      24
+     ],
+     "text": "a23 = float(net)",
+     "mark": "mark-a23 = float(net)"
+    },
+    {
+     "at": [
+      25
+     ],
+     "text": "a24 = float(net)",
+     "mark": "mark-a24 = float(net)"
+    },
+    {
+     "at": [
+      26
+     ],
+     "text": "a25 = float(net)",
+     "mark": "mark-a25 = float(net)"
+    },
+    {
+     "at": [
+      27
+     ],
+     "text": "a26 = float(net)",
+     "mark": "mark-a26 = float(net)"
+    },
+    {
+     "at": [
+      28
+     ],
+     "text": "a27 = float(net)",
+     "mark": "mark-a27 = float(net)"
+    },
+    {
+     "at": [
+      29
+     ],
+     "text": "a28 = float(net)",
+     "mark": "mark-a28 = float(net)"
+    },
+    {
+     "at": [
+      30
+     ],
+     "text": "a29 = float(net)",
+     "mark": "mark-a29 = float(net)"
+    },
+    {
+     "at": [
+      31
+     ],
+     "text": "a30 = float(net)",
+     "mark": "mark-a30 = float(net)"
+    },
+    {
+     "at": [
+      32
+     ],
+     "text": "a31 = float(net)",
+     "mark": "mark-a31 = float(net)"
+    },
+    {
+     "at": [
+      33
+     ],
+     "text": "a32 = float(net)",
+     "mark": "mark-a32 = float(net)"
+    },
+    {
+     "at": [
+      34
+     ],
+     "text": "a33 = float(net)",
+     "mark": "mark-a33 = float(net)"
+    },
+    {
+     "at": [
+      35
+     ],
+     "text": "a34 = float(net)",
+     "mark": "mark-a34 = float(net)"
+    },
+    {
+     "at": [
+      36
+     ],
+     "text": "a35 = float(net)",
+     "mark": "mark-a35 = float(net)"
+    },
+    {
+     "at": [
+      37
+     ],
+     "text": "a36 = float(net)",
+     "mark": "mark-a36 = float(net)"
+    },
+    {
+     "at": [
+      38
+     ],
+     "text": "a37 = float(net)",
+     "mark": "mark-a37 = float(net)"
+    },
+    {
+     "at": [
+      39
+     ],
+     "text": "a38 = float(net)",
+     "mark": "mark-a38 = float(net)"
+    },
+    {
+     "at": [
+      40
+     ],
+     "text": "a39 = float(net)",
+     "mark": "mark-a39 = float(net)"
+    },
+    {
+     "at": [
+      41
+     ],
+     "text": "a40 = float(net)",
+     "mark": "mark-a40 = float(net)"
+    },
+    {
+     "at": [
+      42
+     ],
+     "text": "a41 = float(net)",
+     "mark": "mark-a41 = float(net)"
+    },
+    {
+     "at": [
+      43
+     ],
+     "text": "a42 = float(net)",
+     "mark": "mark-a42 = float(net)"
+    },
+    {
+     "at": [
+      44
+     ],
+     "text": "a43 = float(net)",
+     "mark": "mark-a43 = float(net)"
+    },
+    {
+     "at": [
+      45
+     ],
+     "text": "a44 = float(net)",
+     "mark": "mark-a44 = float(net)"
+    },
+    {
+     "at": [
+      46
+     ],
+     "text": "a45 = float(net)",
+     "mark": "mark-a45 = float(net)"
+    },
+    {
+     "at": [
+      47
+     ],
+     "text": "a46 = float(net)",
+     "mark": "mark-a46 = float(net)"
+    },
+    {
+     "at": [
+      48
+     ],
+     "text": "a47 = float(net)",
+     "mark": "mark-a47 = float(net)"
+    },
+    {
+     "at": [
+      49
+     ],
+     "text": "a48 = float(net)",
+     "mark": "mark-a48 = float(net)"
+    },
+    {
+     "at": [
+      50
+     ],
+     "text": "a49 = float(net)",
+     "mark": "mark-a49 = float(net)"
+    }
+   ]
+  }
+ },
+ "ruled": {
+  "pass": {
+   "turn": "bf64e39be7b9a457ec48bf766e44154b41c129301b7f35e9fb4e3632869c3a45",
+   "refused": null,
+   "where": "In Billing",
+   "was": "It asks here: src/billing/sums.py",
+   "becomes": "It asks nothing here any more: src/billing/sums.py",
+   "locked": true,
+   "says": "It allows more, so it needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant guidelines except code.sums src/billing/sums.py --by <your name> --reason <why>"
+   },
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  src/billing/sums.py",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "pass-line": {
+   "turn": "272f61761eea833c49a63a4e57f618789822ef7cd6d2e69026fe216b363b49d9",
+   "refused": null,
+   "where": "In Billing",
+   "was": "It asks here: src/billing/sums.py",
+   "becomes": "It asks nothing about lines 1 and 4 any more: a = float(net), in src/billing/sums.py\nThe same line anywhere else in this file has the pass too.",
+   "locked": true,
+   "says": "It allows more, so it needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant guidelines except code.floats src/billing/sums.py --by <your name> --reason <why>"
+   },
+   "title": "No sum is a float",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.floats",
+    "  src/billing/sums.py",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "looser": {
+   "turn": "804267772f80addd228b868e6802e52a63120a1dadc33d11c049d5daf6c30cb1",
+   "refused": null,
+   "where": "In Billing",
+   "was": "It stops the work.",
+   "becomes": "It only warns.",
+   "locked": true,
+   "says": "It allows more, so it needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant guidelines loosen code.sums --level warn --by <your name> --reason <why>"
+   },
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  warn",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "off": {
+   "turn": "ae80b424e54a2d9140c2466c2903f038fca70252c8febfc55762f5234a6c1647",
+   "refused": null,
+   "where": "In Billing",
+   "was": "It stops the work.",
+   "becomes": "It is switched off.",
+   "locked": true,
+   "says": "It allows more, so it needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant guidelines loosen code.sums --level off --by <your name> --reason <why>"
+   },
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  off",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "stricter": {
+   "turn": "039939f76e90cd952f3d7c4330721ab6c1b8c7336cb5654c148fddef16110b4b",
+   "refused": null,
+   "where": "In Billing",
+   "was": "It only warns.",
+   "becomes": "It stops the work.",
+   "locked": true,
+   "says": "Every change of a house rule needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant guidelines tighten code.floats --level blocker --by <your name> --reason <why>"
+   },
+   "title": "No sum is a float",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.floats",
+    "  blocker",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "again": {
+   "turn": "01914bffc096c34b86044562a61e011a6468bd54d5df51240f4f3cbaa4512502",
+   "refused": null,
+   "where": "In Billing",
+   "was": "It is switched off.",
+   "becomes": "It only warns.",
+   "locked": true,
+   "says": "Every change of a house rule needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant guidelines loosen parts.seams --level warn --by <your name> --reason <why>"
+   },
+   "title": "Seams are kept",
+   "lines": [
+    "# docs/rules.yaml",
+    "  parts.seams",
+    "  warn",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "words": {
+   "turn": "2a0db947abf1d08fb9205b1c6d5879b3ab6bba08c4017fde872b78fb5a5f2071",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Every sum is rounded once, where it is shown.",
+   "becomes": "A sum is rounded once, at its end.",
+   "locked": true,
+   "says": "Every change of a house rule needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant guidelines amend <file with the change> --by <your name> --reason <why>"
+   },
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  A sum is rounded once, at its end.",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "words-off": {
+   "turn": "70fdd4ed9e7402b9559954ab3e33c1b1e2a9c1bbd928b3d8e820a1ab2783e52c",
+   "refused": null,
+   "where": "In Billing",
+   "was": "A part is reached through its door alone.",
+   "becomes": "Through its door alone.\nIt is switched off, so nobody is held to it until you switch it on.",
+   "locked": true,
+   "says": "Every change of a house rule needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant guidelines amend <file with the change> --by <your name> --reason <why>"
+   },
+   "title": "Seams are kept",
+   "lines": [
+    "# docs/rules.yaml",
+    "  parts.seams",
+    "  Through its door alone.",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "places": {
+   "turn": "b44c56ca30d8d63bce9c1aca5008732d8acf80623de3eb7ee67deaa9752f276f",
+   "refused": null,
+   "where": "In Billing",
+   "was": "It holds in: src/**",
+   "becomes": "It holds in: src/billing/**, lib/**\nNot there any more: src/**",
+   "locked": true,
+   "says": "Every change of a house rule needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant guidelines amend <file with the change> --by <your name> --reason <why>"
+   },
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  src/billing/**, lib/**",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "words-and-places": {
+   "turn": "87f25f6e245c7ef136be8ed6a2b2ed0ed75506c65fcf8c7057444d0258bf7af4",
+   "refused": null,
+   "where": "In Billing",
+   "was": "Every sum is rounded once, where it is shown.\nIt holds in: src/**",
+   "becomes": "A sum is rounded once, at its end.\nIt holds in: src/**, lib/**",
+   "locked": true,
+   "says": "Every change of a house rule needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant guidelines amend <file with the change> --by <your name> --reason <why>"
+   },
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  A sum is rounded once, at its end.",
+    "  src/**, lib/**",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "remove": {
+   "turn": "3bb04b90c532b242662dcafc37643f0e5023b0f6cddb8db8bfc2f5bea4abb64a",
+   "refused": null,
+   "where": "In Billing",
+   "was": "It stops the work.",
+   "becomes": "It is gone, for good.",
+   "locked": true,
+   "says": "It allows more, so it needs your passkey.",
+   "warning": "No work is held to this rule any more.",
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant guidelines retire code.sums --by <your name> --reason <why>"
+   },
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "add": {
+   "turn": "408ad297be989628217ab06708c2b7c0f60d2373f53e2511b1562c3cb4858ec9",
+   "refused": null,
+   "where": "In Billing",
+   "was": "There is no such rule.",
+   "becomes": "A date is written whole.\nIt holds in: src/**, docs/**\nIt only warns.\nIt stands under “Your own rules”, and an agent judges each change by it.",
+   "locked": true,
+   "says": "Every change of a house rule needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant guidelines add <file with the change> --by <your name> --reason <why>"
+   },
+   "title": "Dates have their year",
+   "lines": [
+    "# docs/rules.yaml",
+    "  a new rule",
+    "  warn",
+    "  Dates have their year",
+    "  A date is written whole.",
+    "  src/**, docs/**",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "stands": {
+   "turn": null,
+   "refused": "It stands like this already.",
+   "where": "In Billing",
+   "was": "It stops the work.",
+   "becomes": "It stops the work.",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  blocker",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "has-pass": {
+   "turn": null,
+   "refused": "This file has a pass already.",
+   "where": "In Billing",
+   "was": "",
+   "becomes": null,
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": "No sum is a float",
+   "lines": []
+  },
+  "no-file": {
+   "turn": null,
+   "refused": "There is no such file in Billing. Type it as it stands in the project, with its folders.",
+   "where": "In Billing",
+   "was": "",
+   "becomes": null,
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": "Sums are round",
+   "lines": []
+  },
+  "not-looked-at": {
+   "turn": null,
+   "refused": "The rule does not look at this file, so it needs no pass.",
+   "where": "In Billing",
+   "was": "",
+   "becomes": null,
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": "Sums are round",
+   "lines": []
+  },
+  "line-moved": {
+   "turn": null,
+   "refused": "This line does not break the rule any more. Pick another one, or give the whole file a pass.",
+   "where": "In Billing",
+   "was": "",
+   "becomes": null,
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": "No sum is a float",
+   "lines": []
+  },
+  "no-reason": {
+   "turn": null,
+   "refused": "Say why. It is kept with the change.",
+   "where": "In Billing",
+   "was": "",
+   "becomes": null,
+   "locked": false,
+   "says": null,
+   "warning": "No work is held to this rule any more.",
+   "steps": [],
+   "signing": null,
+   "title": "Sums are round",
+   "lines": []
+  },
+  "no-path": {
+   "turn": null,
+   "refused": "Type which file it is for.",
+   "where": "In Billing",
+   "was": "",
+   "becomes": null,
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": "Sums are round",
+   "lines": []
+  },
+  "cannot-warn": {
+   "turn": null,
+   "refused": "It says itself which finds stop the work, so it cannot only warn.",
+   "where": "In Billing",
+   "was": "",
+   "becomes": null,
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": "The test comes first",
+   "lines": []
+  },
+  "looser-one": {
+   "turn": "a3dac282297558cd76f41e8a1bed3630029d0d6f8e010aac5fd399c61afca8bf",
+   "refused": null,
+   "where": "In Billing",
+   "was": "It stops the work.",
+   "becomes": "It only warns.",
+   "locked": true,
+   "says": "It allows more, so it needs your passkey.",
+   "warning": "A task is under way in Billing. It may have to repeat its checks, which can cost it an hour or more.",
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant guidelines loosen code.sums --level warn --by <your name> --reason <why>"
+   },
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  warn",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "remove-one": {
+   "turn": "540c5fad41b79b9fe793239d98df31ed1f150b0c18684d476716959c6203b713",
+   "refused": null,
+   "where": "In Billing",
+   "was": "It stops the work.",
+   "becomes": "It is gone, for good.",
+   "locked": true,
+   "says": "It allows more, so it needs your passkey.",
+   "warning": "No work is held to this rule any more. A task is under way in Billing. It may have to repeat its checks, which can cost it an hour or more.",
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant guidelines retire code.sums --by <your name> --reason <why>"
+   },
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "looser-several": {
+   "turn": "6523d17a6c0de41c78010053352910ccd793bc41dfcee104bf03cac6d9f29984",
+   "refused": null,
+   "where": "In Billing",
+   "was": "It stops the work.",
+   "becomes": "It only warns.",
+   "locked": true,
+   "says": "It allows more, so it needs your passkey.",
+   "warning": "3 tasks are under way in Billing. They may have to repeat their checks, which can cost each an hour or more.",
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant guidelines loosen code.sums --level warn --by <your name> --reason <why>"
+   },
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  warn",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "remove-several": {
+   "turn": "e4b09327aa6deb762f79b28cc30b7e77ba2bf14c9303b0945fef3c9eb2daa8fe",
+   "refused": null,
+   "where": "In Billing",
+   "was": "It stops the work.",
+   "becomes": "It is gone, for good.",
+   "locked": true,
+   "says": "It allows more, so it needs your passkey.",
+   "warning": "No work is held to this rule any more. 3 tasks are under way in Billing. They may have to repeat their checks, which can cost each an hour or more.",
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant guidelines retire code.sums --by <your name> --reason <why>"
+   },
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "looser-cannot-tell": {
+   "turn": "327c7dfaa0d425cff1ebb409dca9206e27fef7381b37b731e4f66345d4361f77",
+   "refused": null,
+   "where": "In Billing",
+   "was": "It stops the work.",
+   "becomes": "It only warns.",
+   "locked": true,
+   "says": "It allows more, so it needs your passkey.",
+   "warning": "It cannot be told whether a task is under way in Billing. One that is may have to repeat its checks, which can cost it an hour or more.",
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant guidelines loosen code.sums --level warn --by <your name> --reason <why>"
+   },
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  warn",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "remove-cannot-tell": {
+   "turn": "f5da1adea3787b92d3ec1f7b0dddfbca48e05c0f0291b3f048dbdd82495772cb",
+   "refused": null,
+   "where": "In Billing",
+   "was": "It stops the work.",
+   "becomes": "It is gone, for good.",
+   "locked": true,
+   "says": "It allows more, so it needs your passkey.",
+   "warning": "No work is held to this rule any more. It cannot be told whether a task is under way in Billing. One that is may have to repeat its checks, which can cost it an hour or more.",
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant guidelines retire code.sums --by <your name> --reason <why>"
+   },
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "not-stands": {
+   "turn": null,
+   "refused": "It stands like this already.",
+   "where": "In Billing",
+   "was": "Every sum is rounded once, where it is shown.\nIt holds in: src/**",
+   "becomes": "A sum is rounded once, at its end.\nIt holds in: src/**, lib/**",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  A sum is rounded once, at its end.",
+    "  src/**, lib/**",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "not-unfit": {
+   "turn": null,
+   "refused": "One of these places cannot be read. Put a comma between two of them, as in: src/**, docs/**.",
+   "where": "In Billing",
+   "was": "Every sum is rounded once, where it is shown.\nIt holds in: src/**",
+   "becomes": "A sum is rounded once, at its end.\nIt holds in: src/**, lib/**",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  A sum is rounded once, at its end.",
+    "  src/**, lib/**",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "not-private": {
+   "turn": null,
+   "refused": "There is something private in these words, such as an address or a key. Take it out: the rules are shared with the project.",
+   "where": "In Billing",
+   "was": "Every sum is rounded once, where it is shown.\nIt holds in: src/**",
+   "becomes": "A sum is rounded once, at its end.\nIt holds in: src/**, lib/**",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  A sum is rounded once, at its end.",
+    "  src/**, lib/**",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "not-unwritable": {
+   "turn": null,
+   "refused": "The Mac cannot write this into the rules by itself. Do it there, by hand.",
+   "where": "In Billing",
+   "was": "Every sum is rounded once, where it is shown.\nIt holds in: src/**",
+   "becomes": "A sum is rounded once, at its end.\nIt holds in: src/**, lib/**",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  A sum is rounded once, at its end.",
+    "  src/**, lib/**",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "not-unsaved": {
+   "turn": null,
+   "refused": "The house rules of Billing have changes nobody has kept yet. Keep them at the Mac, then try again.",
+   "where": "In Billing",
+   "was": "Every sum is rounded once, where it is shown.\nIt holds in: src/**",
+   "becomes": "A sum is rounded once, at its end.\nIt holds in: src/**, lib/**",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  A sum is rounded once, at its end.",
+    "  src/**, lib/**",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "not-under-way": {
+   "turn": null,
+   "refused": "Something else is being written in Billing right now. Try again in a minute.",
+   "where": "In Billing",
+   "was": "Every sum is rounded once, where it is shown.\nIt holds in: src/**",
+   "becomes": "A sum is rounded once, at its end.\nIt holds in: src/**, lib/**",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  A sum is rounded once, at its end.",
+    "  src/**, lib/**",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "not-unanswered": {
+   "turn": null,
+   "refused": "The history of Billing cannot be read right now. Look at it on the Mac.",
+   "where": "In Billing",
+   "was": "Every sum is rounded once, where it is shown.\nIt holds in: src/**",
+   "becomes": "A sum is rounded once, at its end.\nIt holds in: src/**, lib/**",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  A sum is rounded once, at its end.",
+    "  src/**, lib/**",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "not-held": {
+   "turn": null,
+   "refused": "A task is writing in the documents of Billing, where its house rules are. Try again once it is done.",
+   "where": "In Billing",
+   "was": "Every sum is rounded once, where it is shown.\nIt holds in: src/**",
+   "becomes": "A sum is rounded once, at its end.\nIt holds in: src/**, lib/**",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  A sum is rounded once, at its end.",
+    "  src/**, lib/**",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "not-pages": {
+   "turn": null,
+   "refused": "A page that is made from these rules was changed by hand. Put it right at the Mac first.",
+   "where": "In Billing",
+   "was": "Every sum is rounded once, where it is shown.\nIt holds in: src/**",
+   "becomes": "A sum is rounded once, at its end.\nIt holds in: src/**, lib/**",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  A sum is rounded once, at its end.",
+    "  src/**, lib/**",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "not-unmade": {
+   "turn": null,
+   "refused": "The pages made from these rules cannot be made with this change. Change something in it, or do it at the Mac.",
+   "where": "In Billing",
+   "was": "Every sum is rounded once, where it is shown.\nIt holds in: src/**",
+   "becomes": "A sum is rounded once, at its end.\nIt holds in: src/**, lib/**",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  A sum is rounded once, at its end.",
+    "  src/**, lib/**",
+    "  ruled: {by: Ada, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "remove-plain": {
+   "turn": "e3e43774af1e479ffc335c303e7274b04d6938f6b1cae831400128d3ae81228c",
+   "refused": null,
+   "where": "In Billing",
+   "was": "It stops the work.",
+   "becomes": "It is gone, for good.",
+   "locked": true,
+   "says": "It allows more, so it needs your passkey.",
+   "warning": "No work is held to this rule any more.",
+   "steps": [],
+   "signing": {
+    "can": false,
+    "why_not": "This page has no secure connection, so it cannot ask for your passkey.",
+    "line": "invariant guidelines retire code.sums --by <your name> --reason <why>"
+   },
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  ruled: {by: ?, date: 2026-12-12, reason: It is old code.}"
+   ]
+  },
+  "remove-no-passkey": {
+   "turn": "e3e43774af1e479ffc335c303e7274b04d6938f6b1cae831400128d3ae81228c",
+   "refused": null,
+   "where": "In Billing",
+   "was": "It stops the work.",
+   "becomes": "It is gone, for good.",
+   "locked": true,
+   "says": "It allows more, so it needs your passkey.",
+   "warning": "No work is held to this rule any more.",
+   "steps": [],
+   "signing": {
+    "can": false,
+    "why_not": "No passkey is registered for this page yet. Make one under “Who can sign”.",
+    "line": "invariant guidelines retire code.sums --by <your name> --reason <why>"
+   },
+   "title": "Sums are round",
+   "lines": [
+    "# docs/rules.yaml",
+    "  code.sums",
+    "  ruled: {by: ?, date: 2026-12-12, reason: It is old code.}"
+   ]
+  }
+ },
+ "codes": {
+  "open": {
+   "state": "open",
+   "link": "https://mac.example.invalid:7341/pair?code=AVR7Y-TBRDE",
+   "code": "AVR7Y-TBRDE",
+   "ends": 1797077100.0,
+   "says": "On the other device, open this link, or type the code where Oracle asks for it. The device must be in your own private network."
+  },
+  "over": {
+   "state": "over",
+   "link": null,
+   "code": null,
+   "ends": null,
+   "says": "The code has ended. No device can use it any more."
+  },
+  "used": {
+   "state": "used",
+   "link": null,
+   "code": null,
+   "ends": null,
+   "says": "“iPad” is trusted now. It sees every project."
+  },
+  "used-before-the-stop": {
+   "state": "used",
+   "link": null,
+   "code": null,
+   "ends": null,
+   "says": "It was used already: “iPad” is trusted now. If that is not yours, remove it in the list."
+  }
+ },
+ "devices": {
+  "some": {
+   "asked": "No calls for you here, and nothing changes by itself.",
+   "devices": [
+    {
+     "id": "phone",
+     "name": "Ada’s iPhone",
+     "here": true,
+     "says": "In your hand now. Trusted since 2 December.",
+     "leaves": "The 1 permission it gave stays. If you do not want that, remove it in the list first."
+    },
+    {
+     "id": "tablet",
+     "name": "Ada’s iPad",
+     "here": false,
+     "says": "Here a moment ago. Trusted since 20 November.",
+     "leaves": "The 2 permissions it gave stay. You can remove them in the list."
+    },
+    {
+     "id": "mac",
+     "name": "Mac",
+     "here": false,
+     "says": "Last here yesterday. Trusted since 2 December 2025.",
+     "leaves": null
+    },
+    {
+     "id": "old",
+     "name": "iPad",
+     "here": false,
+     "says": "Trusted since 2 November 2025.",
+     "leaves": null
+    }
+   ],
+   "permissions": [
+    {
+     "id": "p4",
+     "line": "Bash(make test)",
+     "project": "Billing",
+     "says": "In Billing, from Ada’s iPhone, today."
+    },
+    {
+     "id": "p3",
+     "line": "Bash(git status)",
+     "project": "Billing",
+     "says": "In Billing, from Ada’s iPad, yesterday."
+    },
+    {
+     "id": "p2",
+     "line": "Bash(git push)",
+     "project": "Billing",
+     "says": "In Billing, from Ada’s iPad, on 2 December."
+    },
+    {
+     "id": "p1",
+     "line": "Bash(npm test)",
+     "project": "Website",
+     "says": "In Website, from iPhone 2, on 2 December 2025."
+    }
+   ],
+   "unlisted": "What was allowed at the Mac is not listed here. Left alone, each permission stays.",
+   "signing": "1 passkey, Ada’s.",
+   "signers": {
+    "kind": "screen",
+    "to": "signers",
+    "query": {}
+   },
+   "technical": [
+    {
+     "name": "Show the trusted devices",
+     "value": "invariant oracle web devices"
+    },
+    {
+     "name": "Trust another device",
+     "value": "invariant oracle web pair"
+    },
+    {
+     "name": "Remove a device",
+     "value": "invariant oracle web revoke <its number in the list>"
+    },
+    {
+     "name": "Show the permissions",
+     "value": "invariant oracle web rules"
+    },
+    {
+     "name": "Take a permission back",
+     "value": "invariant oracle web rules remove <its number in the list>"
+    },
+    {
+     "name": "Show who can sign",
+     "value": "invariant guidelines signer list"
+    }
+   ]
+  },
+  "none-given": {
+   "asked": "No calls for you here, and nothing changes by itself.",
+   "devices": [
+    {
+     "id": "phone",
+     "name": "Ada’s iPhone",
+     "here": true,
+     "says": "In your hand now. Trusted since 2 December.",
+     "leaves": null
+    },
+    {
+     "id": "tablet",
+     "name": "Ada’s iPad",
+     "here": false,
+     "says": "Here a moment ago. Trusted since 20 November.",
+     "leaves": null
+    },
+    {
+     "id": "mac",
+     "name": "Mac",
+     "here": false,
+     "says": "Last here yesterday. Trusted since 2 December 2025.",
+     "leaves": null
+    },
+    {
+     "id": "old",
+     "name": "iPad",
+     "here": false,
+     "says": "Trusted since 2 November 2025.",
+     "leaves": null
+    }
+   ],
+   "permissions": [],
+   "unlisted": "None was given from a device. What was allowed at the Mac is not listed here.",
+   "signing": "1 passkey, Ada’s.",
+   "signers": {
+    "kind": "screen",
+    "to": "signers",
+    "query": {}
+   },
+   "technical": [
+    {
+     "name": "Show the trusted devices",
+     "value": "invariant oracle web devices"
+    },
+    {
+     "name": "Trust another device",
+     "value": "invariant oracle web pair"
+    },
+    {
+     "name": "Remove a device",
+     "value": "invariant oracle web revoke <its number in the list>"
+    },
+    {
+     "name": "Show the permissions",
+     "value": "invariant oracle web rules"
+    },
+    {
+     "name": "Take a permission back",
+     "value": "invariant oracle web rules remove <its number in the list>"
+    },
+    {
+     "name": "Show who can sign",
+     "value": "invariant guidelines signer list"
+    }
+   ]
+  },
+  "permissions-unread": {
+   "asked": "No calls for you here, and nothing changes by itself.",
+   "devices": [
+    {
+     "id": "phone",
+     "name": "Ada’s iPhone",
+     "here": true,
+     "says": "In your hand now. Trusted since 2 December.",
+     "leaves": "What it was always allowed stays."
+    },
+    {
+     "id": "tablet",
+     "name": "Ada’s iPad",
+     "here": false,
+     "says": "Here a moment ago. Trusted since 20 November.",
+     "leaves": "What it was always allowed stays."
+    },
+    {
+     "id": "mac",
+     "name": "Mac",
+     "here": false,
+     "says": "Last here yesterday. Trusted since 2 December 2025.",
+     "leaves": "What it was always allowed stays."
+    },
+    {
+     "id": "old",
+     "name": "iPad",
+     "here": false,
+     "says": "Trusted since 2 November 2025.",
+     "leaves": "What it was always allowed stays."
+    }
+   ],
+   "permissions": null,
+   "unlisted": "They cannot be read now. Look at them on the Mac.",
+   "signing": "1 passkey, Ada’s.",
+   "signers": {
+    "kind": "screen",
+    "to": "signers",
+    "query": {}
+   },
+   "technical": [
+    {
+     "name": "Show the trusted devices",
+     "value": "invariant oracle web devices"
+    },
+    {
+     "name": "Trust another device",
+     "value": "invariant oracle web pair"
+    },
+    {
+     "name": "Remove a device",
+     "value": "invariant oracle web revoke <its number in the list>"
+    },
+    {
+     "name": "Show the permissions",
+     "value": "invariant oracle web rules"
+    },
+    {
+     "name": "Take a permission back",
+     "value": "invariant oracle web rules remove <its number in the list>"
+    },
+    {
+     "name": "Show who can sign",
+     "value": "invariant guidelines signer list"
+    }
+   ]
+  },
+  "one-taken-back": {
+   "asked": "No calls for you here, and nothing changes by itself.",
+   "devices": [
+    {
+     "id": "phone",
+     "name": "Ada’s iPhone",
+     "here": true,
+     "says": "In your hand now. Trusted since 2 December.",
+     "leaves": null
+    },
+    {
+     "id": "tablet",
+     "name": "Ada’s iPad",
+     "here": false,
+     "says": "Here a moment ago. Trusted since 20 November.",
+     "leaves": "The 2 permissions it gave stay. You can remove them in the list."
+    },
+    {
+     "id": "mac",
+     "name": "Mac",
+     "here": false,
+     "says": "Last here yesterday. Trusted since 2 December 2025.",
+     "leaves": null
+    },
+    {
+     "id": "old",
+     "name": "iPad",
+     "here": false,
+     "says": "Trusted since 2 November 2025.",
+     "leaves": null
+    }
+   ],
+   "permissions": [
+    {
+     "id": "p3",
+     "line": "Bash(git status)",
+     "project": "Billing",
+     "says": "In Billing, from Ada’s iPad, yesterday."
+    },
+    {
+     "id": "p2",
+     "line": "Bash(git push)",
+     "project": "Billing",
+     "says": "In Billing, from Ada’s iPad, on 2 December."
+    },
+    {
+     "id": "p1",
+     "line": "Bash(npm test)",
+     "project": "Website",
+     "says": "In Website, from iPhone 2, on 2 December 2025."
+    }
+   ],
+   "unlisted": "What was allowed at the Mac is not listed here. Left alone, each permission stays.",
+   "signing": "1 passkey, Ada’s.",
+   "signers": {
+    "kind": "screen",
+    "to": "signers",
+    "query": {}
+   },
+   "technical": [
+    {
+     "name": "Show the trusted devices",
+     "value": "invariant oracle web devices"
+    },
+    {
+     "name": "Trust another device",
+     "value": "invariant oracle web pair"
+    },
+    {
+     "name": "Remove a device",
+     "value": "invariant oracle web revoke <its number in the list>"
+    },
+    {
+     "name": "Show the permissions",
+     "value": "invariant oracle web rules"
+    },
+    {
+     "name": "Take a permission back",
+     "value": "invariant oracle web rules remove <its number in the list>"
+    },
+    {
+     "name": "Show who can sign",
+     "value": "invariant guidelines signer list"
+    }
+   ]
+  },
+  "one-more": {
+   "asked": "No calls for you here, and nothing changes by itself.",
+   "devices": [
+    {
+     "id": "phone",
+     "name": "Ada’s iPhone",
+     "here": true,
+     "says": "In your hand now. Trusted since 2 December.",
+     "leaves": "The 1 permission it gave stays. If you do not want that, remove it in the list first."
+    },
+    {
+     "id": "tablet",
+     "name": "Ada’s iPad",
+     "here": false,
+     "says": "Here a moment ago. Trusted since 20 November.",
+     "leaves": "The 2 permissions it gave stay. You can remove them in the list."
+    },
+    {
+     "id": "mac",
+     "name": "Mac",
+     "here": false,
+     "says": "Last here yesterday. Trusted since 2 December 2025.",
+     "leaves": null
+    },
+    {
+     "id": "old",
+     "name": "iPad",
+     "here": false,
+     "says": "Trusted since 2 November 2025.",
+     "leaves": null
+    },
+    {
+     "id": "new",
+     "name": "iPad",
+     "here": false,
+     "says": "Trusted since 12 December.",
+     "leaves": null
+    }
+   ],
+   "permissions": [
+    {
+     "id": "p4",
+     "line": "Bash(make test)",
+     "project": "Billing",
+     "says": "In Billing, from Ada’s iPhone, today."
+    },
+    {
+     "id": "p3",
+     "line": "Bash(git status)",
+     "project": "Billing",
+     "says": "In Billing, from Ada’s iPad, yesterday."
+    },
+    {
+     "id": "p2",
+     "line": "Bash(git push)",
+     "project": "Billing",
+     "says": "In Billing, from Ada’s iPad, on 2 December."
+    },
+    {
+     "id": "p1",
+     "line": "Bash(npm test)",
+     "project": "Website",
+     "says": "In Website, from iPhone 2, on 2 December 2025."
+    }
+   ],
+   "unlisted": "What was allowed at the Mac is not listed here. Left alone, each permission stays.",
+   "signing": "1 passkey, Ada’s.",
+   "signers": {
+    "kind": "screen",
+    "to": "signers",
+    "query": {}
+   },
+   "technical": [
+    {
+     "name": "Show the trusted devices",
+     "value": "invariant oracle web devices"
+    },
+    {
+     "name": "Trust another device",
+     "value": "invariant oracle web pair"
+    },
+    {
+     "name": "Remove a device",
+     "value": "invariant oracle web revoke <its number in the list>"
+    },
+    {
+     "name": "Show the permissions",
+     "value": "invariant oracle web rules"
+    },
+    {
+     "name": "Take a permission back",
+     "value": "invariant oracle web rules remove <its number in the list>"
+    },
+    {
+     "name": "Show who can sign",
+     "value": "invariant guidelines signer list"
+    }
+   ]
+  },
+  "one-less": {
+   "asked": "No calls for you here, and nothing changes by itself.",
+   "devices": [
+    {
+     "id": "phone",
+     "name": "Ada’s iPhone",
+     "here": true,
+     "says": "In your hand now. Trusted since 2 December.",
+     "leaves": "The 1 permission it gave stays. If you do not want that, remove it in the list first."
+    },
+    {
+     "id": "mac",
+     "name": "Mac",
+     "here": false,
+     "says": "Last here yesterday. Trusted since 2 December 2025.",
+     "leaves": null
+    },
+    {
+     "id": "old",
+     "name": "iPad",
+     "here": false,
+     "says": "Trusted since 2 November 2025.",
+     "leaves": null
+    },
+    {
+     "id": "new",
+     "name": "iPad",
+     "here": false,
+     "says": "Trusted since 12 December.",
+     "leaves": null
+    }
+   ],
+   "permissions": [
+    {
+     "id": "p4",
+     "line": "Bash(make test)",
+     "project": "Billing",
+     "says": "In Billing, from Ada’s iPhone, today."
+    },
+    {
+     "id": "p3",
+     "line": "Bash(git status)",
+     "project": "Billing",
+     "says": "In Billing, from Ada’s iPad, yesterday."
+    },
+    {
+     "id": "p2",
+     "line": "Bash(git push)",
+     "project": "Billing",
+     "says": "In Billing, from Ada’s iPad, on 2 December."
+    },
+    {
+     "id": "p1",
+     "line": "Bash(npm test)",
+     "project": "Website",
+     "says": "In Website, from iPhone 2, on 2 December 2025."
+    }
+   ],
+   "unlisted": "What was allowed at the Mac is not listed here. Left alone, each permission stays.",
+   "signing": "1 passkey, Ada’s.",
+   "signers": {
+    "kind": "screen",
+    "to": "signers",
+    "query": {}
+   },
+   "technical": [
+    {
+     "name": "Show the trusted devices",
+     "value": "invariant oracle web devices"
+    },
+    {
+     "name": "Trust another device",
+     "value": "invariant oracle web pair"
+    },
+    {
+     "name": "Remove a device",
+     "value": "invariant oracle web revoke <its number in the list>"
+    },
+    {
+     "name": "Show the permissions",
+     "value": "invariant oracle web rules"
+    },
+    {
+     "name": "Take a permission back",
+     "value": "invariant oracle web rules remove <its number in the list>"
+    },
+    {
+     "name": "Show who can sign",
+     "value": "invariant guidelines signer list"
+    }
+   ]
+  },
+  "only-this": {
+   "asked": "No calls for you here, and nothing changes by itself.",
+   "devices": [
+    {
+     "id": "phone",
+     "name": "Ada’s iPhone",
+     "here": true,
+     "says": "In your hand now. Trusted since 2 December.",
+     "leaves": null
+    }
+   ],
+   "permissions": [],
+   "unlisted": "None was given from a device. What was allowed at the Mac is not listed here.",
+   "signing": "1 passkey, Ada’s.",
+   "signers": {
+    "kind": "screen",
+    "to": "signers",
+    "query": {}
+   },
+   "technical": [
+    {
+     "name": "Show the trusted devices",
+     "value": "invariant oracle web devices"
+    },
+    {
+     "name": "Trust another device",
+     "value": "invariant oracle web pair"
+    },
+    {
+     "name": "Remove a device",
+     "value": "invariant oracle web revoke <its number in the list>"
+    },
+    {
+     "name": "Show the permissions",
+     "value": "invariant oracle web rules"
+    },
+    {
+     "name": "Take a permission back",
+     "value": "invariant oracle web rules remove <its number in the list>"
+    },
+    {
+     "name": "Show who can sign",
+     "value": "invariant guidelines signer list"
+    }
+   ]
+  }
+ },
+ "permissions": {
+  "newest": {
+   "permission": {
+    "id": "p4",
+    "line": "Bash(make test)",
+    "project": "Billing",
+    "says": "In Billing, from Ada’s iPhone, today."
+   },
+   "nonce": "nonce-1-phone"
+  },
+  "another": {
+   "permission": {
+    "id": "p3",
+    "line": "Bash(git status)",
+    "project": "Billing",
+    "says": "In Billing, from Ada’s iPad, yesterday."
+   },
+   "nonce": "nonce-2-phone"
   }
  }
 }

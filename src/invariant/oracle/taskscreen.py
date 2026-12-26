@@ -81,7 +81,8 @@ class WayMaker(Protocol):
 
 @dataclass(frozen=True)
 class Lent:
-    """What the feature needs of the host, a function each.
+    """What a task's screen needs of others, a function each: ``heard`` of the feature's
+    own conversation, the rest of the host.
 
     ``heard`` answers for a conversation, by its row's key, the last thing each of the two
     said, whether it can be written to now, and whether what is asked in it can be
@@ -109,18 +110,17 @@ def task(reads: Reads, key: str, features: Sequence[slots.Contribution], lent: L
     # A message waits until what is asked is answered, so it is no answer to it.
     now = _now(reads, found, features, lent, can_answer if session.asks in PROMPTS else can_tell)
     facts, first, stops, due, ways = now.facts, now.first, now.stops, now.due, now.ways
-    way = _into(session, first, features) or ways.get(first.way or "")
+    way = _into(session, first) or ways.get(first.way or "")
     answer, step = (way, None) if first.answered else (None, way)
     if due is not None and not _same(due, answer):
         step = due.step
     # Where nothing is asked for, nothing is shown that could be answered.
     stops = stops if first.asks else ()
-    route = words.ROUTES.get(facts.route or "")
     untold = next((one for one in (words.UNTOLD_YET, words.UNTOLD_PAUSED) if one in first.says),
                   words.UNTOLD)
     return Task(
         key=key, project=project.key, name=project.name, tint=project.tint, title=session.title,
-        route=route.says if route is not None else None, says=first.says, tone=first.tone,
+        route=_on_route(session, facts), says=first.says, tone=first.tone,
         going=tuple(_going(now.lost, session, facts, first)),
         stopped=tuple(_stopped(one, lent.ways, session, facts, can_tell)
                       for one in stops[:SHOWN]),
@@ -133,7 +133,7 @@ def task(reads: Reads, key: str, features: Sequence[slots.Contribution], lent: L
         can_tell=can_tell,
         why_not=(None if can_tell else words.NO_WRITING if session.window == OPEN
                  else words.NOT_TOLD if session.window == GONE else untold),
-        far=_far(facts, route), more=(*now.others, *(one for one in now.added if one is not answer)),
+        far=_far(facts), more=(*now.others, *(one for one in now.added if one is not answer)),
         recent=_recent(facts, lent.ran(device, session.key)), facts=_facts(entry),
         technical=_technical(entry, session, facts))
 
@@ -255,14 +255,13 @@ def outside(reads: Reads, session: Session, features: Sequence[slots.Contributio
             "task", words.OPEN_TASK, None, Opens("screen", SCREEN, {"key": key}), None))
 
 
-def _into(session: Session, first: words.First,
-          features: Sequence[slots.Contribution]) -> Step | None:
+def _into(session: Session, first: words.First) -> Step | None:
     """The way into the conversation, where that is what the first line speaks of."""
     if not first.answers:
         return None
     return Step(*words.ANSWERS[first.answers],
                 Action("conversation", words.OPEN_IT, None,
-                       slots.conversation(features, session.key), None))
+                       slots.conversation(session.key), None))
 
 
 def _same(due: Due, answer: Step | None) -> bool:
@@ -406,8 +405,15 @@ def _then(offer: Mapping[str, Any]) -> str:
 # -- how far it is, what happened, and what it is -----------------------------------------------
 
 
-def _far(facts: Facts, route: words.Route | None) -> Far | None:
-    parts = route.parts if route is not None else ()
+def _on_route(session: Session, facts: Facts) -> str | None:
+    """The route it is on, as it stands inside the heading's sentence: "a new feature". One
+    that has no words but its own name keeps that as it is written."""
+    said = session.route
+    return said if said is None or said == facts.route else said[:1].lower() + said[1:]
+
+
+def _far(facts: Facts) -> Far | None:
+    parts = words.ROUTES.get(facts.route or "", ())
     at = next((n for n, part in enumerate(parts) if facts.state in part.states), None)
     if at is None and not facts.parts:
         return None
@@ -431,10 +437,11 @@ def _recent(facts: Facts, ran: Iterable[Happened]) -> tuple[Happened, ...]:
 
 
 def _facts(entry: Entry | None) -> tuple[Detail, ...]:
-    if entry is None or entry.model is None:
+    if entry is None:
         return ()
-    return (Detail("Runs on", entry.model),
-            *((Detail("Signed by", entry.signed),) if entry.signed is not None else ()))
+    said = (("Route", entry.route), ("Runs on", entry.model), ("Effort", entry.effort),
+            ("Signed by", entry.signed))
+    return tuple(Detail(name, value) for name, value in said if value is not None)
 
 
 def _technical(entry: Entry | None, session: Session, facts: Facts) -> tuple[Detail, ...]:

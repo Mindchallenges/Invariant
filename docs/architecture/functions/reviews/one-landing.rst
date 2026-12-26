@@ -212,3 +212,34 @@ or no verdicts says so here in :need:`DEC_ADR_043_D7`'s words.
    pass first, then what passed, each rule by its title, with Overturn… in
    an opened pass. ``oracle/panel`` words it and ``oracle/webpage`` draws
    it (:need:`DEC_ADR_043_D8`).
+
+Sent back from the app
+----------------------
+
+The app's screen of a landing (:doc:`/architecture/interfaces/oracle-app/inspections`) takes the same step as today's page, under another name (:need:`DEC_ADR_045_I26B`):
+
+.. mermaid::
+
+   sequenceDiagram
+       participant A as plugins/reviews
+       participant S as the host's action sheet
+       participant W as oracle/webactions
+       participant R as oracle/reviewactions
+       participant C as invariant, on the Mac
+       A->>S: ask: the finding's key, with the note
+       S->>W: GET /confirm
+       W->>R: derive, from a fresh read
+       R->>R: is it still one to send back? is anything private in the note?
+       alt it is not, or there is
+           R-->>S: why, and no yes to give
+       else
+           R-->>S: the step, which the nonce binds with the note
+           S->>W: POST /act
+           W->>C: guidelines verdicts overturn, audited
+           C->>C: an item, and its entry at the head of the line
+           S-->>A: done: the screen reads again
+       end
+       A->>A: the row says "Sent back", with nothing to tap
+
+**A finding is sent back once.** While its follow-up is open the command refuses a second one, so neither page offers it (``followed``, read from the project's line by the follow-up's title). Once that has landed the finding can be
+sent back again. Where a follow-up was taken off the line and its item is still open, the finding is offered and the command says that it was sent back already.

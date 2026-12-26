@@ -15,8 +15,8 @@ picked B, a line that splits.
    starting and ending it.
 
 Built already: the split itself, and one project's screen with several tasks under way (:doc:`line`). Everything below that
-starts, ends or explains a batch waits until several tasks of a project can be started (:need:`DEC_ADR_046`), and no button
-and no word of it is drawn before.
+starts, ends or explains a batch is increment 28 of :need:`DEC_ADR_045`: several tasks of a project can be started since :need:`DEC_ADR_046`, by the command at the Mac,
+and no button and no word of it is drawn here before.
 
 Board 28, B · The line splits
 -----------------------------

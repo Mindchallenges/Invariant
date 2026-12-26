@@ -6,7 +6,8 @@ that is due, what stops it. :func:`about` gathers that once for every screen
 of the app, as ``oracle/panel`` does for today's page from the same row. It
 **words nothing**: a cause, a rule and a step keep the engine's own names, and
 what they mean for a person is the feature's to say. What a row does not say is
-``None`` or empty, never guessed.
+``None`` or empty, never guessed. :func:`left_of` says the same of a row no task has:
+a conversation or a folder that outlived its own (I26B).
 
 The values are value objects (``patterns.rst#domain.value-object``) made by
 pure functions over a row.
@@ -22,7 +23,8 @@ from typing import Any
 
 from ..core.plainwords import plain
 from . import attach
-from .signals import TURN_BACKGROUND
+from .scan import ROW_HOST, ROW_WORKTREE, row_key
+from .signals import ORPHAN_HOST, TURN_BACKGROUND
 
 #: What an event of the record is, in the engine's names.
 PERMISSION = "permission"
@@ -32,6 +34,10 @@ DEGRADED = "degraded"
 TURN_BEGAN = "turn_running"
 TURN_ENDED = "turn_ended"
 PLAN = "plan"
+
+#: Two programs say that they are one conversation (:class:`Left`); every other state is the
+#: scan's own class of it (``signals.orphan_class``).
+CONFLICT = "conflict"
 
 
 @dataclass(frozen=True)
@@ -110,6 +116,32 @@ class Facts:
     asked: frozenset[str] = frozenset()
 
 
+@dataclass(frozen=True)
+class Left:
+    """Something that outlived its task and calls for nobody: a ``folder``, else a
+    conversation.
+
+    ``key`` is its row's, by which its step is asked for. ``title`` is the name it was opened
+    with. ``alive`` says whether a conversation is open, ``None`` where nobody can tell, and
+    ``state`` is the scan's class of it, or :data:`CONFLICT`. ``since`` is when something last
+    happened in it. ``due`` is the step the engine recommends: where none can be run its
+    ``reason`` names why. ``id`` is the conversation's own, which is technical, as ``path`` and
+    ``branch`` of a folder are.
+    """
+
+    project: str
+    key: str
+    folder: bool
+    title: str | None
+    alive: bool | None
+    state: str
+    since: float | None
+    due: Due | None
+    path: str | None
+    branch: str | None
+    id: str | None
+
+
 def about(row: Mapping[str, Any]) -> Facts:
     """The facts of a session's row in the assessed document."""
     pipeline = _mapping(row.get("pipeline"))
@@ -135,6 +167,24 @@ def about(row: Mapping[str, Any]) -> Facts:
         asked=frozenset(str(gate) for gate in gates.get("asked") or ()))
 
 
+def left_of(row: Mapping[str, Any]) -> Left | None:
+    """What of ``row`` is left over; ``None`` for a task's, for one that could not be read, and
+    for one that calls for the user, which has a card."""
+    kind, signs, host = row.get("kind"), signs_of(row), window_of(row)
+    if kind not in (ROW_HOST, ROW_WORKTREE) or any(sign.alert for sign in signs):
+        return None
+    alive = host.get("alive")
+    return Left(
+        project=str(row.get("project") or ""), key=row_key(dict(row)),
+        folder=kind == ROW_WORKTREE, title=opened_as(row),
+        alive=alive if isinstance(alive, bool) else None,
+        state=CONFLICT if host.get("pid_conflict") else next(
+            (sign.cause for sign in signs if sign.kind == ORPHAN_HOST), ""),
+        since=_time(row.get("last_activity")), due=_due(_mapping(row.get("recommendation"))),
+        path=_text(row.get("path")), branch=_text(row.get("branch")),
+        id=_text(host.get("host_session_id")))
+
+
 def signs_of(row: Mapping[str, Any]) -> tuple[Sign, ...]:
     """What the oracle found about a row, in its order."""
     return tuple(Sign(str(s.get("kind") or ""), str(s.get("cause") or ""), bool(s.get("alert")))
@@ -142,11 +192,16 @@ def signs_of(row: Mapping[str, Any]) -> tuple[Sign, ...]:
 
 
 def opened_as(row: Mapping[str, Any]) -> str | None:
-    """The name its window was opened with, spelled as words; ``None`` where it has
-    none or one that is no plain words. What a conversation no task belongs to
-    goes by."""
-    name = re.sub(r"[-_\s]+", " ", _text(window_of(row).get("launched_name")) or "").strip()
-    return name[0].upper() + name[1:] if name and plain(name) else None
+    """What a conversation no task belongs to goes by: the name its window was opened with,
+    as :func:`spelled` says it."""
+    return spelled(_text(window_of(row).get("launched_name")))
+
+
+def spelled(name: str | None) -> str | None:
+    """The name of a window as words; ``None`` where it has none or one that is no plain
+    words. Whoever opens one asks here what it will go by (ADR-045 I26D)."""
+    said = re.sub(r"[-_\s]+", " ", name or "").strip()
+    return said[0].upper() + said[1:] if said and plain(said) else None
 
 
 def window_of(row: Mapping[str, Any]) -> Mapping[str, Any]:

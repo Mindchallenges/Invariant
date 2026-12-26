@@ -17,7 +17,7 @@ async function show(task: Task = TASK, { set = () => {}, screens = EVERYWHERE, q
   set(at);
   const ended = { id: "j7", state: "done", ok: true, over: null, headline: "Not run", line: "", why: null, output: "" };
   const base = aHost({ "GET /api/v1/job?id=j7": answered(ended) });
-  const host = { ...base, installed: { screens, documentBlocks: [] }, reader: at.reader, sender: at.sender };
+  const host = { ...base, installed: { screens, documentBlocks: [], projectSheets: [] }, reader: at.reader, sender: at.sender };
   const shown = await showScreen(sessions, "task", { host, query });
   const next = async (more: Task) => {
     at.mac["/task"] = () => answered(more);
@@ -62,9 +62,9 @@ beforeEach(() => {
 });
 
 describe("the feature", () => {
-  it("has a task's screen and its conversation's, on the lines' tab, and none of its own", () => {
+  it("has a task's screen, its conversation's and the leftovers', on the lines' tab, and none of its own", () => {
     expect([sessions.id, sessions.tabs]).toEqual(["oracle-sessions", []]);
-    expect(sessions.screens.map(({ path, title, tab }) => [path, title, tab])).toEqual([["task", "A task", ""], ["conversation", "A conversation", ""]]);
+    expect(sessions.screens.map(({ path, title, tab }) => [path, title, tab])).toEqual([["task", "A task", ""], ["conversation", "A conversation", ""], ["leftovers", "Leftovers", ""]]);
   });
 });
 

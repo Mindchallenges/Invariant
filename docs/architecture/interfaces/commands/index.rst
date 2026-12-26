@@ -38,3 +38,4 @@ The command line is the whole interface; hooks and agents call it.
    oracle-service
    ask
    oracle-speech
+   oracle-notes

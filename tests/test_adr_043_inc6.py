@@ -357,9 +357,8 @@ class TestTheLead:
         assert panel.WORDS["phone_rules_intro"].endswith(
             "Nothing here waits for you: left alone, each rule stays.")
 
-    def test_the_pairing_pages_say_what_doing_nothing_means(self):
-        assert "Until you do, this device sees nothing." in webpage.not_paired("n")
-        assert "Until you do, this device sees nothing." in webpage.pair_form("n", "C")
+    def test_the_page_before_trust_says_what_doing_nothing_means(self):
+        assert "Until you add it, it sees nothing." in webpage.not_trusted("n")
 
 
 # -- guideline 5: plain words --------------------------------------------------------------

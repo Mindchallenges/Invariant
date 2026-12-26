@@ -10,6 +10,18 @@ invariant pipeline
        record, so neither the override nor a mid-pipeline manifest edit can
        swap a running pipeline's gate set (AUD-02/03).
 
+       A session the queue started for an entry with a route of its own
+       (DEC_ADR_045_I26C) is held to it: with no --methodology the pipeline
+       runs on the entry's; with one that has no fewer checkpoints it runs on
+       that, and start prints "this task's own route was <lane>"; one with
+       fewer is refused (exit 1), nothing started: "Your user chose another
+       route for this task, and this one leaves out 2 of its checkpoints." The
+       project's own route is read from its main checkout, so a worktree that
+       changed its configuration makes no route weaker: one only that worktree
+       knows is refused as one with fewer checkpoints. An
+       entry whose yes does not hold any more, a bug that is proven first, and
+       a queue that cannot be read change nothing.
+
        With guidelines.ruleset configured, the ruleset is pinned the same way
        (ADR-012 D3): the record's `ruleset` holds its path and digest, read
        from the tree in hand as guidelines.ruleset_valid reads it, and start

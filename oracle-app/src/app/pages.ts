@@ -53,5 +53,6 @@ export function contributionsOf(plugins: readonly Plugin[]): Installed {
   return {
     screens: plugins.flatMap((plugin) => plugin.screens.map(({ path }) => path)),
     documentBlocks: plugins.flatMap((plugin) => plugin.documentBlocks),
+    projectSheets: plugins.flatMap((plugin) => plugin.projectSheets),
   };
 }

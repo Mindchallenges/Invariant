@@ -62,7 +62,8 @@ confirm names a review verdict by its key (``oracle/reviewactions``) and
 carries the person's note, the server reads the landing again through the
 ``Reviews`` port the CLI injected and derives ``invariant guidelines verdicts
 overturn`` itself, and the nonce binds the step with the note, so the action
-carries the key and the nonce only. One overturn runs per landing at a time,
+carries the key and the nonce only. A note with something private in it, by the
+project's own patterns, gets no nonce (``private``, ADR-045 I26B). One overturn runs per landing at a time,
 and a server without the port offers none.
 
 **Open in Terminal** (ADR-042 D4, increment 5) takes the same path: the key
@@ -115,7 +116,7 @@ from .home import append_private
 from .recommend import INFO, RUN, TERMINAL
 from .reviews import Reviews
 from .scan import row_key
-from .startsession import START, Starter, find_started
+from .startsession import MAX_PROMPT, START, Starter, find_started
 
 #: The audit log, under the oracle home. A record, not derived state.
 AUDIT_FILE = "web/actions.log"
@@ -140,10 +141,6 @@ MAX_OUTPUT = 65536
 
 #: Characters of a reason's quoted line; a longer one ends in "…".
 MAX_REASON = 160
-
-#: The longest first message a start takes, in characters. It travels in the
-#: confirm's query string, so it is bounded well under the request line's cap.
-MAX_PROMPT = 4000
 
 #: How invariant's CLI starts the line it writes for an error it raised.
 OWN_PREFIX = "invariant: "
@@ -422,14 +419,16 @@ class Job:
 class Wording:
     """Who words a sheet: a Strategy (``patterns.rst#gof.strategy``), given with each
     question, since one :class:`RemoteActions` serves both pages (ADR-045 I14). ``step`` is
-    a row's step, as ``panel.confirm_words`` takes it, and ``attach`` Open in Terminal."""
+    a row's step, as ``panel.confirm_words`` takes it, ``attach`` Open in Terminal and
+    ``sent_back`` an overturn, as ``panel.overturn_confirm_words`` takes it."""
 
     step: Callable[..., dict[str, Any] | None]
     attach: Callable[..., dict[str, Any]]
+    sent_back: Callable[..., dict[str, Any]]
 
 
 #: Today's page's words. The app's are ``oracle/stepwords.WORDING``.
-TODAY = Wording(panel.confirm_words, panel.attach_confirm_words)
+TODAY = Wording(panel.confirm_words, panel.attach_confirm_words, panel.overturn_confirm_words)
 
 
 class RemoteActions:
@@ -448,6 +447,7 @@ class RemoteActions:
         starter: Starter | None = None,
         chains: chainview.ChainReader | None = None,
         reviews: Reviews | None = None,
+        private: reviewactions.Private | None = None,
     ) -> None:
         self.actions = actions
         #: The CLI's start path; ``None`` and the page offers no start.
@@ -458,6 +458,8 @@ class RemoteActions:
         #: The Recent reviews feed's port (ADR-040 increment 4); ``None`` and
         #: the page offers no overturn.
         self.reviews = reviews
+        #: What of a note is private in a project; ``None`` and only the command looks.
+        self.private = private
         #: A fresh read of the machine: the ``assess`` document, scanned now.
         self.fresh = fresh
         self.audit = audit
@@ -504,8 +506,8 @@ class RemoteActions:
         step in the panel's words, for the bottom sheet (ADR-009 D6). A chain
         action's key is confirmed by :meth:`_chain_confirm`, an overturn's,
         with its ``note``, by :meth:`_overturn_confirm`: whichever of
-        :meth:`_keyed` claims the key. ``wording`` words the sheet of a step and of Open
-        in Terminal for the page that asks.
+        :meth:`_keyed` claims the key. ``wording`` words the sheet of a step, of Open in
+        Terminal and of an overturn for the page that asks.
         """
         body: dict[str, Any] = {"row": key, "nonce": None, "refused": None, "lines": [],
                                 "kind": None, "subject": "", "expires_in": None,
@@ -725,21 +727,21 @@ class RemoteActions:
         document, failed = self._document()
         if failed:
             return None, failed, HTTPStatus.SERVICE_UNAVAILABLE
-        derived = reviewactions.derive(self.reviews, document, key, note)
+        derived = reviewactions.derive(self.reviews, document, key, note, self.private)
         if isinstance(derived, str):
             return None, derived, HTTPStatus.CONFLICT
         return derived, None, HTTPStatus.OK
 
     def _overturn_confirm(self, device: Device, key: str, note: str,
-                          body: dict[str, Any], _wording: Wording) -> Answer:
+                          body: dict[str, Any], wording: Wording) -> Answer:
         derived, why, status = self._overturn_step(key, note)
         if derived is None:
             return Answer(status if status != HTTPStatus.CONFLICT else HTTPStatus.OK,
                           {**body, "refused": why})
         step = self._as_step(derived)
         body.update(kind=step.kind, subject=step.subject)
-        words = panel.overturn_confirm_words(derived.name, derived.facts, derived.argv,
-                                             derived.cwd, now=self.clock())
+        words = wording.sent_back(derived.name, derived.facts, derived.argv, derived.cwd,
+                                  now=self.clock())
         confirm = self.confirms.bind(
             device.id, key, (reviewactions.OVERTURN, derived.facts["note"], command_of(step)))
         return Answer(HTTPStatus.OK, {**body, "lines": confirm_lines(step, None),

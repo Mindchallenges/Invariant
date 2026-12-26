@@ -3,8 +3,8 @@ A setting is changed
 
 .. func:: A setting is changed
    :id: FUNC_APP_SETTING
-   :uses: COMP_CORE_SETTINGS, COMP_DOMAINS_SETTINGS, COMP_ORACLE_SETTINGS, COMP_ORACLE_SIGNEDRUNS, COMP_CLI_CONFIG, COMP_APP_SETTINGS, COMP_APP_USE_CASES
-   :decided_by: DEC_ADR_045_D5, DEC_ADR_045_D6, DEC_ADR_045_D7, DEC_ADR_045_D8, DEC_ADR_045_I16, DEC_ADR_045_I17, DEC_ADR_045_I18
+   :uses: COMP_CORE_SETTINGS, COMP_DOMAINS_SETTINGS, COMP_ORACLE_SETTINGS, COMP_ORACLE_SETTINGTURNS, COMP_ORACLE_TASKMODEL, COMP_ORACLE_SIGNEDRUNS, COMP_CLI_CONFIG, COMP_APP_SETTINGS, COMP_APP_USE_CASES
+   :decided_by: DEC_ADR_045_D5, DEC_ADR_045_D6, DEC_ADR_045_D7, DEC_ADR_045_D8, DEC_ADR_045_I16, DEC_ADR_045_I17, DEC_ADR_045_I18, DEC_ADR_045_I18B
 
    One value is changed, in one project, in several or on this Mac; making it safer is free,
    and making it looser needs the user's own word: the passkey from the oracle, a typed yes at
@@ -47,8 +47,18 @@ From a tap to a commit
 5. **Once the word is there,** each project's lock is taken, the plan is made once more, and
    only then is the signature used up. The record is written and committed before the file
    that rests on it, in the main checkout, on its own. Where git refuses, both files are put
-   back as they were.
+   back as they were, and nothing of the change stays staged.
 6. **Of several projects** a busy one is left out and named, and the others are written.
+
+A waiting task's model and effort
+---------------------------------
+
+They go the same way, from ``/settings/task/plan`` on: one turn, one run, one signature for both. The command is
+``queue model`` with the queue's digest, so an entry that started or was changed meanwhile refuses it. It asks for the
+passkey where the model or the effort is bigger than the project's own, or where the model always asks. The signature
+is for every task joined into the entry too, so the screen names each before it asks. It
+stays with the entry, which the launch holds to it; there is no commit of a settings file, only the queue's own
+(:doc:`/architecture/domains/queue`).
 
 What stands beside the value
 ----------------------------

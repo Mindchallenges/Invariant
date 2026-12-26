@@ -1,0 +1,83 @@
+/* A line to copy lies on the ground of the page, within the panel. */
+.panel {
+  --sheet-inset: var(--color-bg);
+
+  background: var(--color-panel);
+  border-radius: var(--radius-card);
+  display: grid;
+  font-size: var(--type-row-most);
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  line-height: 1.5;
+  padding: var(--gap-wide);
+}
+
+.share {
+  font-size: var(--type-title);
+  font-weight: var(--weight-800);
+  line-height: 1.15;
+}
+
+.ahead {
+  align-items: start;
+  display: grid;
+  gap: var(--gap-tight);
+  justify-items: start;
+}
+
+.then,
+.about {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+  line-height: 1.5;
+}
+
+.about {
+  display: grid;
+  gap: var(--gap);
+}
+
+.rows {
+  list-style: none;
+}
+
+.row {
+  align-items: center;
+  border-top: thin solid var(--color-rule);
+  color: inherit;
+  display: flex;
+  font-size: var(--type-row-most);
+  gap: var(--gap);
+  line-height: 1.375;
+  min-height: calc(var(--target-min) * 1.25);
+  padding: var(--gap-tight) 0;
+  text-decoration: none;
+}
+
+.name {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.under {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+}
+
+.value {
+  align-items: center;
+  display: inline-flex;
+  flex: none;
+  gap: var(--gap-tight);
+  position: relative;
+}
+
+.leads {
+  fill: none;
+  height: var(--type-second-line-most);
+  stroke: var(--color-dim);
+  stroke-width: 2;
+  width: var(--type-second-line-most);
+}

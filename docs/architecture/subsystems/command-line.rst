@@ -9,7 +9,8 @@ The command line
    ``src/invariant/cli/``: the entry point and the one place where the parts are
    put together. Hooks, agents and people all come in here.
 
-What the command line calls, each arrow with what it carries:
+What the command line calls, each arrow with what it carries. What it puts together for the oracle's app has a drawing
+of its own below:
 
 .. mermaid::
 
@@ -25,16 +26,7 @@ What the command line calls, each arrow with what it carries:
            CORACLEPLUG["commands/oracle: oracle chain parallel, and chain status side by side, the oracle plug-in (ADR-046 D10, D21)"]
            CSESSPLUG["commands/session: the handlers of session turn, sync, patch and parts, the session plug-in (ADR-046 D14, D16, D17, D22)"]
            CMIGRATE["migrate: store migrate's sequence (ADR-014 D12, inc 7a, 7b)"]
-           CSIGNEDE["signed_entries: CliEntryModels, an entry's model signed (ADR-037 D23, D28)"]
-           CASK["commands/ask: invariant ask (ADR-045 I8)"]
-           CCFG["commands/config: config set, config show (ADR-045 I17)"]
-           CQVERBS["commands/queue: unwait, retry, remove (ADR-045 I7)"]
-           CDESK["question_desk, dialog_desk: a question's steps, its dialog (ADR-045 I8)"]
-           CALERTS["alerts_wiring: the devices' alerts put together (BUG_237)"]
-           CSETWIRE["setting_wiring, setting_facts, setting_allowing (ADR-045 I17)"]
-           CSIGNWIRE["signoff_wiring, signer_removal (ADR-045 I13)"]
-           CTASKWIRE["task_wiring (ADR-045 I14)"]
-           CSPEECH["speech_install: oracle speech (ADR-045 I11)"]
+           CSIGNEDE["signed_entries: CliEntryModels, an entry's model and effort signed (ADR-037 D23, D28)"]
        end
        CAGENTS["core: agents"]
        CBUILDS["core: builds"]
@@ -73,15 +65,6 @@ What the command line calls, each arrow with what it carries:
        CSTORES["core: stores"]
        CSYNC["core: storesync"]
        DOCSD["domains: docs"]
-       CSET["core: settings and its parts"]
-       CQSTORE["core: questionstore"]
-       CCWHISPER["host: whisper_cpp"]
-       QUESTD["domains: questions"]
-       SETDS["domains: settings, settingplaces, settingread, settingsigned, macsettings"]
-       OAPP["oracle: the app's features, appfiles, reads, documents/builds"]
-       OSET["oracle: settings, signoffs, signedruns, tasks"]
-       OQSTEP["oracle: questionstep, typed"]
-       OHIST["oracle: history"]
        GDOM["domains: guidelines"]
        GIT["core: git"]
        ITEMS["core: items"]
@@ -140,7 +123,7 @@ What the command line calls, each arrow with what it carries:
        CLI --> MEMDOMAIN
        CLI --> STATSDOMAIN
        CLI -- "injects adapter_for, an ecosystem's adapter (ADR-041 inc 3), and the turn (ADR-046 D18)" --> SWEEPD
-       CLI -- "HeavyTurn, state: made in invariant's folder, injected into PIPELINE and SWEEPD; who has it and who waits, for session status and oracle chain status (ADR-046 D18)" --> CHEAVYTURN
+       CLI -- "the turn of heavy runs, handed to PIPELINE and SWEEPD; who has it and who waits (ADR-046 D18)" --> CHEAVYTURN
        CLI -- "heavy_turn_folder: where the turn is kept (ADR-046 D18)" --> CHOME
        CLI -- "pipeline run: program_lines, every program sweep.no_full_run is asked about (ADR-046 D18)" --> CSHELL
        CLI -- "common_files with the host's own files, injected into QUEUED (ADR-046 D3)" --> CCOMMON
@@ -184,7 +167,7 @@ What the command line calls, each arrow with what it carries:
        CLI --> OTLS
        CLI -- close-host and the handoff closer --> OCLOSE
        CLI -- "session next: successor, the hand-over's choice and limits (ADR-038 inc 1)" --> OCHAIN
-       CLI -- "session next: settled_inputs, the queue as its own start leaves it, no lock and no write (ADR-038 D15); session_start, session_launched, session_bound, session_failed under locks/chain.lock (ADR-038 inc 1)" --> OCHAINSTEP
+       CLI -- "session next: the queue as its own start leaves it, read alone (ADR-038 D15); each step of the start under locks/chain.lock (ADR-038 inc 1)" --> OCHAINSTEP
        CLI -- "session next: typist, one line into the finished window (ADR-038 inc 1)" --> OTALK
        CLI -- "session next: add_continuation, begin, mark; queue prune --triage (ADR-038 inc 1)" --> QUEUED
        CLI -. injects the record reader, ps, SIGTERM and the Terminal tab closer from .-> CCLAUNCH
@@ -207,13 +190,9 @@ What the command line calls, each arrow with what it carries:
        CLI -. "injects TmuxSessions as ReapWindows, cli/host_close's ReapEnder as WindowEnder and AuditLog.record (ADR-042 inc 6)" .-> OREAPER
        CLI -- "_oracle_reaper: TmuxSessions (ADR-042 inc 6)" --> CCTMUX
        CLI -- "fans the notifier out to the Mac and push" --> OPUSH
-       CLI -- "the book the notifier, the page and revoke are given; doctor's row (BUG_237)" --> CALERTS
-       CALERTS -- "PushBook, each ending audited; how the devices stand" --> OPUSH
-       CALERTS -- "who is paired" --> ODEV
-       CALERTS -- "AuditLog: alerts-ended" --> OWACT
        CLI -. "injects the POST (urllib_post) into" .-> OPUSH
        CLI -- "oracle chain status, pause, resume, start; watch --no-chain" --> OCHAINSTEP
-       CLI -. "injects ChainHands: start-session's launch, domains/queue's begin, mark, fail; start and resume carry the entry's id, whose model the CLI resolves (ADR-037 D26)" .-> OCHAINSTEP
+       CLI -. "injects ChainHands: start-session's launch, domains/queue's begin, mark, fail; start and resume carry the entry's id, whose model and effort the CLI resolves (ADR-037 D26)" .-> OCHAINSTEP
        CLI -- "chain hands: begin, mark, fail, requeue, mirror, reproduced (inc 5); launch_model (ADR-037 D26)" --> QUEUED
        CLI -- "queue link, queue mirror (inc 5)" --> QUEUED
        CLI -- "queue parts, add --parts, --unknown: declare and the refusal injected into the plug-in (ADR-046 D2)" --> CQUEUEPLUG
@@ -221,7 +200,7 @@ What the command line calls, each arrow with what it carries:
        CLI -- "queue render; session merge's re-render of the plan page (ADR-032 inc 6)" --> QUEUED
        CLI -- "hook statusline: reading_from_statusline, statusline_text; hooks statusline: install_statusline" --> CCUSAGE
        CLI -- "hook statusline: record_usage; the read_usage seam; weekly_max" --> OUSAGE
-       CLI -. "injects the plan_usage reader, the Terminal typer (nudge: the waiting and health lines), close-host's close, the crash resume (claude --resume) and the fresh look before it (scan_all, assess) into ChainHands" .-> OCHAINSTEP
+       CLI -. "injects the usage reader, the Terminal typer (the waiting and health lines), close-host's close, the crash resume and the fresh look before it into ChainHands" .-> OCHAINSTEP
        CLI -- "oracle chain greenlight, yield (stall and ruling-21 verbs withdrawn, ADR-038 inc 2)" --> OCHAINSTEP
        CLI -. "injects TerminalTyper from" .-> CCLAUNCH
        CLI -. "injects ChainReader: the plan_usage reader and chain.weekly_usage_max" .-> OWACT
@@ -254,9 +233,9 @@ What the command line calls, each arrow with what it carries:
        CLI -- "doctor's commands.build and commands.lint rows: arming (ADR-041 inc 1, 2)" --> CBUILDS
        CLI -- "doctor and oracle status: probe an interpreter, check it against invariant's declared requirements (ADR-007 D20)" --> CPYDEPS
        CLI -- "store init, link, status; docs adopt's settings: write_repo_settings, write_store_settings; store clone: register_repos" --> CSTORES
-       CLI -- "session start, resume, docs lock, store pull: pull, settings; store clone: clone_name, declared; store push and session merge's push after landing: push, with the store host's attribution trailers, settings_of" --> CSYNC
-       CLI -- "store clone: clone, a WRITE; doctor's data store row (ADR-035 D5): changed_under, remotes; repository_env: the git session rebase, merge and push spawn (BUG_174)" --> GIT
-       CLI -- "store hook: scan_staged, scan_message, pre_push, relaxation, with the store host's attribution trailers (ADR-024 D5); install_hooks at store init, link, clone, push and session start; doctor's store privacy row: hooks_state, relaxation; doctor's data store row: hooks_state" --> CSCAN
+       CLI -- "the store pulled at a session's start, cloned, and pushed after a landing, with the store host's attribution trailers" --> CSYNC
+       CLI -- "a store cloned; doctor's data store row (ADR-035 D5); the environment of the git a session spawns (BUG_174)" --> GIT
+       CLI -- "store hook: what is staged, said and pushed is scanned, with the store host's attribution trailers (ADR-024 D5); the hooks laid down, and doctor's two rows on them" --> CSCAN
        CLI -- "AgentSource, for agents show and its section list" --> CAGENTS
        CREPLAY -- drives in-process --> CLI
        CREPLAY --> CONF
@@ -286,14 +265,14 @@ What the command line calls, each arrow with what it carries:
        CONBOARD -- "exists_at: does the base carry the manifest" --> GIT
        CLI -- "store migrate: refuse_records, to_store, to_repo; session merge and resume: carrying (ADR-035 inc 4), finish" --> CMIGRATE
        CLI -- "read_marker: session merge and resume run in a main checkout mid-move (inc 7b)" --> CSTOREMIG
-       CMIGRATE -- "plan_to_store, write_store, transfer, commit_store, remove_from_repo; plan_to_repo, lay_repo_leg, commit_repo_leg, remove_from_store (inc 7b); read_marker, write_marker, carry_queue (ADR-035 inc 4)" --> CSTOREMIG
+       CMIGRATE -- "each step of a move to the store and back (inc 7b), its marker, the queue carried (ADR-035 inc 4)" --> CSTOREMIG
        CMIGRATE -- "LOCK, queue_path: the carry holds locks/queue.lock (ADR-035 inc 4)" --> CQUEUE
        CMIGRATE -- "link_repo: the user level's link, at once; unlink_repo after a move back lands (inc 7b)" --> CSTORES
-       CMIGRATE -- "start parked, isolate, record_migrate, docs_write, record_store_landed, finish_migrate" --> SESSION
+       CMIGRATE -- "a session parked and isolated for the move, and its record" --> SESSION
        CMIGRATE -- "start the chore pipeline" --> PIPELINE
-       CMIGRATE -- "committed_wiring, remove_committed; after the merge, install_hooks and install_assets as local; local_wiring, commit_local, and after the merge retire_local (inc 7b)" --> CC
+       CMIGRATE -- "the host's wiring, taken out of the commit and laid down as local, and back (inc 7b)" --> CC
        CMIGRATE -- "HOMES, conf_excludes: a content folder, a conf.py reading the docs project (ADR-020 D8)" --> SPHINX
-       CLI -- "init's configuration report: catalogue, core_report, render_report; the home: HOMES, home_question, home_of (ADR-020 D4)" --> CQUEST
+       CLI -- "init's configuration report, and the question where it lives (ADR-020 D4)" --> CQUEST
        CLI -- "init's questionnaire: Draft, plan, route; command_problems for doctor" --> CQUEST
        CLI -- "interactive init: the level, the core sections, the user level's writes" --> CCONFIG
        CLI -- "_questionnaire_prompter: a terminal, or nobody" --> CPROMPTS
@@ -302,6 +281,59 @@ What the command line calls, each arrow with what it carries:
        CCONFIG -- "write_user_defaults" --> CHOME
        CLI -- "step run, step list; session.before_handoff" --> STEPSD
        CLI -- "rules_for, open_debts, debts_line" --> CSTEPS
+       CLI -- "rules loosen, rules carry-over, rules list, doctor's rulings row" --> CRULINGS
+
+What it puts together for the oracle's app, and the command groups that came with it. A name that stands in both
+drawings is one module:
+
+.. mermaid::
+
+   graph TD
+       subgraph cli["cli/ — for the app"]
+           CLI[invariant CLI]
+           CMODELS["model_choices: a waiting task's models and efforts (ADR-045 I18)"]
+           CASK["commands/ask: invariant ask (ADR-045 I8)"]
+           CCFG["commands/config: config set, config show (ADR-045 I17)"]
+           CQVERBS["commands/queue: unwait, retry, remove, model (ADR-045 I7, I18)"]
+           CDESK["question_desk, dialog_desk: a question's steps, its dialog (ADR-045 I8)"]
+           CALERTS["alerts_wiring: the devices' alerts put together (BUG_237)"]
+           CSETWIRE["setting_wiring, setting_facts, setting_allowing (ADR-045 I17)"]
+           CSIGNWIRE["signoff_wiring, signer_removal (ADR-045 I13)"]
+           CTASKWIRE["task_wiring (ADR-045 I14)"]
+           CSPEECH["speech_install: oracle speech (ADR-045 I11)"]
+           CSIGNEDE["signed_entries: CliEntryModels, an entry's model and effort signed (ADR-037 D23, D28)"]
+           CGUIDEPLUG["commands/guidelines: except, loosen, tighten, retire, amend, add (ADR-045 I19)"]
+           CRULINGC["ruling_commit: a ruling written as one commit (ADR-045 I19)"]
+           CRULEWIRE["rule_wiring: a project's house rules for the app (ADR-045 I19)"]
+           CDEVWIRE["device_wiring: the trusted devices for the app (ADR-045 I19)"]
+           CDEVPAIR["device_pairing: oracle web pair, --to (ADR-045 I19)"]
+       end
+       CC["host: claude_code"]
+       CCBREW["host: homebrew"]
+       CHOME["core: home"]
+       CQUEUE["core: queue"]
+       CSET["core: settings and its parts"]
+       CQSTORE["core: questionstore"]
+       CCWHISPER["host: whisper_cpp"]
+       QUESTD["domains: questions"]
+       SETDS["domains: settings, settingplaces, settingread, settingsigned, macsettings"]
+       OAPP["oracle: the app's features, appfiles, reads, documents/builds"]
+       OSET["oracle: settings with its parts, signoffs, signedruns, tasks"]
+       OQSTEP["oracle: questionstep, typed"]
+       OHIST["oracle: history"]
+       GDOM["domains: guidelines"]
+       ODEV["oracle: devices"]
+       OPHONE["oracle: phonerules"]
+       OPUSH["oracle: push"]
+       OWACT["oracle: webactions"]
+       RULES["core: rules"]
+       SIGNDOM["domains: signing"]
+       CGUIDE["core: guidelines"]
+       CHECKWD["domains: checkoutwrite"]
+       CLI -- "the book the notifier, the page and revoke are given; doctor's row (BUG_237)" --> CALERTS
+       CALERTS -- "PushBook, each ending audited; how the devices stand" --> OPUSH
+       CALERTS -- "who is paired" --> ODEV
+       CALERTS -- "AuditLog: alerts-ended" --> OWACT
        CLI -- "_ORACLE_FEATURES: each feature's Contribution; the built files; the builds' thread (ADR-045 I4, I5)" --> OAPP
        CLI -- "the watcher's step for the questions, its lines noted first (ADR-045 I8)" --> OQSTEP
        CLI -. "injects History.note into the chain step (ADR-045 I5)" .-> OHIST
@@ -311,6 +343,14 @@ What the command line calls, each arrow with what it carries:
        CLI -. "hands its ports to" .-> CQVERBS
        CLI --> CDESK
        CLI --> CSETWIRE
+       CLI --> CMODELS
+       CSIGNWIRE -- "what a level is called" --> CMODELS
+       CMODELS -- "the models, their words" --> CSETWIRE
+       CMODELS -- "which is bigger" --> CSET
+       CMODELS -- "the model line, the levels" --> CSIGNEDE
+       CMODELS -- "the entry as it is" --> CQUEUE
+       CMODELS -. "fills EntryDesk" .-> OSET
+       CALERTS -. "fills AlertDesk" .-> OSET
        CLI --> CSPEECH
        CDESK -- "Questions, with the scan, the settings, the witnesses" --> QUESTD
        CDESK --> CQSTORE
@@ -324,7 +364,24 @@ What the command line calls, each arrow with what it carries:
        CSIGNWIRE --> CHOME
        CSETWIRE -- "the model ladder, forbidden models, effort levels" --> CC
        CSPEECH -- "whisper-cpp on Apple's chips, handed in" --> CCBREW
-       CLI -- "rules loosen, rules carry-over, rules list, doctor's rulings row" --> CRULINGS
+       CLI -. "hands its ports to" .-> CGUIDEPLUG
+       CGUIDEPLUG -. "handed in: each ruling planned, written" .-> GDOM
+       CLI -- "hands on: the lines, why not now, the commit" --> CRULINGC
+       CRULINGC -- "the pages of the rules as they would be" --> RULES
+       CRULINGC -- "can the checkout be written, one commit" --> CHECKWD
+       CLI --> CRULEWIRE
+       CLI --> CDEVWIRE
+       CLI --> CDEVPAIR
+       CRULEWIRE -- "the ruleset, why a ruling is refused" --> CGUIDE
+       CRULEWIRE -- "the ruleset loaded, the lines that break a rule" --> RULES
+       CRULEWIRE -- "the plans the commands make" --> GDOM
+       CRULEWIRE -- "the lines, whether it can be written now" --> CRULINGC
+       CRULEWIRE -. "fills RuleDesk" .-> OSET
+       CDEVWIRE -- "who is trusted, how a code stands" --> ODEV
+       CDEVWIRE -- "the permissions given from one" --> OPHONE
+       CDEVWIRE -. "fills DeviceDesk" .-> OSET
+       CDEVPAIR -- "the code, once it is signed" --> ODEV
+       CDEVPAIR -- "the request, the signature" --> SIGNDOM
 
 ``cli/``
 --------

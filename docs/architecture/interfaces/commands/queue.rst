@@ -3,7 +3,7 @@ invariant queue
 
 ::
 
-   invariant queue add REF [--brief "<line>"] [--at N] [--priority high|medium|low] [--tier N] [--propose] [--serves ITEM] [--increment REF] [--parts PART]... [--unknown --why "<line>"] [--waits-on REF]... [--retry-of Q<n>] [--model MODEL] [--by NAME] [--project <name|key|root>] [--id <id>] [--json]
+   invariant queue add [REF] [--brief "<line>" | --brief-file F] [--at N | --next | --after Q<n>] [--priority high|medium|low] [--tier N] [--propose] [--serves ITEM] [--increment REF] [--parts PART]... [--unknown --why "<line>"] [--waits-on REF]... [--retry-of Q<n>] [--methodology LANE] [--model MODEL] [--effort LEVEL] [--sign] [--by NAME] [--project <name|key|root>] [--id <id>] [--json]
        Put work on the project's queue: a session's entry by rank, a user's
        at the end, or either at position N (counting from 1). REF is a work item id, which must name an item in no terminal
        state of its machine, or any other one-line label (at most 200
@@ -40,7 +40,8 @@ invariant queue
        the first entry of the work (Q<n>'s own retry_of, else Q<n>), as the
        chain's retry stores it, so a triage brief and a wait find it; with no
        --brief it takes Q<n>'s brief, with no --waits-on its waits, and its
-       mode; with no --model, its model (never its signature).
+       mode; with no --model, its model (never its signature), and with no
+       --effort its effort.
        --model names the model the entry's window runs on, one word of the
        host's own text (ADR-037 rulings 16 to 19, DEC_ADR_037_D22,
        DEC_ADR_037_D23); with none the window takes host.window_model as
@@ -71,17 +72,26 @@ invariant queue
        answers so again at once until the request expires (24 h). Adding
        the entry with no --model, on the default model, is the queuing
        session's own next step. A model below the line needs nothing.
+       --effort names how long the agent thinks before it acts, one of the
+       host's own levels (DEC_ADR_045_I18B); with none the window takes
+       host.window_effort. One the host does not know is refused (exit 2),
+       naming its levels; a host with no adapter has none, so every effort is
+       refused there. No effort asks for a signature by itself.
+       --sign has the model and the effort signed though the model line
+       would not ask, with the same exits; with neither named it is refused
+       (exit 2). What is signed is then what the launch holds the entry to.
        A session's entry with no --at is placed by rank (ADR-031 ruling 9,
        DEC_ADR_031_D10, DEC_ADR_031_I3): before the first queued ranked entry
        (added_by `backlog`, or placed by rank) that ranks after it by
        core/queue.rank_key, else at the end; hand-queued, the oracle's and
        started, done or failed entries are never moved or ranked against. A
-       work item ranks by its tier, priority and id in the main checkout's
+       work item ranks by its priority, tier and id (a bug after the ideas of
+       its priority, DEC_ADR_045_I24B) in the main checkout's
        backlog (or the store); one the main checkout does not hold yet ranks
        by --tier and --priority, else last. A free label from a session must
        name --priority (refused, exit 2, without it, --at or not) and ranks as
        an item of that priority, its tier --tier, else its --serves item's,
-       else none (after every tiered item); a label ties with nothing and
+       else none (after the tiered items of its priority); a label ties with nothing and
        goes behind the entries of its own tier and priority. The entry
        keeps `rank: {tier, priority}` and `placed: rank`, and the mirror
        places later items around it. --at from a session places exactly
@@ -94,6 +104,45 @@ invariant queue
        --parts and --unknown --why say what the work changes: see `queue
        parts` below, which says it later.
 
+A task in the user's own words, and its own route (:need:`DEC_ADR_045_I26C`)::
+
+       --brief-file F (- is stdin) is the user's own words, at most 2000
+       characters, line breaks kept, vetted as a brief is. The entry is marked
+       `words`, and the first prompt is the project's oracle.chain.prompt with
+       the words after it (Functions, "A task is added"). REF may be left out:
+       it is then their first sentence, cut to 80 characters, with a number
+       where an open entry has it, or "A task of your own" where that names a
+       file, a command or an id. The very same words as an open entry's are
+       refused (exit 2). --brief beside it is refused (exit 2), and so is no
+       REF without it.
+       --next puts the entry before the first queued one; --after Q<n> right
+       behind that entry, which it then waits on, as --waits-on would have
+       it: one that is done or failed or not on the queue is refused (exit 2).
+       Both are found under the queue's lock. Two of --at, --next and --after
+       are refused (exit 2).
+       --methodology is the route the entry's pipeline runs on, one the
+       project can load (else exit 2); with none it is methodology.pipeline.
+       One with fewer checkpoints than that is written only with the user's
+       yes, asked before anything is written: with --sign the passkey, in the
+       one signature that covers the words, the place, the route, the model and
+       the effort; else at a terminal a [y/N] with the warning of "Usual
+       route", kept as confirmed: {"by": NAME}, --by or the login's name. With
+       nobody at a terminal and no --sign it is refused (exit 1): "this route
+       has 2 checkpoints fewer than the project's own, so it needs the user's
+       yes: --sign". Where the model is signed anyway, that signature is for
+       the route as well. A retry has the failed entry's
+       route and, with the same words, its yes: other words are asked about anew.
+       With --sign, a route alone is enough to sign. The signed plan has the
+       `warning` of a route with fewer checkpoints where it has one, for add,
+       retry, model and a continuation alike. Another model or effort
+       for an entry whose route is signed asks for the signature again, a
+       smaller one too, since one signature covers them all; a typed yes
+       stays. Words with a NUL character are refused (exit 2). What the
+       entry waits on is checked before the user is asked, and under the
+       lock again.
+       JSON gains "written": true; refused, {"written": false, "refused",
+       "request", "signed"} as for a model.
+
 Read and change the queue
 -------------------------
 
@@ -102,13 +151,15 @@ Read and change the queue
    invariant queue list [--project <name|key|root>] [--json]
        The queue, in order: position, id, state, ref, who added it, and the
        brief; a proposed entry is marked [proposed], and one serving an item
-       (serves ITEM), one a session placed by rank (by rank), one that
+       (serves ITEM), one a session placed by rank (by rank), one the user
+       moved up (by hand), one that
        waits (waits on Q215, IDEA_081: every id stored), a retry (retry of
        Q<n>) and a triage (triage of Q<n>). JSON:
        {"path", "next", "entries": [{"id", "ref", "added_by", "state",
        "brief", "session", "reason", "mode", "triage_of", "retry_of",
        "serves", "blind", "rank", "placed", "increment", "waits_on",
-       "resumes", "model", "signed"}]}, an unset key
+       "resumes", "model", "effort", "methodology", "words", "confirmed",
+       "signed"}]}, an unset key
        left out; an entry naming an increment shows (increment REF), and a
        session's continuation (resumes <session>) (ADR-038 increment 1); an
        entry in a loop of waits standing on the queue is marked [in a loop],
@@ -116,8 +167,8 @@ Read and change the queue
        carried by Q3 → Q1; drop Q1's wait on Q2: invariant queue wait-on Q1
        --clear" line per loop; JSON adds "loops": [{"entries", "loop",
        "drop", "command"}] (ADR-027 ruling 25, DEC_ADR_027_D81); still exit 0; an
-       entry naming a model (model MODEL), with ", signed by NAME" when it
-       carries a signature (ADR-037 increment 7); an entry that said what it
+       entry naming a model (model MODEL) or an effort (effort LEVEL), with
+       ", signed by NAME" when it carries a signature; an entry that said what it
        changes (parts src/app/, thing:simulator), or (parts not known: WHY),
        and with which entries it was joined (with Q7 Parts). While a batch is
        on, a queued entry of it has a line below it saying why it does not
@@ -131,12 +182,13 @@ Read and change the queue
        "next", "entries"}.
    invariant queue retry Q<n> [--by NAME] [--if-unchanged DIGEST] [--json]
        Queue failed entry Q<n>'s work once more (ADR-045 I7), with its ref,
-       first prompt, model, item, increment, continued session and the entries
+       first prompt, model, effort, item, increment, continued session and the entries
        joined into it. It stands
        where the first entry that waits on the failed one stands, else first,
        and what waited on the failed one waits on it. Refused (exit 2) while
        another entry has the work, or its item is closed. A model that needs
-       the user's signature is signed again (--by names the signer). JSON:
+       the user's signature is signed again (--by names the signer), its plan
+       naming the entries joined into it; an effort is not asked about again. JSON:
        {"entry", "path", "next", "entries"}.
 
        --if-unchanged, on these two, `remove` and `done`, names the queue as
@@ -162,8 +214,8 @@ Read and change the queue
        Built (ADR-043 increment 5, ruling 6, DEC_ADR_043_D9,
        DEC_ADR_043_I5). Turn queued entry ID, of the propose mode (add
        --propose), into an ordinary entry where it stands: its mode is
-       cleared, and its position, brief, waits, serves, model and the model's
-       signature are kept. The chain then runs it in its turn. Refused (exit
+       cleared, and its position, brief, waits, serves, model, effort and
+       their signature are kept. The chain then runs it in its turn. Refused (exit
        2), writing nothing: an entry the queue does not hold, one that is not
        queued, one of no propose mode ("ID is not a proposal"), and with
        --if-queued-at N one no longer queued at position N, checked under the
@@ -193,7 +245,9 @@ Read and change the queue
    invariant queue move ID --to N [--if-queued-at P] [--json]
        Put entry ID at position N, counting from 1. --if-queued-at P refuses
        (exit 2), writing nothing, unless the entry is still queued at
-       position P. JSON: {"path", "next", "entries"}.
+       position P. An entry that goes up is marked `placed: hand`, and no
+       new item is put before it; one that goes down loses the mark
+       (DEC_ADR_045_I24B). JSON: {"path", "next", "entries"}.
    invariant queue increment ID (REF | --clear) [--json]
        Built (ADR-031 increment 7, DEC_ADR_031_D20). Say which decision
        record's increment entry ID carries, as <record id>#<increment> (for
@@ -201,18 +255,37 @@ Read and change the queue
        reference of another shape, is refused (exit 2). An entry that carries
        several names the run, DEC_ADR_045#2-3 (DEC_ADR_031_D22).
        `docs.increments_carried` reads it. JSON: {"entry"}.
-   invariant queue model ID (MODEL | --clear) [--by NAME] [--json]
-       Built (ADR-037 increment 7, ruling 20, DEC_ADR_037_D24). Switch
-       queued entry ID to MODEL, or --clear it to the default window model;
-       naming both, or neither, an entry that is not queued, or a model
-       --model refuses, is refused (exit 2) with nothing written. At or
-       above the model line the switch is signed exactly as queue add
-       --model is (the command "queue model", "Run ID on MODEL?", the
-       payload {entry, ref, brief, model}), with the same exits, a decline
-       on the oracle page included; signed, the entry's model and signed are
-       replaced. Below the line, or --clear, it
-       is written at once and any signature the entry carried is dropped.
-       JSON: {"entry"}.
+   invariant queue model ID [MODEL | --clear] [--effort LEVEL | --clear-effort] [--by NAME] [--sign] [--if-unchanged DIGEST] [--project <name|key|root>] [--json]
+       Change what queued entry ID runs on (DEC_ADR_037_D24,
+       DEC_ADR_045_I18B): its model to MODEL, or with --clear to the
+       project's own; its effort to LEVEL, or with --clear-effort to the
+       project's own. What is not named stays as it is.
+       It is signed exactly as queue add --model is (the command "queue
+       model") where the model the entry would have is at or above the
+       model line, and with --sign also below it. The payload names what
+       holds then: {entry, ref, brief, model}, "effort" where there is one,
+       and "joined" where other entries were joined into it, whose references
+       the shown lines name too. Signed, the entry's model, effort and
+       signed are replaced; where nothing is asked it is written at once and
+       any signature the entry carried is dropped. Once the signature is
+       there and before it is spent, the entry's reference, brief, model,
+       effort and joined entries must be what was signed, and it must still be
+       queued; the rest of the queue may have changed. An entry that is not is
+       refused with exit 1: "refused" says why, "request" names the request, and
+       the signature stays unspent. One that changes between that look and the
+       write is refused under the queue's lock, exit 2.
+       Refused (exit 2), writing nothing: nothing named; a model with
+       --clear, or an effort with --clear-effort; a model --model refuses or
+       an effort --effort does; an entry that is not queued; a queue other
+       than the one --if-unchanged names; --sign where neither a model nor an
+       effort is left to sign, --clear on an entry with nothing of its own
+       among them; a change that changes nothing. That is judged by what would
+       run: a value named again is a change where its signature does not hold
+       any more, or where --sign asks for one it does not have.
+       Not signed yet, declined, or no signer: exit 1, as queue add has it.
+       A run of the oracle's own page (INVARIANT_SETTING_RUN) gives its
+       request its number, and nobody is notified of it.
+       JSON: {"entry", "written": true}.
    invariant queue parts ID (PART... | --unknown --why "<line>" | --clear) [--json]
        Built (ADR-046 increment 3, DEC_ADR_046_D2). Say what the work of
        queued entry ID changes, so that a later batch can tell which entries
@@ -249,7 +322,7 @@ Read and change the queue
        waits for one of them waits for the one session. Each keeps its own
        acceptance. Refused (exit 2), writing nothing: fewer than two
        entries, one that is not queued, a proposal, a continuation, one
-       with a model of its own, a bug not proven yet, and waits that would
+       with a model or an effort of its own, a bug not proven yet, and waits that would
        close a loop. Not confirmed: exit 1. JSON: {"offers": [{"entries",
        "refs", "shared"}]}, or {"entry", "joined", "written", "signed"}.
    invariant queue wait-on ID (REF... | --clear) [--json]
@@ -274,7 +347,8 @@ Read and change the queue
        on its own once a minute while a project is idle (ADR-027 ruling 18,
        DEC_ADR_027_D44 to D47): every open item in a mirrored state goes on
        the queue once, added_by `backlog`, by backlog rank among the mirrored
-       entries and those a session placed by rank (ADR-031 D10); a queued
+       entries and those a session placed by rank (ADR-031 D10), behind the
+       last one the user moved up (DEC_ADR_045_I24B); a queued
        mirrored entry leaves when its item closes or
        another live entry serves it, unless a queued entry waits on it by
        its id (DEC_ADR_027_D67). It reads the main checkout's backlog.
@@ -388,8 +462,11 @@ the repository's ``paths.queue``.
    (:need:`DEC_ADR_046_I3`) an entry says what its work changes, ``add --parts`` and
    ``parts``. Since increment 8 (:need:`DEC_ADR_046_I8`) ``join`` makes several entries one
    session, and ``list`` says why an entry of a batch does not run yet.
-   Since ADR-045 increment 7
+   Since ADR-045 increment 18
+   (:need:`DEC_ADR_045_I18B`) an entry names its effort too, and ``model`` changes both; it is
+   the plug-in's as well. Since increment 7
    (:need:`DEC_ADR_045_I7`) ``unwait`` drops one wait or all, ``retry`` queues a
    failed entry's work again, ``remove`` takes several at once, and all three
    with ``done`` take ``--if-unchanged``; ``unwait``, ``retry`` and ``remove`` are
-   the ``queue`` plug-in's (``cli/commands/queue``).
+   the ``queue`` plug-in's (``cli/commands/queue``). Since increment 26 (:need:`DEC_ADR_045_I26C`)
+   ``add`` takes the user's own words from a file, a place in words, and a route the entry is held to.

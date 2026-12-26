@@ -30,7 +30,8 @@
      (:need:`DEC_ADR_044_I4`).
    - ``route(id)``, a way by its id, and ``Deed``, what a ruling does in words, from its
      signed plan: a way's, or its own for a rule switched off, for what a path covers beside one
-     file, the layer map (``taken_by``); ``at_a_terminal``, the line that does the same there.
+     file, the layer map (``taken_by``), a rule that holds again (:need:`DEC_ADR_045_I19B`), which is no way past a
+     block and so none of ``ROUTES``; ``at_a_terminal``, the line that does the same there.
    - The spelling of each way's command, for a text elsewhere that has to name one, and
      ``for_task``, a line with the task it acts on. A path that begins with a stroke stands after
      ``--``, and every option before it.

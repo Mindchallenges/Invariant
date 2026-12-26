@@ -4,6 +4,7 @@
 .. comp:: ``oracle/talk``
    :id: COMP_ORACLE_TALK
    :part_of: SUB_ORACLE
+   :uses: COMP_ORACLE_SCAN, COMP_ORACLE_ATTENTION, COMP_ORACLE_INDEX, COMP_CORE_STORE, COMP_CORE_ERRORS
 
    **Owns:** The host-neutral half of the page talking to running sessions
    (:need:`DEC_ADR_029_D4`). Increment 1: the ``SessionTalk`` protocol with

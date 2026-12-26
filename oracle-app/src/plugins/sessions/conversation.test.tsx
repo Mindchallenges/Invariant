@@ -31,7 +31,7 @@ async function show(more: Partial<Conversation> = {}, { width = PHONE, sends = [
   at.mac["/conversation"] = () => answered(conversation(sends, { turns: FIRST, ...more }));
   set(at);
   const base = aHost();
-  const host = { ...base, installed: { screens: ["", "task", "conversation", "question", "signoff", "project"], documentBlocks: [] }, reader: at.reader, sender: at.sender };
+  const host = { ...base, installed: { screens: ["", "task", "conversation", "question", "signoff", "project"], documentBlocks: [], projectSheets: [] }, reader: at.reader, sender: at.sender };
   const shown = await showScreen(sessions, "conversation", { host, query });
   const next = async (then: Partial<Conversation>, now: readonly Sent[] = sends) => {
     at.mac["/conversation"] = () => answered(conversation(now, { turns: [], joins: "t3", ...then }));
@@ -743,7 +743,7 @@ describe("from the task's screen", () => {
     const at = aMac(HELD_UP);
     const worded = "About “Open/closed”: I choose “Fix the cause”.";
     at.mac["/conversation/send"] = () => answered(posted(HELD, worded));
-    const host = { ...aHost(), installed: { screens: ["", "task", "conversation"], documentBlocks: [] }, reader: at.reader, sender: at.sender };
+    const host = { ...aHost(), installed: { screens: ["", "task", "conversation"], documentBlocks: [], projectSheets: [] }, reader: at.reader, sender: at.sender };
     const { unmount } = await showScreen(sessions, "task", { host, query: { key: KEY } });
     const row = screen.getByText(FIX.title).closest("details")!;
     await act(async () => void (row.open = true));

@@ -14,10 +14,12 @@ interface LineProps {
   readonly line: string;
   /** What its button says, where "Copy" is too little. */
   readonly button?: string;
+  /** Copying it is what the screen or the sheet is for. */
+  readonly main?: boolean;
 }
 
-/** A line to run at the Mac, and a button that copies it. */
-export function Line({ name, line, button = WORDS.line.copy }: LineProps) {
+/** A line to run at the Mac or to open elsewhere, and a button that copies it. */
+export function Line({ name, line, button = WORDS.line.copy, main = false }: LineProps) {
   const code = useRef<HTMLElement>(null);
   const [came, setCame] = useState<"copied" | "marked" | null>(null);
   const take = async () => {
@@ -32,7 +34,7 @@ export function Line({ name, line, button = WORDS.line.copy }: LineProps) {
         <Exact>{line}</Exact>
       </code>
       <div className={styles.foot}>
-        <Button onClick={() => void take()}>
+        <Button main={main} onClick={() => void take()}>
           {button}
           {name !== undefined && <Heard>: {name}</Heard>}
         </Button>

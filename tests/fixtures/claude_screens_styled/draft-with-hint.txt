@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /work
+
+
+❯ LAB step 1
+
+⏺ run the tests
+
+✻ Cooked for 0s · done 2:24 PM
+
+❯ LAB step 2
+
+⏺ I changed the file. Shall I run the tests next?
+
+✻ Brewed for 0s · done 2:25 PM
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+    default   Use the default model (currently Opus 5.6) · $4/$20 per Mtok
+    opus      Opus 5.6 · For complex work and everyday tasks · $4/$20 per Mtok
+    fable     Fable 5.2 · For your toughest challenges · $8/$40 per Mtok
+    sonnet    Sonnet 5.6 · Most efficient for simpler tasks · $2/$10 per Mtok
+────────────────────────────────────────────────────────────────────────────── LAB-NAMED ─
+❯ /model  [model]
+──────────────────────────────────────────────────────────────────────────────────────────
+  ⏵⏵ auto mode on (shift+tab to cycle)

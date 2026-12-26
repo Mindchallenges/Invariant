@@ -1,0 +1,132 @@
+/* The user's notes and the tasks behind a page, at the headings and beside the text (boards 11 and 12). */
+
+/* As wide as the chapters at the other side, and like them it scrolls by itself. */
+.column {
+  align-content: start;
+  display: grid;
+  flex: 0 1 calc(var(--page-width) / 2.6);
+  gap: calc(var(--gap-wide) * 2);
+  grid-template-columns: minmax(0, 1fr);
+  max-height: 100dvh;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Room for the outline of what has the keyboard. */
+  padding: var(--gap-tight);
+  position: sticky;
+  top: 0;
+}
+
+/* A heading, what can be done at it to its right, or under it where that is too long. */
+.titled {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--gap-wide);
+  justify-content: space-between;
+}
+
+.heading {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+/* None of it is part of a text that is marked. */
+.pins {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--gap-wide);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.told {
+  align-items: baseline;
+  background: var(--color-panel);
+  border-radius: var(--radius-card);
+  display: flex;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 0 var(--gap-wide);
+  justify-content: space-between;
+  margin-bottom: var(--gap-tight);
+  outline: none;
+  padding: var(--gap-tight) var(--gap-wide);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  list-style: none;
+}
+
+.row {
+  border-top: thin solid var(--color-rule);
+}
+
+.row:focus {
+  outline: none;
+}
+
+.inside {
+  display: grid;
+  font-size: var(--type-row-least);
+  gap: calc(var(--gap-tight) / 2);
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  line-height: 1.45;
+  outline: none;
+  overflow-wrap: anywhere;
+  padding: var(--gap) 0 var(--gap-tight);
+}
+
+.title {
+  font-weight: var(--weight-700);
+}
+
+.words {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.says {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+  line-height: 1.45;
+}
+
+.warn {
+  color: var(--color-warn);
+}
+
+.bad {
+  color: var(--color-bad);
+}
+
+.says:empty,
+.status:empty {
+  display: none;
+}
+
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--gap-wide);
+}
+
+/* The sentence a note is about, as the document has it. */
+.quote {
+  border-inline-start: medium solid var(--color-rule);
+  margin: 0;
+  overflow-wrap: anywhere;
+  padding-inline-start: var(--gap-wide);
+}
+
+.foot {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  outline: none;
+}

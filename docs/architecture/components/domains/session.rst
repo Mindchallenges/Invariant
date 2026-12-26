@@ -81,7 +81,8 @@
    ``needs-user``), an event like a handoff, on the record's ``reports`` and
    as a standstill row, in any state; and ``vet_line``, the one check a
    handoff note, a report note and a queue entry's ``ref`` and ``brief`` go
-   through.
+   through. ``vet_text`` is the same check for words that may have several lines,
+   the user's own for a task (:need:`DEC_ADR_045_I26C`).
    ADR-031 increment 1 (:need:`DEC_ADR_031_D2`, :need:`DEC_ADR_031_I1`):
    the final landing, written by ``teardown`` from the CLI's ``LandingStamp``
    in the save that moves a session with no deliverable open to

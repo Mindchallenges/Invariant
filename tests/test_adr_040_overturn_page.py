@@ -82,6 +82,11 @@ class TestTheKey:
         assert ra.parse_key(key) == ("K", "s1", "solid.open-closed")
         assert ra.job_row(key) == "K|review:s1"
 
+    def test_a_job_says_whose_landing_it_is_of(self):
+        ra = _ra()
+        assert ra.job_project(ra.job_row(KEY)) == "K"
+        assert ra.job_project("K|session:s1") is None and ra.job_project("review:s1") is None
+
     @pytest.mark.parametrize("key", [
         "K|chain:pause", "K|review:overturn:s1", "K|review:other:s1:r", "review:overturn:s:r",
         "K|review:overturn::r", "K|review:overturn:s1:",
@@ -94,6 +99,12 @@ class TestTheOffers:
     def test_the_latest_pass_or_na_of_each_rule(self):
         assert _ra().offers("K", "s1", VIEWS) == [
             KEY, None, None, "K|review:overturn:s1:solid.liskov-substitution", None]
+
+    @pytest.mark.parametrize("followed, offered", [(False, True), (True, False), (None, False)])
+    def test_not_one_whose_follow_up_is_open_or_may_be(self, followed, offered):
+        """The command refuses a second one (ADR-045 I26B)."""
+        found = [{**v, "followed": followed} for v in VIEWS]
+        assert (_ra().offers("K", "s1", found)[0] == KEY) is offered
 
 
 class TestTheStep:
@@ -126,9 +137,29 @@ class TestTheStep:
     def test_a_note_it_cannot_take(self, note, why):
         assert why in _ra().derive(FakeReviews(), _doc(), KEY, note)
 
+    def test_something_private_in_the_note_is_found_before_it_is_confirmed(self):
+        """By the project's own patterns (ADR-045 I26B), and never repeated in the reason."""
+        asked = []
+
+        def private(root, text):
+            asked.append((root, text))
+            return ("555-0100",)
+
+        why = _ra().derive(FakeReviews(), _doc(), KEY, " call 555-0100 ", private)
+        assert why == "something private is in the note; nothing is offered"
+        assert [(str(root), text) for root, text in asked] == [("/r", "call 555-0100")]
+        assert _ra().derive(FakeReviews(), _doc(), KEY, NOTE, lambda root, text: ()).argv
+
     def test_a_verdict_no_longer_offered(self):
         key = "K|review:overturn:s1:docs.design-before-code"
         assert "not one to overturn" in _ra().derive(FakeReviews(), _doc(), key, NOTE)
+
+    @pytest.mark.parametrize("followed, why", [
+        (True, "is overturned already"), (None, "queue cannot be read")])
+    def test_one_whose_follow_up_is_open_or_may_be_says_so(self, followed, why):
+        found = FakeReviews([{**v, "followed": followed} for v in VIEWS])
+        said = _ra().derive(found, _doc(), KEY, NOTE)
+        assert why in said and said.endswith("; nothing is offered")
 
     def test_a_landing_out_of_the_window(self):
         assert "not in the window" in _ra().derive(FakeReviews(None), _doc(), KEY, NOTE)
@@ -244,6 +275,22 @@ class TestTheAction:
     def test_a_note_refused_at_the_confirm_offers_no_deed(self, world):
         body = world.remote.confirm(PHONE, KEY, "").body
         assert body["nonce"] is None and "write why" in body["refused"]
+
+    def test_something_private_gets_no_nonce_and_reaches_no_record(self, world):
+        world.remote.private = lambda root, text: ("555-0100",) if "555" in text else ()
+        body = world.remote.confirm(PHONE, KEY, "call 555-0100").body
+        assert body["nonce"] is None and "private" in body["refused"]
+        assert "555" not in json.dumps(body) and world.runner.calls == []
+        assert not (world.home / AUDIT_FILE).exists()
+        assert world.remote.confirm(PHONE, KEY, NOTE).body["nonce"]
+
+    def test_a_project_whose_patterns_cannot_be_read_offers_nothing(self, world):
+        def torn(root, text):
+            raise webactions.StateError("torn")
+
+        world.remote.private = torn
+        body = world.remote.confirm(PHONE, KEY, NOTE).body
+        assert body["nonce"] is None and "could not be looked through" in body["refused"]
 
     def test_the_nonce_is_the_devices_and_the_verdicts(self, world):
         nonce = world.remote.confirm(PHONE, KEY, NOTE).body["nonce"]

@@ -51,7 +51,9 @@
    =<name>``), answering whether one was ended. ``TmuxTyper.draft`` puts a text
    into a pane without its Return, in one call of tmux and only while the cursor stands in the
    empty input line it is told of: ``drafted``, or ``changed`` where nothing was typed
-   (:need:`DEC_ADR_038_B198`).
+   (:need:`DEC_ADR_038_B198`). ``TmuxReader`` may be handed a function for a styled text: it then
+   captures with the styles (``capture-pane -e``) and answers with what the function makes of them.
+   Without one it answers with the plain text (:need:`DEC_ADR_029_B248`).
 
    **Never does:** import the oracle or the CLI; touch a tmux session not
    named ``invariant-``; end a session but when the reaper asks

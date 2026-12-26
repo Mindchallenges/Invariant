@@ -17,8 +17,8 @@ What a feature puts on the first screen
    says where to, keeps one card a session, orders them with the longest wait first, and
    folds. A feature can be left out, so an action or a count that opens a screen no feature here
    has is left out too, and a card keeps its place without its button and says where to act. ``there`` answers
-   whether a screen is one of theirs, and ``conversation`` how one is opened: on its own screen, or on today's page where
-   no feature here has it (:need:`DEC_ADR_045_I15B`).
+   whether a screen is one of theirs, ``leads`` whether what a tap opens is there, and ``conversation`` how one is opened: on its own screen, whichever
+   features there are, so nothing leads to today's page (:need:`DEC_ADR_045_I26B`).
    ``while_going`` leaves out of a sentence that nothing happens before the user acts, where work the agent left goes on
    (:need:`DEC_ADR_045_I15B`).
    ``meanwhile`` is what the other tasks of a project do while one asks or is lost, in one
@@ -27,14 +27,5 @@ What a feature puts on the first screen
 
    **Never does:** tell a card apart by anything but its kind.
 
-.. comp:: ``oracle/todaycards``
-   :id: COMP_ORACLE_TODAYCARDS
-   :part_of: SUB_ORACLE
-   :uses: COMP_ORACLE_SLOTS, COMP_ORACLE_PANEL, COMP_ORACLE_READS
-
-   **Owns:** the two counts that ask for nothing and open today's page, the landings and the
-   leftovers. It goes once the app has a screen for each (:need:`DEC_ADR_045_I26`). What waits on a
-   task has its card from :need:`COMP_ORACLE_TASKCARDS`, and what is the Mac's own from
-   :need:`COMP_ORACLE_HOSTCARDS`.
-
-   **Never does:** draw a card.
+Which feature has which count: the landings are ``oracle-reviews``' (:need:`COMP_ORACLE_INSPECTIONS`), the leftovers ``oracle-sessions``' (:need:`COMP_ORACLE_LEFTOVERS`) and the week's figure
+``oracle-queues``' (:need:`COMP_ORACLE_LINECARDS`). What waits on a task has its card from :need:`COMP_ORACLE_TASKCARDS`, and what is the Mac's own from :need:`COMP_ORACLE_HOSTCARDS`.

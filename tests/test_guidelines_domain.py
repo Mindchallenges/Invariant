@@ -1370,3 +1370,64 @@ class TestVerdictCommands:
         assert run("guidelines", "verdict", "data.single-open", "--status", "pass",
                    "--cite", "app/m.py", "2", "2") == 1
         assert "no pipeline is running" in capsys.readouterr().err
+
+
+# -- the lines of one file that break a rule (ADR-045 I19B) ---------------------------------
+
+
+class TestBreaksInFile:
+    IMPORTS_ID = "style.app-never-imports-tools"
+
+    def breaks(self, root, rule, rel="app/m.py", text=BASELINE_RULESET):
+        from invariant.core.rules import breaks_in_file, ruleset_or_refuse
+
+        write(root, RULESET_REL, text)
+        ctx = baseline_domain(root).ctx
+        return breaks_in_file(ctx, ruleset_or_refuse(ctx), rule, rel)
+
+    def test_each_line_with_the_mark_a_pass_for_it_names(self, repo):
+        write(repo, "app/m.py", "y = 1\nprint(b)\nprint(a)\nprint(b)\n")
+        found = self.breaks(repo, PRINT_ID)
+        assert [(one.line, one.fingerprint) for one in found] == [
+            (2, stamp("print(b)")), (3, stamp("print(a)")), (4, stamp("print(b)"))]
+
+    def test_a_line_that_is_only_known_still_breaks_it(self, repo):
+        baseline_domain(repo).baseline(mode="record")
+        assert len(self.breaks(repo, PRINT_ID)) == 2
+
+    def test_what_has_a_pass_is_none(self, repo):
+        write(repo, "app/m.py", "print(a)\nprint(b)\n")
+        for passed, left in (
+            (f"path: app/m.py, fingerprint: {stamp('print(a)')}", [2]), ("path: app/m.py", [])
+        ):
+            text = BASELINE_RULESET.replace(
+                "match: '\\bprint\\('}\n",
+                f"match: '\\bprint\\('}}\n    exceptions: [{{{passed}, reason: r}}]\n", 1)
+            assert [one.line for one in self.breaks(repo, PRINT_ID, text=text)] == left
+
+    def test_an_import_across_a_border(self, repo):
+        write(repo, "app/m.py", "import os\nfrom tools import helper\n")
+        (one,) = self.breaks(repo, self.IMPORTS_ID)
+        assert one.line == 2 and one.fingerprint
+
+    def test_a_rule_that_is_switched_off_says_what_it_would_find(self, repo):
+        text = BASELINE_RULESET.replace("version: 1", "version: 2", 1).replace(
+            "severity: blocker", 'severity: "off"', 1)
+        assert len(self.breaks(repo, PRINT_ID, text=text)) == 2
+
+    @pytest.mark.parametrize("rule, rel", [
+        ("style.paired", "app/m.py"), ("style.none", "app/m.py"), (PRINT_ID, "app/gone.py"),
+        (PRINT_ID, "app/picture.py"), (PRINT_ID, "app/notes.txt"),
+    ])
+    def test_nobody_can_tell(self, repo, rule, rel):
+        """No program names a line for it, it is not there, it is no text, or no adapter
+        reads its kind: that is not the same as nothing breaking the rule."""
+        (repo / "app").mkdir(exist_ok=True)
+        (repo / "app" / "picture.py").write_bytes(b"\xff\xfe\x00print(")
+        write(repo, "app/notes.txt", "print(1)\n")
+        assert self.breaks(repo, rule, rel) is None
+
+    def test_what_was_looked_at_and_breaks_nothing(self, repo):
+        write(repo, "app/m.py", "y = 1\n")
+        assert self.breaks(repo, PRINT_ID) == ()
+        assert self.breaks(repo, PRINT_ID, "tools/helper.py") == ()

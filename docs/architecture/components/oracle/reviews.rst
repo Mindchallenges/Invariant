@@ -38,5 +38,9 @@
    carries the condition a not applicable verdict met as ``na``, apart from
    the lines it cites, so the panel can word it
 
+   Since ADR-045's increment 26 (:need:`DEC_ADR_045_I26B`): a verdict says whether it was sent back and its
+   follow-up has not landed (``followed``), a landing whether its project keeps a backlog, where a follow-up is filed, a ``fail`` which house rules were not met, and a ``ruling`` its ``passes``: each kind once, with how many places or checkpoints
+   it let through (``n``) and the house rules it was given for, by title (``passes_of``). A read error names the project by its key, and by ``part`` what alone could not be read, the ``ruleset`` or the ``queue``. ``read`` says the shortest of the projects' windows beside the longest
+
    **Never does:** Write anything; import ``hosts/``; word what the panel
-   says; decide what a verdict means
+   or the app says; decide what a verdict means

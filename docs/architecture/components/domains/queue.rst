@@ -134,3 +134,15 @@
    ``remove_all`` takes several off in one edit; and each of these, with
    ``done``, takes ``unchanged``, the queue's digest as it was when the edit was
    asked about.
+   :need:`DEC_ADR_045_I18B`: ``add`` and ``set_model`` take an ``effort``, held to the host's levels the port
+   ``EntryModels`` gives (``efforts``), and ``sign``, which has both signed though the model line would not
+   ask; ``set_model`` takes ``unchanged`` and leaves what is not named as it is. What is signed names the entry as it would then
+   be, with the entries joined into it. ``launch_model`` answers the effort beside the model: an entry that carries a signature is
+   held to it whatever the line says, and where it does not hold both are the project's, with the reason in plain words and once more
+   with its ids. A retry and a continuation keep the effort.
+   :need:`DEC_ADR_045_I24B`: ``sort_notes`` answers the open entry "Sort your notes" (``core/queue.SORTING``) or adds it, under the lock, before the first
+   queued entry, as the oracle's, with its first prompt filled with its own id and ``thing:notes`` as what it changes; ``move`` marks an
+   entry that goes up as placed by hand, and the place of a new item is looked for behind the last such one; one that goes down loses the mark.
+   :need:`DEC_ADR_045_I26C`: ``add`` takes the user's own ``words``, vetted by ``domains/session.vet_text``, and makes the label from them (``called``, which the plan of the app asks too); a place in words (``next_up``, ``after``), found under the lock; and a route
+   (``methodology``). One with fewer checkpoints than the project's own, which ``core/settings`` judges over ``OwnRoute``, is written only with a signature, which then covers all that is asked, or with a yes that the CLI asked for at a terminal (``confirmed``).
+   ``launch_model`` answers the route beside the model and the effort. ``lane_for`` is the route a session's pipeline runs on: the entry's, or another with no fewer checkpoints; one with fewer is refused. A retry and a continuation keep the route and name the entry whose yes it is.

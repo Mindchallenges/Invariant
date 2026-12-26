@@ -26,8 +26,16 @@ from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any
 
 from .callreads import LEFT as LEFT_PLACE
-from .scan import ROW_HOST, ROW_SESSION, row_key
-from .signals import TURN_BUSY, TURN_IDLE, WAITING, WAITING_FILED, WAITING_INPUT
+from .scan import ROW_HOST, ROW_SESSION, conversation_row, row_key
+from .sessionreads import opened_as
+from .signals import (
+    TURN_BUSY,
+    TURN_IDLE,
+    TURN_WAITING,
+    WAITING,
+    WAITING_FILED,
+    WAITING_INPUT,
+)
 from .talk import (
     CONVERSATION_ENTRIES,
     KIND_QUESTION,
@@ -101,18 +109,30 @@ class Window:
         found = self.row.get("session_id") if self.row.get("kind") == ROW_SESSION else None
         return found if isinstance(found, str) and found else None
 
+    @property
+    def opened_as(self) -> str | None:
+        """The name it was opened with, as words; ``None`` where it has none."""
+        return opened_as(self.row)
+
+    @property
+    def turn_waits(self) -> bool:
+        """Whether its agent's turn waits for something, by its record."""
+        return self.row.get("turn_state") == TURN_WAITING
+
 
 def find(document: Mapping[str, Any], key: str) -> Window | None:
-    """The window of the row ``key``; ``None`` when the document has no such row.
+    """The window ``key`` names, by the key that was asked, also where a task has it by now
+    (``scan.conversation_row``); ``None`` when the document has none.
     Only a session's and an unbound window's row has one to read."""
-    for project in document.get("projects", []):
-        for row in project.get("rows", []):
-            if row_key(row) == key:
-                named = (project.get("project") or {}).get("name") or row.get("project_name")
-                reads = row.get("kind") in (ROW_SESSION, ROW_HOST) and live_host(row) is not None
-                return Window(key, row, str(row.get("project") or ""), str(named or ""),
-                              fingerprint(row) if reads else None)
-    return None
+    row = conversation_row(document, key)
+    if row is None:
+        return None
+    named = next(((project.get("project") or {}).get("name")
+                  for project in document.get("projects", [])
+                  if any(one is row for one in project.get("rows", []))), None)
+    reads = row.get("kind") in (ROW_SESSION, ROW_HOST) and live_host(row) is not None
+    return Window(key, row, str(row.get("project") or ""),
+                  str(named or row.get("project_name") or ""), fingerprint(row) if reads else None)
 
 
 # -- what is read of it ------------------------------------------------------------------

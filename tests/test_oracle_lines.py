@@ -595,6 +595,26 @@ class TestTheSheet:
         more = Action("map", "Show it on a map", None, Opens("screen", "map", {}), None)
         assert ids(sheet(machine, "Q1", more).actions) == ["remove", "map"]
 
+    @pytest.mark.parametrize("kind", ["ready", "waits", "held"])
+    def test_the_change_of_what_it_runs_on_has_its_place(self, kind):
+        """The settings' feature adds it; without it nothing is drawn."""
+        change = Action("model", "Change model or effort", None,
+                        Opens("screen", "model", {}), None)
+        where = {
+            "ready": ([entry("Q1"), entry("Q2"), entry("Q3")], {},
+                      ["first", "model", "move_up", "move_down", "remove"]),
+            "waits": ([entry("Q1"), entry("Q2", unmet=[("Q1", "pending")]), entry("Q3")], {},
+                      ["model", "move_up", "move_down", "remove"]),
+            "held": ([entry("Q2")], {"idle": idle("Q2", window={"name": "x", "session": None}),
+                                     "windows": 1}, ["windows", "model"])}
+        entries, more, order = where[kind]
+        machine = billing(entries, **more, offered=[] if kind == "held" else [
+            *(offer(action, "Q2") for action in ("remove", "move_down", "move_up")),
+            *([offer("first", "Q2")] if kind == "ready" else [])])
+        shown = sheet(machine, "Q2", change)
+        assert (shown.kind, ids(shown.actions)) == (kind, order)
+        assert "model" not in ids(sheet(machine, "Q2").actions)
+
     def test_nothing_offered_is_nothing_drawn(self):
         assert sheet(billing([entry("Q1")]), "Q1").actions == ()
 
@@ -603,8 +623,7 @@ class TestTheSheet:
             offer("pause"), offer("yield", "Q1"), offer("done", "Q1")])
         shown = sheet(machine, "Q1")
         assert ids(shown.actions) == ["conversation", "pause", "yield", "done"]
-        assert shown.actions[0].opens == Opens("today", "conversation",
-                                                     {"key": f"{BILLING}|s1"})
+        assert shown.actions[0].opens == Opens("screen", "conversation", {"of": f"{BILLING}|s1"})
         assert shown.actions[-1].note == "reason" and shown.actions[1].note is None
 
     def test_the_tries_that_are_spent(self):
@@ -670,9 +689,11 @@ class TestTheSheet:
         shown = sheet(machine, "Q1")
         assert [(a.id, a.words) for a in shown.actions] == [
             ("windows", "Show the conversation"), ("close", "Close the conversation")]
-        assert shown.actions[0].opens.query == {"key": f"{BILLING}|s9"}
+        assert shown.actions[0].opens == Opens("screen", "task", {
+            "key": f"{BILLING}|stop:session:s9"})
         nobodys = sheet(STATES["held"][0], "Q1").actions[0]
-        assert (nobodys.words, nobodys.opens.to) == ("Show the conversations", "leftovers")
+        assert (nobodys.words, nobodys.opens) == (
+            "Show the conversations", Opens("screen", "leftovers", {}))
 
     def test_a_landing_that_is_still_shown(self):
         machine = billing([entry("Q1", state="done", session="s1"),
@@ -681,19 +702,30 @@ class TestTheSheet:
                           offered=[offer("retry", "Q2")])
         (changed,) = sheet(machine, "Q1").actions
         assert (changed.words, changed.opens) == (
-            "See what changed", Opens("today", "landing", {"key": f"{BILLING}|s1"}))
+            "See what changed", Opens("screen", "landing", {"id": f"{BILLING}|s1"}))
         assert [a.words for a in sheet(machine, "Q2").actions] == ["See why it failed",
                                                                   "Try it again"]
 
     def test_the_facts_and_what_is_technical(self):
-        machine = billing([entry("Q1", ref="BUG_1", state="failed", model="large", session="s1",
+        machine = billing([entry("Q2", effort="Highest"),
+                           entry("Q1", ref="BUG_1", state="failed", model="large", session="s1",
                                  signed={"by": "Ada"}, reason="exit 3")])
         shown = sheet(machine, "Q1")
         assert [(d.name, d.value) for d in shown.facts] == [("Runs on", "large"),
                                                             ("Signed by", "Ada")]
         assert ("Queue entry", "Q1") in [(d.name, d.value) for d in shown.technical]
         assert ("Reason", "exit 3") in [(d.name, d.value) for d in shown.technical]
+        assert [(d.name, d.value) for d in sheet(machine, "Q2").facts] == [("Effort", "Highest")]
         assert sheet(STATES["ready"][0], "Q1").facts == ()
+
+    def test_a_route_of_its_own_stands_before_what_it_runs_on(self):
+        machine = billing([entry("Q1", methodology="A new feature", model="large", effort="High"),
+                           entry("Q2", methodology="A small chore"), entry("Q3")])
+        assert [(d.name, d.value) for d in sheet(machine, "Q1").facts] == [
+            ("Route", "A new feature"), ("Runs on", "large"), ("Effort", "High")]
+        assert [(d.name, d.value) for d in sheet(machine, "Q2").facts] == [
+            ("Route", "A small chore")]
+        assert sheet(machine, "Q3").facts == ()
 
 
 #: The feature a loosened setting is opened with; its screen is all the lines ask of it.
@@ -793,6 +825,9 @@ class TestWhatWaits:
                           offered_machine=[offer("greenlight", project="oracle")])
         (card,) = front(machine).waits
         assert (card.kind, card.project, card.name, card.tint) == ("go_ahead", None, None, None)
+        assert (card.says, card.still) == (
+            ("This is your call. This week’s budget cannot be read, so nothing starts by itself "
+             "until it can, or until you say go ahead."), None)
         assert (card.action.words, card.action.confirm) == ("Go ahead", "oracle|chain:greenlight")
 
     def test_an_offer(self):
@@ -820,14 +855,15 @@ class TestWhatWaits:
         assert (card.action.id, card.action.opens.kind) == ("choose", "stop")
 
     def test_the_weeks_figure(self):
-        assert [(c.id, c.says, c.opens) for c in front(billing(usage={"weekly": 15.4})).counts
-                ] == [("allowance", "15 % of this week’s budget used", None)]
+        assert [(c.id, c.says, c.opens) for c in front(billing(usage={"weekly": 15.6})).counts
+                ] == [("allowance", "15 % of this week’s budget used",
+                       Opens("screen", "budget", {}))]
         assert front(billing()).counts == ()
 
     def test_the_cards_of_others_stand_among_them(self):
-        other = slots.Contribution("today", cards=lambda reads: [
+        other = slots.Contribution("signs", screens=("signature",), cards=lambda reads: [
             Card("k", "signature", BILLING, "Billing", 0, "Sign it.", None, None,
-                       Action("sign", "Sign", None, Opens("today", "signature", {}), None),
+                       Action("sign", "Sign", None, Opens("screen", "signature", {}), None),
                        None, None, ())])
         assert [c.kind for c in front(STATES["never"][0], other).waits] == ["signature", "never"]
 
@@ -893,7 +929,8 @@ class TestWhatOnlyTheUserEnds:
         assert "your call" in found.lines[0].says.casefold()
         (card,) = found.waits
         assert (card.kind, found.nothing) == (kind, None)
-        assert card.action is not None and plain(card.says) and plain(card.still)
+        assert card.action is not None and plain(card.says)
+        assert card.still is None or plain(card.still)
 
     @pytest.mark.parametrize("kind", CALLS)
     def test_without_its_card_it_is_still_no_quiet_day(self, kind):
@@ -955,8 +992,10 @@ class TestWhatOnlyTheUserEnds:
         ({"usage": {"hold": "unknown"}}, "Your call: this week’s budget cannot be read.",
          "This week’s budget cannot be read, so nothing starts by itself until it can"),
         ({"usage": {"hold": "over"}},
-         "No calls for you. The tasks on the line wait until the week’s budget has room",
-         "The budget you set for the week is used up."),
+         ("No calls for you. The budget you set for the week is used up, so nothing here starts by "
+          "itself until less of it is used. Once it cannot be read any more, Oracle asks you."),
+         ("The budget you set for the week is used up. Nothing starts by itself until less of it is "
+          "used, and once it cannot be read any more, Oracle asks you.")),
         ({}, "No calls for you here. The next task starts by itself when this one is done.",
          "The next task starts by itself when it is done."),
     ])

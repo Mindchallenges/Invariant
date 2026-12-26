@@ -22,7 +22,7 @@ import subprocess
 import pytest
 from test_oracle_web import ENGINE, _script
 
-from invariant.oracle import alerts, panel
+from invariant.oracle import alerts, panel, webpage
 
 pytestmark = pytest.mark.skipif(ENGINE is None, reason="no JavaScript engine runs here")
 
@@ -515,8 +515,6 @@ class TestTheLeftovers:
 
 class TestTheMarkup:
     def test_the_header_is_worded_from_the_table_and_the_words_cannot_end_the_script(self):
-        from invariant.oracle import webpage
-
         words = {**panel.WORDS, "title": "</script><b>x</b>"}
         page = webpage.page("n", words)
         script = page[page.index('<script nonce="n">'):]
@@ -527,8 +525,6 @@ class TestTheMarkup:
         assert "word-break: normal" in page and "overflow-wrap: normal" in page
 
     def test_every_control_is_at_least_44_px(self):
-        from invariant.oracle import webpage
-
         style = webpage._STYLE
         for rule in (".iconbtn { width: 44px; height: 44px;", ".btn { height: 44px;",
                      ".back { display: flex; align-items: center; gap: 4px; height: 44px;",
@@ -926,8 +922,6 @@ class TestTheStartingCard:
 
 class TestTheStartMarkup:
     def test_the_fields_are_16_px_and_44_px_and_never_scroll_sideways(self):
-        from invariant.oracle import webpage
-
         style = webpage._STYLE
         assert (".field input, .field select, .field textarea { font: 16px/22px var(--font);"
                 in style)
@@ -1011,8 +1005,6 @@ class TestTheExcerpt:
         assert result["after"] == _LONG
 
     def test_the_text_keeps_its_lines_and_wraps_a_long_word(self):
-        from invariant.oracle import webpage
-
         style = webpage._STYLE
         assert "white-space: pre-wrap" in style and "overflow-wrap: break-word" in style
         assert "-webkit-line-clamp: 3" in style
@@ -1246,8 +1238,6 @@ class TestTheConversation:
         assert result == {"kept": True, "next": True}
 
     def test_its_style_is_the_panels(self):
-        from invariant.oracle import webpage
-
         style = webpage._STYLE
         for rule in (".turns {", ".tool-line {", ".new-pill {", ".talk-title {",
                      ".turn-text {", ".cut-line {", ".talk-open {"):
@@ -1456,8 +1446,6 @@ class TestSending:
                           "focused": True}
 
     def test_its_style_is_the_panels(self):
-        from invariant.oracle import webpage
-
         for rule in ("#composer {", ".composer-input {", ".send-btn {", ".send-line {",
                      ".talk-off {", "main.talking {"):
             assert rule in webpage._STYLE, rule
@@ -1739,8 +1727,6 @@ class TestAnswering:
                           "pressed": ["false", "false", "false", "false"]}
 
     def test_its_style_is_the_panels(self):
-        from invariant.oracle import webpage
-
         for rule in (".asking {", ".choice {", ".choice.picked {", ".question-text {",
                      ".answer-other {"):
             assert rule in webpage._STYLE, rule
@@ -1961,3 +1947,25 @@ class TestThePhoneRules:
   say({empty: empty, said: everything().includes("The phone rules cannot be read: offline")});
 """.replace("everything()", "all(screen()).map((n) => n.own).join('|')"))
         assert result == {"empty": True, "said": True}
+
+
+# -- the page of a device that is not trusted (ADR-045 I19B) --------------------------------
+
+
+class TestNotTrusted:
+    def test_it_says_what_the_board_says_and_how_to_get_a_code(self):
+        page = webpage.not_trusted("n")
+        for said in (
+                "This device is not trusted yet",
+                ("Until you add it, it sees nothing. On a device that is trusted, open Settings, "
+                 "Trusted devices, and tap “Trust another device”."),
+                "The code", "Trust this device",
+                "No other device at hand? The Mac can make a code too.",
+                "<summary>How, at the Mac</summary>", "invariant oracle web pair"):
+            assert said in page
+        assert "<script" not in page and 'class="refused"' not in page
+
+    def test_a_link_fills_the_code_in_and_a_refusal_stands_over_the_field(self):
+        page = webpage.not_trusted("n", code='AVR7Y"><b>', said="It <did> not work.")
+        assert 'value="AVR7Y&quot;&gt;&lt;b&gt;"' in page
+        assert page.index("It &lt;did&gt; not work.") < page.index("<form")

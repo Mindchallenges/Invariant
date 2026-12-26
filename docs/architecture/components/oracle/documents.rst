@@ -4,22 +4,26 @@ The library: ``oracle/documents``
 Every registered project's documents, read as data (:need:`DEC_ADR_045_D9`,
 :need:`DEC_ADR_045_D10`, :need:`DEC_ADR_045_I20` to :need:`DEC_ADR_045_I23`): the engine's half
 of the plug-in ``oracle-documents``. How a page gets from a commit to a phone is
-:doc:`/architecture/functions/oracle-app/a-page-of-the-library`.
+:doc:`/architecture/functions/oracle-app/a-page-of-the-library`. The user's notes on a page and the
+tasks behind it are parts of it too, on :doc:`a page of their own <notes>`.
 
 .. comp:: ``oracle/documents``
    :id: COMP_ORACLE_DOCUMENTS
    :part_of: SUB_ORACLE
    :uses: COMP_DATA_DOCS_READER, COMP_DOMAINS_DOCS, COMP_CORE_NEEDVIEWS
 
-   **Owns:** the family below. It imports ``core`` and ``domains/docs`` and is told everything
-   else: the projects, the tasks under way, how a program is run.
+   **Owns:** the family below. It imports ``core`` and ``domains/docs``, and of the oracle what
+   every feature has: its contract, its routes and slots, the machine as ``oracle/reads`` says it, the oracle's
+   own folder (``oracle/home``), how a failure is written down (``oracle/exchange``), and
+   ``oracle/talk`` with ``oracle/talkreads`` for a note to an agent. It is told everything else: the projects, the tasks under
+   way, how a program is run.
 
    **Never does:** build in the project's own folder; pass markup on.
 
 .. comp:: ``documents/feature``
    :id: COMP_ORACLE_DOCUMENTS_FEATURE
    :part_of: COMP_ORACLE_DOCUMENTS
-   :uses: COMP_ORACLE_DOCUMENTS_ROUTES, COMP_ORACLE_DOCUMENTS_BUILDS, COMP_ORACLE_DOCUMENTS_RUNNING, COMP_ORACLE_DOCUMENTS_INDEX
+   :uses: COMP_ORACLE_DOCUMENTS_ROUTES, COMP_ORACLE_DOCUMENTS_BUILDS, COMP_ORACLE_DOCUMENTS_RUNNING, COMP_ORACLE_DOCUMENTS_INDEX, COMP_ORACLE_DOCUMENTS_NOTEBOOK, COMP_ORACLE_DOCUMENTS_NOTES
 
    **Owns:** the plug-in's entry in the engine: the names the command line puts the Library
    together with, and no other module of the family is imported from outside it
@@ -168,12 +172,15 @@ Looked for, compared, answered
 .. comp:: ``documents/routes``, ``reading``, ``said`` and ``why``
    :id: COMP_ORACLE_DOCUMENTS_ROUTES
    :part_of: COMP_ORACLE_DOCUMENTS
-   :uses: COMP_ORACLE_DOCUMENTS_BUILDS, COMP_ORACLE_DOCUMENTS_KEPT, COMP_ORACLE_DOCUMENTS_INDEX, COMP_ORACLE_DOCUMENTS_LOOKED, COMP_CORE_NEEDVIEWS, COMP_ORACLE_CONTRACT, COMP_ORACLE_ROUTES, COMP_ORACLE_SLOTS
+   :uses: COMP_ORACLE_DOCUMENTS_BUILDS, COMP_ORACLE_DOCUMENTS_KEPT, COMP_ORACLE_DOCUMENTS_INDEX, COMP_ORACLE_DOCUMENTS_LOOKED, COMP_CORE_NEEDVIEWS, COMP_ORACLE_CONTRACT, COMP_ORACLE_ROUTES, COMP_ORACLE_SLOTS, COMP_ORACLE_READS, COMP_ORACLE_DOCUMENTS_NOTES, COMP_ORACLE_DOCUMENTS_NOTEBOOK, COMP_ORACLE_DOCUMENTS_TASKS, COMP_ORACLE_TALK, COMP_CORE_GIT
 
-   **Owns:** the eight routes under ``/documents``: ``Library``, a Facade
+   **Owns:** eight routes under ``/documents``, and the feature's one group with those of the notes
+   and of the tasks in it, with ``Together``, several backgrounds begun and ended as one, a Composite
+   (``patterns.rst#gof.composite``): the builds and the notebook have a thread each. ``Library``, a Facade
    (``patterns.rst#gof.facade``), answers from what is kept and asks for a build of the draft
    somebody opens; ``Reading`` turns an edition into the contract's values
-   (``patterns.rst#gof.adapter``); ``said`` and ``why`` hold every sentence. What is not ready
+   (``patterns.rst#gof.adapter``); ``said`` and ``why`` hold its sentences; how a
+   note stands, what becomes of one and how a task stands are said in the tables of ``notes`` and ``tasks``. What is not ready
    says why, and what there is, is shown.
 
    **Never does:** make a path of anything asked for; keep the reader from an older page

@@ -505,17 +505,17 @@ KINDS: tuple[Kind, ...] = (
          _never_means, ("retry", "unwait", "unwait_behind", "done", "remove", "remove_behind"),
          folds=True),
     Kind("held", _is_held, lambda c: f"held by {windows_said(c.project)}", _held_means,
-         ("windows", "close")),
+         ("windows", "close", "model")),
     Kind("waits", lambda c: c.queued() and bool(c.task.waits),  # type: ignore[union-attr]
          lambda c: f"after {_waited_for(c.task)}", _waits_means,  # type: ignore[arg-type]
-         ("unwait", "unwait_behind", "design", "move_up", "move_down", "done", "remove",
+         ("unwait", "unwait_behind", "design", "model", "move_up", "move_down", "done", "remove",
           "remove_behind"), folds=True),
     Kind("offer", lambda c: c.queued() and c.task.offered,  # type: ignore[union-attr]
          _always("a suggestion: your yes starts it"),
          lambda c: ("It was suggested, not decided.", "It never starts unless you take it."),
          ("accept", "add_item", "start", "start_item", "dismiss", "design")),
     Kind("ready", Case.queued, _ready_says, _ready_means,
-         ("start", "first", "design", "move_up", "move_down", "done", "remove")),
+         ("start", "first", "design", "model", "move_up", "move_down", "done", "remove")),
     Kind("failed", lambda c: c.task is not None and c.task.state == FAILED, _ended_says,
          _failed_means, ("why", "retry", "design")),
     Kind("finished", lambda c: True, _ended_says, _finished_means, ("design", "changed")),

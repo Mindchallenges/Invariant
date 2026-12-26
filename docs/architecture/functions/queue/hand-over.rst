@@ -127,7 +127,13 @@ reasons (so in ``--dry-run``) and at the end of the successor's first prompt.
 start, and the CLI launches the window on that entry's ``model``: below the
 user's minimum model as it stands, at or above it only when the entry's
 signed record verifies for it (``QueueDomain.launch_model``), else on the
-default model with a notice naming why. The oracle carries the entry's id
+project's own with a notice: the task by its title, that it works as the
+project has it, and why in plain words. A tap on it opens the project's line;
+the ids are in the terminal and the log. The entry's route goes the same way
+(:need:`DEC_ADR_045_I26C`): where its yes holds, the launch names it in the first
+prompt; where it does not, the task takes the project's own, and the notice says so: one notice for all
+that does not hold, headed "Route", "Model and effort" or "Route, model and effort", with a sentence for each
+reason. A route the project no longer has is kept by a retry and a continuation, and said there too. The oracle carries the entry's id
 and never a model. A continuation takes the model of the entry that started
 or last continued the session; at or above the line, ``add_continuation``
 files its own signing request in the claim and waits
@@ -135,8 +141,12 @@ files its own signing request in the claim and waits
 the hand-over withheld, the notice and the window's line naming the request:
 sign it on the oracle page, then run ``invariant session next`` again.
 Declined on the page (ADR-037 ruling 31, :need:`DEC_ADR_037_D32`), the
-continuation is queued on the default model, its reason saying so, the
-user is told through the notifier, and the hand-over goes ahead.
+continuation is queued on the project's own model and effort, its reason
+saying so, the user is told through the notifier, and the hand-over goes ahead.
+The entry's ``effort`` goes the same way, beside the model (:need:`DEC_ADR_045_I18B`): the launch has both or
+neither, a continuation keeps it, and no effort files a request by itself. An entry that carries a signature is held
+to it below the line too, and an effort the host does not know counts as one that does not hold: the window opens on
+the project's own model and effort. The reason is said once for each window that is opened, so a second try says it again.
 
 **Running** (:need:`DEC_ADR_038_D2`). The window appearing is not enough:
 the successor is running once its pid names a host session in the host's

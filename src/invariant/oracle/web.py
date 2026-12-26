@@ -10,8 +10,8 @@ in ADR-008. In short:
   interfaces. Never the wildcard. No Tailscale address is a refusal, unless
   ``--allow-loopback`` admits ``127.0.0.1`` for a test on the Mac itself.
 * **Every request needs a paired device's token** (``oracle/devices``). Without
-  one, every path but the pairing form answers a minimal "not paired" page and
-  reads nothing. The ``Host`` header must name a bound address or a MagicDNS
+  one, every path answers one page, with the field for a code, and reads nothing.
+  The ``Host`` header must name a bound address or a MagicDNS
   name, which keeps a DNS-rebinding page from talking to the server.
 * **It reads, and acts only on a confirm.** ``GET /`` is the page and ``GET
   /api/state`` the ``oracle list --json`` document, with the view the page
@@ -134,6 +134,7 @@ import socket
 import socketserver
 import ssl
 import subprocess
+import sys
 import threading
 import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -250,6 +251,13 @@ MAX_HEADERS = 40
 
 #: Connections served at once; one more is closed without an answer.
 MAX_CONNECTIONS = 32
+
+#: Why a code was not taken, on the page it was typed on (ADR-045 I19B).
+_CODE_REFUSED = ("This code does not work. It is wrong, it was used before, or it has ended. "
+                 "Make a new one on a device that is trusted, or at the Mac.")
+_CODE_FROM_ELSEWHERE = ("This code did not come from this page, so nothing was changed. "
+                        "Type it here.")
+_NOT_KEPT = ("The Mac could not keep this device. Nothing was changed. Look at it on the Mac.")
 
 #: A paired cookie lasts as long as browsers let one (400 days, Chrome's cap).
 COOKIE_MAX_AGE = 400 * 24 * 3600
@@ -825,7 +833,8 @@ class WebApp:
         # methods exist.
         device = self.devices.verify(_token(headers))
         if device is None:
-            return _html(HTTPStatus.UNAUTHORIZED, webpage.not_paired(nonce), nonce)
+            return self._not_trusted(HTTPStatus.UNAUTHORIZED, nonce)
+        self.devices.here(device)
         if self.front.has_route(target.path):
             return self.front.answer(request, headers, target, device)
         acting = self.remote is not None
@@ -1253,29 +1262,34 @@ class WebApp:
         answer = self.remote.start(device, project, nonce)  # type: ignore[union-attr]
         return _json(answer.status, answer.body)
 
+    def _not_trusted(self, status: int, nonce: str, code: str = "",
+                     said: str | None = None) -> Response:
+        return _html(status, webpage.not_trusted(nonce, code, warning=self.insecure, said=said),
+                     nonce)
+
     def _pair(self, request: Request, headers: Mapping[str, str], query: str,
               nonce: str) -> Response:
         if request.method == "GET":
-            code = (parse_qs(query).get("code") or [""])[0]
-            return _html(HTTPStatus.OK, webpage.pair_form(nonce, code, warning=self.insecure),
-                         nonce)
+            return self._not_trusted(HTTPStatus.OK, nonce,
+                                     (parse_qs(query).get("code") or [""])[0])
         if request.method != "POST":
             return _html(HTTPStatus.METHOD_NOT_ALLOWED,
                          webpage.message(nonce, "not allowed", "GET or POST only."), nonce,
                          [("Allow", "GET, POST")])
         content_type = headers.get("content-type", "").split(";", 1)[0].strip().lower()
         if content_type != "application/x-www-form-urlencoded":
-            return _html(HTTPStatus.UNSUPPORTED_MEDIA_TYPE,
-                         webpage.message(nonce, "not paired", "Send the pairing form."), nonce)
+            return self._not_trusted(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, nonce,
+                                     said=_CODE_FROM_ELSEWHERE)
         if not _same_origin(headers, self.scheme):
-            return _html(HTTPStatus.FORBIDDEN, webpage.message(
-                nonce, "not paired", "That form did not come from this page."), nonce)
+            return self._not_trusted(HTTPStatus.FORBIDDEN, nonce, said=_CODE_FROM_ELSEWHERE)
         code = (parse_qs(request.body.decode("utf-8", "replace")).get("code") or [""])[0]
         try:
-            _, token = self.devices.redeem(code)
-        except PairingError as exc:
-            return _html(HTTPStatus.FORBIDDEN, webpage.message(nonce, "not paired", str(exc)),
-                         nonce)
+            _, token = self.devices.redeem(code, headers.get("user-agent", ""))
+        except PairingError:
+            return self._not_trusted(HTTPStatus.FORBIDDEN, nonce, said=_CODE_REFUSED)
+        except (StateError, OSError) as exc:
+            print(f"a new device could not be kept: {exc}", file=sys.stderr, flush=True)
+            return self._not_trusted(HTTPStatus.SERVICE_UNAVAILABLE, nonce, said=_NOT_KEPT)
         cookie = (f"{COOKIE_NAME}={token}; Path=/; Max-Age={COOKIE_MAX_AGE}; "
                   f"HttpOnly; SameSite=Strict")
         if self.served is not None:

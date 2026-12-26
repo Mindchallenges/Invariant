@@ -26,7 +26,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
-from .claude_code_talk import input_box
+from .claude_code_talk import as_known, input_box
 
 #: The version these screens were seen on.
 SEEN_ON = "2.1.358"
@@ -55,11 +55,6 @@ MAY_BE_SENT = ("the line stands in its window, and it is not known whether its R
 #: How often the window is read again until the line stands in it, and the seconds between.
 LOOKS = 12
 LOOK_STEP = 0.25
-
-#: The upper rule of the input line in a window with a name, which stands at its end.
-_NAMED_RULE = re.compile(r"^─{8,} \S.*? ─+[ \t]*$", re.MULTILINE)
-#: A line across the whole window. None of a conversation's begins at its left edge.
-_ACROSS = re.compile(r"[─━═╌▔]+")
 
 #: Claude's own line right above the input line: its turn is over, or it is at work.
 _AT_REST = re.compile(r"✻ (?:\S+ for \d[^?]*|Waiting for \d+ background agents? to finish[^?]*)")
@@ -115,15 +110,14 @@ class Hands(Protocol):
 def input_line(contents: str) -> InputLine | None:
     """The input line of the window that shows ``contents``; ``None`` wherever the screen does
     not say that a line may be typed."""
-    known = _as_known(contents)
+    known = as_known(contents)
     found = input_box(known)
     if found is None:
         return None
     above, _, under = known.rpartition(found[0])
     over, below = above.splitlines(), under.splitlines()
-    rule, first, *more = found[0].splitlines()[:-1]
-    if (any(_edge(line, len(rule.rstrip())) for line in over)
-            or not _at_rest_or_at_work(over) or not _only_the_mode(below)):
+    _, first, *more = found[0].splitlines()[:-1]
+    if not _at_rest_or_at_work(over) or not _only_the_mode(below):
         return None
     return InputLine(_packed(first.strip()[1:] + "".join(more)), len(over) + 1)
 
@@ -151,17 +145,6 @@ def _only_the_mode(under: list[str]) -> bool:
         return mode is not None
     return (mode["agents"] is not None and agents[0] == _MAIN
             and all(_AGENT.fullmatch(line) for line in agents[1:]))
-
-
-def _as_known(contents: str) -> str:
-    """The screen as ``input_box`` knows it: the blank after the prompt sign a plain one, and
-    the rule of a window with a name whole."""
-    return _NAMED_RULE.sub(lambda m: "─" * len(m.group()), contents.replace("\xa0", " "))
-
-
-def _edge(line: str, width: int) -> bool:
-    line = line.rstrip()
-    return len(line) >= width and _ACROSS.fullmatch(line) is not None
 
 
 def _packed(text: str) -> str:

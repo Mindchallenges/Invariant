@@ -12,4 +12,7 @@
    line (:need:`DEC_ADR_045_I5`). It is narrow: "and/or", "Next.js" and "24/7" are left
    alone.
 
+   And the two forms a title is made with, for the line and for whoever names a task from the user's words (:need:`DEC_ADR_045_I26C`): ``sentence``, a text's first one without its full stop, and ``short``, cut to
+   80 letters between two words.
+
    **Never does:** decide what becomes of the text; change it.

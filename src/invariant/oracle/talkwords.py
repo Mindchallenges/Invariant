@@ -83,8 +83,7 @@ _NOT_AGAIN = frozenset({talk.WHY_MENU, talk.WHY_MODE, talk.WHY_NO_TAB, talk.WHY_
                         talk.WHY_GONE, talk.WHY_REVOKED})
 
 #: Where the permissions given from here are listed and taken back, as that place is called.
-#: The app has none yet: with increment 26 it is a screen of its own.
-STANDING = "on today’s page under “Phone rules”"
+STANDING = "in Settings, under “Trusted devices”"
 
 _UNSURE = "Not confirmed. Look at it on the Mac."
 #: What an "always" left behind where it was not the one permission it should be.

@@ -1,14 +1,20 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { classes, tintOf, useHere, useHost, usePoll, useQuery, useRunning, wordsOfProblem } from "../../../sdk";
+import { type ComponentType, useEffect, useState } from "react";
+import { useHere, useHost, usePoll, useQuery, useRunning, wordsOfProblem } from "../../../sdk";
 import type { Settings } from "../entities/contract";
 import { createListing } from "../use-cases/listing";
+import { AlertsSheet } from "./AlertsSheet";
 import { Group } from "./Group";
 import { Lock } from "./Lock";
-import { SettingSheet } from "./SettingSheet";
+import { Projects } from "./Projects";
+import { SettingSheet, type SettingSheetProps } from "./SettingSheet";
 import styles from "./SettingsScreen.module.css";
+import { useOver } from "./over";
 import { WORDS } from "./words";
+
+/** The rows that stand on no setting and have a sheet of their own, by their key. */
+const SHEETS: ReadonlyMap<string, ComponentType<SettingSheetProps>> = new Map([["door.alerts", AlertsSheet]]);
 
 /** Every setting of one project (board 5). The address says which, and which one is open. */
 export function SettingsScreen() {
@@ -25,20 +31,15 @@ function Board({ query }: { query: Readonly<Record<string, string>> }) {
   useRunning(listing);
   useEffect(() => listing.show(wanted), [listing, wanted]);
   const { data, problem } = usePoll(listing);
-  /** Whether the open sheet was opened from here, so that closing it is going back. */
-  const pushed = useRef(false);
   const project = wanted ?? data?.project ?? null;
+  const over = useOver(project === null ? {} : { project });
 
   if (data === null) return <p role="status">{problem === null ? WORDS.opening : wordsOfProblem(problem)}</p>;
-  const close = () => {
-    if (pushed.current) here.back();
-    else here.replace(project === null ? {} : { project });
-    pushed.current = false;
-  };
+  const OpenSheet = SHEETS.get(open ?? "") ?? SettingSheet;
   return (
     <div className={styles.board}>
       <p className={styles.asked}>{data.asked}</p>
-      <Projects data={data} picked={project} />
+      <Projects projects={data.projects} picked={project} onPick={(key) => here.replace({ project: key })} />
       <p className={styles.lock}>
         <Lock says={null} />
         <span>{data.lock}</span>
@@ -46,39 +47,18 @@ function Board({ query }: { query: Readonly<Record<string, string>> }) {
       <Groups
         data={data.project === project ? data : null}
         onOpen={(key) => {
-          if (project === null) return;
-          here.push({ project, key });
-          pushed.current = true;
+          if (project !== null) over.open({ key });
         }}
       />
       {open !== null && project !== null && (
-        <SettingSheet
+        <OpenSheet
           key={`${project} ${open}`}
           project={project}
           settingKey={open}
-          onClose={close}
+          onClose={over.close}
           onChanged={() => void listing.wake()}
         />
       )}
-    </div>
-  );
-}
-
-function Projects({ data, picked }: { data: Settings; picked: string | null }) {
-  const here = useHere();
-  return (
-    <div role="group" aria-label={WORDS.projects} className={styles.projects}>
-      {data.projects.map(({ key, name, tint, unread }) => (
-        <button
-          key={key}
-          type="button"
-          className={classes(styles.project, tintOf(tint))}
-          aria-pressed={key === picked}
-          onClick={() => here.replace({ project: key })}
-        >
-          <span>{unread === null ? name : `${name}, ${WORDS.unread}`}</span>
-        </button>
-      ))}
     </div>
   );
 }

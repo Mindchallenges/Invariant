@@ -1,4 +1,4 @@
-import { type Problem, wordsOfProblem } from "../../../sdk";
+import { type Problem, type WhyNotDone, wordsOfNotSigned, wordsOfProblem } from "../../../sdk";
 import type { Conversation } from "../entities/contract";
 import type { WhyNot } from "../use-cases/exchange";
 import type { WhyLost } from "../use-cases/telling";
@@ -83,6 +83,47 @@ export const WORDS = {
   openField: "Open the field",
   openAsked: "Open what is asked",
   notCurrent: "Not up to date",
+
+  leftovers: {
+    title: "Leftovers",
+    reading: "Reading…",
+    conversations: (count: number) => `Conversations without a task, ${count}`,
+    folders: (count: number) => `Left-over folders, ${count}`,
+  },
+
+  opening: {
+    over: "New conversation",
+    title: "Open a new conversation?",
+    reading: "Reading it.",
+    name: "Name",
+    message: "First message, if you like",
+    hint: "Leave it empty to start without one",
+    model: "Model",
+    looked: "What was looked at just now",
+    technical: "Exact command and folder",
+    open: "Open the conversation",
+    wait: "One moment",
+    goBack: "Go back",
+    done: "Done",
+    /** The Mac's own sentence, for a message that is too long to be sent to it. */
+    tooLong: (most: number) =>
+      `This message is too long: ${most} letters is the most. Shorten it, or write the rest once the conversation is open.`,
+    atTheMac: "Run this line at the Mac:",
+
+    whichModel: "Which model?",
+    lock: "Asks for your passkey.",
+    locked: "This one asks for your passkey when you open the conversation.",
+    take: "Take it",
+
+    signature: "Your signature",
+    signs: (name: string) => `It is for this conversation alone: “${name}”. Without it, the conversation does not open.`,
+    begins: "It begins with your message:",
+    noPasskeys: wordsOfNotSigned({ kind: "unavailable" }),
+    unsure: "The Mac did not answer. Looking whether the conversation opened there.",
+    notArrived: "The Mac did not answer and knows of no new conversation. Look under “Leftovers” before you open another one.",
+
+    ends: { there: "It is open", "looked-for": "It is opening", unseen: "It is not to be seen" },
+  },
 } as const;
 
 /** Why a choice came to nothing. */
@@ -97,6 +138,12 @@ export function wordsOfUnsent(why: WhyNot): string {
   if (why.kind === "not-arrived") return WORDS.notArrivedSent;
   if (why.kind === "changed") return WORDS.changed;
   return why.kind === "closed" ? (why.says ?? WORDS.cannotWrite) : wordsOfTap(why);
+}
+
+/** Why a conversation was not opened. */
+export function wordsOfNotOpened(why: WhyNotDone): string {
+  if (why.kind === "not-done") return why.says;
+  return why.kind === "not-arrived" ? WORDS.opening.notArrived : wordsOfProblem(why);
 }
 
 /** Why what was said before does not come. */

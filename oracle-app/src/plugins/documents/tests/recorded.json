@@ -1,0 +1,1373 @@
+{
+ "states": {
+  "kept": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-1",
+   "item": null,
+   "may": [
+    "change",
+    "take_back"
+   ],
+   "open": true,
+   "opens": null,
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "Kept. It goes to an agent to be sorted.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "held": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-2",
+   "item": null,
+   "may": [
+    "change",
+    "take_back"
+   ],
+   "open": true,
+   "opens": null,
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "Kept. The line cannot be written just now; it is tried again by itself.",
+   "tone": "warn",
+   "words": "This is too long."
+  },
+  "failed": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-3",
+   "item": null,
+   "may": [
+    "change",
+    "try",
+    "take_back"
+   ],
+   "open": true,
+   "opens": null,
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "Not sorted yet: the task for it did not finish.",
+   "tone": "warn",
+   "words": "This is too long."
+  },
+  "twice": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-4",
+   "item": null,
+   "may": [
+    "change",
+    "try",
+    "take_back"
+   ],
+   "open": true,
+   "opens": null,
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "Not sorted yet: two tasks ended without it.",
+   "tone": "warn",
+   "words": "This is too long."
+  },
+  "off": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-5",
+   "item": null,
+   "may": [
+    "change",
+    "try",
+    "take_back"
+   ],
+   "open": true,
+   "opens": null,
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "Not sorted: you took that task off the line.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "nothing": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-6",
+   "item": null,
+   "may": [
+    "change",
+    "take_back"
+   ],
+   "open": false,
+   "opens": null,
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "No item came of it. The agent says: “The page says so already.”",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "sorting_calls": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-7",
+   "item": null,
+   "may": [],
+   "open": true,
+   "opens": {
+    "kind": "screen",
+    "query": {
+     "project": "/work/billing/.git",
+     "stop": "/work/billing/.git|stop:Q1"
+    },
+    "to": "project"
+   },
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "The task that sorts it needs you.",
+   "tone": "warn",
+   "words": "This is too long."
+  },
+  "sorting_lost": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-8",
+   "item": null,
+   "may": [],
+   "open": true,
+   "opens": {
+    "kind": "screen",
+    "query": {
+     "project": "/work/billing/.git",
+     "stop": "/work/billing/.git|stop:Q1"
+    },
+    "to": "project"
+   },
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "The task that sorts it needs you.",
+   "tone": "warn",
+   "words": "This is too long."
+  },
+  "sorting": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-9",
+   "item": null,
+   "may": [],
+   "open": true,
+   "opens": {
+    "kind": "screen",
+    "query": {
+     "project": "/work/billing/.git",
+     "stop": "/work/billing/.git|stop:Q1"
+    },
+    "to": "project"
+   },
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "An agent is sorting it now.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "sorting_reopens": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-10",
+   "item": null,
+   "may": [],
+   "open": true,
+   "opens": {
+    "kind": "screen",
+    "query": {
+     "project": "/work/billing/.git",
+     "stop": "/work/billing/.git|stop:Q1"
+    },
+    "to": "project"
+   },
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "An agent is sorting it now.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "paused": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-11",
+   "item": null,
+   "may": [
+    "change",
+    "take_back"
+   ],
+   "open": true,
+   "opens": {
+    "kind": "screen",
+    "query": {
+     "project": "/work/billing/.git",
+     "stop": "/work/billing/.git|stop:Q1"
+    },
+    "to": "project"
+   },
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "Waits to be sorted. The line is paused, so that waits until you resume it.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "paused_by_hand": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-12",
+   "item": null,
+   "may": [
+    "change",
+    "take_back"
+   ],
+   "open": true,
+   "opens": {
+    "kind": "screen",
+    "query": {
+     "project": "/work/billing/.git",
+     "stop": "/work/billing/.git|stop:Q1"
+    },
+    "to": "project"
+   },
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "Waits to be sorted, once you resume the line and start “Sort your notes” there.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "by_hand": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-13",
+   "item": null,
+   "may": [
+    "change",
+    "take_back"
+   ],
+   "open": true,
+   "opens": {
+    "kind": "screen",
+    "query": {
+     "project": "/work/billing/.git",
+     "stop": "/work/billing/.git|stop:Q1"
+    },
+    "to": "project"
+   },
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "Waits to be sorted, once you start “Sort your notes” on the line.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "line_held": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-14",
+   "item": null,
+   "may": [
+    "change",
+    "take_back"
+   ],
+   "open": true,
+   "opens": {
+    "kind": "screen",
+    "query": {
+     "project": "/work/billing/.git",
+     "stop": "/work/billing/.git|stop:Q1"
+    },
+    "to": "project"
+   },
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "Waits to be sorted. Nothing starts on the line now; the line says why.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "line_held_by_the_budget": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-15",
+   "item": null,
+   "may": [
+    "change",
+    "take_back"
+   ],
+   "open": true,
+   "opens": {
+    "kind": "screen",
+    "query": {
+     "project": "/work/billing/.git",
+     "stop": "/work/billing/.git|stop:Q1"
+    },
+    "to": "project"
+   },
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "Waits to be sorted. Nothing starts on the line now; the line says why.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "line_held_by_starts": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-16",
+   "item": null,
+   "may": [
+    "change",
+    "take_back"
+   ],
+   "open": true,
+   "opens": {
+    "kind": "screen",
+    "query": {
+     "project": "/work/billing/.git",
+     "stop": "/work/billing/.git|stop:Q1"
+    },
+    "to": "project"
+   },
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "Waits to be sorted. Nothing starts on the line now; the line says why.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "waits_for_something": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-17",
+   "item": null,
+   "may": [
+    "change",
+    "take_back"
+   ],
+   "open": true,
+   "opens": {
+    "kind": "screen",
+    "query": {
+     "project": "/work/billing/.git",
+     "stop": "/work/billing/.git|stop:Q1"
+    },
+    "to": "project"
+   },
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "Waits to be sorted. The line says why.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "others_first": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-18",
+   "item": null,
+   "may": [
+    "change",
+    "take_back"
+   ],
+   "open": true,
+   "opens": {
+    "kind": "screen",
+    "query": {
+     "project": "/work/billing/.git",
+     "stop": "/work/billing/.git|stop:Q1"
+    },
+    "to": "project"
+   },
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "Waits to be sorted. 2 tasks are before that.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "one_first": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-19",
+   "item": null,
+   "may": [
+    "change",
+    "take_back"
+   ],
+   "open": true,
+   "opens": {
+    "kind": "screen",
+    "query": {
+     "project": "/work/billing/.git",
+     "stop": "/work/billing/.git|stop:Q1"
+    },
+    "to": "project"
+   },
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "Waits to be sorted. 1 task is before that.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "beside": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-20",
+   "item": null,
+   "may": [
+    "change",
+    "take_back"
+   ],
+   "open": true,
+   "opens": {
+    "kind": "screen",
+    "query": {
+     "project": "/work/billing/.git",
+     "stop": "/work/billing/.git|stop:Q1"
+    },
+    "to": "project"
+   },
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "Waits to be sorted. Its turn comes at the latest when the parallel tracks are done.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "comes_next": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-21",
+   "item": null,
+   "may": [
+    "change",
+    "take_back"
+   ],
+   "open": true,
+   "opens": {
+    "kind": "screen",
+    "query": {
+     "project": "/work/billing/.git",
+     "stop": "/work/billing/.git|stop:Q1"
+    },
+    "to": "project"
+   },
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "Waits to be sorted. That comes next, when the task under way is done.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "soon": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-22",
+   "item": null,
+   "may": [
+    "change",
+    "take_back"
+   ],
+   "open": true,
+   "opens": {
+    "kind": "screen",
+    "query": {
+     "project": "/work/billing/.git",
+     "stop": "/work/billing/.git|stop:Q1"
+    },
+    "to": "project"
+   },
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "Waits to be sorted. That starts by itself soon.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "line_unread": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-23",
+   "item": null,
+   "may": [
+    "change",
+    "take_back"
+   ],
+   "open": true,
+   "opens": null,
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "Waits to be sorted.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "not_seen_yet": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-24",
+   "item": null,
+   "may": [
+    "change",
+    "take_back"
+   ],
+   "open": true,
+   "opens": null,
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "Waits to be sorted.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "landed": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-25",
+   "item": {
+    "id": "IDEA_7",
+    "title": "Tokens last an hour"
+   },
+   "may": [],
+   "open": false,
+   "opens": null,
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "The work has landed.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "dropped": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-26",
+   "item": {
+    "id": "IDEA_7",
+    "title": "Tokens last an hour"
+   },
+   "may": [],
+   "open": false,
+   "opens": null,
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "It was dropped.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "worked_on": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-27",
+   "item": {
+    "id": "IDEA_7",
+    "title": "Tokens last an hour"
+   },
+   "may": [],
+   "open": true,
+   "opens": {
+    "kind": "screen",
+    "query": {
+     "project": "/work/billing/.git",
+     "stop": "/work/billing/.git|stop:Q90"
+    },
+    "to": "project"
+   },
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "Being worked on.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "task_failed": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-28",
+   "item": {
+    "id": "IDEA_7",
+    "title": "Tokens last an hour"
+   },
+   "may": [],
+   "open": true,
+   "opens": {
+    "kind": "screen",
+    "query": {
+     "project": "/work/billing/.git",
+     "stop": "/work/billing/.git|stop:Q90"
+    },
+    "to": "project"
+   },
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "In the backlog. A task for it did not finish.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "item_by_hand": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-29",
+   "item": {
+    "id": "IDEA_7",
+    "title": "Tokens last an hour"
+   },
+   "may": [],
+   "open": true,
+   "opens": {
+    "kind": "screen",
+    "query": {
+     "project": "/work/billing/.git",
+     "stop": "/work/billing/.git|stop:Q90"
+    },
+    "to": "project"
+   },
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "In the backlog, and on the line. It starts when you start it.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "backlog_by_hand": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-30",
+   "item": {
+    "id": "IDEA_7",
+    "title": "Tokens last an hour"
+   },
+   "may": [],
+   "open": true,
+   "opens": {
+    "kind": "screen",
+    "query": {
+     "project": "/work/billing/.git",
+     "stop": "/work/billing/.git|stop:Q90"
+    },
+    "to": "project"
+   },
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "In the backlog, and on the line. It starts when you start it.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "backlog_by_itself": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-31",
+   "item": {
+    "id": "IDEA_7",
+    "title": "Tokens last an hour"
+   },
+   "may": [],
+   "open": true,
+   "opens": {
+    "kind": "screen",
+    "query": {
+     "project": "/work/billing/.git",
+     "stop": "/work/billing/.git|stop:Q90"
+    },
+    "to": "project"
+   },
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "In the backlog, and on the line. It stands first on the line.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "backlog_behind_yours": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-32",
+   "item": {
+    "id": "IDEA_7",
+    "title": "Tokens last an hour"
+   },
+   "may": [],
+   "open": true,
+   "opens": {
+    "kind": "screen",
+    "query": {
+     "project": "/work/billing/.git",
+     "stop": "/work/billing/.git|stop:Q90"
+    },
+    "to": "project"
+   },
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "In the backlog, and on the line. 1 task is before it.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "item_waits": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-33",
+   "item": {
+    "id": "IDEA_7",
+    "title": "Tokens last an hour"
+   },
+   "may": [],
+   "open": true,
+   "opens": {
+    "kind": "screen",
+    "query": {
+     "project": "/work/billing/.git",
+     "stop": "/work/billing/.git|stop:Q90"
+    },
+    "to": "project"
+   },
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "In the backlog, and on the line. 4 tasks are before it.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "item_first": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-34",
+   "item": {
+    "id": "IDEA_7",
+    "title": "Tokens last an hour"
+   },
+   "may": [],
+   "open": true,
+   "opens": {
+    "kind": "screen",
+    "query": {
+     "project": "/work/billing/.git",
+     "stop": "/work/billing/.git|stop:Q90"
+    },
+    "to": "project"
+   },
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "In the backlog, and on the line. It stands first on the line.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "not_on_the_line": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-35",
+   "item": {
+    "id": "IDEA_7",
+    "title": "Tokens last an hour"
+   },
+   "may": [],
+   "open": true,
+   "opens": null,
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "In the backlog, not on the line.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "backlog_unread": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-36",
+   "item": null,
+   "may": [],
+   "open": true,
+   "opens": null,
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "In the backlog.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "item_unread": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-37",
+   "item": null,
+   "may": [],
+   "open": true,
+   "opens": null,
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "In the backlog.",
+   "tone": "plain",
+   "words": "This is too long."
+  },
+  "covered": {
+   "at": 1797422400.0,
+   "heading": "Part 1",
+   "id": "made-up-38",
+   "item": {
+    "id": "IDEA_7",
+    "title": "Tokens last an hour"
+   },
+   "may": [],
+   "open": true,
+   "opens": {
+    "kind": "screen",
+    "query": {
+     "project": "/work/billing/.git",
+     "stop": "/work/billing/.git|stop:Q90"
+    },
+    "to": "project"
+   },
+   "place": "s1",
+   "quote": "A token lasts a day.",
+   "says": "An item that was there covers it: “Tokens last an hour”. In the backlog, and on the line. 4 tasks are before it.",
+   "tone": "plain",
+   "words": "This is too long."
+  }
+ },
+ "pages": {
+  "none": {
+   "agents": [],
+   "asked": "No calls for you here. Read it; nothing changes if you do not.",
+   "becomes": "It becomes an item in Billing’s backlog, with a link back to this section. An agent sorts it first and gives it a place on the line by how important it is.",
+   "most": 2000,
+   "most_quoted": 300,
+   "notes": [],
+   "told": [],
+   "why_no_agent": null,
+   "why_not": null
+  },
+  "several": {
+   "agents": [],
+   "asked": "A note here is not sorted yet. Until you try again, it stays as it is.",
+   "becomes": "It becomes an item in Billing’s backlog, with a link back to this section. An agent sorts it first and gives it a place on the line by how important it is.",
+   "most": 2000,
+   "most_quoted": 300,
+   "notes": [
+    {
+     "at": 1797422400.0,
+     "heading": "Part 1",
+     "id": "made-up-39",
+     "item": null,
+     "may": [
+      "change",
+      "try",
+      "take_back"
+     ],
+     "open": true,
+     "opens": null,
+     "place": "s1",
+     "quote": "A token lasts a day.",
+     "says": "Not sorted yet: the task for it did not finish.",
+     "tone": "warn",
+     "words": "The first one."
+    },
+    {
+     "at": 1797422460.0,
+     "heading": "Part 2",
+     "id": "made-up-40",
+     "item": {
+      "id": "IDEA_7",
+      "title": "Tokens last an hour"
+     },
+     "may": [],
+     "open": true,
+     "opens": null,
+     "place": "s2",
+     "quote": "A token lasts a day.",
+     "says": "In the backlog, not on the line.",
+     "tone": "plain",
+     "words": "The second one."
+    },
+    {
+     "at": 1797422520.0,
+     "heading": "Part 1",
+     "id": "made-up-41",
+     "item": null,
+     "may": [
+      "change",
+      "take_back"
+     ],
+     "open": false,
+     "opens": null,
+     "place": "s1",
+     "quote": "A token lasts a day.",
+     "says": "No item came of it. The agent says: “The page says so already.”",
+     "tone": "plain",
+     "words": "The third one."
+    }
+   ],
+   "told": [],
+   "why_no_agent": null,
+   "why_not": null
+  },
+  "section_gone": {
+   "agents": [],
+   "asked": "No calls for you here. Read it; nothing changes if you do not.",
+   "becomes": "It becomes an item in Billing’s backlog, with a link back to this section. An agent sorts it first and gives it a place on the line by how important it is.",
+   "most": 2000,
+   "most_quoted": 300,
+   "notes": [
+    {
+     "at": 1797422400.0,
+     "heading": "Part 9",
+     "id": "made-up-42",
+     "item": null,
+     "may": [
+      "change",
+      "take_back"
+     ],
+     "open": true,
+     "opens": null,
+     "place": null,
+     "quote": "A token lasts a day.",
+     "says": "Kept. It goes to an agent to be sorted.",
+     "tone": "plain",
+     "words": "This is too long."
+    }
+   ],
+   "told": [],
+   "why_no_agent": null,
+   "why_not": null
+  },
+  "becomes_no_line": {
+   "agents": [],
+   "asked": "No calls for you here. Read it; nothing changes if you do not.",
+   "becomes": "It becomes an item in Billing’s backlog, with a link back to this section. An agent sorts it first. It goes on the line when you put it there.",
+   "most": 2000,
+   "most_quoted": 300,
+   "notes": [],
+   "told": [],
+   "why_no_agent": null,
+   "why_not": null
+  },
+  "becomes_no_line_by_itself": {
+   "agents": [],
+   "asked": "No calls for you here. Read it; nothing changes if you do not.",
+   "becomes": "It becomes an item in Billing’s backlog, with a link back to this section. An agent sorts it first. It starts by itself once nothing is left to start on the line.",
+   "most": 2000,
+   "most_quoted": 300,
+   "notes": [],
+   "told": [],
+   "why_no_agent": null,
+   "why_not": null
+  },
+  "becomes_all_by_hand": {
+   "agents": [],
+   "asked": "No calls for you here. Read it; nothing changes if you do not.",
+   "becomes": "It becomes an item in Billing’s backlog, with a link back to this section. An agent sorts it first, once you start that on the line. It goes on the line when you put it there.",
+   "most": 2000,
+   "most_quoted": 300,
+   "notes": [],
+   "told": [],
+   "why_no_agent": null,
+   "why_not": null
+  },
+  "becomes_started_by_hand": {
+   "agents": [],
+   "asked": "No calls for you here. Read it; nothing changes if you do not.",
+   "becomes": "It becomes an item in Billing’s backlog, with a link back to this section. An agent sorts it first, once you start that on the line, and gives it a place on the line by how important it is.",
+   "most": 2000,
+   "most_quoted": 300,
+   "notes": [],
+   "told": [],
+   "why_no_agent": null,
+   "why_not": null
+  },
+  "becomes_items_by_hand": {
+   "agents": [],
+   "asked": "No calls for you here. Read it; nothing changes if you do not.",
+   "becomes": "It becomes an item in Billing’s backlog, with a link back to this section. An agent sorts it first and gives it a place on the line by how important it is. It starts when you start it.",
+   "most": 2000,
+   "most_quoted": 300,
+   "notes": [],
+   "told": [],
+   "why_no_agent": null,
+   "why_not": null
+  },
+  "becomes_paused": {
+   "agents": [],
+   "asked": "No calls for you here. Read it; nothing changes if you do not.",
+   "becomes": "It becomes an item in Billing’s backlog, with a link back to this section. An agent sorts it first and gives it a place on the line by how important it is. The line is paused, so this waits until you resume it.",
+   "most": 2000,
+   "most_quoted": 300,
+   "notes": [],
+   "told": [],
+   "why_no_agent": null,
+   "why_not": null
+  },
+  "no_backlog": {
+   "agents": [
+    {
+     "session": "s1",
+     "title": "Round the sums"
+    }
+   ],
+   "asked": "No calls for you here. Read it; nothing changes if you do not.",
+   "becomes": null,
+   "most": 2000,
+   "most_quoted": 300,
+   "notes": [],
+   "told": [],
+   "why_no_agent": null,
+   "why_not": "Billing has no backlog, so a note cannot be kept for it."
+  },
+  "no_backlog_no_agent": {
+   "agents": [],
+   "asked": "No calls for you here. Read it; nothing changes if you do not.",
+   "becomes": null,
+   "most": 2000,
+   "most_quoted": 300,
+   "notes": [],
+   "told": [],
+   "why_no_agent": null,
+   "why_not": "Billing has no backlog, so a note cannot be kept for it. While a task is under way there, you can send one to its agent."
+  },
+  "one_agent": {
+   "agents": [
+    {
+     "session": "s1",
+     "title": "Round the sums"
+    }
+   ],
+   "asked": "No calls for you here. Read it; nothing changes if you do not.",
+   "becomes": "It becomes an item in Billing’s backlog, with a link back to this section. An agent sorts it first and gives it a place on the line by how important it is.",
+   "most": 2000,
+   "most_quoted": 300,
+   "notes": [],
+   "told": [],
+   "why_no_agent": null,
+   "why_not": null
+  },
+  "two_agents": {
+   "agents": [
+    {
+     "session": "s2",
+     "title": "Print the letters"
+    },
+    {
+     "session": "s1",
+     "title": "Round the sums"
+    }
+   ],
+   "asked": "No calls for you here. Read it; nothing changes if you do not.",
+   "becomes": "It becomes an item in Billing’s backlog, with a link back to this section. An agent sorts it first and gives it a place on the line by how important it is.",
+   "most": 2000,
+   "most_quoted": 300,
+   "notes": [],
+   "told": [],
+   "why_no_agent": null,
+   "why_not": null
+  },
+  "agent_not_writable": {
+   "agents": [],
+   "asked": "No calls for you here. Read it; nothing changes if you do not.",
+   "becomes": "It becomes an item in Billing’s backlog, with a link back to this section. An agent sorts it first and gives it a place on the line by how important it is.",
+   "most": 2000,
+   "most_quoted": 300,
+   "notes": [],
+   "told": [],
+   "why_no_agent": "The agent cannot be written to now. Look at its conversation.",
+   "why_not": null
+  },
+  "told": {
+   "agents": [
+    {
+     "session": "s1",
+     "title": "Round the sums"
+    }
+   ],
+   "asked": "No calls for you here. Read it; nothing changes if you do not.",
+   "becomes": "It becomes an item in Billing’s backlog, with a link back to this section. An agent sorts it first and gives it a place on the line by how important it is.",
+   "most": 2000,
+   "most_quoted": 300,
+   "notes": [],
+   "told": [
+    {
+     "heading": "Part 1",
+     "place": "s1",
+     "sent": {
+      "again": false,
+      "back": "Undo",
+      "id": "made-up-43",
+      "kind": "message",
+      "of": "/work/billing/.git|s1",
+      "says": "Sending",
+      "state": "held",
+      "text": null,
+      "tone": "plain",
+      "until": 1795172405.0
+     }
+    }
+   ],
+   "why_no_agent": null,
+   "why_not": null
+  },
+  "sorting_needs_you": {
+   "agents": [],
+   "asked": "The task that sorts a note here needs you. Until you look at it, the note waits.",
+   "becomes": "It becomes an item in Billing’s backlog, with a link back to this section. An agent sorts it first and gives it a place on the line by how important it is.",
+   "most": 2000,
+   "most_quoted": 300,
+   "notes": [
+    {
+     "at": 1797422400.0,
+     "heading": "Part 1",
+     "id": "made-up-44",
+     "item": null,
+     "may": [],
+     "open": true,
+     "opens": {
+      "kind": "screen",
+      "query": {
+       "project": "/work/billing/.git",
+       "stop": "/work/billing/.git|stop:Q1"
+      },
+      "to": "project"
+     },
+     "place": "s1",
+     "quote": "A token lasts a day.",
+     "says": "The task that sorts it needs you.",
+     "tone": "warn",
+     "words": "This is too long."
+    }
+   ],
+   "told": [],
+   "why_no_agent": null,
+   "why_not": null
+  }
+ },
+ "kept": {
+  "kept": {
+   "marks": [],
+   "note": {
+    "at": 1797422400.0,
+    "heading": "Part 1",
+    "id": "made-up-45",
+    "item": null,
+    "may": [
+     "change",
+     "take_back"
+    ],
+    "open": true,
+    "opens": null,
+    "place": "s1",
+    "quote": "A token lasts a day.",
+    "says": "Kept. It goes to an agent to be sorted.",
+    "tone": "plain",
+    "words": "This is too long."
+   },
+   "refused": null
+  },
+  "private": {
+   "marks": [
+    "correct-horse-battery"
+   ],
+   "note": null,
+   "refused": "There is private text in it, so nothing was kept. Change the marked words, then add it again."
+  },
+  "taken_back": {
+   "marks": [],
+   "note": null,
+   "refused": null
+  },
+  "left_out": {
+   "marks": [],
+   "note": {
+    "at": 1797422400.0,
+    "heading": "Part 1",
+    "id": "made-up-46",
+    "item": null,
+    "may": [
+     "change",
+     "take_back"
+    ],
+    "open": true,
+    "opens": null,
+    "place": "s1",
+    "quote": "",
+    "says": "Kept. It goes to an agent to be sorted. Private text in that section was left out of it.",
+    "tone": "plain",
+    "words": "This is too long."
+   },
+   "refused": null
+  }
+ },
+ "behind": {
+  "none": {
+   "more": null,
+   "shown": 3,
+   "tasks": []
+  },
+  "one": {
+   "more": null,
+   "shown": 3,
+   "tasks": [
+    {
+     "key": "/work/billing/.git|stop:Q1",
+     "opens": {
+      "kind": "screen",
+      "query": {
+       "project": "/work/billing/.git",
+       "stop": "/work/billing/.git|stop:Q1"
+      },
+      "to": "project"
+     },
+     "says": "On the line.",
+     "title": "Tokens, step 1"
+    }
+   ]
+  },
+  "many": {
+   "more": "2 more",
+   "shown": 3,
+   "tasks": [
+    {
+     "key": "/work/billing/.git|stop:Q1",
+     "opens": {
+      "kind": "screen",
+      "query": {
+       "project": "/work/billing/.git",
+       "stop": "/work/billing/.git|stop:Q1"
+      },
+      "to": "project"
+     },
+     "says": "On the line.",
+     "title": "Tokens, step 1"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q2",
+     "opens": {
+      "kind": "screen",
+      "query": {
+       "project": "/work/billing/.git",
+       "stop": "/work/billing/.git|stop:Q2"
+      },
+      "to": "project"
+     },
+     "says": "On the line.",
+     "title": "Tokens, step 2"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q3",
+     "opens": {
+      "kind": "screen",
+      "query": {
+       "project": "/work/billing/.git",
+       "stop": "/work/billing/.git|stop:Q3"
+      },
+      "to": "project"
+     },
+     "says": "On the line.",
+     "title": "Tokens, step 3"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q4",
+     "opens": {
+      "kind": "screen",
+      "query": {
+       "project": "/work/billing/.git",
+       "stop": "/work/billing/.git|stop:Q4"
+      },
+      "to": "project"
+     },
+     "says": "On the line.",
+     "title": "Tokens, step 4"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q5",
+     "opens": {
+      "kind": "screen",
+      "query": {
+       "project": "/work/billing/.git",
+       "stop": "/work/billing/.git|stop:Q5"
+      },
+      "to": "project"
+     },
+     "says": "On the line.",
+     "title": "Tokens, step 5"
+    }
+   ]
+  }
+ },
+ "sent": {
+  "held": {
+   "id": "sent-1",
+   "of": "/work/billing/.git|s1",
+   "kind": "message",
+   "state": "held",
+   "says": "Sending",
+   "tone": "plain",
+   "text": null,
+   "until": 1797422405.0,
+   "back": "Undo",
+   "again": false
+  },
+  "waits": {
+   "id": "sent-1",
+   "of": "/work/billing/.git|s1",
+   "kind": "message",
+   "state": "queued",
+   "says": "It is sent when the agent is done",
+   "tone": "plain",
+   "text": null,
+   "until": null,
+   "back": "Take it back",
+   "again": false
+  },
+  "typed": {
+   "id": "sent-1",
+   "of": "/work/billing/.git|s1",
+   "kind": "message",
+   "state": "typed",
+   "says": "Sent, checking that it arrived",
+   "tone": "plain",
+   "text": null,
+   "until": null,
+   "back": null,
+   "again": false
+  },
+  "delivered": {
+   "id": "sent-1",
+   "of": "/work/billing/.git|s1",
+   "kind": "message",
+   "state": "delivered",
+   "says": "Delivered",
+   "tone": "plain",
+   "text": null,
+   "until": null,
+   "back": null,
+   "again": false
+  },
+  "not_confirmed": {
+   "id": "sent-1",
+   "of": "/work/billing/.git|s1",
+   "kind": "message",
+   "state": "not_confirmed",
+   "says": "Not confirmed. Look at it on the Mac.",
+   "tone": "bad",
+   "text": null,
+   "until": null,
+   "back": null,
+   "again": false
+  },
+  "someone_types": {
+   "id": "sent-1",
+   "of": "/work/billing/.git|s1",
+   "kind": "message",
+   "state": "refused",
+   "says": "Not sent: someone is typing on the Mac.",
+   "tone": "bad",
+   "text": null,
+   "until": null,
+   "back": null,
+   "again": true
+  },
+  "closed": {
+   "id": "sent-1",
+   "of": "/work/billing/.git|s1",
+   "kind": "message",
+   "state": "refused",
+   "says": "Not sent: the Mac does not find the conversation open any more.",
+   "tone": "bad",
+   "text": null,
+   "until": null,
+   "back": null,
+   "again": false
+  },
+  "taken_back": {
+   "id": "sent-1",
+   "of": "/work/billing/.git|s1",
+   "kind": "message",
+   "state": "cancelled",
+   "says": "Taken back. Nothing was sent.",
+   "tone": "plain",
+   "text": null,
+   "until": null,
+   "back": null,
+   "again": false
+  }
+ }
+}

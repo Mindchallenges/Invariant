@@ -1,0 +1,25 @@
+/* The mark reaches past the bar on both sides, so it is seen on what is used too. */
+.meter {
+  display: block;
+  height: calc(var(--target-min) * 1.3);
+  overflow: visible;
+  width: 100%;
+}
+
+.whole {
+  fill: var(--color-rule);
+}
+
+.used {
+  fill: var(--color-ink);
+}
+
+.mark {
+  stroke: var(--color-ink);
+  stroke-width: 3;
+}
+
+.stops {
+  fill: var(--color-dim);
+  font-size: var(--type-second-line-most);
+}

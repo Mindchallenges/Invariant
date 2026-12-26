@@ -7,7 +7,15 @@ import pytest
 from test_oracle_reads import HOUR, NOW, iso, row, signal, window
 
 from invariant.oracle import panel
-from invariant.oracle.sessionreads import Due, Event, Sign, Stopper, about, opened_as
+from invariant.oracle.sessionreads import (
+    Due,
+    Event,
+    Sign,
+    Stopper,
+    about,
+    opened_as,
+    spelled,
+)
 
 RICH = row(
     waiting={"kind": "permission", "since": iso(NOW - 60)}, turn="background",
@@ -74,3 +82,4 @@ def test_a_window_no_task_has_goes_by_the_name_it_was_opened_with(name, says):
     found = window()
     found["hosts"][0]["launched_name"] = name
     assert opened_as(found) == says
+    assert spelled(name) == says        # so whoever opens it can say it before it is there

@@ -1,4 +1,5 @@
-"""Records answers of the app's tasks and conversations (ADR-045 I14, I15).
+"""Records answers of the app's tasks and conversations (ADR-045 I14, I15), and of what
+outlived its task (I26B).
 
 They are the engine's, over the ways it really offers, so what the app is shown can be held
 to what the engine says:
@@ -18,6 +19,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+import test_oracle_leftovers as behind
 from tasks_page import HOST, SIGNING, STOPPED, TaskMac, found, gates, refused, step
 from test_oracle_conversations import (
     BECAME,
@@ -29,7 +31,7 @@ from test_oracle_conversations import (
     asking,
     prompting,
 )
-from test_oracle_reads import DAY, NOW, entry, offer, signal
+from test_oracle_reads import BILLING, DAY, NOW, entry, offer, signal
 from test_oracle_talk import HUE, T0, TOPPINGS, Asked
 
 from invariant.core.home import HOME_ENV
@@ -101,7 +103,34 @@ def record(folder: Path) -> dict[str, Any]:
                         recommendation=step("session", "merge", "--id", "s1")),
     }
     return {"tasks": _without_chance({name: _told(one) for name, one in whole.items()}),
-            **_conversations(folder / "talks")}
+            **_conversations(folder / "talks"), "leftovers": _leftovers()}
+
+
+def _leftovers() -> dict[str, Any]:
+    """What is left over in each state of its screen."""
+    site, hour = behind.WEBSITE, behind.HOUR
+    full = behind.Mac(
+        behind.talk("h-1"), behind.talk("h-2", BILLING, quiet=5 * hour, name="mend-the-header"),
+        behind.talk("h-3", quiet=6 * DAY, rooted_here=None), behind.talk("h-4", BILLING, quiet=600),
+        behind.talk("h-5", quiet=2 * hour, alive=False), behind.folder(),
+        behind.folder("/work/website-old", site), behind.folder("/work/billing-torn"),
+        behind.folder("/work/billing-new", branch="session/new"))
+    full.said = {f"{site}|host:h-1": "The contact form is live. All of it is tested.",
+                 f"{BILLING}|host:h-2": "Shall I change the footer too?"}
+    full.unlanded = {"/work/billing-old": 0, "/work/website-old": 1, "/work/billing-new": 3}
+    could_be_it = behind.talk("h-0", BILLING, quiet=9 * DAY, owned=False)
+    could_be_it.adoptable = ["s4"]
+    kinds = [behind.talk(f"h-{n}", quiet=(8 * 24 - n) * hour, **more)
+             for n, (more, _) in enumerate(behind.WHY.values(), 1) if more]
+    reasons = behind.Mac(could_be_it, *kinds, behind.talk("h-gone", quiet=8.5 * DAY, alive=False),
+                         behind.talk("h-untold", alive=None, pid=None, pid_source=None))
+    held = behind.held()
+    return {name: to_json(one.look()) for name, one in {
+        "full": full, "reasons": reasons, "nothing": behind.Mac(),
+        "held": behind.Mac(behind.talk(), chain=held),
+        "asks": behind.Mac(behind.asking(), chain=held),
+        "one_unread": behind.Mac(behind.talk(), unread=[BILLING]),
+        "none_read": behind.Mac(unread=[BILLING, site])}.items()}
 
 
 #: Everything an agent may ask for, in the prompt's own words and in what they do.

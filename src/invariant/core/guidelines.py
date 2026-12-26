@@ -2475,13 +2475,13 @@ def add_exception(
     return RulesetEdit(edited, entry)
 
 
-def lower_severity(
-    text: str, ruled: Mapping, *, rule: str | None = None, to: str = "warn"
+def set_severity(
+    text: str, ruled: Mapping, *, to: str, rule: str | None = None
 ) -> RulesetEdit:
     """``text`` with a rule's severity, or with no ``rule`` the layer map's,
-    set to ``to`` and its ``ruled`` set (ADR-032 D7), replacing an older
-    ruling. Every other byte, a trailing comment on the severity line
-    included, is kept; refused as :func:`add_exception` is."""
+    set to ``to``, lower or higher, and its ``ruled`` set (ADR-032 D7,
+    DEC_ADR_045_I19B), replacing an older ruling. Every other byte, a trailing
+    comment on the severity line included, is kept; refused as :func:`add_exception` is."""
     lines = _text_lines(text)
     data = _mapping(text, "the ruleset")
     entry = f"severity: {_quoted(to) if to == OFF else to}\n" + "".join(_ruled_lines(ruled, 0))
@@ -2765,29 +2765,43 @@ def widen_rule(
         f"{key}:\n" + "".join(f"  - {_quoted(path)}\n" for path in new)
         for key, new in added.items()
     )
-    lines = _text_lines(text)
-    start, end, _indent = _rule_span(lines, data, rule_id)
-    begins = sum(len(line) for line in lines[:start])
-    ends = begins + sum(len(line) for line in lines[start:_last_content(lines, start, end)])
-    written = text[begins:ends]
-    try:
+
+    def widened(written: str) -> str:
         for key, new in added.items():
             written = _with_paths(written, key, new)
-    except yaml.YAMLError as exc:  # an alias of something outside the rule
-        raise EditUnwritable(
-            [f"rule {rule_id!r} is not written whole in one place"], entry
-        ) from exc
-    edited = text[:begins] + written + text[ends:]
+        return written
+
+    edited = _rule_rewritten(text, data, rule_id, widened, entry)
     _exact(edited, expected, entry)
     return edited
 
 
+def _rule_rewritten(
+    text: str, data: Mapping, rule_id: str, rewrite: Callable[[str], str], entry: str
+) -> str:
+    """``text`` with the lines that write the rule ``rule_id`` as ``rewrite``
+    gives them back; :class:`EditUnwritable`, holding ``entry``, where they do
+    not read on their own."""
+    lines = _text_lines(text)
+    start, end, _indent = _rule_span(lines, data, rule_id)
+    begins = sum(len(line) for line in lines[:start])
+    ends = begins + sum(len(line) for line in lines[start:_last_content(lines, start, end)])
+    try:
+        written = rewrite(text[begins:ends])
+    except yaml.YAMLError as exc:  # an alias of something outside the rule
+        raise EditUnwritable(
+            [f"rule {rule_id!r} is not written whole in one place"], entry
+        ) from exc
+    return text[:begins] + written + text[ends:]
+
+
 #: What ``amend_rules`` reads from its file, and from each of its rules
-#: (DEC_ADR_045_I1). Nothing here takes a path out: that narrows, and is
-#: ``except``'s or ``retire``'s.
-_AMENDMENT_KEYS = frozenset({"decision", "rules"})
+#: (DEC_ADR_045_I1, DEC_ADR_045_I19B). Only ``places``, a rule's whole list, can
+#: take a path out, so it is always ruled on.
+_AMENDMENT_KEYS = frozenset({"decision", "own_words", "rules"})
 _WIDENED = ("applies_to", "links")
-_AMENDED_RULE_KEYS = frozenset({"id", "statement", *_WIDENED})
+_PLACES = "places"
+_AMENDED_RULE_KEYS = frozenset({"id", "statement", _PLACES, *_WIDENED})
 #: How wide the request a person reads is written.
 _REQUEST_WIDTH = 78
 
@@ -2795,23 +2809,27 @@ _REQUEST_WIDTH = 78
 def amend_rules(
     text: str, amendments: str, ruled: Mapping, *, derived: Iterable[str] = ()
 ) -> RulesetEdit:
-    """``text`` with the rules ``amendments`` names reworded, widened or both
-    (DEC_ADR_045_D4, DEC_ADR_045_I1).
+    """``text`` with the rules ``amendments`` names reworded, widened, or given
+    another list of places (DEC_ADR_045_D4, DEC_ADR_045_I1, DEC_ADR_045_I19B).
 
-    ``amendments`` is YAML: ``decision``, the need that decided it, and
-    ``rules``, each an ``id`` with a new ``statement`` (whole) and the
-    ``applies_to`` and ``links`` it gains. Paths go in through
-    :func:`widen_rule`; a statement takes the old one's place, its lines
-    copied as written. A reworded rule's ``ruled`` becomes ``ruled``, and its
-    ``amended`` gains the day, the reason and the decision; one that only
-    gains paths keeps both, since widening needs no ruling (DEC_ADR_032_D7).
+    ``amendments`` is YAML: ``decision``, the need that decided it, or
+    ``own_words: true`` where the words are the user's own, and ``rules``, each
+    an ``id`` with a new ``statement`` (whole), the ``applies_to`` and ``links``
+    it gains, and ``places``, its whole list of places in place of
+    ``applies_to``: what is not in it goes, and what stays keeps its line.
+    Paths go in through :func:`widen_rule`; a statement takes the old one's
+    place, its lines copied as written. Where a rule's words or its whole list
+    change, its ``ruled`` becomes ``ruled``, and its ``amended`` gains the day,
+    the reason and the decision, if there is one; a rule that only gains paths
+    keeps both, since widening needs no ruling (DEC_ADR_032_D7).
 
     The entry is what the user reads before they sign: per rule the words it
-    had, as a comment, then what is written, and what the rule held already.
-    ``derived`` names the rules derived from a map. Refused
+    had, as a comment, then what is written, what the rule held already, and of
+    a whole list what goes and what comes. ``derived`` names the rules derived from a map. Refused
     (:class:`RulesetError`) where either text does not read, a key is not one
-    of these, a rule is not in the ruleset, derived or named twice, a new
-    statement has no decision, or nothing would change;
+    of these, a rule is not in the ruleset, derived or named twice, new words
+    or places are neither decided nor the user's own, or both, ``places``
+    stands beside ``applies_to``, is empty or as it is, or nothing would change;
     :class:`EditUnwritable`, holding the whole entry, where a rule cannot be
     edited in place. Pure."""
     ours = _mapping(text, "the ruleset")
@@ -2821,9 +2839,11 @@ def amend_rules(
     chunks = _chunks(source, _top_blocks(source), "rules", theirs, "the changes")
     expected = copy.deepcopy(dict(ours))
     held = {rule["id"]: rule for rule in _entries(expected, "rules") if "id" in rule}
-    amended = {"on": str(ruled["date"]), "note": str(ruled["reason"]),
-               "adr": theirs.get("decision")}
+    amended = {"on": str(ruled["date"]), "note": str(ruled["reason"])}
+    if theirs.get("decision") is not None:
+        amended["adr"] = theirs["decision"]
     reworded: dict[str, list[str]] = {}
+    placed: dict[str, list[str]] = {}
     items: list[list[str]] = []
     shown: dict[tuple[str, ...], str] = {}
     for asked in rules:
@@ -2836,9 +2856,12 @@ def amend_rules(
             reworded[asked["id"]] = words
             item += [*_old_words(rule.get("statement")), *_reindent(words, 4)]
             rule["statement"] = asked["statement"]
+        if _PLACES in asked:
+            placed[asked["id"]] = asked[_PLACES]
+            item += _placed(rule, asked[_PLACES])
         for key in _WIDENED:
             item += _gained(rule, key, asked.get(key, []), shown)
-        if asked["id"] in reworded:
+        if asked["id"] in reworded or asked["id"] in placed:
             item += ["    amended:\n", *_amendment_lines(amended, 6), *_ruled_lines(ruled, 4)]
             rule["amended"] = [*(rule.get("amended") or []),
                                *yaml.safe_load("".join(_amendment_lines(amended, 0)))]
@@ -2853,9 +2876,15 @@ def amend_rules(
             gains = [asked.get(key, []) for key in _WIDENED]
             if any(gains):
                 edited = widen_rule(edited, asked["id"], *gains)
+            if asked["id"] in placed:
+                edited = _put_places(edited, asked["id"], placed[asked["id"]])
         lines = _text_lines(edited)
         for rule_id, words in reworded.items():
-            _reword(lines, ours, rule_id, words, amended, ruled)
+            _reword(lines, ours, rule_id, words)
+        for rule_id in dict.fromkeys((*reworded, *placed)):
+            _list_item(lines, _rule_span(lines, ours, rule_id), "amended",
+                       lambda pad: _amendment_lines(amended, pad), "")
+            _set_ruled(lines, _rule_span(lines, ours, rule_id), ruled)
     except EditUnwritable as exc:
         raise EditUnwritable(exc.problems, entry) from exc
     edited = "".join(lines)
@@ -2867,18 +2896,24 @@ def _amendments(ours: Mapping, theirs: Mapping, derived: Iterable[str]) -> list[
     """The rules ``amend_rules`` changes, each checked first."""
     stray = sorted(str(key) for key in theirs if key not in _AMENDMENT_KEYS)
     if stray:
-        raise RulesetError([
-            f"the changes hold {', '.join(stray)}; the file holds only decision and rules"
-        ])
+        raise RulesetError([(
+            f"the changes hold {', '.join(stray)}; the file holds only decision, own_words "
+            f"and rules"
+        )])
     rules = _entries(theirs, "rules")
     if not rules:
         raise RulesetError(["the file of changes names no rule"])
-    decision = theirs.get("decision")
-    decided = isinstance(decision, str) and bool(decision.strip())
-    held = {rule.get("id") for rule in _entries(ours, "rules")}
+    decision, own = theirs.get("decision"), theirs.get("own_words")
+    decided = own is True or (isinstance(decision, str) and bool(decision.strip()))
+    held = {rule.get("id"): rule for rule in _entries(ours, "rules")}
     from_a_map = set(derived)
     seen: set[str] = set()
     problems: list[str] = []
+    if own not in (None, True):
+        problems.append("own_words is true, or it is left out")
+    elif own and decision is not None:
+        problems.append(
+            "the file names a decision and says own_words: it is the one or the other")
     for rule in rules:
         rule_id = rule.get("id")
         if not isinstance(rule_id, str) or not rule_id.strip():
@@ -2894,8 +2929,8 @@ def _amendments(ours: Mapping, theirs: Mapping, derived: Iterable[str]) -> list[
         other = sorted(str(key) for key in rule if key not in _AMENDED_RULE_KEYS)
         if other:
             problems.append(
-                f"{rule_id} names {', '.join(other)}; only its statement is changed, and "
-                f"only applies_to and links are added to"
+                f"{rule_id} names {', '.join(other)}; only its statement and its places are "
+                f"changed, and only applies_to and links are added to"
             )
         elif len(rule) == 1:
             problems.append(f"{rule_id} says nothing to change")
@@ -2903,18 +2938,37 @@ def _amendments(ours: Mapping, theirs: Mapping, derived: Iterable[str]) -> list[
             paths = rule.get(key, [])
             if not isinstance(paths, list) or not all(isinstance(p, str) and p for p in paths):
                 problems.append(f"{rule_id}: {key} must be a list of what is added to it")
+        if _PLACES in rule:
+            problems += _places_problems(rule_id, rule, held.get(rule_id) or {})
         if "statement" in rule:
             statement = rule["statement"]
             if not isinstance(statement, str) or not statement.strip():
                 problems.append(f"{rule_id}: statement must be the whole new text")
-            if not decided:
-                problems.append(
-                    f"{rule_id} gets new words, so the file names the decision behind them: "
-                    f"decision: <the need's id>"
-                )
+        if not decided and ("statement" in rule or _PLACES in rule):
+            problems.append(
+                f"{rule_id} gets new {'words' if 'statement' in rule else 'places'}, so the "
+                f"file names the decision behind them: decision: <the need's id>, or says "
+                f"that they are the user's own: own_words: true"
+            )
     if problems:
         raise RulesetError(problems)
     return rules
+
+
+def _places_problems(rule_id: str, asked: Mapping, held: Mapping) -> list[str]:
+    """Why the whole list of places ``asked`` gives a rule cannot take the
+    place of the one it holds."""
+    places = asked[_PLACES]
+    if "applies_to" in asked:
+        return [(f"{rule_id} names places and applies_to: places is the whole list, and "
+                 f"applies_to is what is added to it")]
+    if not isinstance(places, list) or not places or not all(
+        isinstance(place, str) and place.strip() for place in places
+    ):
+        return [f"{rule_id}: places must be the whole list of where it holds, one or more"]
+    if set(places) == set(held.get("applies_to") or ()):
+        return [f"{rule_id}: places is the list the rule has already, so it changes nothing"]
+    return []
 
 
 def _same_words(new: str, old: Any) -> bool:
@@ -2972,27 +3026,47 @@ def _gained(
             *(f"      - {_quoted(path)}\n" for path in new)]
 
 
+def _placed(rule: dict, places: Sequence[str]) -> list[str]:
+    """``rule`` with ``places`` for its whole list, in the order they are
+    written: those that stay, then the new ones; and the request's lines, what
+    goes and what comes above the list."""
+    holds = rule.get("applies_to") or []
+    gone = [path for path in holds if path not in places]
+    come = [path for path in dict.fromkeys(places) if path not in holds]
+    rule["applies_to"] = [*(path for path in holds if path in places), *come]
+    lines = []
+    for said, paths in (("It does not hold there any more", gone),
+                        ("It holds there from now on", come)):
+        if paths:
+            lines += [f"    # {said}:\n", *(f"    #   {_quoted(path)}\n" for path in paths)]
+    return [*lines, f"    {_PLACES}:\n",
+            *(f"      - {_quoted(path)}\n" for path in rule["applies_to"])]
+
+
+def _put_places(text: str, rule_id: str, places: Sequence[str]) -> str:
+    """``text`` with ``places`` for the rule's whole ``applies_to``: the new ones
+    added as :func:`widen_rule` adds them, then every other taken out. The
+    caller reads the result back."""
+    edited = widen_rule(text, rule_id, places)
+    return _rule_rewritten(edited, _mapping(edited, "the ruleset"), rule_id,
+                           lambda rule: _with_only(rule, "applies_to", places), "")
+
+
 def _amendment_lines(amended: Mapping, indent: int) -> list[str]:
+    """``amended`` as an item of a list: the day, the note, and the decision where
+    there is one."""
     pad = " " * indent
-    return [f"{pad}- on: {_quoted(amended['on'])}\n",
-            f"{pad}  note: {_quoted(amended['note'])}\n",
-            f"{pad}  adr: {_quoted(amended['adr'])}\n"]
+    return [f"{pad}{'- ' if at == 0 else '  '}{key}: {_quoted(value)}\n"
+            for at, (key, value) in enumerate(amended.items())]
 
 
-def _reword(
-    lines: list[str], data: Mapping, rule_id: str, words: list[str], amended: Mapping,
-    ruled: Mapping,
-) -> None:
-    """Write a rule's new statement, its amendment and its ruling into
-    ``lines``, each where the rule holds the old one, else at its end."""
+def _reword(lines: list[str], data: Mapping, rule_id: str, words: list[str]) -> None:
+    """Write a rule's new statement into ``lines`` where it holds the old one."""
     start, end, indent = _rule_span(lines, data, rule_id)
     at = _key_at(lines, start + 1, end, indent, "statement")
     if at is None:
         raise EditUnwritable([f"{rule_id}: its statement is not on a line of its own"], "")
     lines[at:_value_end(lines, at, end, indent)] = _reindent(words, indent)
-    _list_item(lines, _rule_span(lines, data, rule_id), "amended",
-               lambda pad: _amendment_lines(amended, pad), "")
-    _set_ruled(lines, _rule_span(lines, data, rule_id), ruled)
 
 
 def _set_ruled(lines: list[str], span: tuple[int, int, int], ruled: Mapping) -> None:
@@ -3054,6 +3128,27 @@ def _with_paths(rule: str, key: str, new: Sequence[str]) -> str:
     else:
         added = f"{pad}{key}:" + "".join(f"{pad}  - {path}" for path in spelled)
     return f"{rule[:at]}{added}{rule[at:]}"
+
+
+def _with_only(rule: str, key: str, kept: Sequence[str]) -> str:
+    """``rule``, the lines that write one rule, without the entries of its list
+    ``key`` that are not among ``kept``; at least one of them stays."""
+    while True:
+        held = _node_value(yaml.compose(rule).value[0], key)
+        entries = held.value
+        at = next((n for n, one in enumerate(entries) if one.value not in kept), None)
+        if at is None:
+            return rule
+        begins, ends = entries[at].start_mark.index, entries[at].end_mark.index
+        if not held.flow_style:
+            begins = rule.rfind("\n", 0, begins) + 1
+            end, line_break = _line_end(rule, ends)
+            ends = end + len(line_break)
+        elif at + 1 < len(entries):
+            ends = entries[at + 1].start_mark.index
+        else:
+            begins = entries[at - 1].end_mark.index
+        rule = rule[:begins] + rule[ends:]
 
 
 def _line_end(text: str, at: int) -> tuple[int, str]:
@@ -6208,17 +6303,29 @@ def returns_of(rule: Guideline) -> Returns:
 # -- why a ruling on a rule is refused (ADR-044 D4) -----------------------------------------
 
 
-def _of_the_plugins(rule: Guideline, verb: str, plain: str) -> Refusal | None:
+#: What can go wrong when a rule is removed (ADR-045 ruling 34), for the
+#: terminal, the request and the app alike.
+REMOVING = "No work is held to this rule any more."
+#: The section a rule goes into that a person wrote in the app, added with the first of
+#: them (DEC_ADR_045_I19B).
+YOUR_OWN = {"id": "your-own", "title": "Your own rules"}
+
+
+def _of_the_plugins(
+    rule: Guideline, verb: str, plain: str, *, past_a_finding: bool = True
+) -> Refusal | None:
     """A rule derived from the plugins map is the block's: the block carries
     no exception of its rules yet, and their severity is its own
-    (DEC_ADR_033_I2)."""
+    (DEC_ADR_033_I2). ``past_a_finding`` names the known list too, for a ruling
+    somebody asks for because of what the rule found."""
     if rule.plugin_rule is None:
         return None
     return Refusal(
         f"This rule comes from the project's list of plug-ins and {plain}",
         f"{rule.id} is derived from the plugins map, so it is not {verb} on its own",
-        f"change the plugins block in the ruleset, or record today's findings: "
-        f"{routes.record_line(rule.id)}",
+        "change the plugins block in the ruleset" + (
+            f", or record today's findings: {routes.record_line(rule.id)}"
+            if past_a_finding else ""),
     )
 
 
@@ -6259,17 +6366,30 @@ def severity_of(ruleset: Ruleset, target: str) -> str | None:
     return None if held is None else held.severity
 
 
+def _not_there(target: str, act: str) -> Refusal:
+    """The ruleset has no rule ``target``, or no layer map to ``act`` on."""
+    if target == LAYERS_KEY:
+        return Refusal("This project has no layer map.", "the ruleset has no layer map",
+                       f"nothing to {act}")
+    return Refusal("The house rules have no such rule.",
+                   f"no guideline {target!r} in the ruleset",
+                   "'invariant guidelines show' lists the guidelines")
+
+
+def _stopping_outcomes(rule: Guideline | None, level: str) -> list[str]:
+    """What a registry rule says stops the work, where it is asked to only
+    warn: its severity is the ceiling of its outcomes. Paused, it is not read
+    for one."""
+    return [] if rule is None or level != "warn" else [
+        cls for cls, outcome in rule.check.outcomes if outcome == "blocker"]
+
+
 def lowering_refusal(ruleset: Ruleset, target: str, level: str) -> Refusal | None:
     """Why ``target``, a rule's id or the layer map's key, is not lowered to
     ``level``, or ``None``: what ``guidelines loosen`` refuses."""
     severity = severity_of(ruleset, target)
     if severity is None:
-        if target == LAYERS_KEY:
-            return Refusal("This project has no layer map.", "the ruleset has no layer map",
-                           "nothing to loosen")
-        return Refusal("The house rules have no such rule.",
-                       f"no guideline {target!r} in the ruleset",
-                       "'invariant guidelines show' lists the guidelines")
+        return _not_there(target, "loosen")
     rule = ruleset.any_rule(target)
     if rule is not None:
         plugins = _of_the_plugins(rule, "loosened", "is not lowered on its own.")
@@ -6289,11 +6409,8 @@ def lowering_refusal(ruleset: Ruleset, target: str, level: str) -> Refusal | Non
             f"nothing",
             "nothing to record",
         )
-    stops = [] if rule is None or level != "warn" else [
-        cls for cls, outcome in rule.check.outcomes if outcome == "blocker"]
+    stops = _stopping_outcomes(rule, level)
     if stops:
-        # The severity is the ceiling of a registry rule's outcomes; paused, it
-        # is not read for one.
         return Refusal(
             "This rule says itself which entries stop the work, so it cannot only warn. It can "
             "be switched off and kept; say so when you ask.",
@@ -6302,6 +6419,60 @@ def lowering_refusal(ruleset: Ruleset, target: str, level: str) -> Refusal | Non
             f"{routes.lowered_line(target, OFF)}",
         )
     return _older_form(ruleset)
+
+
+def raising_refusal(ruleset: Ruleset, target: str, level: str) -> Refusal | None:
+    """Why ``target``, a rule's id or the layer map's key, is not made to hold at
+    ``level``, higher than it does, or ``None``: what ``guidelines tighten``
+    refuses (DEC_ADR_045_I19B)."""
+    severity = severity_of(ruleset, target)
+    if severity is None:
+        return _not_there(target, "tighten")
+    rule = ruleset.any_rule(target)
+    if rule is not None:
+        plugins = _of_the_plugins(rule, "tightened", "is not made stricter on its own.",
+                                  past_a_finding=False)
+        if plugins is not None:
+            return plugins
+        if rule.layer is not None:
+            return Refusal(
+                "This rule comes from the layer map, and only the whole map is made stricter.",
+                f"{target} is derived from the layer map, whose severity every derived rule "
+                f"takes",
+                f"tighten the map: {routes.raised_line(LAYERS_KEY, level)}",
+            )
+    if SEVERITY_RANK.get(severity, 0) >= SEVERITY_RANK[level]:
+        return Refusal(
+            "The rule only warns already." if severity == "warn"
+            else "The rule stops the work already.",
+            f"{target} is already at {severity}, not below {level}",
+            "nothing to record" if severity == level
+            else f"to lower it: {routes.lowered_line(target, level)}",
+        )
+    stops = _stopping_outcomes(rule, level)
+    if stops:
+        return Refusal(
+            "This rule says itself which entries stop the work, so it cannot only warn.",
+            f"{target} maps {_and(stops)} to blocker, which a rule at warn may not",
+            f"lower those outcomes in the ruleset first, or let it stop the work: "
+            f"{routes.raised_line(target)}",
+        )
+    return _older_form(ruleset)
+
+
+def amending_refusal(ruleset: Ruleset, rule: Guideline) -> Refusal | None:
+    """Why ``rule`` gets no other words and no other list of places, or ``None``:
+    what ``guidelines amend`` refuses of a change that is ruled on
+    (DEC_ADR_045_I19B)."""
+    plugins = _of_the_plugins(rule, "reworded", "gets no words or places of its own.",
+                              past_a_finding=False)
+    if plugins is not None or rule.layer is None:
+        return plugins or _older_form(ruleset)
+    return Refusal(
+        "This rule comes from the layer map, which has its words and its places.",
+        f"{rule.id} is derived from the layer map, so it is not reworded on its own",
+        "change the layer map in the ruleset",
+    )
 
 
 def removal_refusal(ruleset: Ruleset, rule: Guideline) -> Refusal | None:

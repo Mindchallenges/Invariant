@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-import { type Answer, createStored, useHost, useQuery } from "../../../sdk";
-import { browserFront, browserSteps } from "../adapters/browser";
+import { type Answer, createKept, createStored, useHost, useQuery } from "../../../sdk";
+import { browserFront, browserName, browserSteps } from "../adapters/browser";
 import { type Where, whereOf } from "../entities/where";
 import { type Asking, type AskingState, createAsking } from "../use-cases/asking";
 import { createSpots } from "../use-cases/spots";
@@ -12,6 +12,9 @@ export const LENT = {
   steps: browserSteps,
   front: browserFront,
   spots: createSpots(createStored("oracle.library.read")),
+  /** What is typed on a note's sheet, in this tab alone. */
+  typed: createKept("oracle.library.notes"),
+  name: browserName,
 } as const;
 
 /** The document the address names; undefined until the page runs in a browser, null for none. */
@@ -26,16 +29,4 @@ export function useAsking<Q, T>(read: (question: Q) => Promise<Answer<T>>): [Ask
   const [asking] = useState(() => createAsking(read, clock));
   useEffect(() => asking.stop, [asking]);
   return [useSyncExternalStore(asking.watch, asking.state, asking.state), asking.ask];
-}
-
-const onResize = (changed: () => void) => {
-  window.addEventListener("resize", changed);
-  return () => window.removeEventListener("resize", changed);
-};
-// The style sheet knows where a Mac's layout begins; its width is said there and nowhere else.
-const isMac = () => getComputedStyle(document.documentElement).getPropertyValue("--sheet-height").trim() === "100%";
-
-/** Whether there is room beside the page. */
-export function useRoom(): boolean {
-  return useSyncExternalStore(onResize, isMac, () => false);
 }

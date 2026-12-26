@@ -37,12 +37,11 @@ def cards(reads: Reads, lent: taskscreen.Lent,
         # Its own card says of a sign-off, and nothing else of the task goes on before it.
         if session is not None and session.signoff is not None and not said[1].talks:
             continue
-        yield _card(project, reads, call, *said, lent, features)
+        yield _card(project, reads, call, *said, lent)
 
 
 def _card(project: Project, reads: Reads, call: Call, named: tuple[str, str],
-          cause: words.Cause, lent: taskscreen.Lent,
-          features: Sequence[slots.Contribution]) -> Card:
+          cause: words.Cause, lent: taskscreen.Lent) -> Card:
     session = project.session(call.session)
     title = session.title if session is not None else call.title or NO_NAME
     who = f"“{title}”" if title != NO_NAME else title
@@ -54,29 +53,29 @@ def _card(project: Project, reads: Reads, call: Call, named: tuple[str, str],
     if stops:
         says += f" {words.stopped_by(stops, count)}"
     subject = call.key.removeprefix(f"{project.key}|")
-    opens = _opens(project, session, call, cause, features)
+    opens = _opens(project, session, call, cause)
     # The conversation is asked whether it can be answered there, or would send to the Mac.
-    there = opens.to == slots.CONVERSATION and cause.button != LOOK and lent.heard(call.key)[2]
+    there = (opens is not None and opens.to == slots.CONVERSATION and cause.button != LOOK
+             and lent.heard(call.key)[2])
     return Card(
         f"{project.key}|task:{'.'.join(filter(None, named))}:{subject}", cause.kind, project.key,
         project.name, project.tint, says[0].upper() + says[1:],
         (slots.meanwhile(project, f"Nothing else starts in {project.name} until then.")
          if cause.waits and session is not None else None),
         session.asks_since if session is not None else None,
-        Action("task", cause.button if there else LOOK, None, opens, None),
-        None, session.id if session is not None else None, ())
+        Action("task", cause.button if there else LOOK, None, opens, None) if opens else None,
+        None if opens else slots.ELSEWHERE, session.id if session is not None else None, ())
 
 
-def _opens(project: Project, session: Session | None, call: Call, cause: words.Cause,
-           features: Sequence[slots.Contribution]) -> Opens:
+def _opens(project: Project, session: Session | None, call: Call,
+           cause: words.Cause) -> Opens | None:
     """The conversation, where the answer is given in it and it is open; else the task's
-    screen. One no task belongs to has no other screen, and where it cannot be read today's
-    page has it."""
-    key = call.key
+    screen. One no task belongs to has no other screen: where it cannot be read, nothing
+    here shows it."""
     if call.readable and (cause.talks or session is None):
-        return slots.conversation(features, key)
+        return slots.conversation(call.key)
     if session is None:
-        return Opens("today", "detail", {"key": key})
+        return None
     return Opens("screen", taskscreen.SCREEN, {"key": session_stop(project.key, session.id)})
 
 

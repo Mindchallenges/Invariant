@@ -15,7 +15,7 @@ Bugs from BUG_237
 
    **Repro:** Pair a device, turn alerts on, let the push service answer 404 or 410 to a send (the subscription is then removed from the store), and file a question: it is noted as told, and no page and no check names the loss.
 
-   **Suspected cause:** ``PushStore.record`` in ``src/invariant/oracle/push.py`` drops a gone subscription without a line in the audit log. When and why the subscription was lost on 2026-12-25 is not known: the store was last written at 01:36 and no record says why.
+   **Suspected cause:** ``PushStore.record`` in ``src/invariant/oracle/push.py`` drops a gone subscription without a line in the audit log. When and why the subscription was lost on 2026-12-25 is not known: the store was last written in the night and no record says why.
 
    **Affected:** :need:`COMP_ORACLE_PUSH`, :need:`COMP_ORACLE_NOTIFY`
 
@@ -27,7 +27,7 @@ Bugs from BUG_237
         evidence: 1a8b7841e5c4a64d04ad572ac4a26940f7cda8bd
       - from: reproduced
         to: fixed
-        reason: 'Fix landed: every ended subscription is audited, the page and doctor say when no paired device gets alerts, and a notice no device received does not count as told (repro proof 1a8b784)'
+        reason: 'Fix landed: every ended subscription is audited, the page and doctor say when no paired device gets alerts, and a notice no device received does not count as told'
         forced: false
         evidence: 07816b10c77f5a7c128438320b0b2e7e5b10b572
 
@@ -54,6 +54,7 @@ Bugs from BUG_237
    :priority: medium
    :area: cli,core/signing
    :affects: COMP_CMD_QUEUE,COMP_CORE_SIGNING
+   :residue: second half: two passkeys of one name, added on the same day, read alike in the table of a request that removes one\; only the exact lines tell them apart
 
    **Symptom:** Two requests to sign name less than they reach. (1) ``queue model`` on an entry that several tasks were joined into names the first task alone; neither the plan nor its lines mention the others. (2) Two passkeys of one name, added on the same day, read alike in the table of a request that removes one; only the exact lines tell them apart.
 
@@ -211,11 +212,12 @@ Bugs from BUG_237
 
 .. bug:: A message from the page is refused in a window with a name: the reader does not know its input line
    :id: BUG_248
-   :status: filed
+   :status: fixed
    :severity: high
    :priority: high
    :area: hosts/claude_code
    :affects: COMP_HOSTS_CLAUDE_CODE_TALK
+   :residue: Owed: a look at the real windows with the code on main. A suggestion over two lines, and any suggestion in a Terminal window, are still refused.
 
    **Symptom:** The reader that decides whether a message from the page may be typed does not know the input line of a window with a name, nor text behind the no-break space the host draws after its prompt sign. ``input_box`` answers ``None`` for such a screen and ``asks_nothing`` answers no. By the code, a message from the page into such a window is refused as unreadable. Every window invariant launches has a name.
 
@@ -225,9 +227,23 @@ Bugs from BUG_237
 
    **Fix sketch / next step:** Run the page's path against a named window first. ``hosts/claude_code_line`` already translates both (``_as_known``); the translation belongs into ``input_box``, so that both readers have it.
 
+   **Second cause** (2026-12-27, two messages from the page refused in free windows): Claude Code writes a suggestion into an empty input line, faint. The pane is captured without its styles, so the suggestion reads as typed text and the line as not empty.
+
    **Found:** 2026-12-26, while BUG_198 was fixed.
 
    **Related:** BUG_198, BUG_245, ADR-029.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'red run before the fix in this bug pipeline: tests/test_bug_248_input_line.py, 61 tests, 52 failing'
+        forced: false
+        evidence: 78434dfe4d71e79c25428355867e5432fc1675ef
+      - from: reproduced
+        to: fixed
+        reason: green over the page talk, line, permission and health-check tests after the fix
+        forced: false
+        evidence: 78434dfe4d71e79c25428355867e5432fc1675ef
 
 .. bug:: The scripts that type into a Terminal tab do not compile on macOS 15.7
    :id: BUG_249
@@ -266,3 +282,219 @@ Bugs from BUG_237
    **Fix sketch / next step:** Split the drawing by subsystem, as other pages do.
 
    **Found:** 2026-12-26.
+
+.. bug:: Two unrecorded screens would be read as an empty input line
+   :id: BUG_251
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: hosts/claude_code
+   :affects: COMP_HOSTS_CLAUDE_CODE_TALK
+
+   **Symptom:** By reading the code, two screens would be taken for an empty input line although they are not. Neither screen has been recorded from a real window. (a) One typed letter with the cursor moved back onto it and a faint completion after it: the first letter under the cursor counts as part of the faint text. (b) A dialog with no edge above it, whose one-line field between two rules holds only a faint placeholder: it has the shape of the input line.
+
+   **Expected:** Both screens are read as not empty, or as no input line, so that nothing is typed there.
+
+   **Repro:** Not reproduced. Record each screen from a real window with its styles, then give it to ``as_typed`` and ``input_box``.
+
+   **Fix sketch / next step:** Record the two screens first, as fixtures.
+
+   **Related:** BUG_248, BUG_198.
+
+.. bug:: "One line in a file" is offered for a rule whose check names no line
+   :id: BUG_252
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: oracle/rulebook
+   :affects: COMP_ORACLE_RULEBOOK
+
+   **Symptom:** The sheet that gives a pass offers "One line in a file" for every rule a program checks, also for one whose check never names a line. Choosing it, and a file, leads to no line to pick.
+
+   **Expected:** The choice is offered only where the rule's check can name a line.
+
+   **Repro:** Open a house rule that a program checks and that reports whole files only, give it a pass, and choose "One line in a file". Read in the code, not run.
+
+   **Suspected cause:** ``_has_lines`` in ``src/invariant/oracle/rulebook.py`` asks only whether a program checks the rule.
+
+   **Affected:** :need:`COMP_ORACLE_RULEBOOK`
+
+   **Fix sketch / next step:** A test over a rule whose findings carry no line number.
+
+   **Found:** while session 2 of ADR-045 was built and judged (:need:`IDEA_097 <IDEA_097>`, :need:`DEC_ADR_045`); checked in the code on 2026-12-27.
+
+.. bug:: Two sentences of the app leave out or deny another way to go on
+   :id: BUG_253
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: oracle/signedruns,oracle app
+   :affects: COMP_ORACLE_SIGNEDRUNS,COMP_APP_QUESTIONS
+
+   **Symptom:** (1) With no passkey registered, a sheet says "Make one under “Who can sign”." and then, under it, "Run this line at the Mac:". The two are alternatives, but no "or" says so, so they read as two steps. The sheets of the settings share this. (2) On the question screens a device that is not trusted any more is told "Trust it again from the Mac.", though another trusted device can do it too.
+
+   **Expected:** Each sentence names the ways there are, as alternatives, in plain words (ruling 37). The second says what the rest of the app says.
+
+   **Repro:** (1) Open the sheet of a change that needs the passkey on a page with no passkey. (2) Answer a question from a device whose trust was taken back.
+
+   **Suspected cause:** ``NO_PASSKEY`` in ``src/invariant/oracle/signedruns.py`` with the words before the line in the app; ``unpaired`` in ``oracle-app/src/plugins/questions/ui/words.ts``, where ``oracle-app/src/ui/words.ts`` already says "from another one or the Mac".
+
+   **Affected:** :need:`COMP_ORACLE_SIGNEDRUNS`, :need:`COMP_APP_QUESTIONS`
+
+   **Fix sketch / next step:** Reword both, and the pages of the app that quote them.
+
+   **Found:** while session 2 of ADR-045 was built and judged (:need:`IDEA_097 <IDEA_097>`, :need:`DEC_ADR_045`); checked in the code on 2026-12-27.
+
+.. bug:: A declined continuation's note names a model id and "default"
+   :id: BUG_254
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: domains/queue
+   :affects: COMP_DOMAINS_QUEUE
+
+   **Symptom:** When the sign-off for continuing a task is declined, the note the user reads names the model by its identifier and says it runs on "the default model and effort".
+
+   **Expected:** The note names the model and the effort as the app names them everywhere else, and says what the project's own are in the user's words (ruling 37).
+
+   **Repro:** Queue a continuation that needs a signature, decline it in the app, and read the note on its place.
+
+   **Suspected cause:** ``add_continuation`` in ``src/invariant/domains/queue.py`` builds the sentence from the raw model value and ``DEFAULTS``. The same words are used where another entry's model cannot be kept.
+
+   **Affected:** :need:`COMP_DOMAINS_QUEUE`
+
+   **Fix sketch / next step:** A test of the sentence in the app's reads.
+
+   **Found:** while session 2 of ADR-045 was built and judged (:need:`IDEA_097 <IDEA_097>`, :need:`DEC_ADR_045`); checked in the code on 2026-12-27.
+
+.. bug:: On parallel tracks a note says you start a task the batch starts
+   :id: BUG_255
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: oracle/reads,oracle/documents
+   :affects: COMP_ORACLE_READS,COMP_ORACLE_DOCUMENTS
+
+   **Symptom:** On a line that runs tasks side by side, the batch starts its own tasks, whatever the line's setting says. A note, or an item made of it, can still say that its task starts when the user starts it.
+
+   **Expected:** It says that the batch starts it, where the task is one of the batch's.
+
+   **Repro:** Leave a note on a project whose batch is running and whose line is not set to start by itself.
+
+   **Suspected cause:** What is read of the line does not say which tasks are the batch's own. It is named as a known limit on the page of the app's notes (``interfaces/oracle-app/notes.rst``).
+
+   **Affected:** :need:`COMP_ORACLE_READS`, :need:`COMP_ORACLE_DOCUMENTS`
+
+   **Fix sketch / next step:** A state of the notes' tests with a batch running.
+
+   **Found:** while session 2 of ADR-045 was built and judged (:need:`IDEA_097 <IDEA_097>`, :need:`DEC_ADR_045`); checked in the code on 2026-12-27.
+
+.. bug:: A test or build run waiting for the heavy turn can starve for hours
+   :id: BUG_256
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: core/heavyturn
+   :affects: COMP_CORE_HEAVYTURN
+
+   **Symptom:** ``invariant pipeline build``, ``test`` and ``run`` give up after nine minutes of waiting for the turn. Who gets the turn next is chance, so a run that is started again competes anew and can be passed over for hours while later ones run.
+
+   **Expected:** Who has waited longest gets the turn next, or a run that gave up does not lose what it waited.
+
+   **Repro:** Keep several sessions running heavy runs that together last longer than nine minutes, and watch one of them over several retries.
+
+   **Suspected cause:** ``HeavyTurn._reached`` in ``src/invariant/core/heavyturn.py``: each waiter polls the lock and whoever looks first takes it; ``PATIENCE_SECONDS`` is nine minutes. The list of who waits is written but not used for the order.
+
+   **Affected:** :need:`COMP_CORE_HEAVYTURN`
+
+   **Fix sketch / next step:** A test with two waiters and one holder. Until then a script outside the engine that waits for memory and the turn gets round it.
+
+   **Found:** while session 2 of ADR-045 was built and judged (:need:`IDEA_097 <IDEA_097>`, :need:`DEC_ADR_045`); checked in the code on 2026-12-27.
+
+.. bug:: A follow-up of a sent-back finding has a technical title on the line
+   :id: BUG_257
+   :status: filed
+   :severity: low
+   :priority: medium
+   :area: core/verdicts
+   :affects: COMP_CORE_VERDICTS,COMP_DOMAINS_OVERTURN
+
+   **Symptom:** The task made when the user sends a finding back is titled "Overturned verdict: <rule id> on <commit>". The app shows that title on the line: a rule's identifier, a commit and a word the app no longer uses.
+
+   **Expected:** The line says in the user's words what was sent back, for which house rule (ruling 37).
+
+   **Repro:** Send a finding back and look at the line.
+
+   **Suspected cause:** ``followup_title`` in ``src/invariant/core/verdicts.py``. The title is also how the engine finds open follow-ups (``src/invariant/oracle/reviews.py``), so it cannot be reworded alone.
+
+   **Affected:** :need:`COMP_CORE_VERDICTS`, :need:`COMP_DOMAINS_OVERTURN`
+
+   **Fix sketch / next step:** A test that rewords the title and still finds a follow-up filed before.
+
+   **Found:** while session 2 of ADR-045 was built and judged (:need:`IDEA_097 <IDEA_097>`, :need:`DEC_ADR_045`); checked in the code on 2026-12-27.
+
+.. bug:: A conversation opened under an item's id goes by "BUG 12"
+   :id: BUG_258
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: oracle/sessionreads
+   :affects: COMP_ORACLE_SESSIONREADS
+
+   **Symptom:** A conversation no task belongs to goes by the name its window was opened with, spelled as words. Opened as ``BUG_12``, it is called "BUG 12".
+
+   **Expected:** An item's id stays as it is written, or the conversation goes by the item's title.
+
+   **Repro:** Open a window under a backlog item's id with no task for it on the line, and look at it in the app.
+
+   **Suspected cause:** ``opened_as`` in ``src/invariant/oracle/sessionreads.py`` turns every underscore into a space.
+
+   **Affected:** :need:`COMP_ORACLE_SESSIONREADS`
+
+   **Fix sketch / next step:** A case with an id among those of ``tests/test_oracle_sessionreads.py``.
+
+   **Found:** while session 2 of ADR-045 was built and judged (:need:`IDEA_097 <IDEA_097>`, :need:`DEC_ADR_045`); checked in the code on 2026-12-27.
+
+.. bug:: "Try again" is offered after a refusal that can only come again
+   :id: BUG_259
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: oracle app,oracle/deedwords
+   :affects: COMP_ORACLE_DEEDWORDS
+
+   **Symptom:** After "It was sent back already, and its follow-up is not done yet. Nothing was done." the sheet offers "Try again", which can only be refused again. The sheet offers it after every failed step, whatever the reason.
+
+   **Expected:** "Try again" is offered only where trying again can succeed.
+
+   **Repro:** Send back a finding that has an open follow-up, from a view that is not up to date.
+
+   **Suspected cause:** The host's action sheet (``oracle-app/src/ui/parts/ActionSheet.tsx``) offers it for every job that did not succeed; a refusal does not say whether it can pass.
+
+   **Affected:** :need:`COMP_ORACLE_DEEDWORDS`
+
+   **Fix sketch / next step:** A test of the sheet over a refusal that stays.
+
+   **Found:** while session 2 of ADR-045 was built and judged (:need:`IDEA_097 <IDEA_097>`, :need:`DEC_ADR_045`); checked in the code on 2026-12-27.
+
+.. bug:: A run begun from the app is followed only when somebody looks at it
+   :id: BUG_260
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: oracle/signedruns
+   :affects: COMP_ORACLE_SIGNEDRUNS
+
+   **Symptom:** A change begun from the app keeps what its command needs, such as a rule's new words, in a private file for as long as it runs. The file is removed only when somebody looks at the run again: at the same device's next change, or at a start of the web agent. The line in the audit that says it is over, and the decline of a passkey request nobody signed within three minutes, wait for the same.
+
+   **Expected:** Each run is followed to its end by itself: the private file goes, the audit says it is over and the unsigned request is declined, whether or not anybody looks.
+
+   **Repro:** Begin a change of a house rule's words from the app, close the page before signing, and look for the private file and the audit an hour later. Read in the code, not run.
+
+   **Suspected cause:** ``SignedRuns`` in ``src/invariant/oracle/signedruns.py`` calls ``_look`` only from ``begin`` and ``find``.
+
+   **Affected:** :need:`COMP_ORACLE_SIGNEDRUNS`
+
+   **Fix sketch / next step:** A test that moves the clock and asks nothing of the run.
+
+   **Found:** while session 2 of ADR-045 was built and judged (:need:`IDEA_097 <IDEA_097>`, :need:`DEC_ADR_045`); checked in the code on 2026-12-27.

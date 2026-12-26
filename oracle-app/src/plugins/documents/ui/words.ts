@@ -1,3 +1,4 @@
+import { type Problem, wordsOfProblem } from "../../../sdk";
 import type { MarkKind } from "../entities/marked";
 
 const many = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`;
@@ -52,4 +53,44 @@ export const WORDS = {
   asList: (count: number) => `As a list of ${count}`,
   allGroups: "Show all groups",
   openPage: "Open its page",
+  showOnLine: "Show it on the line",
+  more: (count: number) => `${count} more`,
+  counted: (title: string, count: number) => (count === 0 ? title : `${title}, ${count}`),
+  goBack: "Go back",
+  tryAgain: "Try again",
+  notes: {
+    tasks: "Tasks behind this page",
+    mine: "Your notes",
+    leave: "Leave a note",
+    /** The mark at a section. */
+    mark: (count: number, stuck: number) => `${many(count, "note")}${stuck === 0 ? "" : `, ${stuck} not sorted`}`,
+    gone: (heading: string) => `On a section that is gone: “${heading}”`,
+    on: (heading: string) => `On: ${heading}`,
+    wrong: "What is wrong or missing?",
+    add: "Add to the backlog",
+    send: "Send to the agent",
+    sendOne: "Send to an agent",
+    which: "Which one?",
+    sendIt: "Send it",
+    sendAgain: "Send it again",
+    keeping: "Keeping it.",
+    sending: "Sending it.",
+    noAnswer: "The Mac did not answer. What you typed is still here.",
+    change: "Change it",
+    changing: "Change your note",
+    changed: "It is sorted with these words.",
+    keep: "Keep it",
+    takeBack: "Take it back",
+    takingBack: "Take this note back?",
+    unsorted: "Nobody has sorted it yet. It is gone then.",
+    sorted: "It is gone then.",
+    doing: "One moment.",
+    notDone: "The Mac did not answer. Look how it stands, then try again.",
+  },
 } as const;
+
+/** Why something was not done to a note. Nobody tries it again by itself, so the host's own words for silence are not true here. */
+export const wordsOfNotDone = (why: Problem): string => (why.kind === "unreached" ? WORDS.notes.notDone : wordsOfProblem(why));
+
+/** The same of a note that is being written. */
+export const wordsOfNotKept = (why: Problem): string => (why.kind === "unreached" ? WORDS.notes.noAnswer : wordsOfProblem(why));

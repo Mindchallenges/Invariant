@@ -15,6 +15,7 @@ from collections.abc import Sequence
 
 from ..core import settings
 from ..core.plainwords import plain
+from . import budget
 from .contract.shared import Action, Card, CardKind, Count, Opens
 from .linehalts import call_of, halt_named, next_up
 from .lines import behind_key
@@ -32,9 +33,6 @@ from .stopkinds import (
     lost_window,
 )
 from .stopsheet import offered
-
-#: Settings, as the app's screen is called (the feature ``oracle-settings``).
-SETTINGS = "settings"
 
 
 def _card(project: Machine, kind: str, subject: str, says: str, still: str | None,
@@ -123,7 +121,7 @@ def _loosened_card(reads: Reads, held: Sequence[Machine]) -> Card:
                 said if said and plain(said)
                 else halt_named("loosened").means(first),
                 "The tasks on every line wait.", None,
-                Action("settings", "Look at it", None, Opens("screen", SETTINGS, opened), None),
+                Action("settings", "Look at it", None, Opens("screen", budget.SETTINGS, opened), None),
                 None, None, ())
 
 
@@ -160,8 +158,8 @@ def cards(reads: Reads) -> list[Card]:
     allowed = reads.offer("greenlight")
     if allowed is not None:
         found.append(Card("oracle|card:go_ahead", "go_ahead", None, None, None,
-                          "This week’s budget cannot be read, so nothing new starts by itself.",
-                          "The tasks on every line wait.", None,
+                          "This is your call. This week’s budget cannot be read, so nothing starts "
+                          "by itself until it can, or until you say go ahead.", None, None,
                           Action("greenlight", "Go ahead", allowed, None, None), None, None, ()))
     if "loosened" in held or (reads.usage.loosened and reads.projects):
         found.append(_loosened_card(reads, held.get("loosened", ())))
@@ -182,7 +180,6 @@ def cards(reads: Reads) -> list[Card]:
 
 
 def counts(reads: Reads) -> list[Count]:
-    """The week's allowance, as far as it is known."""
-    if reads.usage.weekly is None:
-        return []
-    return [Count("allowance", f"{reads.usage.weekly:.0f} % of this week’s budget used", None)]
+    """The week's budget, as far as it was ever read. It opens its own screen."""
+    says = budget.counted(reads)
+    return [Count("allowance", says, Opens("screen", budget.SCREEN, {}))] if says else []

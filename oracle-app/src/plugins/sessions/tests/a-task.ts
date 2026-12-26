@@ -203,7 +203,7 @@ export const ALWAYS: Asked = {
   says: "The agent does this now, and may then do everything this rule covers without asking you, in every conversation that works in the same folder of Billing. What is asked stands here as far as the Mac shows it: a long line may be cut, and of a file only its name stands here, not what is written into it.",
   line: "npm run export -- --month 2026-11",
   adds: "npm run export:*",
-  kept: "It is kept on the Mac, in the settings of that folder. You find it on today’s page under “Phone rules”, and can remove it there.",
+  kept: "It is kept on the Mac, in the settings of that folder. You find it in Settings, under “Trusted devices”, and can remove it there.",
   run: "Always allow",
   turn: "yes-2",
   expires: NOW + 120,

@@ -67,6 +67,8 @@ plugins:
         - "src/invariant/oracle/signedruns.py"
         - "src/invariant/oracle/slots.py"
         - "src/invariant/oracle/speech.py"
+        - "src/invariant/oracle/talk.py"
+        - "src/invariant/oracle/talkreads.py"
         # what they use of the use cases and of the entities
         - "src/invariant/domains/docs.py"
         - "src/invariant/domains/questions.py"
@@ -261,7 +263,7 @@ plugins:
     - id: "oracle-queues"
       title: "the Oracle app's Lines"
       root: "oracle-app/src/plugins/queues"
-      paths: ["oracle-app/src/plugins/queues/**", "src/invariant/oracle/lines.py", "src/invariant/oracle/linecards.py", "src/invariant/oracle/linehalts.py", "src/invariant/oracle/lineroutes.py", "src/invariant/oracle/linescreens.py", "src/invariant/oracle/linewords.py", "src/invariant/oracle/stopkinds.py", "src/invariant/oracle/stopsheet.py"]
+      paths: ["oracle-app/src/plugins/queues/**", "src/invariant/oracle/lines.py", "src/invariant/oracle/linecards.py", "src/invariant/oracle/linehalts.py", "src/invariant/oracle/lineroutes.py", "src/invariant/oracle/linescreens.py", "src/invariant/oracle/linewords.py", "src/invariant/oracle/stopkinds.py", "src/invariant/oracle/stopsheet.py", "src/invariant/oracle/budget.py", "src/invariant/oracle/adding.py"]
       entry: ["oracle-app/src/plugins/queues/index.ts", "src/invariant/oracle/lineroutes.py"]
     - id: "oracle-documents"
       title: "the Oracle app's Library"
@@ -271,7 +273,7 @@ plugins:
     - id: "oracle-settings"
       title: "the Oracle app's Settings"
       root: "oracle-app/src/plugins/settings"
-      paths: ["oracle-app/src/plugins/settings/**", "src/invariant/oracle/settings.py"]
+      paths: ["oracle-app/src/plugins/settings/**", "src/invariant/oracle/settings.py", "src/invariant/oracle/settingturns.py", "src/invariant/oracle/taskmodel.py", "src/invariant/oracle/ownalerts.py", "src/invariant/oracle/rulebook.py", "src/invariant/oracle/rulewords.py", "src/invariant/oracle/phones.py"]
       entry: ["oracle-app/src/plugins/settings/index.ts", "src/invariant/oracle/settings.py"]
     - id: "oracle-questions"
       title: "the Oracle app's questions"
@@ -286,8 +288,13 @@ plugins:
     - id: "oracle-sessions"
       title: "the Oracle app's tasks and conversations"
       root: "oracle-app/src/plugins/sessions"
-      paths: ["oracle-app/src/plugins/sessions/**", "src/invariant/oracle/tasks.py", "src/invariant/oracle/taskscreen.py", "src/invariant/oracle/taskwords.py", "src/invariant/oracle/taskcards.py"]
+      paths: ["oracle-app/src/plugins/sessions/**", "src/invariant/oracle/tasks.py", "src/invariant/oracle/taskscreen.py", "src/invariant/oracle/taskwords.py", "src/invariant/oracle/taskcards.py", "src/invariant/oracle/conversations.py", "src/invariant/oracle/talkwords.py", "src/invariant/oracle/leftovers.py", "src/invariant/oracle/newtalk.py"]
       entry: ["oracle-app/src/plugins/sessions/index.ts", "src/invariant/oracle/tasks.py"]
+    - id: "oracle-reviews"
+      title: "the Oracle app's inspections"
+      root: "oracle-app/src/plugins/reviews"
+      paths: ["oracle-app/src/plugins/reviews/**", "src/invariant/oracle/inspections.py"]
+      entry: ["oracle-app/src/plugins/reviews/index.ts", "src/invariant/oracle/inspections.py"]
 rules:
   - id: layers.only-the-cli-imports-the-oracle
     section: layers
@@ -706,6 +713,23 @@ rules:
       - src/invariant/oracle/stopkinds.py
       - src/invariant/oracle/stopsheet.py
       - src/invariant/oracle/talkwords.py
+      - src/invariant/oracle/adding.py
+      - src/invariant/oracle/budget.py
+      - src/invariant/oracle/inspections.py
+      - src/invariant/oracle/leftovers.py
+      - src/invariant/oracle/newtalk.py
+      - src/invariant/oracle/ownalerts.py
+      - src/invariant/oracle/phones.py
+      - src/invariant/oracle/rulebook.py
+      - src/invariant/oracle/rulewords.py
+      - src/invariant/oracle/signedruns.py
+      - src/invariant/oracle/signoffs.py
+      - src/invariant/oracle/signoffwords.py
+      - src/invariant/oracle/stepwords.py
+      - src/invariant/oracle/taskcards.py
+      - src/invariant/oracle/taskmodel.py
+      - src/invariant/oracle/taskscreen.py
+      - src/invariant/oracle/taskwords.py
     check:
       kind: judgement
       evidence: citation
@@ -733,9 +757,13 @@ rules:
       - docs/architecture/deployment/background-programs.rst
     ruled:
       by: "Mindchallenges"
-      date: "2026-12-10"
-      reason: "ADR-043 rulings 7, 8 and 11: the seven oracle page guidelines as blocker rules the user owns"
-      signed: "sr-70f22684eb13"
+      date: "2026-12-27"
+      reason: "ADR-045 session 2: the page rules hold in every module that words the app"
+      signed: "sr-4ba3bb35d259"
+    amended:
+      - on: "2026-12-27"
+        note: "ADR-045 session 2: the page rules hold in every module that words the app"
+        adr: "DEC_ADR_045_I26D"
   - id: oracle.what-waits-comes-first
     section: oracle
     title: What holds an agent comes first
@@ -783,6 +811,23 @@ rules:
       - src/invariant/oracle/stopkinds.py
       - src/invariant/oracle/stopsheet.py
       - src/invariant/oracle/talkwords.py
+      - src/invariant/oracle/adding.py
+      - src/invariant/oracle/budget.py
+      - src/invariant/oracle/inspections.py
+      - src/invariant/oracle/leftovers.py
+      - src/invariant/oracle/newtalk.py
+      - src/invariant/oracle/ownalerts.py
+      - src/invariant/oracle/phones.py
+      - src/invariant/oracle/rulebook.py
+      - src/invariant/oracle/rulewords.py
+      - src/invariant/oracle/signedruns.py
+      - src/invariant/oracle/signoffs.py
+      - src/invariant/oracle/signoffwords.py
+      - src/invariant/oracle/stepwords.py
+      - src/invariant/oracle/taskcards.py
+      - src/invariant/oracle/taskmodel.py
+      - src/invariant/oracle/taskscreen.py
+      - src/invariant/oracle/taskwords.py
     check:
       kind: judgement
       evidence: citation
@@ -810,9 +855,13 @@ rules:
       - docs/architecture/deployment/background-programs.rst
     ruled:
       by: "Mindchallenges"
-      date: "2026-12-10"
-      reason: "ADR-043 rulings 7, 8 and 11: the seven oracle page guidelines as blocker rules the user owns"
-      signed: "sr-70f22684eb13"
+      date: "2026-12-27"
+      reason: "ADR-045 session 2: the page rules hold in every module that words the app"
+      signed: "sr-4ba3bb35d259"
+    amended:
+      - on: "2026-12-27"
+        note: "ADR-045 session 2: the page rules hold in every module that words the app"
+        adr: "DEC_ADR_045_I26D"
   - id: oracle.information-is-counted
     section: oracle
     title: Information is counted, not listed
@@ -862,6 +911,23 @@ rules:
       - src/invariant/oracle/stopkinds.py
       - src/invariant/oracle/stopsheet.py
       - src/invariant/oracle/talkwords.py
+      - src/invariant/oracle/adding.py
+      - src/invariant/oracle/budget.py
+      - src/invariant/oracle/inspections.py
+      - src/invariant/oracle/leftovers.py
+      - src/invariant/oracle/newtalk.py
+      - src/invariant/oracle/ownalerts.py
+      - src/invariant/oracle/phones.py
+      - src/invariant/oracle/rulebook.py
+      - src/invariant/oracle/rulewords.py
+      - src/invariant/oracle/signedruns.py
+      - src/invariant/oracle/signoffs.py
+      - src/invariant/oracle/signoffwords.py
+      - src/invariant/oracle/stepwords.py
+      - src/invariant/oracle/taskcards.py
+      - src/invariant/oracle/taskmodel.py
+      - src/invariant/oracle/taskscreen.py
+      - src/invariant/oracle/taskwords.py
     check:
       kind: judgement
       evidence: citation
@@ -889,13 +955,16 @@ rules:
       - docs/architecture/deployment/background-programs.rst
     ruled:
       by: "Mindchallenges"
-      date: "2026-12-23"
-      reason: "ADR-045 rulings 14 and 33: a project's line may show its tasks one by one, and an agent files its question whole"
-      signed: "sr-94ec145c8a07"
+      date: "2026-12-27"
+      reason: "ADR-045 session 2: the page rules hold in every module that words the app"
+      signed: "sr-4ba3bb35d259"
     amended:
       - on: "2026-12-23"
         note: "ADR-045 rulings 14 and 33: a project's line may show its tasks one by one, and an agent files its question whole"
         adr: "DEC_ADR_045_D4"
+      - on: "2026-12-27"
+        note: "ADR-045 session 2: the page rules hold in every module that words the app"
+        adr: "DEC_ADR_045_I26D"
   - id: oracle.only-exceptions-are-named
     section: oracle
     title: Only exceptions are named
@@ -945,6 +1014,23 @@ rules:
       - src/invariant/oracle/stopkinds.py
       - src/invariant/oracle/stopsheet.py
       - src/invariant/oracle/talkwords.py
+      - src/invariant/oracle/adding.py
+      - src/invariant/oracle/budget.py
+      - src/invariant/oracle/inspections.py
+      - src/invariant/oracle/leftovers.py
+      - src/invariant/oracle/newtalk.py
+      - src/invariant/oracle/ownalerts.py
+      - src/invariant/oracle/phones.py
+      - src/invariant/oracle/rulebook.py
+      - src/invariant/oracle/rulewords.py
+      - src/invariant/oracle/signedruns.py
+      - src/invariant/oracle/signoffs.py
+      - src/invariant/oracle/signoffwords.py
+      - src/invariant/oracle/stepwords.py
+      - src/invariant/oracle/taskcards.py
+      - src/invariant/oracle/taskmodel.py
+      - src/invariant/oracle/taskscreen.py
+      - src/invariant/oracle/taskwords.py
     check:
       kind: judgement
       evidence: citation
@@ -972,13 +1058,16 @@ rules:
       - docs/architecture/deployment/background-programs.rst
     ruled:
       by: "Mindchallenges"
-      date: "2026-12-23"
-      reason: "ADR-045 rulings 14 and 33: a project's line may show its tasks one by one, and an agent files its question whole"
-      signed: "sr-94ec145c8a07"
+      date: "2026-12-27"
+      reason: "ADR-045 session 2: the page rules hold in every module that words the app"
+      signed: "sr-4ba3bb35d259"
     amended:
       - on: "2026-12-23"
         note: "ADR-045 rulings 14 and 33: a project's line may show its tasks one by one, and an agent files its question whole"
         adr: "DEC_ADR_045_D4"
+      - on: "2026-12-27"
+        note: "ADR-045 session 2: the page rules hold in every module that words the app"
+        adr: "DEC_ADR_045_I26D"
   - id: oracle.plain-words
     section: oracle
     title: Plain words
@@ -1026,6 +1115,23 @@ rules:
       - src/invariant/oracle/stopkinds.py
       - src/invariant/oracle/stopsheet.py
       - src/invariant/oracle/talkwords.py
+      - src/invariant/oracle/adding.py
+      - src/invariant/oracle/budget.py
+      - src/invariant/oracle/inspections.py
+      - src/invariant/oracle/leftovers.py
+      - src/invariant/oracle/newtalk.py
+      - src/invariant/oracle/ownalerts.py
+      - src/invariant/oracle/phones.py
+      - src/invariant/oracle/rulebook.py
+      - src/invariant/oracle/rulewords.py
+      - src/invariant/oracle/signedruns.py
+      - src/invariant/oracle/signoffs.py
+      - src/invariant/oracle/signoffwords.py
+      - src/invariant/oracle/stepwords.py
+      - src/invariant/oracle/taskcards.py
+      - src/invariant/oracle/taskmodel.py
+      - src/invariant/oracle/taskscreen.py
+      - src/invariant/oracle/taskwords.py
     check:
       kind: judgement
       evidence: citation
@@ -1053,9 +1159,13 @@ rules:
       - docs/architecture/deployment/background-programs.rst
     ruled:
       by: "Mindchallenges"
-      date: "2026-12-10"
-      reason: "ADR-043 rulings 7, 8 and 11: the seven oracle page guidelines as blocker rules the user owns"
-      signed: "sr-70f22684eb13"
+      date: "2026-12-27"
+      reason: "ADR-045 session 2: the page rules hold in every module that words the app"
+      signed: "sr-4ba3bb35d259"
+    amended:
+      - on: "2026-12-27"
+        note: "ADR-045 session 2: the page rules hold in every module that words the app"
+        adr: "DEC_ADR_045_I26D"
   - id: oracle.screen-says-what-is-asked
     section: oracle
     title: Each screen says what is asked
@@ -1103,6 +1213,23 @@ rules:
       - src/invariant/oracle/stopkinds.py
       - src/invariant/oracle/stopsheet.py
       - src/invariant/oracle/talkwords.py
+      - src/invariant/oracle/adding.py
+      - src/invariant/oracle/budget.py
+      - src/invariant/oracle/inspections.py
+      - src/invariant/oracle/leftovers.py
+      - src/invariant/oracle/newtalk.py
+      - src/invariant/oracle/ownalerts.py
+      - src/invariant/oracle/phones.py
+      - src/invariant/oracle/rulebook.py
+      - src/invariant/oracle/rulewords.py
+      - src/invariant/oracle/signedruns.py
+      - src/invariant/oracle/signoffs.py
+      - src/invariant/oracle/signoffwords.py
+      - src/invariant/oracle/stepwords.py
+      - src/invariant/oracle/taskcards.py
+      - src/invariant/oracle/taskmodel.py
+      - src/invariant/oracle/taskscreen.py
+      - src/invariant/oracle/taskwords.py
     check:
       kind: judgement
       evidence: citation
@@ -1130,9 +1257,13 @@ rules:
       - docs/architecture/deployment/background-programs.rst
     ruled:
       by: "Mindchallenges"
-      date: "2026-12-10"
-      reason: "ADR-043 rulings 7, 8 and 11: the seven oracle page guidelines as blocker rules the user owns"
-      signed: "sr-70f22684eb13"
+      date: "2026-12-27"
+      reason: "ADR-045 session 2: the page rules hold in every module that words the app"
+      signed: "sr-4ba3bb35d259"
+    amended:
+      - on: "2026-12-27"
+        note: "ADR-045 session 2: the page rules hold in every module that words the app"
+        adr: "DEC_ADR_045_I26D"
   - id: oracle.new-surface-gets-a-mockup
     section: oracle
     title: A new surface gets a mockup first
@@ -1181,6 +1312,23 @@ rules:
       - src/invariant/oracle/stopkinds.py
       - src/invariant/oracle/stopsheet.py
       - src/invariant/oracle/talkwords.py
+      - src/invariant/oracle/adding.py
+      - src/invariant/oracle/budget.py
+      - src/invariant/oracle/inspections.py
+      - src/invariant/oracle/leftovers.py
+      - src/invariant/oracle/newtalk.py
+      - src/invariant/oracle/ownalerts.py
+      - src/invariant/oracle/phones.py
+      - src/invariant/oracle/rulebook.py
+      - src/invariant/oracle/rulewords.py
+      - src/invariant/oracle/signedruns.py
+      - src/invariant/oracle/signoffs.py
+      - src/invariant/oracle/signoffwords.py
+      - src/invariant/oracle/stepwords.py
+      - src/invariant/oracle/taskcards.py
+      - src/invariant/oracle/taskmodel.py
+      - src/invariant/oracle/taskscreen.py
+      - src/invariant/oracle/taskwords.py
     check:
       kind: judgement
       evidence: citation
@@ -1208,6 +1356,10 @@ rules:
       - docs/architecture/deployment/background-programs.rst
     ruled:
       by: "Mindchallenges"
-      date: "2026-12-10"
-      reason: "ADR-043 rulings 7, 8 and 11: the seven oracle page guidelines as blocker rules the user owns"
-      signed: "sr-70f22684eb13"
+      date: "2026-12-27"
+      reason: "ADR-045 session 2: the page rules hold in every module that words the app"
+      signed: "sr-4ba3bb35d259"
+    amended:
+      - on: "2026-12-27"
+        note: "ADR-045 session 2: the page rules hold in every module that words the app"
+        adr: "DEC_ADR_045_I26D"

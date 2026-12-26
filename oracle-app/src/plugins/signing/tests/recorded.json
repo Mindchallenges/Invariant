@@ -271,7 +271,7 @@
    "says": "The agent waits for your yes or no. Nothing is written until you answer, and the request ends in 23 hours if you do not.",
    "since": 1797422400.0,
    "ends": 1797508800.0,
-   "does": "Puts one more task on the line, with a model you want to be asked about.",
+   "does": "Puts one more task on the line, with a model of its own.",
    "follows": null,
    "recorded": null,
    "more": [],
@@ -904,6 +904,79 @@
     }
    ]
   },
+  "route": {
+   "id": "00000000000d",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "state": "open",
+   "title": "Put “Send the invoice again” on the line, to work with the route “No steps at all”?",
+   "says": "The agent waits for your yes or no. Nothing is written until you answer, and the request ends in 23 hours if you do not.",
+   "since": 1797422400.0,
+   "ends": 1797508800.0,
+   "does": "Puts one more task on the line, with a route of its own.",
+   "follows": null,
+   "recorded": null,
+   "more": [],
+   "who": "An agent working in Billing asks you to sign this as Ada.",
+   "reason": null,
+   "warning": null,
+   "signs": [
+    {
+     "name": "Task",
+     "value": "Send the invoice again"
+    },
+    {
+     "name": "Place",
+     "value": "Next on the line"
+    },
+    {
+     "name": "Route",
+     "value": "No steps at all"
+    },
+    {
+     "name": "Project",
+     "value": "Billing"
+    },
+    {
+     "name": "Signed by",
+     "value": "Ada"
+    }
+   ],
+   "lines": [
+    "override billing.no-leak: a guideline only the user rules on",
+    "  by: Ada"
+   ],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant oracle status"
+   },
+   "ask": {
+    "request": "00000000000d",
+    "challenge": "000000000000000000000000000000000000000000e",
+    "keys": [
+     "0000000000000000000003"
+    ],
+    "rp_id": "mac.example.ts.net"
+   },
+   "others": null,
+   "said": null,
+   "technical": [
+    {
+     "name": "Request",
+     "value": "00000000000d"
+    },
+    {
+     "name": "Command",
+     "value": "queue add"
+    },
+    {
+     "name": "Project",
+     "value": "example.org/acme/Billing"
+    }
+   ]
+  },
   "plain": {
    "id": "000000000001",
    "project": "/work/billing/.git",
@@ -1278,7 +1351,7 @@
    "says": "You declined this. Nothing was written.",
    "since": 1797422400.0,
    "ends": 1797508800.0,
-   "does": "Puts one more task on the line, with a model you want to be asked about.",
+   "does": "Puts one more task on the line, with a model of its own.",
    "follows": null,
    "recorded": null,
    "more": [],
@@ -1353,7 +1426,7 @@
    ]
   },
   "instead": {
-   "id": "00000000000d",
+   "id": "00000000000f",
    "project": "/work/billing/.git",
    "name": "Billing",
    "tint": 0,
@@ -1445,7 +1518,7 @@
    "technical": [
     {
      "name": "Request",
-     "value": "00000000000d"
+     "value": "00000000000f"
     },
     {
      "name": "Command",
@@ -1462,7 +1535,7 @@
    ]
   },
   "ended": {
-   "id": "00000000000e",
+   "id": "000000000010",
    "project": "/work/billing/.git",
    "name": "Billing",
    "tint": 0,
@@ -1471,7 +1544,7 @@
    "says": "Nobody answered this in time. Nothing was written.",
    "since": 1797422400.0,
    "ends": 1797508800.0,
-   "does": "One task on the line gets a model you want to be asked about.",
+   "does": "Gives one task a model of its own.",
    "follows": null,
    "recorded": null,
    "more": [],
@@ -1503,7 +1576,7 @@
    "technical": [
     {
      "name": "Request",
-     "value": "00000000000e"
+     "value": "000000000010"
     },
     {
      "name": "Command",
@@ -1527,7 +1600,7 @@
    "waiting": [],
    "keys": [
     {
-     "signer": "000000000000000000000f",
+     "signer": "0000000000000000000011",
      "name": "Ada",
      "devices": [
       "Ada's iPhone"
@@ -1540,7 +1613,7 @@
    "technical": [
     {
      "name": "To remove Ada’s passkey of 2 December at the Mac",
-     "value": "invariant guidelines signer revoke -- 000000000000000000000f"
+     "value": "invariant guidelines signer revoke -- 0000000000000000000011"
     }
    ]
   },
@@ -1553,24 +1626,24 @@
    },
    "waiting": [
     {
-     "pending": "000000000010",
+     "pending": "000000000012",
      "name": "Ada",
      "device": "Ada's iPad",
      "at": 1797422460.0,
      "ask": {
-      "request": "000000000010",
-      "challenge": "0000000000000000000000000000000000000000011",
+      "request": "000000000012",
+      "challenge": "0000000000000000000000000000000000000000013",
       "keys": [
-       "000000000000000000000f"
+       "0000000000000000000011"
       ],
       "rp_id": "mac.example.ts.net"
      },
-     "line": "invariant guidelines signer add 000000000010"
+     "line": "invariant guidelines signer add 000000000012"
     }
    ],
    "keys": [
     {
-     "signer": "000000000000000000000f",
+     "signer": "0000000000000000000011",
      "name": "Ada",
      "devices": [
       "Ada's iPhone"
@@ -1583,7 +1656,7 @@
    "technical": [
     {
      "name": "To remove Ada’s passkey of 2 December at the Mac",
-     "value": "invariant guidelines signer revoke -- 000000000000000000000f"
+     "value": "invariant guidelines signer revoke -- 0000000000000000000011"
     }
    ]
   },
@@ -1597,7 +1670,7 @@
    "waiting": [],
    "keys": [
     {
-     "signer": "000000000000000000000f",
+     "signer": "0000000000000000000011",
      "name": "Ada",
      "devices": [
       "Ada's iPhone"
@@ -1607,7 +1680,7 @@
      "last": 1797422640.0
     },
     {
-     "signer": "0000000000000000000012",
+     "signer": "0000000000000000000014",
      "name": "Ada",
      "devices": [
       "Ada's iPad"
@@ -1620,11 +1693,11 @@
    "technical": [
     {
      "name": "To remove Ada’s passkey of 2 December at the Mac",
-     "value": "invariant guidelines signer revoke -- 000000000000000000000f"
+     "value": "invariant guidelines signer revoke -- 0000000000000000000011"
     },
     {
      "name": "To remove Ada’s passkey of 16 December at the Mac",
-     "value": "invariant guidelines signer revoke -- 0000000000000000000012"
+     "value": "invariant guidelines signer revoke -- 0000000000000000000014"
     }
    ]
   },
@@ -1638,7 +1711,7 @@
    "waiting": [],
    "keys": [
     {
-     "signer": "000000000000000000000f",
+     "signer": "0000000000000000000011",
      "name": "Ada",
      "devices": [
       "Ada's iPhone"
@@ -1648,7 +1721,7 @@
      "last": 1797422640.0
     },
     {
-     "signer": "0000000000000000000012",
+     "signer": "0000000000000000000014",
      "name": "Ada",
      "devices": [
       "Ada's iPad"
@@ -1661,18 +1734,18 @@
    "technical": [
     {
      "name": "To remove Ada’s passkey of 2 December at the Mac",
-     "value": "invariant guidelines signer revoke -- 000000000000000000000f"
+     "value": "invariant guidelines signer revoke -- 0000000000000000000011"
     },
     {
      "name": "To remove Ada’s passkey of 16 December at the Mac",
-     "value": "invariant guidelines signer revoke -- 0000000000000000000012"
+     "value": "invariant guidelines signer revoke -- 0000000000000000000014"
     }
    ]
   }
  },
  "changes": {
   "declined": {
-   "turn": "0000000000000000000000000000000000000000000000000000000000000013",
+   "turn": "0000000000000000000000000000000000000000000000000000000000000015",
    "state": "not_done",
    "ask": null,
    "says": "You went back. Nothing was changed.",
@@ -1680,13 +1753,13 @@
    "steps": []
   },
   "asks": {
-   "turn": "0000000000000000000000000000000000000000000000000000000000000014",
+   "turn": "0000000000000000000000000000000000000000000000000000000000000016",
    "state": "asks",
    "ask": {
-    "request": "000000000015",
-    "challenge": "0000000000000000000000000000000000000000016",
+    "request": "000000000017",
+    "challenge": "0000000000000000000000000000000000000000018",
     "keys": [
-     "0000000000000000000017"
+     "0000000000000000000019"
     ],
     "rp_id": "mac.example.ts.net"
    },
@@ -1695,7 +1768,7 @@
    "steps": []
   },
   "removed": {
-   "turn": "0000000000000000000000000000000000000000000000000000000000000014",
+   "turn": "0000000000000000000000000000000000000000000000000000000000000016",
    "state": "done",
    "ask": null,
    "says": "It can sign nothing any more.",

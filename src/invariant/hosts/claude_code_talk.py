@@ -59,6 +59,9 @@ through its :class:`TerminalReader`. What is Claude Code's here:
   empty). A tab with no box this module knows is ``Unreadable`` (ruling 11);
   only the box is digested, so a status line that changes on its own is not
   taken for somebody typing;
+* :func:`as_typed`: a tab captured with its styles as the text of a plain
+  capture, without what Claude Code suggests in an empty input line. That is
+  written faint, and nobody typed it (DEC_ADR_029_B248);
 * :func:`prompt_digest`: the receipt's hash, the SHA-256 of a prompt as
   ``UserPromptSubmit`` reports it, line endings made ``\n`` and the ends
   trimmed. The hook side records it (``claude_code``), the oracle compares it;
@@ -298,6 +301,10 @@ RECEIPT_BUDGET_BYTES = 256 << 10
 #: A rule Claude Code draws above and under its input line: a run of box
 #: lines, with the corners of the older boxed input.
 _RULE = re.compile(r"\s*[╭╰]?[─━]{8,}[╮╯]?\s*")
+#: The upper rule of the input line in a window with a name, which stands at its end.
+_NAMED_RULE = re.compile(r"^─{8,} \S.*? ─+[ \t]*$", re.MULTILINE)
+#: A line across the whole window. None of a conversation's begins at its left edge.
+_ACROSS = re.compile(r"[─━═╌▔]+")
 #: The input line: the prompt sign, then what is typed, inside the older box's
 #: sides when it has them.
 _PROMPT = re.compile(r"\s*│?\s*[>❯](?: (?P<typed>.*?))?\s*│?\s*")
@@ -307,6 +314,16 @@ _HINT = re.compile(r'Try "[^"\n]*"')
 _NUMBERED = re.compile(r"\s*\d+\. .*")
 #: How far up from the bottom of the tab the input box is looked for.
 BOX_LINES_UP = 30
+
+#: What a styled capture holds beside the text: a style, any other sequence, a link's
+#: address, a change of the character set.
+_ESCAPE = re.compile(r"\x1b\[(?P<style>[0-9;:]*)m|\x1b\[[0-?]*[ -/]*[@-~]"
+                     r"|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[ -/]*[0-~]|[\x0e\x0f]")
+#: The styles that carry a colour, and how many numbers follow each way to say one.
+_COLOURS = frozenset({38, 48, 58})
+_COLOUR_NUMBERS = {5: 2, 2: 4}
+#: How a letter is drawn: as any other, faint, or inverted as under the cursor.
+_PLAIN, _FAINT, _INVERTED = "pfi"
 
 # -- a question (ADR-029 increment 5) -------------------------------------------------
 
@@ -365,22 +382,109 @@ class Look:
     shows: str = "input"
 
 
+def as_known(contents: str) -> str:
+    """The screen as the shapes here know it, no row longer or shorter: the blank after the
+    prompt sign a plain one, and the rule of a window with a name whole."""
+    return _NAMED_RULE.sub(lambda m: "─" * len(m.group()), contents.replace("\xa0", " "))
+
+
+def _box_at(lines: list[str]) -> tuple[int, int] | None:
+    """Where the input line and the rule under it stand in a screen :func:`as_known`. A line
+    across the whole window above them is a dialog's edge, and then there is no box."""
+    low = max(0, len(lines) - BOX_LINES_UP)
+    at = next((n for n in range(len(lines) - 1, low, -1)
+               if _PROMPT.fullmatch(lines[n]) and _RULE.fullmatch(lines[n - 1])), None)
+    if at is None:
+        return None
+    end = next((n for n in range(at + 1, len(lines)) if _RULE.fullmatch(lines[n])), None)
+    width = len(lines[at - 1].rstrip())
+    if end is None or any(_edge(line, width) for line in lines[:at - 1]):
+        return None
+    return at, end
+
+
+def _edge(line: str, width: int) -> bool:
+    line = line.rstrip()
+    return len(line) >= width and _ACROSS.fullmatch(line) is not None
+
+
 def input_box(contents: str) -> tuple[str, bool] | None:
     """Claude Code's input box in a tab's visible text: its lines, and whether
     the input line is empty; ``None`` when no box this module knows is there."""
-    lines = contents.splitlines()
-    low = max(0, len(lines) - BOX_LINES_UP)
-    for at in range(len(lines) - 1, low, -1):
+    lines = as_known(contents).splitlines()
+    box = _box_at(lines)
+    if box is None:
+        return None
+    at, end = box
+    prompt = _PROMPT.fullmatch(lines[at])
+    typed = ((prompt.group("typed") if prompt else None) or "").strip()
+    empty = end == at + 1 and (not typed or _HINT.fullmatch(typed) is not None)
+    return "\n".join(lines[at - 1:end + 1]), empty
+
+
+def as_typed(styled: str) -> str:
+    """The text of a tab captured with its styles, as a plain capture has it, but for what
+    Claude Code suggests in an empty input line: that is faint, and nobody typed it.
+
+    Only the input line of a box :func:`input_box` knows is changed, and only where all of it
+    is faint. Whatever leaves a doubt stays, and is then read as typed (DEC_ADR_029_B248)."""
+    text, drawn = _drawn(styled)
+    lines = as_known(text).splitlines()
+    box = _box_at(lines)
+    if box is not None and box[1] == box[0] + 1:
+        at = box[0]
         prompt = _PROMPT.fullmatch(lines[at])
-        if prompt is None or not _RULE.fullmatch(lines[at - 1]):
-            continue
-        end = next((n for n in range(at + 1, len(lines)) if _RULE.fullmatch(lines[n])), None)
-        if end is None:
-            return None
-        typed = (prompt.group("typed") or "").strip()
-        empty = end == at + 1 and (not typed or _HINT.fullmatch(typed) is not None)
-        return "\n".join(lines[at - 1:end + 1]), empty
-    return None
+        start, end = prompt.span("typed") if prompt else (-1, -1)
+        before = sum(len(row) for row in text.splitlines(keepends=True)[:at])
+        if start >= 0 and _suggested(lines[at][start:end], drawn[before + start:before + end]):
+            text = text[:before + start] + text[before + end:]
+    return "\n".join(row.rstrip(" ") for row in text.split("\n"))
+
+
+def _suggested(typed: str, drawn: str) -> bool:
+    """Whether nobody typed this: all of it is faint, but for its first letter where the
+    cursor stands on that. A numbered line may be a menu's choice, and is left alone."""
+    letters = "".join(how for letter, how in zip(typed, drawn) if not letter.isspace())
+    if letters.startswith(_INVERTED) and len(letters) > 1:
+        letters = letters[1:]
+    return set(letters) == {_FAINT} and _NUMBERED.fullmatch(typed) is None
+
+
+def _drawn(styled: str) -> tuple[str, str]:
+    """A styled capture's text, and for each of its characters how it is drawn. A style goes
+    on over a line's end until another ends it, as tmux writes it."""
+    text, drawn = [], []
+    faint = inverted = False
+    at = 0
+    for found in (*_ESCAPE.finditer(styled), None):
+        piece = styled[at:found.start() if found else None]
+        text.append(piece)
+        drawn.append((_FAINT if faint else _INVERTED if inverted else _PLAIN) * len(piece))
+        if found is None:
+            break
+        at = found.end()
+        if found["style"] is not None:
+            faint, inverted = _restyled(found["style"], faint, inverted)
+    return "".join(text), "".join(drawn)
+
+
+def _restyled(style: str, faint: bool, inverted: bool) -> tuple[bool, bool]:
+    """Whether text is faint, and inverted, after one style sequence. The numbers of a colour
+    are none of a style's, in either way to write them (``38;2;r;g;b``, ``38:2::r:g:b``)."""
+    codes = [0 if not one else -1 if ":" in one else int(one) for one in style.split(";")]
+    at = 0
+    while at < len(codes):
+        code = codes[at]
+        if code in _COLOURS and at + 1 < len(codes):
+            at += _COLOUR_NUMBERS.get(codes[at + 1], 0)
+        elif code == 0:
+            faint = inverted = False
+        elif code in (2, 22):
+            faint = code == 2
+        elif code in (7, 27):
+            inverted = code == 7
+        at += 1
+    return faint, inverted
 
 
 def asks_nothing(contents: str) -> bool:

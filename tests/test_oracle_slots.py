@@ -160,3 +160,10 @@ class TestAScreenThatIsNotThere:
     @pytest.mark.parametrize("kind, to", [("today", "detail"), ("stop", "a|stop:Q1")])
     def test_todays_page_and_a_stop_are_no_features_screens(self, kind, to):
         assert self.shown(self.feature(kind, to)) == (["open", "do"], ["n", "m"])
+
+    def test_a_conversation_has_one_way_to_it_whichever_features_there_are(self):
+        opens = slots.conversation("a|s1")
+        assert opens == Opens("screen", "conversation", {"of": "a|s1"})
+        there = Contribution("two", screens=("conversation",))
+        assert (slots.leads((there,), opens), slots.leads((), opens)) == (True, False)
+        assert slots.leads((), None)

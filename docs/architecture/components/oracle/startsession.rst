@@ -17,7 +17,9 @@
    ``find_started`` and, since BUG_201, ``job_window``, whether one job's
    window is open, beside it, gone or unknown (:need:`DEC_ADR_038_D18`), and
    ``holding_window``, the open window that holds an idle chain, by name
-   (:need:`DEC_ADR_038_D21`).
+   (:need:`DEC_ADR_038_D21`). And how long a first message may be (``MAX_PROMPT``), for today's page,
+   the app and ``--prompt-file`` alike (:need:`DEC_ADR_045_I26D`). The app reaches ``prepare`` through :need:`COMP_CLI_TALK_WIRING`
+   and never ``launch``: it begins the command.
 
    **Never does:** launch a host; the CLI injects the launcher from
    ``hosts/claude_code_launch``.

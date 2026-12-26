@@ -466,6 +466,8 @@ ADR-045: D7 to D12
    :part_of: DEC_ADR_045
    :affects: COMP_DOMAINS_WORKITEM, COMP_DOMAINS_RECORDCOMMIT, COMP_CMD_ITEMS, COMP_ORACLE_TALK, COMP_CORE_QUEUE
 
+   **Amended by** :ref:`ruling 45 <adr-045-ruling-45>` (:need:`DEC_ADR_045_I24B`): an agent files the note. "Then filed" and "Busy" hold no more.
+
    - **Kept first.** A note, its page, its section and the sentence it is
      about are written to ``<oracle home>/web/notes.json`` before anything
      else, so a busy project never loses one.

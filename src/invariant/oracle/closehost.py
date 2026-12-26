@@ -389,7 +389,8 @@ def outcome_word(line: str | None) -> str | None:
     ``None`` for a line that is not one of them. Only the fixed words before a
     reason's detail are compared, so the detail (process names, an error) is
     never part of the answer. ``not_running`` reads as ``no_tab``: both say
-    the same sentence.
+    the same sentence. A line that was cut for its length ends in "…" and is known
+    by what is left, where that begins one sentence and no other (ADR-045 I26B).
     """
     if not line:
         return None
@@ -399,7 +400,9 @@ def outcome_word(line: str | None) -> str | None:
         fixed, placeholder, _ = sentence.partition("{")
         if line == sentence or (placeholder and line.startswith(fixed)):
             return code
-    return None
+    begun = [code for code, sentence in sentences
+             if line.endswith("…") and sentence.startswith(line[:-1])]
+    return begun[0] if len(begun) == 1 else None
 
 
 def close_host(request: CloseRequest, seams: HostSeams,

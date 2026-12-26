@@ -33,7 +33,8 @@
    and the tmux typer and reader composed in front of Terminal's for the
    chain's lines (``_real_chain_typer``, which puts ``hosts/claude_code_line``'s
    ``LineTyper``, a ``patterns.rst#gof.proxy``, before them, :need:`DEC_ADR_038_B198`) and the page's talk path
-   (``_real_oracle_talk``). Since ADR-042 increment 7
+   (``_real_oracle_talk``, whose tmux reader is handed ``claude_code_talk``'s ``as_typed``,
+   :need:`DEC_ADR_029_B248`). Since ADR-042 increment 7
    (:need:`DEC_ADR_042_I7`) a ``LaunchHost`` also names the program it needs
    on this machine (``program``: ``tmux``'s ``TmuxProgram``, handed
    ``hosts/homebrew``'s ``Homebrew``; none for ``terminal``);

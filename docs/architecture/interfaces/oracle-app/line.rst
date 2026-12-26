@@ -113,5 +113,5 @@ One project, top to bottom
 Board 4: the name, the line's sentence and its counts; one line saying whether anything is
 asked ("Corrected on purpose" in :doc:`screens`); the buttons; then the same stops down the
 page, the rail at the left of 38 px, each stop's title beside its mark at 17 px. At most 760 px
-wide. The buttons: "Add a task" (main), "New conversation", "Parallel tracks", "Pause" and
-"Settings", each once what it opens is built.
+wide. The buttons: "Add a task" (main, :doc:`new-task`), "New conversation", "Parallel tracks", "Pause" and
+"Settings", each once what it opens is built. "Add a task" is not drawn where the project cannot be read; "New conversation" is there in an app that has the conversations, since a project whose line cannot be read may need one, and its sheet says where none can be opened.

@@ -16,8 +16,8 @@ tells what in it is alike, and these hold a nonce and what others wrote.
 **What a message is about** is named and never worded by the app: a rule and
 the way past it, or a note. ``about`` turns that into the sentence, or finds
 that it does not hold any more, and then nothing is sent. What waits for the user outside
-of a conversation, a sign-off, a question that was filed or what its task calls with, is
-another feature's: ``outside`` names it with the way there.
+of a conversation ``outside`` names, with the way there: a sign-off or a question that was
+filed, which are other features', or what the task itself calls with, which is this one's.
 
 :class:`ConversationPage` is a Facade (``patterns.rst#gof.facade``) over the
 reads, the talk seam and the talker, for the routes.
@@ -32,22 +32,22 @@ from typing import Any, Literal
 
 from ..core.questions import OPEN as OPEN_QUESTION
 from . import talkwords as words
-from .callreads import UNTOLD, calling
 from .contract import sessions as contract
 from .contract.tasks import Said, Step
 from .reads import (
     NO_NAME,
     REPLY,
+    WAITING_ANSWERED,
     Reads,
     Session,
     asked,
+    calling,
     comes_back,
     session_stop,
     silent,
+    untold,
 )
 from .routes import Answer, Call, Data, Endpoint, Refused, RouteGroup
-from .sessionreads import opened_as
-from .signals import TURN_WAITING, WAITING_ANSWERED
 from .talk import (
     BODY_CAP,
     KIND_INTERRUPT,
@@ -94,12 +94,12 @@ Outside = Callable[[Session, Reads],
 
 
 def _nothing(session: Session, reads: Reads) -> tuple[()]:
-    """No feature has anything that waits outside of a conversation."""
+    """Nothing waits outside of a conversation, as nobody was named who knows."""
     return ()
 
 
 def _none(window: Window, about: contract.About) -> str | None:
-    """No feature words what a message is about: none is sent with it."""
+    """Nobody was named who words what a message is about: none is sent with it."""
     return None
 
 
@@ -111,7 +111,7 @@ class ConversationPage:
     other screens see it, for a title, a colour and a filed question. ``talk``
     is the host's seam and ``talker`` the one today's page sends through, so
     that the two share each conversation's order and its limits. ``about`` and
-    ``outside`` are what the features know of it.
+    ``outside`` are what the feature's tasks know of it (``tasks``).
     """
 
     def __init__(self, document: Callable[[], Mapping[str, Any]], reads: Callable[[], Reads],
@@ -163,7 +163,7 @@ class ConversationPage:
     def _seen(self, window: Window, reads: Reads) -> tuple[str, int, Session | None]:
         project = reads.project(window.project)
         session = project.session(window.session) if project is not None else None
-        return (session.title if session is not None else opened_as(window.row) or NO_NAME,
+        return (session.title if session is not None else window.opened_as or NO_NAME,
                 project.tint if project is not None else 0, session)
 
     def heard(self, document: Mapping[str, Any], key: str) -> tuple[tuple[Said, ...], bool, bool]:
@@ -228,7 +228,7 @@ class ConversationPage:
         calls = session.calls if session is not None else calling(window.row)
         if session is None and not waits and any(asked(one) is None for one in calls):
             waits = ((words.LOOK, None),)
-        if session is None and not waits and window.row.get("turn_state") == TURN_WAITING and (
+        if session is None and not waits and window.turn_waits and (
                 (current_host(window.row) or {}).get("dialog") == OPEN_QUESTION):
             waits = ((words.QUESTION, None),)           # filed by a task it is not bound to
         waiting = window.fp.waiting if window.fp is not None else None
@@ -241,7 +241,7 @@ class ConversationPage:
             called=found.stands in (READY, STILL) and any(asked(one) in REPLY for one in calls),
             silent=any(map(silent, calls)), back=back, dialog=filed_dialog(window.row),
             answered=any(asked(one) == WAITING_ANSWERED for one in calls),
-            asked_before=any(one.kind == UNTOLD for one in calls),
+            asked_before=any(map(untold, calls)),
             missed=session is None or not session.landed,
             behind=window.row.get("turn_state") == "background",
             outside=kind, way=way is not None)

@@ -5463,18 +5463,7 @@ def load_ruleset(
             fixes=(f"create {rel}", "or clear guidelines.ruleset"),
         )
     try:
-        # The registries a cochange rule names are read from the same tree
-        # (ADR-012 DN-A9), so a registry broken in the session cannot pass
-        # on another checkout's copy either.
-        adapters = _ecosystem_adapters(ctx)
-        return guidelines_reader.load(
-            path,
-            registered=[spec.id for spec in all_rules()],
-            root=tree,
-            engines=_offered_engines(adapters),
-            sources=_source_globs(adapters),
-            files=lambda: _tree_files(ctx, tree),
-        ), None
+        return guidelines_reader.load(path, **_ruleset_reads(ctx, tree)), None
     except guidelines_reader.RulesetError as exc:
         return None, Verdict.fail(
             f"the guidelines ruleset {rel} does not validate "
@@ -5482,6 +5471,25 @@ def load_ruleset(
             detail="; ".join(exc.problems),
             fixes=(f"fix {rel}, then: invariant check guidelines.ruleset_valid",),
         )
+
+
+def _ruleset_reads(ctx: RuleContext, tree: Path) -> dict[str, Any]:
+    """What a ruleset is validated against, from the tree in hand. The registries a
+    cochange rule names are read from the same tree (ADR-012 DN-A9), so a registry broken
+    in the session cannot pass on another checkout's copy either."""
+    adapters = _ecosystem_adapters(ctx)
+    return {
+        "registered": [spec.id for spec in all_rules()], "root": tree,
+        "engines": _offered_engines(adapters), "sources": _source_globs(adapters),
+        "files": lambda: _tree_files(ctx, tree)}
+
+
+def ruleset_as(ctx: RuleContext, text: str) -> guidelines_reader.Ruleset:
+    """The ruleset ``text`` would make in the place of the configured file, which stays as
+    it is (DEC_ADR_045_I19B). One that does not validate is :class:`RulesetError`."""
+    return guidelines_reader.parse(
+        text, location=policy_relpath(ctx, ctx.manifest.get("guidelines.ruleset")),
+        **_ruleset_reads(ctx, guidelines_tree(ctx)))
 
 
 def ruleset_pin(ctx: RuleContext) -> dict[str, str | None] | None:
@@ -5858,9 +5866,11 @@ class RenderPlan:
 
 
 def plan_render(
-    ctx: RuleContext, *, insert: tuple[str, ...] = (), overwrite_local: bool = False
+    ctx: RuleContext, *, insert: tuple[str, ...] = (), overwrite_local: bool = False,
+    ruleset: guidelines_reader.Ruleset | None = None,
 ) -> RenderPlan | None:
-    """What ``guidelines render`` would write, with nothing written.
+    """What ``guidelines render`` would write, with nothing written: of the ruleset in
+    the file, or of ``ruleset``, one that is not in it yet (:func:`ruleset_as`).
 
     ``None`` with no ruleset configured. Every refusal is a
     :class:`RenderRefused` raised before anything could be written: a ruleset
@@ -5876,7 +5886,7 @@ def plan_render(
             f"no managed block is named {', '.join(unknown)}",
             f"--insert takes {', '.join(guidelines_reader.BLOCKS)}",
         )
-    ruleset = ruleset_or_refuse(ctx)
+    ruleset = ruleset or ruleset_or_refuse(ctx)
     if ruleset is None:
         return None
 
@@ -7775,6 +7785,32 @@ def plan_baseline(
         mode=mode, status=status, path=path, relpath=rel, ruleset=ruleset.digest,
         text=text, entries=tuple(entries), changes=tuple(changes),
     )
+
+
+def breaks_in_file(
+    ctx: RuleContext, ruleset: guidelines_reader.Ruleset, rule_id: str, rel: str
+) -> tuple[findings_reader.Finding, ...] | None:
+    """Where the file ``rel`` breaks the rule ``rule_id`` now, in the order of its
+    lines, for a pass on one of them (DEC_ADR_045_I19B), or ``None`` where nobody can
+    tell.
+
+    Asked of the evaluator a baseline is recorded with, so each has the
+    fingerprint such a pass names. None that has a pass already is here, one the
+    baseline knows is, and so is what a rule that is switched off would find.
+    Nobody can tell of a rule no such evaluator answers (a judgement, a fitness
+    test, a marker), of a file that cannot be read, is no text or is of a kind no
+    adapter reads, and of a finding that names no line.
+    """
+    rule = ruleset.any_rule(rule_id)
+    if rule is None or not guidelines_reader.baselined(rule):
+        return None
+    evaluation = findings_reader.evaluate(
+        [rule], [rel], **_finding_reads(ctx, change_tree(ctx), _ecosystem_adapters(ctx)))
+    here = [found for found in evaluation.findings if found.path == rel and found.counts]
+    if rel in evaluation.not_text or any(
+            found.line is None or found.fingerprint is None for found in here):
+        return None
+    return tuple(sorted(here, key=lambda found: found.line))
 
 
 def _baseline_target(

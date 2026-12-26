@@ -24,12 +24,11 @@ from invariant.core.manifest import MANIFEST_RELPATH
 from invariant.core.signing import Confirmation
 from invariant.core.signingstore import signing_home
 from invariant.oracle import settings as screen
-from invariant.oracle import webpage
 from invariant.oracle.contract import settings as contract
 from invariant.oracle.contract.core import schema_of
 from invariant.oracle.contract.shared import Opens
-from invariant.oracle.settings import DOORS, everywhere_words, turn_of
-from invariant.oracle.signedruns import SIGN_SECONDS, SignedRuns
+from invariant.oracle.settings import DOORS, everywhere_words
+from invariant.oracle.signedruns import SIGN_SECONDS, SignedRuns, turn_of
 from invariant.oracle.signing import SigningPage
 
 PUSH, COVER, CAP = "session.push", "methodology.gates.coverage_min", "oracle.chain.daily_cap"
@@ -135,8 +134,8 @@ class TestTheList:
         assert {f"door.{door.id}" for door in DOORS} <= set(shown)
         stands = {key: row.value for key, row in shown.items() if key.startswith("door.")}
         assert stands == {
-            "door.rules": "42", "door.rule": "At the Mac", "door.pass": "At the Mac",
-            "door.alerts": "On today’s page, under Settings", "door.devices": "At the Mac",
+            "door.rules": "42", "door.rule": None, "door.pass": None,
+            "door.alerts": "Off", "door.devices": "Cannot be read",
             "door.signers": "1"}
         # The passkeys are a setting too, which has the one row.
         assert "signing.signers" not in shown and page.one("signing.signers").title
@@ -250,15 +249,14 @@ class TestNoTapLeadsNowhere:
         shown = rows(page.list())
         assert len(shown) > 100
         for key, row in shown.items():
-            if row.opens is not None and row.opens.kind == "today":
-                assert "today’s page" in row.value
-                assert f'ui.screen === "{row.opens.to}"' in webpage._SCRIPT
+            if key == "door.alerts":  # the app draws its sheet from routes of its own
+                assert row.opens is None and page.alerts().says
                 continue
             sheet = page.one(key)
             assert (sheet.title, bool(sheet.says)) == (row.name, True), key
             assert (sheet.by != "nothing") == (sheet.fixed is None), key
 
-    @pytest.mark.parametrize("door", [d for d in DOORS if d.opens is None], ids=lambda d: d.id)
+    @pytest.mark.parametrize("door", [d for d in DOORS if d.sheet], ids=lambda d: d.id)
     def test_what_is_done_at_the_mac_has_its_lines(self, page, door):
         sheet = page.one(f"door.{door.id}")
         assert (sheet.by, sheet.lock, sheet.choices, sheet.typed) == (
@@ -269,6 +267,20 @@ class TestNoTapLeadsNowhere:
             assert program == "invariant"
             # Its own reader takes the line, once what is in brackets is filled in.
             assert cli.build_parser().parse_args(words)
+
+    def test_each_row_that_is_no_setting_leads_to_its_screen(self, page):
+        """The house rules to those of the project that is shown."""
+        for project in ("key-billing", "key-website"):
+            shown = rows(page.list(project))
+            rules = Opens("screen", "rules", {"project": project})
+            assert {key: row.opens for key, row in shown.items() if row.opens is not None} == {
+                "door.rules": rules, "door.rule": rules, "door.pass": rules,
+                "door.devices": Opens("screen", "devices", {}),
+                "door.signers": Opens("screen", "signers", {})}
+
+    def test_the_screens_are_the_apps_in_their_order(self, page):
+        assert page.settings_page.contribution().screens == (
+            "settings", "model", "devices", "rules", "rule")
 
     def test_who_can_sign_has_its_screen_and_keeps_its_sheet(self, page):
         """The sheet is for an app that was built without the feature."""
@@ -281,7 +293,7 @@ class TestNoTapLeadsNowhere:
         assert page.one("door.devices").name == "On this Mac"
         assert "folder" not in page.one("door.devices").fixed
 
-    def test_a_row_nobody_has_and_one_that_opens_todays_page(self, page):
+    def test_a_row_nobody_has_and_one_with_a_sheet_of_the_apps_own(self, page):
         assert page.one("door.garden").status == 404 and page.one("door.alerts").status == 404
         assert page.plan("door.pass", "x").status == 404
 
@@ -460,18 +472,19 @@ def test_a_real_command_changes_a_real_project(tmp_path, monkeypatch):
     signing = SigningPage(signing_home(), list, clock)
     made = wiring.settings_page(
         screen, registered=lambda: cli._project_index().list(), committer=cli.CheckoutCommitter,
-        signing=signing, audit=lambda line: None, clock=clock)
+        signing=signing, audit=lambda line: None, clock=clock, entry_of=lambda key: None,
+        entries=None, alerts=None, rules=None, phones=None, under_way=lambda key: None)
     monkeypatch.setenv("PYTHONPATH", str(Path(cli.__file__).parents[2]))
     call = {"device": SimpleNamespace(id="phone"), "query": {}, "clock": clock, "rp_id": None}
     key = made.ports.projects()[0].key
-    planned = made._plan(SimpleNamespace(
+    asked = {e.route.path: e.answer for e in made.routes().endpoints}
+    planned = asked["/settings/plan"](SimpleNamespace(
         request=contract.Planning(key, COVER, "90", False), **call)).value
-    made._apply(SimpleNamespace(request=contract.Applying(planned.turn), **call))
+    asked["/settings/apply"](SimpleNamespace(request=contract.Applying(planned.turn), **call))
     run = made.ports.runs.find(planned.turn, "phone")
     run.process._process.wait(timeout=120)
-    told = made._change(SimpleNamespace(
-        device=call["device"], query={"turn": planned.turn}, clock=clock,
-        rp_id=None)).value
+    told = asked["/settings/change"](SimpleNamespace(
+        **{**call, "query": {"turn": planned.turn}})).value
     assert (told.state, told.says) == ("done", "Changed to 90 %."), run.said
     assert "90" in text_of(root) and sys.executable in made.ports.command
 

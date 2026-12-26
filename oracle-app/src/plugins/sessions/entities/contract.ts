@@ -1,6 +1,6 @@
 /*
  * Written by scripts/generate.mjs, never by hand. Made from, each with its SHA-256:
- * oracle-app/contract/sessions.schema.json 74adaac7134bdd3ffaff88e5c1acebea5187d67ee471ba4595316991001f0f8e
+ * oracle-app/contract/sessions.schema.json 7ecbe71b6bdbacaee178ce923688f7bedfaf7a3c59a9d5e50bbedab7256b772d
  * oracle-app/scripts/lib/schema.mjs 1455ef915bd3c2d00dd95be15cbdfbf9e3dcb3a8cf91e7f4c7c24cd0ee86f8a8
  */
 import type { Route } from "../../../sdk/entities";
@@ -55,6 +55,27 @@ export type Asks = {
   readonly many: boolean;
   readonly other: boolean;
   readonly text: string;
+};
+
+/**
+ * A change that was begun, and how it stands.
+ *
+ * ``working`` until its request is filed or it is over, ``asks`` with ``ask`` while the passkey is waited for, ``done`` once at least one project was changed, ``not_done`` where none was: it was declined, too late, or could not be written, and ``says`` why. ``says`` is one sentence in every state, "Changed to 85 %." when done. ``holds`` is "In Billing, from the next task on." when done, else null. ``steps`` are there once it is over.
+ */
+export type Change = {
+  readonly ask: SettingAsk | null;
+  readonly holds: string | null;
+  readonly says: string;
+  readonly state: "working" | "asks" | "done" | "not_done";
+  readonly steps: ReadonlyArray<ChangedStep>;
+  readonly turn: string;
+};
+
+/** What became of one project's part. ``why`` is the reason where it was not changed, else null. */
+export type ChangedStep = {
+  readonly name: string;
+  readonly ok: boolean;
+  readonly why: string | null;
 };
 
 /** One way to answer. ``more`` is what it leads to or, on a permission, what it allows beyond this once, or null. */
@@ -152,6 +173,42 @@ export type Happened = {
   readonly says: string;
 };
 
+/** A conversation without a task. ``says`` is how it stands and ``last`` the sentence of what its agent said last, or null. ``opens`` shows it while it is open, else null. ``action`` is what can be done with it, null where ``says`` has why not. */
+export type LeftConversation = {
+  readonly action: Action | null;
+  readonly key: string;
+  readonly last: string | null;
+  readonly name: string;
+  readonly opens: Opens | null;
+  readonly project: string;
+  readonly says: string;
+  readonly tint: number;
+  readonly title: string;
+};
+
+/** A folder no task uses, and whether everything in it has landed. */
+export type LeftFolder = {
+  readonly key: string;
+  readonly name: string;
+  readonly project: string;
+  readonly says: string;
+  readonly tint: number;
+  readonly title: string;
+};
+
+/** All of them. ``says`` is the first line, whatever could be read, and ``unread`` which projects could not be, or null. ``shown`` of each list are drawn and the rest stand behind its ``more``, which is null where there is no rest. ``how`` is how each kind goes, or null where nothing is left. */
+export type Leftovers = {
+  readonly conversations: ReadonlyArray<LeftConversation>;
+  readonly folders: ReadonlyArray<LeftFolder>;
+  readonly how: string | null;
+  readonly more_conversations: string | null;
+  readonly more_folders: string | null;
+  readonly says: string;
+  readonly shown: number;
+  readonly technical: ReadonlyArray<Detail>;
+  readonly unread: string | null;
+};
+
 /** What can be done from here now. ``why_not`` says why nothing can be written, or why what is asked cannot be answered here, else null. ``hint`` are the words of the empty field. */
 export type May = {
   readonly answer: boolean;
@@ -159,6 +216,60 @@ export type May = {
   readonly stop: boolean;
   readonly why_not: string | null;
   readonly write: boolean;
+};
+
+/**
+ * What a new conversation can be in one project.
+ *
+ * ``says`` is the sheet's first line. ``unread`` says why none can be opened there from here, or is null; with it ``models`` is empty. ``model_says`` stands above the list of ``models``, of which the project's own is first and there once. ``most`` is the letters of a first message, and ``most_name`` those of a name.
+ */
+export type NewTalk = {
+  readonly model_says: string;
+  readonly models: ReadonlyArray<WorkChoice>;
+  readonly most: number;
+  readonly most_name: number;
+  readonly name: string;
+  readonly project: string;
+  readonly says: string;
+  readonly tint: number;
+  readonly unread: string | null;
+};
+
+/** How it stands. ``conversation`` is its key once it is there, else null, and ``waits`` says that it was opened and is still looked for. */
+export type Opened = {
+  readonly change: Change;
+  readonly conversation: string | null;
+  readonly waits: boolean;
+};
+
+/** A conversation as it is wanted. ``name``, ``words`` (its first message) and ``model`` are null where nothing was typed or picked. */
+export type Opening = {
+  readonly model: string | null;
+  readonly name: string | null;
+  readonly project: string;
+  readonly words: string | null;
+};
+
+/**
+ * A :class:`Planned` for a new conversation. ``was`` is what the project's own work with and ``becomes`` what this one would, "Fable, high effort". ``steps`` is empty and ``warning`` null.
+ *
+ * ``name`` is what it will go by, null where it is refused. ``checked`` is what was looked at just now, a sentence each. ``marks`` are the words that caused a refusal, as they were typed, and ``technical`` the exact command and its folder.
+ */
+export type OpeningPlan = {
+  readonly becomes: string | null;
+  readonly checked: ReadonlyArray<string>;
+  readonly locked: boolean;
+  readonly marks: ReadonlyArray<string>;
+  readonly name: string | null;
+  readonly refused: string | null;
+  readonly says: string | null;
+  readonly signing: SigningOffer | null;
+  readonly steps: ReadonlyArray<PlannedStep>;
+  readonly technical: ReadonlyArray<Detail>;
+  readonly turn: string | null;
+  readonly warning: string | null;
+  readonly was: string;
+  readonly where: string;
 };
 
 /**
@@ -179,6 +290,12 @@ export type Part = {
   readonly title: string;
 };
 
+/** One project's part, by its name. ``refused`` says why it is left out, or null. */
+export type PlannedStep = {
+  readonly name: string;
+  readonly refused: string | null;
+};
+
 /**
  * What the agent waits for: an answer to its questions, or a permission.
  *
@@ -197,6 +314,20 @@ export type Prompt = {
 export type Reply = {
   readonly choices: ReadonlyArray<number>;
   readonly other: string | null;
+};
+
+/** What the passkey gave, and the request it is for. */
+export type RunSignature = {
+  readonly authenticator_data: string;
+  readonly client_data_json: string;
+  readonly key_id: string;
+  readonly request: string;
+  readonly signature: string;
+};
+
+/** A turn alone: the yes to a plan, or "Go back" from the passkey. */
+export type RunTurn = {
+  readonly turn: string;
 };
 
 /** The last thing one of the two said in its conversation. */
@@ -230,6 +361,25 @@ export type Sent = {
   readonly text: string | null;
   readonly tone: "plain" | "warn" | "bad";
   readonly until: number | null;
+};
+
+/**
+ * What the passkey is asked, all but ``rp_id`` as base64url text.
+ *
+ * ``request`` is the request that is signed and ``keys`` the keys that may sign it. It stays the same for as long as its change asks, so one that was read a while ago is still good.
+ */
+export type SettingAsk = {
+  readonly challenge: string;
+  readonly keys: ReadonlyArray<string>;
+  readonly request: string;
+  readonly rp_id: string;
+};
+
+/** Whether the change can be signed on this page now, and why not, or null. ``line`` is the command that makes the same change at the Mac. */
+export type SigningOffer = {
+  readonly can: boolean;
+  readonly line: string;
+  readonly why_not: string | null;
 };
 
 /** One thing to do about the task: its name, what it does, and its button. */
@@ -348,6 +498,19 @@ export type Withheld = {
   readonly why: string;
 };
 
+/**
+ * One model, or one effort, that a task can work with.
+ *
+ * ``value`` is what is sent for it, and null for "As the project has it: Opus". ``more`` is what it means, "Smaller and faster.", or null. ``now`` says that it holds today, and ``locked`` that picking it would ask for the passkey.
+ */
+export type WorkChoice = {
+  readonly locked: boolean;
+  readonly more: string | null;
+  readonly now: boolean;
+  readonly says: string;
+  readonly value: string | null;
+};
+
 export const getTask: Route<null, Task> = { method: "GET", path: "/api/v1/task" };
 
 export const getConversation: Route<null, Conversation> = { method: "GET", path: "/api/v1/conversation" };
@@ -365,3 +528,17 @@ export const getConversationChoice: Route<null, Asked> = { method: "GET", path: 
 export const postConversationChoice: Route<Choosing, Sent> = { method: "POST", path: "/api/v1/conversation/choice" };
 
 export const postConversationUndo: Route<Undoing, Sent> = { method: "POST", path: "/api/v1/conversation/undo" };
+
+export const getLeftovers: Route<null, Leftovers> = { method: "GET", path: "/api/v1/leftovers" };
+
+export const getConversationNew: Route<null, NewTalk> = { method: "GET", path: "/api/v1/conversation/new" };
+
+export const postConversationNewPlan: Route<Opening, OpeningPlan> = { method: "POST", path: "/api/v1/conversation/new/plan" };
+
+export const postConversationNewOpen: Route<RunTurn, Opened> = { method: "POST", path: "/api/v1/conversation/new/open" };
+
+export const getConversationNewOpened: Route<null, Opened> = { method: "GET", path: "/api/v1/conversation/new/opened" };
+
+export const postConversationNewSign: Route<RunSignature, Opened> = { method: "POST", path: "/api/v1/conversation/new/sign" };
+
+export const postConversationNewDecline: Route<RunTurn, Opened> = { method: "POST", path: "/api/v1/conversation/new/decline" };

@@ -1,3 +1,4 @@
+import { type WhyNotDone, wordsOfNotSigned, wordsOfProblem } from "../../../sdk";
 import type { Since } from "../entities/since";
 
 /** The words of this feature's own controls. What is said of a line, a stop, a
@@ -29,7 +30,79 @@ export const WORDS = {
   readingStop: "Reading it.",
   openTask: "Open the task",
   elsewhere: "Look at it on the Mac.",
+
+  budget: {
+    title: "This week’s budget",
+    reading: "Reading…",
+    used: "of what your plan gives you in a week is used.",
+    stopsHere: (stops: string) => `the lines stop here, ${stops}`,
+    meter: (share: string, stops: string) => `${share} used, the lines stop at ${stops}`,
+    limit: "The lines may use",
+    everyProject: "On this Mac, for every project.",
+    atTheMac: "It is changed at the Mac.",
+    lock: "Asks for your passkey when it gets looser.",
+    hours: "In the last 5 hours",
+    /** Before how long ago it was. */
+    read: "Read",
+  },
+
+  adding: {
+    over: "New task",
+    title: "Add a task",
+    field: "What should be done?",
+    change: "Tap a word to change it.",
+    put: "Put it on the line",
+    wait: "One moment",
+    /** The Mac's own sentence, for words that are too long to be sent to it. */
+    tooLong: (most: number) => `These words are too long: ${most} letters is the most. Shorten them.`,
+    atTheMac: "Run this line at the Mac:",
+    /** What stands between the underlined words of the one sentence. */
+    joints: { in: "In ", place: ", ", route: ", as ", model: ", with ", effort: " at ", end: "." },
+    /** A place as its word, and what follows it in the sentence. */
+    places: {
+      next: { word: () => "next", then: " on the line" },
+      end: { word: () => "at the end", then: " of the line" },
+      after: { word: (title: string) => `after “${title}”`, then: " on the line" },
+    },
+
+    which: {
+      project: "Which project?",
+      place: "Where on the line?",
+      route: "Which route?",
+      model: "Which model?",
+      effort: "Which effort?",
+    },
+    otherProject: "Your words stay. The rest is filled in anew.",
+    atTheEnd: "At the end",
+    afterOne: "After one I choose",
+    afterMore: "Then it also waits until that one has landed.",
+    whichTask: "After which task?",
+    lock: "Asks for your passkey.",
+    locked: "This one asks for your passkey when you put the task on the line.",
+    take: "Take it",
+    takePlace: "Take this place",
+    goBack: "Go back",
+
+    signature: "Your signature",
+    signs: (title: string) => `It is for this task alone: “${title}”. Without it, the task does not go on the line.`,
+    noPasskeys: wordsOfNotSigned({ kind: "unavailable" }),
+    unsure: wordsOfNotSigned({ kind: "unreached" }),
+    notArrived: "The Mac did not answer and knows of no new task. Look on the line before you add it again.",
+
+    there: "It is on the line",
+    done: "Done",
+    show: "Show it on the line",
+  },
 } as const;
+
+/** Why a task was not put on the line. */
+export function wordsOfNotAdded(why: WhyNotDone): string {
+  if (why.kind === "not-done") return why.says;
+  return why.kind === "not-arrived" ? WORDS.adding.notArrived : wordsOfProblem(why);
+}
+
+/** The same sentence, with each figure on one line with its sign. */
+export const unbroken = (said: string): string => said.replaceAll(" %", "\u00a0%");
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 

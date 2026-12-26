@@ -1,21 +1,28 @@
 "use client";
 
 import { type ReactNode, type RefObject, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { DocumentBlocks, ScreenLink, Sheet, classes, useHere, useHost, useRunning, useSender } from "../../../sdk";
+import { DocumentBlocks, ScreenLink, Sheet, classes, useHere, useHost, useRoomBeside, useRunning, useSender } from "../../../sdk";
 import type { Leaf, PageRead } from "../entities/contract";
 import { type Where, isSameText, nameOf, queryOf } from "../entities/where";
 import { createLooking } from "../use-cases/looking";
 import { type Reading, type ReadingState, createReading } from "../use-cases/reading";
 import { Article } from "./Article";
+import { Beside, BesideColumn, BesideWays, useAsked, useTop } from "./Beside";
 import { Contents } from "./Contents";
 import styles from "./PageScreen.module.css";
 import { PlaceRows } from "./HitRows";
+import { Titled } from "./NoteMark";
 import { Problem } from "./Problem";
 import { Search } from "./Search";
 import { type Open, OpenProvider, To } from "./To";
-import { LENT, useRoom, useWhere } from "./library";
+import { LENT, useWhere } from "./library";
+import { Way } from "./Way";
+import small from "./Way.module.css";
 import { WORDS } from "./words";
 import { usePlaces } from "./places";
+
+/** From this many pixels on the chapters, a text of its full measure and the notes stand beside each other. */
+const THREE = 1280;
 
 /** A document, read like a book (board 11), or a task's draft of it (board 13). */
 export function PageScreen() {
@@ -34,7 +41,7 @@ export function PageScreen() {
 }
 
 const ToLibrary = () => (
-  <ScreenLink screen="documents" className={styles.way}>
+  <ScreenLink screen="documents" className={small.way}>
     {WORDS.books}
   </ScreenLink>
 );
@@ -85,9 +92,11 @@ function OneText({ where }: { where: Where }) {
   if (!isFound(state)) return <Waiting state={state} />;
   return (
     <OpenProvider value={open}>
-      <Laid where={where} page={state.page} title={title} state={state} reading={reading}>
-        <Article text={text} state={state} onMore={reading.more} />
-      </Laid>
+      <Beside key={state.page.page} page={state.page} parts={state.parts}>
+        <Laid where={where} page={state.page} title={title} state={state} reading={reading}>
+          <Article text={text} state={state} onMore={reading.more} />
+        </Laid>
+      </Beside>
       <Places text={text} title={title} state={state} onRest={onRest} />
     </OpenProvider>
   );
@@ -155,7 +164,7 @@ interface LaidProps {
 }
 
 function Laid({ where, page, title, state, reading, children }: LaidProps) {
-  const room = useRoom();
+  const [room, isWide] = [useRoomBeside(), useRoomBeside(THREE)];
   const [sheet, setSheet] = useState<"chapters" | "search" | null>(null);
   const close = () => setSheet(null);
   return (
@@ -173,6 +182,7 @@ function Laid({ where, page, title, state, reading, children }: LaidProps) {
           {!room && <ToLibrary />}
           {!room && <Way onClick={() => setSheet("chapters")}>{WORDS.chapters}</Way>}
           {page.parts > 1 && <Way onClick={() => setSheet("search")}>{WORDS.searchPage}</Way>}
+          {!isWide && <BesideWays />}
           {state.left !== null && <Way onClick={reading.resume}>{WORDS.goOn}</Way>}
         </div>
         <Head page={page} title={title} />
@@ -187,6 +197,7 @@ function Laid({ where, page, title, state, reading, children }: LaidProps) {
           </div>
         )}
       </article>
+      {isWide && <BesideColumn />}
       {sheet === "chapters" && (
         <Sheet over={page.name} title={WORDS.chapters} onClose={close}>
           <nav aria-label={WORDS.chapters}>
@@ -199,21 +210,17 @@ function Laid({ where, page, title, state, reading, children }: LaidProps) {
   );
 }
 
-const Way = ({ onClick, children }: { onClick: () => void; children: ReactNode }) => (
-  <button type="button" className={styles.way} onClick={onClick}>
-    {children}
-  </button>
-);
-
 function Head({ page, title }: { page: PageRead; title: RefObject<HTMLHeadingElement | null> }) {
   return (
     <header className={styles.head}>
       <p className={styles.over}>{page.over}</p>
-      <h2 ref={title} tabIndex={-1} className={styles.title}>
-        {page.title}
-      </h2>
+      <Titled section={useTop()}>
+        <h2 ref={title} tabIndex={-1} className={styles.title}>
+          {page.title}
+        </h2>
+      </Titled>
       {page.line !== "" && <p className={styles.line}>{page.line}</p>}
-      <p className={styles.line}>{page.asked}</p>
+      <p className={styles.line}>{useAsked(page)}</p>
       {page.older !== null && <p className={styles.line}>{page.older}</p>}
       {page.missing !== null && <p className={styles.line}>{page.missing}</p>}
     </header>
@@ -230,7 +237,7 @@ function Banner({ where, page: { page, draft } }: { where: Where; page: PageRead
       <span>
         {draft.says} {draft.why}
       </span>
-      <To to={to} className={styles.way}>
+      <To to={to} className={small.way}>
         {isAsked ? WORDS.showLanded : WORDS.showDraft}
       </To>
     </div>

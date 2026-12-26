@@ -23,6 +23,45 @@
   width: 100%;
 }
 
+/* The field over its marks: both have one size, one type and one edge, so each word lies on its own. */
+.typed {
+  display: grid;
+}
+
+.typed > * {
+  grid-area: 1 / 1;
+}
+
+.behind {
+  color: transparent;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  pointer-events: none;
+  resize: none;
+  white-space: pre-wrap;
+}
+
+.oneLine {
+  white-space: pre;
+}
+
+.behind + .field {
+  background: transparent;
+}
+
+.behind mark {
+  background: var(--color-panel);
+  border-radius: var(--gap-tight);
+  outline: thin solid var(--color-bad);
+  color: transparent;
+}
+
+.refused {
+  color: var(--color-bad);
+  font-size: var(--type-second-line-most);
+  overflow-wrap: anywhere;
+}
+
 .about {
   color: var(--color-dim);
   font-size: var(--type-second-line-most);

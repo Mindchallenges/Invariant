@@ -81,7 +81,10 @@ def test_the_choices_are_the_records(kind, field, choices):
 
 @pytest.mark.parametrize("module, owner, routes", [
     (lines, "oracle-queues", [("GET", "/lines"), ("GET", "/line"), ("GET", "/stops"),
-                              ("GET", "/stop")]),
+                              ("GET", "/stop"), ("GET", "/budget"), ("GET", "/adding"),
+                              ("POST", "/adding/plan"), ("POST", "/adding/apply"),
+                              ("GET", "/adding/added"), ("POST", "/adding/sign"),
+                              ("POST", "/adding/decline")]),
     (actions, None, [("GET", "/confirm"), ("POST", "/act"), ("GET", "/job")]),
     (questions, "oracle-questions", [
         ("GET", "/questions/<id>"),

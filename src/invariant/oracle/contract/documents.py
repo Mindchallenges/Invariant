@@ -1,5 +1,5 @@
 """The library: every project's documents, read, searched and compared (ADR-045
-I21 to I23).
+I21 to I23), with the user's notes on them and the tasks behind them (I24B).
 
 Every address takes the project's key as ``project`` in its query, since a key
 is a folder's path, and ``draft``, a task's conversation, where that task's
@@ -12,6 +12,7 @@ documents are meant and not the landed ones:
 - ``/documents/picture?project=&name=``: a file
 - ``/documents/search?words=``, in all projects, in one, or on one ``page``
 - ``/documents/view?project=&need=``, with ``group`` for one of its groups
+- ``/documents/tasks?project=&page=`` and ``/notes?project=&page=``: of a page that has landed
 
 Every time is in seconds since 1970. Nothing here is markup: a page is a tree
 of nodes, and its text is somebody else's.
@@ -24,7 +25,12 @@ from dataclasses import dataclass
 from typing import Literal
 
 from .core import Feature, Route
-from .shared import Detail
+from .sessions import Sent
+from .shared import Detail, Opens
+
+#: The most letters of a note's words, and of the sentence it is about.
+WORDS_MOST = 2000
+QUOTE_MOST = 300
 
 
 @dataclass(frozen=True)
@@ -356,6 +362,166 @@ class View:
     more: str | None
 
 
+# -- the user's notes on a page ----------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class NoteItem:
+    """The item of the backlog a note became, or that covers it."""
+
+    id: str
+    title: str
+
+
+@dataclass(frozen=True)
+class Note:
+    """A note of the user's on a section, and what became of it.
+
+    ``place`` is where it stands now, null where its section is gone. ``says`` is how it
+    stands, whole. ``may`` is what can be done with it, and ``opens`` the task its sentence
+    speaks of, on the line, or null. ``open``: something may still happen to it by itself.
+    """
+
+    id: str
+    place: str | None
+    heading: str
+    quote: str
+    words: str
+    at: float
+    says: str
+    tone: Literal["plain", "warn"]
+    may: tuple[Literal["change", "take_back", "try"], ...]
+    opens: Opens | None
+    item: NoteItem | None
+    open: bool
+
+
+@dataclass(frozen=True)
+class NoteAgent:
+    """An agent that can be written to from this page now, by its task's title."""
+
+    session: str
+    title: str
+
+
+@dataclass(frozen=True)
+class Told:
+    """What was sent to an agent from this page, and what became of it. What it said is
+    kept by nobody once it was typed."""
+
+    place: str | None
+    heading: str
+    sent: Sent
+
+
+@dataclass(frozen=True)
+class Notes:
+    """The notes on one page, in the order they are shown, and what a new one becomes.
+
+    ``asked`` is the page's first line as they have it: what they ask of the user, or that
+    nothing is asked.
+    ``becomes`` stands under the field; where it is null no note can be kept, and
+    ``why_not`` says why. ``most`` and ``most_quoted`` are letters. ``agents`` are those a
+    note can go to instead, the one that changes this page first; where there is none,
+    ``why_no_agent`` says why, or is null where nobody is at work.
+    """
+
+    asked: str
+    becomes: str | None
+    why_not: str | None
+    most: int
+    most_quoted: int
+    notes: tuple[Note, ...]
+    agents: tuple[NoteAgent, ...]
+    why_no_agent: str | None
+    told: tuple[Told, ...]
+
+
+@dataclass(frozen=True)
+class NoteSent:
+    """A note to keep. ``once`` is made when the sheet opens, so sending it again is the
+    same note. ``need`` is the need it stands on, or null."""
+
+    once: str
+    project: str
+    page: str
+    need: str | None
+    place: str | None
+    heading: str
+    quote: str
+    words: str
+
+
+@dataclass(frozen=True)
+class NoteChanged:
+    """What is done with a note: other words, taken back, or tried again. ``words`` is there
+    for ``change`` alone."""
+
+    id: str
+    do: Literal["change", "take_back", "try"]
+    words: str | None
+
+    def __post_init__(self) -> None:
+        if (self.do == "change") == (self.words is None):
+            raise ValueError("words are there for a change, and for nothing else")
+
+
+@dataclass(frozen=True)
+class NoteKept:
+    """What came of it. ``refused`` says why nothing was kept, and ``marks`` are the words that
+    caused it, as they were typed; else ``note`` is it, or null once it was taken back."""
+
+    note: Note | None
+    refused: str | None
+    marks: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class NoteTold:
+    """A note for the agent of one task. It is one message and none of the backlog's.
+    ``once`` is as in ``NoteSent``."""
+
+    once: str
+    session: str
+    project: str
+    page: str
+    place: str | None
+    heading: str
+    quote: str
+    words: str
+
+
+@dataclass(frozen=True)
+class NoteUntold:
+    """Taking a message back, while it has not gone out; ``id`` is the sending's."""
+
+    id: str
+
+
+# -- the tasks a page is the design of -----------------------------------------------------
+
+
+@dataclass(frozen=True)
+class TaskBehind:
+    """A task whose design is on this page. ``says`` is how it stands, and ``opens`` shows it
+    on its line."""
+
+    key: str
+    title: str
+    says: str
+    opens: Opens
+
+
+@dataclass(frozen=True)
+class TasksBehind:
+    """The tasks behind a page, what is open first. ``more`` says how many there are
+    beyond the first ``shown``, or is null."""
+
+    tasks: tuple[TaskBehind, ...]
+    shown: int
+    more: str | None
+
+
 GET_BOOKS = Route("GET", "/documents", answer=Books)
 GET_BOOK = Route("GET", "/documents/book", answer=BookPages)
 GET_PAGE = Route("GET", "/documents/page", answer=PageRead)
@@ -364,6 +530,13 @@ GET_PICTURE = Route("GET", "/documents/picture", answer=bytes)
 GET_SEARCH = Route("GET", "/documents/search", answer=Hits)
 GET_VIEW = Route("GET", "/documents/view", answer=View)
 POST_LOOKED = Route("POST", "/documents/looked", request=Looked)
+GET_TASKS = Route("GET", "/documents/tasks", answer=TasksBehind)
+GET_NOTES = Route("GET", "/notes", answer=Notes)
+POST_NOTE = Route("POST", "/notes", answer=NoteKept, request=NoteSent)
+POST_NOTE_CHANGE = Route("POST", "/notes/change", answer=NoteKept, request=NoteChanged)
+POST_NOTE_TELL = Route("POST", "/notes/tell", answer=Sent, request=NoteTold)
+POST_NOTE_UNTELL = Route("POST", "/notes/untell", answer=Sent, request=NoteUntold)
 
 FEATURE = Feature("documents", "oracle-documents", (
-    GET_BOOKS, GET_BOOK, GET_PAGE, GET_PART, GET_PICTURE, GET_SEARCH, GET_VIEW, POST_LOOKED))
+    GET_BOOKS, GET_BOOK, GET_PAGE, GET_PART, GET_PICTURE, GET_SEARCH, GET_VIEW, POST_LOOKED,
+    GET_TASKS, GET_NOTES, POST_NOTE, POST_NOTE_CHANGE, POST_NOTE_TELL, POST_NOTE_UNTELL))

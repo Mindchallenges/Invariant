@@ -12,6 +12,9 @@ ADR-037: D23 to D33
    :ref:`19 <adr-037-ruling-19>`, the user's; the field, the plan and the
    exits are *design readings*.
 
+   *Amended 2026-12-26 by* :need:`DEC_ADR_045_I18B`: an entry has an ``effort`` too, and ``--sign``
+   has both signed below the line.
+
    - **The field.** An entry gains ``model``, one word of the host's own
      text (as a ``host.tier_map`` value is), written with ``invariant queue
      add REF --model <text>``; an older build keeps it as an unknown key
@@ -79,6 +82,9 @@ ADR-037: D23 to D33
    Ruling :ref:`20 <adr-037-ruling-20>`, the user's; the command is a
    *design reading*.
 
+   *Amended 2026-12-26 by* :need:`DEC_ADR_045_I18B`: ``queue model`` changes the effort too, and what
+   is not named stays as it is.
+
    - **The command.** ``invariant queue model Q<n> (MODEL | --clear) [--by
      <signer>] [--json]``, beside ``queue link`` and ``queue increment``.
      Only a ``queued`` entry switches: a started one runs already, and a
@@ -139,6 +145,9 @@ ADR-037: D23 to D33
    Ruling :ref:`19 <adr-037-ruling-19>`, the user's ("the chain runs it
    automatically on that model"); the threading and the check are *design
    readings*.
+
+   *Amended 2026-12-26 by* :need:`DEC_ADR_045_I18B`: an entry that carries a signature is held to it below
+   the line too, for its model and its effort together.
 
    - **The entry reaches the launch.** ``ChainHands.start(key, label,
      prompt, entry)`` and ``ChainHands.resume(key, cwd, host, label, line,

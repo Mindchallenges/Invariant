@@ -15,12 +15,22 @@ from test_oracle_talk import (
     Entry,
     Unreadable,
     World,
+    _asked,
+    _asking,
     _events,
+    _host,
     _post,
 )
+from test_oracle_talk_permission import _waiting
 
 from invariant.oracle import talkreads
-from invariant.oracle.talk import RecordingTalk, TalkHost, capped
+from invariant.oracle.talk import (
+    RecordingTalk,
+    TalkHost,
+    capped,
+    fingerprint,
+    read_prompt,
+)
 from invariant.oracle.talkdrift import NotingTalk
 
 
@@ -88,3 +98,81 @@ def test_without_a_talker_nothing_may_be_sent_and_nothing_is_asked():
     found = talkreads.read(window, world.talk)
     assert found.offered["why"] == "reading_only" and found.asked is None
     assert window.name == "Billing" and window.session == "s1"
+
+
+class TestAConversationThatGetsATask:
+    """ADR-045 I26D: it goes by its host's key until its agent begins a task, and whoever has
+    it open asks and sends under that key afterwards."""
+
+    KEY = f"K|host:{HOST}"
+
+    @staticmethod
+    def document(world):
+        return {"projects": [{"project": {"key": "K", "name": "Billing"}, "rows": [world.row]}]}
+
+    @staticmethod
+    def alone(world):
+        """The world's row as it is before there is a task."""
+        return {**world.row, "kind": "host", "session_id": None, "name": None}
+
+    def test_it_is_read_by_the_key_that_was_asked(self):
+        world = World()
+        task, world.row = world.row, self.alone(world)
+        before = talkreads.find(self.document(world), self.KEY)
+        world.row = task
+        after = talkreads.find(self.document(world), self.KEY)
+        assert (before.key, before.session, after.key, after.session) == (
+            self.KEY, None, self.KEY, "s1")
+        assert after.fp == before.fp and after.name == "Billing" and after.project == "K"
+
+    @pytest.mark.parametrize("change", [{"alive": False}, {"host": "another"}])
+    def test_not_once_it_is_closed_or_the_task_is_in_another(self, change):
+        world = World(**change)
+        assert talkreads.find(self.document(world), self.KEY) is None
+
+    def test_a_row_without_a_projects_name(self):
+        world = World()
+        world.row["project_name"] = "Billing"
+        found = talkreads.find({"projects": [{"project": {}, "rows": [world.row]}]}, "K|s1")
+        assert found.name == "Billing"
+
+    def sending(self, kind):
+        """A world whose conversation takes a sending of this kind, its talker, and the
+        sending, made while there was no task."""
+        world = {"message": World, "interrupt": lambda: World(turn="running"),
+                 "question": _asking, "permission": _waiting}[kind]()
+        talker, task = world.talker(), world.row
+        world.row = self.alone(world)
+        fp, more, text = fingerprint(world.row), {}, None
+        if kind == "permission":
+            asked = read_prompt(world.talk, TalkHost(HOST, "ttys004"), "permission")
+            nonce = talker.confirm(PHONE, self.KEY, fp, True, False, asked, 0, "K", "Billing",
+                                   "Look").body["nonce"]
+            more = {"choice": 0}
+        else:
+            nonce = talker.issue(PHONE.id, self.KEY, fp, "K", "Billing", "Look",
+                                 pending=_asked() if kind == "question" else None)
+            more = {"answers": [{"choices": [1], "other": None}]} if kind == "question" else {}
+            text = "Go on" if kind == "message" else None
+        assert talker.post(PHONE, self.KEY, nonce, kind, text, **more).status == 202
+        world.row = task
+        return world, talker
+
+    @pytest.mark.parametrize("kind", ["message", "interrupt", "question", "permission"])
+    def test_what_was_sent_before_arrives_after_and_keeps_its_name(self, kind):
+        world, talker = self.sending(kind)
+        world.sleep(5)
+        talker.tick()
+        (sent,) = talker.sends(PHONE.id, self.KEY)
+        assert "talk-typed" in _events(world), (sent, _events(world))
+        assert talker.sends(PHONE.id, "K|s1") == []
+
+    @pytest.mark.parametrize("kind", ["message", "interrupt", "question", "permission"])
+    def test_and_never_in_the_conversation_the_task_moved_to(self, kind):
+        world, talker = self.sending(kind)
+        world.row["hosts"] = [_host(host="another"), {**world.row["hosts"][0], "current": False}]
+        world.sleep(5)
+        talker.tick()
+        (sent,) = talker.sends(PHONE.id, self.KEY)
+        assert (sent["state"], sent["reason"]) == ("refused", "gone")
+        assert "talk-typed" not in _events(world)

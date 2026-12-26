@@ -11,10 +11,6 @@
   padding-bottom: var(--gap-tight);
 }
 
-.rows {
-  list-style: none;
-}
-
 .row {
   border-top: thin solid var(--color-rule);
 }
@@ -81,8 +77,4 @@
   stroke-linecap: round;
   stroke-width: 2;
   width: var(--type-second-line-most);
-}
-
-.more {
-  font-weight: var(--weight-700);
 }

@@ -19,7 +19,7 @@ Ideas from IDEA_104
    * A task with joined entries shows them in the app.
    * A task with none shows nothing extra.
 
-   **Found:** 2026-12-24, in session 1b193e93 while building ADR-046 increment 8 (commit 34ee8e6).
+   **Found:** 2026-12-24, in session 1b193e93 while building ADR-046 increment 8.
 
 .. idea:: A project declares named parts, each with its own folder and checks
    :id: IDEA_105
@@ -161,3 +161,134 @@ Ideas from IDEA_104
    **Why now / why this tier:** Medium value: it affects projects that ship operator tooling, and today their landings carry no recorded check of it. It needs a new declaration, new evidence and a gate that reads it, so effort is large, and it serves a narrow group (tier 5).
 
    **Related:** :need:`IDEA_105 <IDEA_105>` (the closest sibling: parts with their own checks), :need:`IDEA_036 <IDEA_036>` (test evidence per ecosystem), :need:`BUG_224 <BUG_224>` (``test.all_pass`` accepts a run older than the last edit), :need:`BUG_002 <BUG_002>` (why the ``docs`` lane declares its work to be prose).
+
+.. idea:: A pass can be taken out of a house rule by a command
+   :id: IDEA_108
+   :status: proposed
+   :priority: medium
+   :effort: S
+   :tier: 5
+   :area: core/rulings,cli/guidelines
+   :affects: COMP_CORE_RULINGS,COMP_CLI_GUIDELINES,COMP_ORACLE_RULEBOOK
+
+   **Problem:** A pass of a house rule can be given, but no command takes one out. The app says of each pass that it holds "until somebody takes the pass out", so the only way is to edit the rules by hand, without a record of who did it or why. No approved drawing of the app has this either.
+
+   **Want:** The user can take a pass out by a command, with their ruling recorded. Where the app offers it too, it gets a drawing first.
+
+   **Acceptance:**
+
+   * A pass that was given can be taken out without editing the rules by hand.
+   * Who took it out, when and why is recorded.
+   * The rule asks again at that place.
+
+   **Found:** while session 2 of ADR-045 was built and judged (:need:`IDEA_097 <IDEA_097>`, :need:`DEC_ADR_045`); checked in the code on 2026-12-27.
+
+.. idea:: The record of a test run keeps which tests failed
+   :id: IDEA_109
+   :status: proposed
+   :priority: medium
+   :effort: S
+   :tier: 5
+   :area: domains/pipeline
+   :affects: COMP_DOMAINS_PIPELINE
+
+   **Problem:** A pipeline's record of a test run keeps how many tests failed, not which. After a red run, nobody can tell from the record what failed or compare two runs: the names are gone with the output.
+
+   **Want:** The record names the failing tests where the runner's output gives them.
+
+   **Acceptance:**
+
+   * After a red run, the record names the tests that failed.
+   * Where the output gives no names, the record says so.
+
+   **Related:** :need:`BUG_231 <BUG_231>` notes the same of the sweep's record, which keeps names and no messages.
+
+   **Found:** while session 2 of ADR-045 was built and judged (:need:`IDEA_097 <IDEA_097>`, :need:`DEC_ADR_045`); checked in the code on 2026-12-27.
+
+.. idea:: The app's lock sign and folding list are parts of its SDK
+   :id: IDEA_110
+   :status: proposed
+   :priority: low
+   :effort: S
+   :tier: 6
+   :area: oracle app
+   :affects: COMP_APP_SDK,COMP_APP_QUEUES,COMP_APP_SETTINGS,COMP_APP_REVIEWS,COMP_APP_SESSIONS
+
+   **Problem:** The drawing of the lock is written three times, in the settings, in the queues and in the sessions. The list that shows the first few and opens the rest is written again in the reviews and in the sessions. What stands in the main button's place of a sheet, ``pressOf``, is written twice, in the queues and in the sessions. A change of one leaves the others behind.
+
+   **Want:** Each is one part that every feature of the app uses.
+
+   **Acceptance:**
+
+   * The lock is drawn in one place.
+   * What stands in the main button's place is decided in one place for both sheets.
+   * A list that folds is written in one place, and looks and works the same on every screen that has one.
+
+   **Found:** while session 2 of ADR-045 was built and judged (:need:`IDEA_097 <IDEA_097>`, :need:`DEC_ADR_045`); checked in the code on 2026-12-27.
+
+.. idea:: Eight oracle and command components name what they use
+   :id: IDEA_111
+   :status: proposed
+   :priority: low
+   :effort: XS
+   :tier: 6
+   :area: docs
+   :affects: COMP_ORACLE_REVIEWS,COMP_ORACLE_REVIEWACTIONS,COMP_ORACLE_WEBACTIONS,COMP_ORACLE_CHAINVIEW,COMP_ORACLE_CLOSEHOST,COMP_CLI_MAIN,COMP_DOMAINS_QUEUE,COMP_CLI_SIGNED_ENTRIES
+
+   **Problem:** The pages of ``oracle/reviews``, ``oracle/reviewactions``, ``oracle/webactions``, ``oracle/chainview``, ``oracle/closehost``, ``cli/main``, ``domains/queue`` and ``cli/signed_entries`` have no ``:uses:``, so the drawn structure shows none of what they lean on.
+
+   **Want:** Each of the eight names the components its code uses.
+
+   **Acceptance:**
+
+   * Each of the eight pages has ``:uses:`` lines that match the code's imports.
+   * The documents still build, within their size limits.
+
+   **Related:** :need:`BUG_250 <BUG_250>` (a drawing of the command line's subsystem is at its size limit).
+
+   **Found:** while session 2 of ADR-045 was built and judged (:need:`IDEA_097 <IDEA_097>`, :need:`DEC_ADR_045`); checked in the code on 2026-12-27.
+
+.. idea:: Tidy what the judge saw in the oracle's notes and documents modules
+   :id: IDEA_112
+   :status: proposed
+   :priority: low
+   :effort: S
+   :tier: 6
+   :area: oracle/documents
+   :affects: COMP_ORACLE_DOCUMENTS
+
+   **Problem:** None breaks a house rule, but each makes a later change easier to get wrong: (1) which notes are stopped is decided once in the table of states and once more where the cards are made; (2) the half of ``NotePages`` that sends to an agent shares nothing with the half that keeps notes, and no page says who owns the sending; (3) ``TaskPages`` is handed the commit and finds the project's root by itself; (4) ``_Refusal`` in the documents' routes and ``_NotKept`` in the notes are the same; (5) several oracle modules, ten at this check, take ``HomeStore`` through ``oracle/index`` and not from ``oracle/home``.
+
+   **Want:** Each thing is decided, owned and imported in one place.
+
+   **Acceptance:**
+
+   * A new state of a note is added in the table alone and the cards follow.
+   * The documents have one kind of refusal.
+   * ``HomeStore`` is imported from its own module.
+
+   **Source:** the judge's points 7, 9, 10 and 11 of increment 24, and the last line of the session's list.
+
+   **Found:** while session 2 of ADR-045 was built and judged (:need:`IDEA_097 <IDEA_097>`, :need:`DEC_ADR_045`); checked in the code on 2026-12-27.
+
+.. idea:: The contract says how a note stands, so the app need not guess
+   :id: IDEA_113
+   :status: proposed
+   :priority: low
+   :effort: S
+   :tier: 6
+   :area: oracle/contract,oracle app
+   :affects: COMP_ORACLE_DOCUMENTS,COMP_APP_DOCUMENTS
+
+   **Problem:** The app infers whether a note is stuck, was looked at or is on its way from which actions it offers, its tone and whether it opens something. It is right for every state there is; a new one could be read wrongly and nothing would fail.
+
+   **Want:** The Mac says how the note stands, and the app reads it.
+
+   **Acceptance:**
+
+   * The app takes how a note stands from one field.
+   * A state the app does not know fails a test or is shown as unknown.
+
+   **Source:** the judge's point 8 of increment 24.
+
+   **Found:** while session 2 of ADR-045 was built and judged (:need:`IDEA_097 <IDEA_097>`, :need:`DEC_ADR_045`); checked in the code on 2026-12-27.

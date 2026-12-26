@@ -1,0 +1,132 @@
+/* What the list of the landings and one landing share (board 24). */
+
+.whole {
+  display: grid;
+  gap: calc(var(--gap-wide) * 2);
+  grid-template-columns: minmax(0, 1fr);
+  max-width: var(--page-width);
+}
+
+.found {
+  margin-top: var(--gap-wide);
+}
+
+.rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  list-style: none;
+}
+
+/* A row that opens in place has its own line above it. */
+.row:not(:has(> details)) {
+  border-top: thin solid var(--color-rule);
+}
+
+.row:focus {
+  outline: none;
+}
+
+.card {
+  display: grid;
+  font-size: var(--type-row-least);
+  gap: var(--gap-tight);
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  padding: var(--gap) 0;
+  position: relative;
+}
+
+.over {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+}
+
+/* All of a card leads where its title does. */
+.to {
+  color: inherit;
+  font-size: var(--type-row-most);
+  font-weight: var(--weight-700);
+  text-underline-offset: 25%;
+}
+
+.to::after {
+  content: "";
+  inset: 0;
+  position: absolute;
+}
+
+.pill {
+  border: thin solid var(--color-edge);
+  border-radius: var(--radius-button);
+  font-size: var(--type-second-line-most);
+  font-weight: var(--weight-700);
+  line-height: 1.45;
+  padding: calc(var(--gap-tight) / 2) var(--gap);
+}
+
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-tight);
+  list-style: none;
+}
+
+.dim,
+.notes {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+  line-height: 1.45;
+}
+
+.notes {
+  display: grid;
+  gap: var(--gap-tight);
+}
+
+.more {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--type-row-least);
+  font-weight: var(--weight-700);
+  line-height: 1.375;
+  min-height: calc(var(--target-min) * 1.25);
+  padding: var(--gap-tight) 0;
+  text-align: start;
+  width: 100%;
+}
+
+.open {
+  display: grid;
+  font-size: var(--type-row-least);
+  gap: var(--gap-tight);
+  grid-template-columns: minmax(0, 1fr);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  padding: var(--gap) 0;
+}
+
+.names {
+  align-items: baseline;
+  display: flex;
+  font-size: var(--type-row-most);
+  gap: var(--gap);
+  justify-content: space-between;
+}
+
+.bad {
+  color: var(--color-bad);
+  flex: none;
+  font-weight: var(--weight-700);
+}
+
+.disagree {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+}

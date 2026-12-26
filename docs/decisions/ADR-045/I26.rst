@@ -8,7 +8,8 @@ ADR-045: I26 and I27
    :amends: DEC_ADR_045_D3, DEC_ADR_045_D24, DEC_ADR_045_I6, DEC_ADR_045_I18, DEC_ADR_045_I19, DEC_ADR_046_D21
    :affects: COMP_ORACLE_REVIEWS, COMP_ORACLE_REVIEWACTIONS, COMP_ORACLE_STARTSESSION, COMP_ORACLE_USAGE, COMP_ORACLE_CHAIN, COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE, COMP_CMD_QUEUE, COMP_CMD_PIPELINE, COMP_CMD_ORACLE, COMP_CLI_SIGNED_ENTRIES
 
-   Designed before the code, as boards 24 to 30 draw it. Each point is a *design reading*.
+   Designed before the code, as boards 24 to 30 draw it. Each point is a *design reading*. Inspections, leftovers and the week's
+   budget are built, as :need:`DEC_ADR_045_I26B` reads them; the line that splits was built before; adding a task is built as :need:`DEC_ADR_045_I26C` reads it; and a new conversation as :need:`DEC_ADR_045_I26D` does.
 
    - **The routes.** The features of the app are those there are; ``oracle-reviews`` is new.
 
@@ -166,8 +167,8 @@ ADR-045: I26 and I27
      - *One project, top to bottom,* keeps them one under the other on the thick rail, as board 28 draws it.
      - This takes the place of "next to each other" in :need:`DEC_ADR_045_D3` and :need:`DEC_ADR_045_D24`.
 
-   - **Parallel tracks, as far as** :need:`DEC_ADR_046` **is built.** Its increment 4 alone is, so several
-     tasks can be followed and none is started beside another. Built here: the split, a sentence that
+   - **Parallel tracks, as far as** :need:`DEC_ADR_046` **was built** when this was written: its increment 4 alone, so several
+     tasks could be followed and none was started beside another. All of it is there since 2026-12-24, and what "Must wait" below waits for increment 28 of this record. Built here: the split, a sentence that
      counts them, a card that says "Only this task waits for you; the others go on." **Must wait:**
 
      .. list-table::
@@ -195,7 +196,8 @@ ADR-045: I26 and I27
      signers' screen is increment 13's. Differences:
 
      - ``GET /phones`` is ``GET /devices`` and says "Trusted devices"; it answers the devices, this one
-       first, the alerts of this one, the standing permissions and one row for who can sign.
+       first, the standing permissions and one row for who can sign. The alerts of this one stay
+       ``GET /alerts``' (:need:`DEC_ADR_045_I19B`).
      - A standing permission is taken back over the desk there is, ``POST /devices/permission/remove`` with
        the listing's nonce: "Ask me again for this?", no passkey.
      - The pages of a rule are drawn from what ``guidelines show`` knows, in the words of ruling 37: "House

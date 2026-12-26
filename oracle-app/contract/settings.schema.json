@@ -1,5 +1,68 @@
 {
   "$defs": {
+    "Alerts": {
+      "additionalProperties": false,
+      "description": "The alerts of the device that asks, and of no other.\n\n``on`` says that the Mac sends them here. ``can`` says whether they can be turned on from this page now, ``why_not`` why not, or null. ``key`` is what the browser subscribes with, null where ``can`` is false. ``says`` is how they stand, in one sentence; what only the browser knows it does not say.",
+      "properties": {
+        "can": {
+          "type": "boolean"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "on": {
+          "type": "boolean"
+        },
+        "says": {
+          "type": "string"
+        },
+        "why_not": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "on",
+        "can",
+        "why_not",
+        "key",
+        "says"
+      ],
+      "type": "object"
+    },
+    "AlertsOff": {
+      "additionalProperties": false,
+      "description": "No more alerts for this device: of the one subscription ``endpoint`` names, or of all it has where that is null.",
+      "properties": {
+        "endpoint": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "endpoint"
+      ],
+      "type": "object"
+    },
     "Applying": {
       "additionalProperties": false,
       "description": "The yes to a plan.",
@@ -97,6 +160,19 @@
       ],
       "type": "object"
     },
+    "CodeStopping": {
+      "additionalProperties": false,
+      "description": "\"Stop, trust nothing\": the code of this turn ends at once.",
+      "properties": {
+        "turn": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "turn"
+      ],
+      "type": "object"
+    },
     "Declining": {
       "additionalProperties": false,
       "description": "\"Go back\" from the passkey. The change ends before this is answered, so the next one can begin at once.",
@@ -127,6 +203,193 @@
       ],
       "type": "object"
     },
+    "DeviceCode": {
+      "additionalProperties": false,
+      "description": "What a new device needs, for the device that asked for it alone.\n\n``open`` while it works, with the ``link``, the ``code`` and when it ``ends``, in seconds since 1970. ``used`` once a device was trusted with it, and ``over`` once it ended without one: then the three are null. ``says`` is one sentence in every state.",
+      "properties": {
+        "code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ends": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "link": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "says": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "open",
+            "used",
+            "over"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "state",
+        "link",
+        "code",
+        "ends",
+        "says"
+      ],
+      "type": "object"
+    },
+    "DevicePlanning": {
+      "additionalProperties": false,
+      "description": "A device more, or one less. ``device`` is null for ``trust`` alone.",
+      "properties": {
+        "act": {
+          "enum": [
+            "trust",
+            "remove"
+          ],
+          "type": "string"
+        },
+        "device": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "act",
+        "device"
+      ],
+      "type": "object"
+    },
+    "Devices": {
+      "additionalProperties": false,
+      "description": "The trusted devices, this one first, and what belongs to them.\n\n``permissions`` are the newest first, null where they cannot be read, and ``unlisted`` is the sentence under them, true in each case. ``signing`` says who can sign, in a few words, and ``signers`` what its row opens.",
+      "properties": {
+        "asked": {
+          "type": "string"
+        },
+        "devices": {
+          "items": {
+            "$ref": "#/$defs/TrustedDevice"
+          },
+          "type": "array"
+        },
+        "permissions": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/$defs/StandingPermission"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signers": {
+          "$ref": "#/$defs/Opens"
+        },
+        "signing": {
+          "type": "string"
+        },
+        "technical": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
+        "unlisted": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "asked",
+        "devices",
+        "permissions",
+        "unlisted",
+        "signing",
+        "signers",
+        "technical"
+      ],
+      "type": "object"
+    },
+    "FoundLine": {
+      "additionalProperties": false,
+      "description": "One text that breaks the rule now. ``at`` are the lines it stands on, and ``mark`` names the text, wherever that stands in the file: a pass for it is for each of them.",
+      "properties": {
+        "at": {
+          "items": {
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "mark": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "at",
+        "text",
+        "mark"
+      ],
+      "type": "object"
+    },
+    "FoundLines": {
+      "additionalProperties": false,
+      "description": "The lines of one file that break a rule now, the first fifty. ``says`` is said where there are none and why, or where there are more, else null.",
+      "properties": {
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/FoundLine"
+          },
+          "type": "array"
+        },
+        "says": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "says",
+        "lines"
+      ],
+      "type": "object"
+    },
     "Opens": {
       "additionalProperties": false,
       "description": "What a tap shows: a screen of the app, a screen of today's page, or a stop.\n\n``to`` is the screen's name, or the stop's key; ``query`` is what the screen is told beside it.",
@@ -153,6 +416,40 @@
         "kind",
         "to",
         "query"
+      ],
+      "type": "object"
+    },
+    "PermissionAsked": {
+      "additionalProperties": false,
+      "description": "A permission as it is asked about. ``nonce`` takes it back, once, within two minutes, and ends the one this device was given before.",
+      "properties": {
+        "nonce": {
+          "type": "string"
+        },
+        "permission": {
+          "$ref": "#/$defs/StandingPermission"
+        }
+      },
+      "required": [
+        "permission",
+        "nonce"
+      ],
+      "type": "object"
+    },
+    "PermissionBack": {
+      "additionalProperties": false,
+      "description": "The yes to \"Ask me again for this?\".",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "nonce": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "nonce"
       ],
       "type": "object"
     },
@@ -303,6 +600,594 @@
         "key",
         "value",
         "everywhere"
+      ],
+      "type": "object"
+    },
+    "Rule": {
+      "additionalProperties": false,
+      "description": "One house rule, whole.\n\n``says`` is its first sentence, whether anything is asked and how it stays. ``asks`` is what it asks, in its own words, and ``facts`` the plain table under it. ``holds`` are the ways it can hold, the strictest first. ``places`` is where it holds, as it is written. ``one_line`` says whether a pass can be for one line of a file: only a rule that a program checks has such lines.",
+      "properties": {
+        "acts": {
+          "items": {
+            "$ref": "#/$defs/RuleAct"
+          },
+          "type": "array"
+        },
+        "asks": {
+          "type": "string"
+        },
+        "facts": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
+        "holds": {
+          "items": {
+            "$ref": "#/$defs/RuleHold"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "one_line": {
+          "type": "boolean"
+        },
+        "passes": {
+          "items": {
+            "$ref": "#/$defs/RulePass"
+          },
+          "type": "array"
+        },
+        "places": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "project": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        },
+        "technical": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
+        "tint": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "topic": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "project",
+        "name",
+        "tint",
+        "topic",
+        "title",
+        "says",
+        "asks",
+        "facts",
+        "passes",
+        "acts",
+        "holds",
+        "places",
+        "one_line",
+        "technical"
+      ],
+      "type": "object"
+    },
+    "RuleAct": {
+      "additionalProperties": false,
+      "description": "One row under \"Change it\".\n\n``says`` stands under its title, and ``about`` on its sheet: what it means for how the rule holds now. ``warning`` is what can go wrong, or null. It is the plan's too, so it is there before anything is filled in and is said once. ``why_not`` says why it cannot be done to this rule and what to do instead, or null.",
+      "properties": {
+        "about": {
+          "type": "string"
+        },
+        "id": {
+          "enum": [
+            "pass",
+            "hold",
+            "words",
+            "remove"
+          ],
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "warning": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "why_not": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "says",
+        "about",
+        "warning",
+        "why_not"
+      ],
+      "type": "object"
+    },
+    "RuleAdding": {
+      "additionalProperties": false,
+      "description": "What \"Add a rule\" needs. ``holds`` are the ways a new rule can hold, none of them now. ``warning`` is what can go wrong, or null. ``why_not`` says why none can be added from here, or null, and then ``holds`` is empty.",
+      "properties": {
+        "holds": {
+          "items": {
+            "$ref": "#/$defs/RuleHold"
+          },
+          "type": "array"
+        },
+        "warning": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "why_not": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "holds",
+        "warning",
+        "why_not"
+      ],
+      "type": "object"
+    },
+    "RuleHold": {
+      "additionalProperties": false,
+      "description": "One way a rule can hold.\n\n``more`` stands under it, \"It still looks and reports, but stops nothing.\", or is null. ``now`` says that it holds like that today. ``why_not`` says why it cannot hold like that, or null, and is said in the place of ``more``. There is no lock beside one, since every change of a rule asks for the passkey.",
+      "properties": {
+        "level": {
+          "enum": [
+            "blocker",
+            "warn",
+            "off"
+          ],
+          "type": "string"
+        },
+        "more": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "now": {
+          "type": "boolean"
+        },
+        "says": {
+          "type": "string"
+        },
+        "why_not": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "level",
+        "says",
+        "more",
+        "now",
+        "why_not"
+      ],
+      "type": "object"
+    },
+    "RulePass": {
+      "additionalProperties": false,
+      "description": "One place that may break the rule. ``says`` is for how much of it, until when and by whom.",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "says"
+      ],
+      "type": "object"
+    },
+    "RulePlanned": {
+      "additionalProperties": false,
+      "description": "A :class:`Planned` with the rule's name, a new one's too, and ``lines``, the exact lines that are signed. It asks for the passkey wherever it can be done at all, and ``was`` and ``becomes`` say everything that is signed, in words.",
+      "properties": {
+        "becomes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lines": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "refused": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "says": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SigningOffer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/PlannedStep"
+          },
+          "type": "array"
+        },
+        "title": {
+          "type": "string"
+        },
+        "turn": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "warning": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "was": {
+          "type": "string"
+        },
+        "where": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "turn",
+        "refused",
+        "where",
+        "was",
+        "becomes",
+        "locked",
+        "says",
+        "warning",
+        "steps",
+        "signing",
+        "title",
+        "lines"
+      ],
+      "type": "object"
+    },
+    "RulePlanning": {
+      "additionalProperties": false,
+      "description": "What is wanted of a house rule, or a new one.\n\n``rule`` is null for ``add`` alone. Each act reads its own fields, and the others are null: ``pass`` a ``path`` and, for one line, its ``mark``; ``hold`` a ``level``; ``words`` what it ``asks`` and its ``places``, each null where it stays; ``add`` a ``title``, what it ``asks``, ``places`` and a ``level``. ``places`` is the whole list, with commas between them. ``reason`` is why, and is always asked for.",
+      "properties": {
+        "act": {
+          "enum": [
+            "pass",
+            "hold",
+            "words",
+            "remove",
+            "add"
+          ],
+          "type": "string"
+        },
+        "asks": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "level": {
+          "anyOf": [
+            {
+              "enum": [
+                "blocker",
+                "warn",
+                "off"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "mark": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "places": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "rule": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "project",
+        "act",
+        "rule",
+        "path",
+        "mark",
+        "level",
+        "title",
+        "asks",
+        "places",
+        "reason"
+      ],
+      "type": "object"
+    },
+    "RuleRow": {
+      "additionalProperties": false,
+      "description": "One house rule in a list. ``says`` is what the user changed about it, or how it holds.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "says"
+      ],
+      "type": "object"
+    },
+    "RuleTopic": {
+      "additionalProperties": false,
+      "description": "The rules of one topic, in the order they are written. ``says`` is how they hold, \"Every one stops the work.\" or \"1 only warns.\".",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "rules": {
+          "items": {
+            "$ref": "#/$defs/RuleRow"
+          },
+          "type": "array"
+        },
+        "says": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "says",
+        "rules"
+      ],
+      "type": "object"
+    },
+    "Rulebook": {
+      "additionalProperties": false,
+      "description": "One project's house rules and the buttons of all projects.\n\n``asked`` is the first sentence of the screen. Where the rules cannot be read, or there are none, ``unread`` says so in its place: one of the two is null. With ``unread`` there are no topics and no ``adding``. A project's button says whether its rules can be read. ``changed`` are the rules the user gave a pass, made looser or gave other words, the newest change first.",
+      "properties": {
+        "adding": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RuleAdding"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "asked": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "changed": {
+          "items": {
+            "$ref": "#/$defs/RuleRow"
+          },
+          "type": "array"
+        },
+        "project": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "projects": {
+          "items": {
+            "$ref": "#/$defs/SettingsProject"
+          },
+          "type": "array"
+        },
+        "technical": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
+        "topics": {
+          "items": {
+            "$ref": "#/$defs/RuleTopic"
+          },
+          "type": "array"
+        },
+        "unread": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "asked",
+        "projects",
+        "project",
+        "unread",
+        "changed",
+        "topics",
+        "adding",
+        "technical"
       ],
       "type": "object"
     },
@@ -683,7 +1568,7 @@
     },
     "SettingsProject": {
       "additionalProperties": false,
-      "description": "One project's button. ``tint`` is its colour's number and ``unread`` why its settings cannot be read, or null.",
+      "description": "One project's button. ``tint`` is its colour's number and ``unread`` why its settings, or its house rules, cannot be read, or null.",
       "properties": {
         "key": {
           "type": "string"
@@ -738,6 +1623,256 @@
         "can",
         "why_not",
         "line"
+      ],
+      "type": "object"
+    },
+    "StandingPermission": {
+      "additionalProperties": false,
+      "description": "One line that was always allowed from a device. ``line`` is exact, ``project`` the project's name, and ``says`` where, from which device and when.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "line": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "line",
+        "project",
+        "says"
+      ],
+      "type": "object"
+    },
+    "Subscription": {
+      "additionalProperties": false,
+      "description": "What the browser gave for its alerts, the last two as base64url text.",
+      "properties": {
+        "auth": {
+          "type": "string"
+        },
+        "endpoint": {
+          "type": "string"
+        },
+        "p256dh": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "endpoint",
+        "p256dh",
+        "auth"
+      ],
+      "type": "object"
+    },
+    "TaskModel": {
+      "additionalProperties": false,
+      "description": "What one waiting task works with, and what it may work with instead.\n\n``stop`` is the key its stop has on the line. ``joined`` are the titles of the tasks that were joined into it, every one, since a change and its signature are for them too, and ``more`` says how many, or null for none. ``says`` is the sentence that says what the lists are for. Each list begins with the choice whose ``value`` is null, \"As the project has it: Opus\", and goes on from the smallest. The project's own value is not in it a second time, and a model that is never used is not in it at all. ``fixed`` stands in the place of ``says`` where nothing can be changed any more, and says why: one of the two is null, and with ``fixed`` both lists are empty.",
+      "properties": {
+        "efforts": {
+          "items": {
+            "$ref": "#/$defs/WorkChoice"
+          },
+          "type": "array"
+        },
+        "fixed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "joined": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "models": {
+          "items": {
+            "$ref": "#/$defs/WorkChoice"
+          },
+          "type": "array"
+        },
+        "more": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "says": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stop": {
+          "type": "string"
+        },
+        "technical": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
+        "tint": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "stop",
+        "project",
+        "name",
+        "tint",
+        "title",
+        "more",
+        "joined",
+        "says",
+        "models",
+        "efforts",
+        "fixed",
+        "technical"
+      ],
+      "type": "object"
+    },
+    "TaskModelPlanning": {
+      "additionalProperties": false,
+      "description": "What a waiting task is to work with. Both are always sent, and null is as the project has it.",
+      "properties": {
+        "effort": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stop": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "stop",
+        "model",
+        "effort"
+      ],
+      "type": "object"
+    },
+    "TrustedDevice": {
+      "additionalProperties": false,
+      "description": "One device that may open Oracle. ``here`` says that it is the one that asks, and ``says`` when it was last here and since when it is trusted. ``leaves`` is what of it stays when it is removed, \"The 1 permission it gave stays. You can remove it in the list.\", or null.",
+      "properties": {
+        "here": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "leaves": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "here",
+        "says",
+        "leaves"
+      ],
+      "type": "object"
+    },
+    "WorkChoice": {
+      "additionalProperties": false,
+      "description": "One model, or one effort, that a task can work with.\n\n``value`` is what is sent for it, and null for \"As the project has it: Opus\". ``more`` is what it means, \"Smaller and faster.\", or null. ``now`` says that it holds today, and ``locked`` that picking it would ask for the passkey.",
+      "properties": {
+        "locked": {
+          "type": "boolean"
+        },
+        "more": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "now": {
+          "type": "boolean"
+        },
+        "says": {
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "value",
+        "says",
+        "more",
+        "now",
+        "locked"
       ],
       "type": "object"
     }
@@ -807,6 +1942,148 @@
       "path": "/api/v1/settings/decline",
       "request": {
         "$ref": "#/$defs/Declining"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/TaskModel"
+      },
+      "method": "GET",
+      "path": "/api/v1/settings/task",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Planned"
+      },
+      "method": "POST",
+      "path": "/api/v1/settings/task/plan",
+      "request": {
+        "$ref": "#/$defs/TaskModelPlanning"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Alerts"
+      },
+      "method": "GET",
+      "path": "/api/v1/alerts",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Alerts"
+      },
+      "method": "POST",
+      "path": "/api/v1/alerts",
+      "request": {
+        "$ref": "#/$defs/Subscription"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Alerts"
+      },
+      "method": "POST",
+      "path": "/api/v1/alerts/off",
+      "request": {
+        "$ref": "#/$defs/AlertsOff"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Alerts"
+      },
+      "method": "POST",
+      "path": "/api/v1/alerts/test",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Rulebook"
+      },
+      "method": "GET",
+      "path": "/api/v1/rulebook",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Rule"
+      },
+      "method": "GET",
+      "path": "/api/v1/rulebook/rule",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/FoundLines"
+      },
+      "method": "GET",
+      "path": "/api/v1/rulebook/lines",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/RulePlanned"
+      },
+      "method": "POST",
+      "path": "/api/v1/rulebook/plan",
+      "request": {
+        "$ref": "#/$defs/RulePlanning"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Devices"
+      },
+      "method": "GET",
+      "path": "/api/v1/devices",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Planned"
+      },
+      "method": "POST",
+      "path": "/api/v1/devices/plan",
+      "request": {
+        "$ref": "#/$defs/DevicePlanning"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/DeviceCode"
+      },
+      "method": "GET",
+      "path": "/api/v1/devices/code",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/DeviceCode"
+      },
+      "method": "POST",
+      "path": "/api/v1/devices/code/stop",
+      "request": {
+        "$ref": "#/$defs/CodeStopping"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/PermissionAsked"
+      },
+      "method": "GET",
+      "path": "/api/v1/devices/permission",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Devices"
+      },
+      "method": "POST",
+      "path": "/api/v1/devices/permission/remove",
+      "request": {
+        "$ref": "#/$defs/PermissionBack"
       }
     }
   ]

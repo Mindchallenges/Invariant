@@ -6,18 +6,24 @@ log is here, once, for the notifier, the page, ``oracle web revoke``, doctor and
 the check on an agent's question. Doctor's row on them is here too, with its words.
 
 Everything here is Dependency Injection
-(``patterns.rst#enterprise.dependency-injection``).
+(``patterns.rst#enterprise.dependency-injection``), but for :class:`DeviceAlerts`, the
+Adapter over the same book that the app's "Alerts on this device" is handed
+(DEC_ADR_045_I18B).
 """
 
 from __future__ import annotations
 
 import sys
+from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from ..core.errors import InvariantError
 from ..oracle import alerts
 from ..oracle.devices import Device, DeviceStore
-from ..oracle.push import PushBook, unavailable
+from ..oracle.notify import Notification, NotifyError
+from ..oracle.push import Post, PushBook, PushNotifier, check_subscription, unavailable
 from ..oracle.webactions import AuditLog
 
 #: The audit log's word for a subscription that ended.
@@ -35,6 +41,9 @@ _SAYS = {
 }
 _NOBODY = "no paired device gets alerts"
 _TURN_ON = "turn them on in the page's Settings, on the device"
+
+#: Whose alert a test is, on the device.
+ORACLE = "Oracle"
 
 
 def book(home: Path, known: Device | None = None) -> PushBook:
@@ -104,3 +113,50 @@ def check(home: Path) -> tuple[str, bool] | None:
         return said, False
     return (f"{_NOBODY}: {said}; {_TURN_ON}",
             any(one.state != alerts.OFF for one in found))
+
+
+@dataclass(frozen=True)
+class _Only:
+    """The paired devices as the notifier asks for them, with ``device`` alone among them: a
+    Decorator (``patterns.rst#gof.decorator``) over the store, which it asks and narrows."""
+
+    store: DeviceStore
+    device: str
+
+    def devices(self) -> list[Device]:
+        return [one for one in self.store.devices() if one.id == self.device]
+
+
+class DeviceAlerts:
+    """One device's alerts, for the app: the port ``AlertDesk`` of ``oracle/ownalerts``
+    (an Adapter, ``patterns.rst#gof.adapter``) over the one book. It gives facts and words
+    nothing. ``post`` is how a push service is reached."""
+
+    def __init__(self, home: Path, post: Post) -> None:
+        self.home = home
+        self.post = post
+
+    def can(self) -> bool:
+        return unavailable() is None
+
+    def key(self) -> str:
+        return book(self.home).ensure_key()
+
+    def stands(self, device: str) -> Mapping[str, Any]:
+        return book(self.home).for_device(device)
+
+    def on(self, device: str, sent: Mapping[str, Any], origin: str) -> None:
+        book(self.home).subscribe(device, check_subscription(sent), origin)
+
+    def off(self, device: str, endpoint: str | None) -> None:
+        book(self.home).unsubscribe(device, endpoint)
+
+    def test(self, device: str, says: str) -> bool:
+        """By the notifier that sends every alert, handed this one device."""
+        only = _Only(DeviceStore(self.home), device)
+        try:
+            PushNotifier(book(self.home), only, self.post).notify(
+                Notification(title=ORACLE, message=says))
+        except NotifyError:
+            return False
+        return True

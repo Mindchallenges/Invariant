@@ -809,6 +809,29 @@ DEFAULT_REPRODUCE_PROMPT = (
     "session lands and queues what follows. Before its merge, run invariant session "
     "brief met."
 )
+#: The first prompt of the task that sorts a project's notes (ADR-045 I24B): ``{entry}`` is its
+#: entry's id. No setting: ``domains/queue.QueueDomain.sort_notes`` fills it. It names an agent, as
+#: the reproduction's does, and what to do where a project has not installed it.
+SORT_NOTES_PROMPT = (
+    "First run invariant session start sort-notes-{entry}, invariant session isolate --execute, "
+    "invariant session plan add 'sort the notes' and invariant pipeline start --methodology none "
+    "--task 'sort the notes'; if this task's session already exists, run invariant session resume "
+    "<its name> instead, which binds this window to it. This task sorts the notes your user left on "
+    "the documents. It builds nothing and changes no file of its own worktree: stay in the main "
+    "checkout. 1. invariant oracle notes list gives each note that is not sorted, with its section "
+    "and, as found, an item that names it already: say so for that one as in 3 and do not file it "
+    "again. 2. For all the others together run the backlog-curator agent where this project has it, "
+    "else do its work by the same rules: idea or bug, whether an item is there already, priority, "
+    "and tier (a number) or severity. Ask nobody: what a note leaves open goes under Open questions, "
+    "and the task that builds it asks. File each with invariant item new: what the user wants, the "
+    "sentence quoted, a link to the section, and as the last line Oracle note <id>; commit the "
+    "backlog. 3. For each note run invariant oracle notes sorted <id> with --item <ID>, --covered-by "
+    "<ID> or --nothing '<why, one sentence for your user>'. It places the item on the line: do not "
+    "add, move or start anything there. 4. Only a note nobody can understand is asked about, with "
+    "invariant ask, once for all, when the others are sorted. 5. List again until nothing is left. "
+    "Then end as every task ends: invariant session plan done 1, invariant session brief met, the "
+    "transitions to working and reviewed, the merge and the teardown, which starts the next task."
+)
 
 #: The `guidelines` keys this build reads.
 _GUIDELINES_KEYS = (

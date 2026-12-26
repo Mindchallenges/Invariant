@@ -9,7 +9,7 @@ export const wayIn = (task: Pick<Task, "stopped">, { rule, way }: Choice) =>
 export const leftOver = (task: Pick<Task, "stopped"> | null, typed: readonly Typed[]): readonly Typed[] =>
   typed.filter((one) => task === null || wayIn(task, one) === null);
 
-/** The screen of a conversation, here or on today's page. */
+/** The screen of a conversation. */
 export const CONVERSATION = "conversation";
 
 /** Whether a step leads to the agent's own conversation. */

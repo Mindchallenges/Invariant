@@ -786,6 +786,26 @@ def row_key(row: dict[str, Any]) -> str:
     return f"{row.get('project', '')}|{subject}"
 
 
+def conversation_row(document: Mapping[str, Any], key: str) -> dict[str, Any] | None:
+    """The row of the conversation ``key`` names; ``None`` for none or several.
+
+    That is the row of this key. A conversation no task has is named by its host, and its
+    row goes by the task once its agent begins one: then it is that task's row, as long as
+    the task's current host is this one, in the same project and alive (ADR-045 I26D). What
+    is done with a row of the oracle's asks for the row's own key instead.
+    """
+    rows = [row for project in document.get("projects") or []
+            for row in project.get("rows") or []]
+    found = [row for row in rows if row_key(row) == key]
+    if not found:
+        found = [row for row in rows if row.get("kind") == ROW_SESSION and any(
+            host.get("current") and host.get("alive") is True and key == (
+                f"{row.get('project', '')}|"
+                f"{subject_of(ROW_HOST, None, host.get('host_session_id'), None)}")
+            for host in row.get("hosts") or [])]
+    return found[0] if len(found) == 1 else None
+
+
 @dataclass
 class ProjectSnapshot:
     """One project's rows, and how long reading them took."""

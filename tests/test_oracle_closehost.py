@@ -22,7 +22,7 @@ from test_oracle_scan import FakeProbe, make_project, put_session
 from invariant.cli import main as cli_main
 from invariant.cli.main import main
 from invariant.core.errors import InvariantError
-from invariant.oracle import closehost
+from invariant.oracle import closehost, webactions
 from invariant.oracle.closehost import (
     CloseRequest,
     HostSeams,
@@ -432,6 +432,18 @@ class TestOutcomeWord:
     def test_a_window_never_asked_about_reads_as_why(self, changes, facts, app, code):
         fake = FakeHost(facts=facts, in_terminal=app)
         assert closehost.outcome_word(run(fake, **changes)[-1]) == code
+
+    @pytest.mark.parametrize("code", [*closehost.OUTCOMES, *closehost._WHY_LEFT])
+    def test_a_line_that_was_cut_for_its_length_reads_back_too(self, code):
+        """A job keeps so many letters of its last line and no more (``webactions``)."""
+        whole = closehost.OUTCOMES.get(code) or closehost.LEFT_OPEN.format(
+            why=closehost._WHY_LEFT[code])
+        line = webactions._clip(whole.format(tty=TTY, detail="some detail"))
+        assert closehost.outcome_word(line) == ("no_tab" if code == "not_running" else code)
+
+    def test_a_few_letters_are_no_line_that_was_cut(self):
+        assert [closehost.outcome_word(line) for line in ("…", "Claude ended…", "Claude ended; …")
+                ] == [None] * 3
 
     @pytest.mark.parametrize("line", [None, "", "merged",
                                       ("Claude ended; the window was left open because of "

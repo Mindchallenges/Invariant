@@ -730,7 +730,8 @@ class TestTheCli:
         class Plan:
             name = "demo-IDEA_1"
 
-        def fake(name, prompt, cwd, token=None, after="", model=None, resume=None):
+        def fake(name, prompt, cwd, token=None, after="", model=None, resume=None,
+                 effort=None):
             opened.append((name, prompt, cwd, resume))
             return Plan(), 5151
 

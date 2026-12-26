@@ -7,8 +7,9 @@
    :uses: COMP_DOMAINS_QUEUE
 
    **Owns:** the plug-in ``queue``: ``unwait``, ``retry`` and ``remove``, the verbs a task's
-   sheet runs (:need:`DEC_ADR_045_I7`), each an entry of ``VERBS``, with
+   sheet runs (:need:`DEC_ADR_045_I7`), and ``model``, a queued entry's model and effort
+   (:need:`DEC_ADR_045_I18B`), each an entry of ``VERBS``, with
    ``--if-unchanged <digest>``, by which an edit confirmed on a phone is refused once the
-   queue is another. The rest of ``invariant queue`` is still in ``cli/main.py`` (IDEA_072).
+   queue is another. ``model`` takes ``--project`` too, since a run of the page begins outside of every project. The rest of ``invariant queue`` is still in ``cli/main.py`` (IDEA_072).
 
    **Never does:** import host code (it is handed its ``Ports``); judge an edit.

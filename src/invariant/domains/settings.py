@@ -369,6 +369,8 @@ class Settings:
             raise
         if said is not None:
             self._put_back(step, place, log_before)
+            # What was staged for it goes too, or every later change would be refused.
+            place.commit([place.log, place.path], f"Taken back: {plan.found.name}")
             return Written(step.place, step.name, False, REFUSED_COMMIT.format(said=said))
         if word is not None:
             place.keep(word)

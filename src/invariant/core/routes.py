@@ -314,6 +314,7 @@ def _places_found(count: int) -> str:
 ONCE = "invariant override"
 EXCEPT = "invariant guidelines except"
 LOOSEN = "invariant guidelines loosen"
+TIGHTEN = "invariant guidelines tighten"
 RETIRE = "invariant guidelines retire"
 APPROVE = "invariant guidelines plugins approve"
 ESSENTIAL = "invariant guidelines plugins essential"
@@ -349,6 +350,11 @@ def record_line(rule: str) -> str:
 def lowered_line(rule: str, level: str = "warn") -> str:
     """The line that lowers a house rule, or the layer map as ``layers``."""
     return f"{LOOSEN} {rule} --level {level} {RULED_BY}"
+
+
+def raised_line(rule: str, level: str = "blocker") -> str:
+    """The line that makes a house rule, or the layer map as ``layers``, hold again."""
+    return f"{TIGHTEN} {rule} --level {level} {RULED_BY}"
 
 
 def advance_to(state: str, *, landing: bool = False) -> Step:
@@ -990,6 +996,16 @@ def _text_in(name: str, title: str, where: str) -> Deed:
                  when="Right when the rule is right and this text really is different.")
 
 
+def _holding(name: str, title: str, does: str, **words: str) -> Deed:
+    """A rule, or the layer map, that holds again or harder (DEC_ADR_045_I19B). It is
+    no way past a block, so none of :data:`ROUTES`, and no request for it carries ways
+    beside it; it is recorded where a lowering is."""
+    return _deed("warn", name, title=title, does=does, reach=_FROM_NOW_ON,
+                 **{"skips": "Nothing. It asks more than until now.",
+                    "undo": "Make it looser again, with your signature.",
+                    "cost": "What landed while it was looser is never asked about.", **words})
+
+
 #: Everything a ruling can do, by its id. Several are no way of a case: the layer map
 #: is every layer rule, a path is itself and everything beneath it, a mark is a text
 #: and no line, and a rule that is off does not warn. **What is not known to be narrow
@@ -1036,10 +1052,29 @@ DEEDS: Mapping[str, Deed] = {deed.id: deed for deed in (
           good="The layers stay drawn, and so does why they are not held.",
           cost="Every change may now break the layers, and nobody sees it.",
           when="Right when the layers cannot be held for now, and are wanted again."),
+    _holding("hold-warn", "Make the rule warn again",
+             "The rule looks and reports again, but stops nothing.",
+             good="You see again what breaks it.",
+             when="Right when you want to see what breaks it before it stops anything."),
+    _holding("hold", "Make the rule stop the work",
+             "Whatever breaks the rule stops the work from now on.",
+             good="Nothing that breaks it lands without you.",
+             when="Right when the rule is meant to be kept."),
+    _holding("layers-hold-warn", f"Make {_ALL_LAYERS} warn again",
+             ("Every rule about which layer may use which looks and reports again, but stops "
+              "nothing."),
+             recorded=_WITH_THE_LAYERS,
+             good="You see again what breaks the layers.",
+             when="Right when you want to see what breaks them before they stop anything."),
+    _holding("layers-hold", f"Make {_ALL_LAYERS} stop the work",
+             "Whatever breaks the layers stops the work from now on.",
+             recorded=_WITH_THE_LAYERS,
+             good="Nothing that breaks the layers lands without you.",
+             when="Right when the layers are meant to be kept."),
 )}
 
 #: Which way each ruling's command takes.
-_TAKEN_BY = {ONCE: "once", EXCEPT: "file", LOOSEN: "warn", RETIRE: "retire",
+_TAKEN_BY = {ONCE: "once", EXCEPT: "file", LOOSEN: "warn", TIGHTEN: "hold", RETIRE: "retire",
              APPROVE: "approve", ESSENTIAL: "essential"}
 
 
@@ -1057,6 +1092,9 @@ def taken_by(command: str, about: Mapping) -> Deed | None:
         return None
     if way == "warn":
         way = "off" if about.get("level") == "off" else "warn"
+        return DEEDS[f"layers-{way}" if "map" in about else way]
+    if way == "hold":
+        way = "hold-warn" if about.get("level") == "warn" else "hold"
         return DEEDS[f"layers-{way}" if "map" in about else way]
     if way == "file":
         # Only what the command saw to be one file is one: any other path may hold more.

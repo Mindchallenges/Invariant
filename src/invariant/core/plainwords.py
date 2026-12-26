@@ -16,12 +16,19 @@ costs the check its use.
 Each form is an entry of :data:`FORMS`, tried in its order: where two would
 take the same letters, the earlier one has them, so an address is one link and
 not a link with a path in it. A pure function, so no pattern is named.
+
+What a text goes by is here too (ADR-045 I26C): its first :func:`sentence`, :func:`short`
+enough for a list. The oracle names a task with them, and the line's own command a task that
+came as the user's words alone.
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+
+#: The most letters what a task goes by has.
+TITLE_LETTERS = 80
 
 COMMAND = "command"
 OPTION = "option"
@@ -129,3 +136,25 @@ def technical(text: str) -> tuple[Technical, ...]:
 def plain(text: str) -> bool:
     """Whether ``text`` is plain words throughout."""
     return not technical(text)
+
+
+#: What an entry of a list begins with: "1. ", "2) ", "- ".
+_LIST_MARK = re.compile(r"\A(?:\d{1,3}[.)]|[-*+•–])\s+")
+
+
+def sentence(text: str | None) -> str:
+    """A text's first sentence, without its full stop and without the mark of a list."""
+    line = _LIST_MARK.sub("", (text or "").strip()).partition("\n")[0]
+    found = re.match(r".*?[.!?](?=\s|$)", line)
+    return (found.group(0) if found else line).removesuffix(".").strip()
+
+
+def short(text: str, most: int = TITLE_LETTERS) -> str:
+    """``text`` on one line, of at most ``most`` letters, cut between two words."""
+    text = " ".join(text.split())
+    if len(text) <= most:
+        return text
+    cut = text[:most - 1]
+    if text[most - 1] != " " and " " in cut:
+        cut = cut[:cut.rindex(" ")]
+    return cut.rstrip() + "…"

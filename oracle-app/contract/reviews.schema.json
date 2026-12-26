@@ -1,0 +1,420 @@
+{
+  "$defs": {
+    "ClearDays": {
+      "additionalProperties": false,
+      "description": "Some days' landings as one row, which opens in place. The newest is first.",
+      "properties": {
+        "landings": {
+          "items": {
+            "$ref": "#/$defs/LandingRow"
+          },
+          "type": "array"
+        },
+        "says": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "says",
+        "landings"
+      ],
+      "type": "object"
+    },
+    "Detail": {
+      "additionalProperties": false,
+      "description": "A name and its value, for what is technical.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "type": "object"
+    },
+    "Finding": {
+      "additionalProperties": false,
+      "description": "What was found by one house rule.\n\n``stands`` is ``back`` for one that was sent back and whose follow-up is not done. ``says`` is what stands under its name, or null. ``found`` is what was found, ``by`` who inspected it, and ``before`` how it stood each time before this one, or null, a sentence each. ``back`` is the key to confirm to send it back, else null, and ``why_not`` then says why.",
+      "properties": {
+        "back": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "before": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "by": {
+          "type": "string"
+        },
+        "found": {
+          "type": "string"
+        },
+        "rule": {
+          "type": "string"
+        },
+        "says": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stands": {
+          "enum": [
+            "fail",
+            "pass",
+            "na",
+            "back"
+          ],
+          "type": "string"
+        },
+        "technical": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
+        "title": {
+          "type": "string"
+        },
+        "why_not": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "rule",
+        "title",
+        "stands",
+        "says",
+        "found",
+        "by",
+        "before",
+        "back",
+        "why_not",
+        "technical"
+      ],
+      "type": "object"
+    },
+    "Findings": {
+      "additionalProperties": false,
+      "description": "Findings that stand alike. ``shown`` are drawn, the rest behind ``more``, or null.",
+      "properties": {
+        "findings": {
+          "items": {
+            "$ref": "#/$defs/Finding"
+          },
+          "type": "array"
+        },
+        "id": {
+          "enum": [
+            "fail",
+            "pass",
+            "na"
+          ],
+          "type": "string"
+        },
+        "more": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shown": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "shown",
+        "more",
+        "findings"
+      ],
+      "type": "object"
+    },
+    "Inspections": {
+      "additionalProperties": false,
+      "description": "The landings of the last days: what is worth a look by name, the rest counted.\n\n``says`` is the first line, whatever could be read. ``shown`` of ``worth`` are drawn and the rest stand behind ``more``, which is null where there is no rest. ``notes`` are what the numbers leave out and which project could not be read, and ``kept`` is for how long landings are kept, or null where nothing could be read. ``technical`` is why.",
+      "properties": {
+        "clear": {
+          "items": {
+            "$ref": "#/$defs/ClearDays"
+          },
+          "type": "array"
+        },
+        "kept": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "more": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "says": {
+          "type": "string"
+        },
+        "shown": {
+          "type": "integer"
+        },
+        "technical": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
+        "worth": {
+          "items": {
+            "$ref": "#/$defs/WorthALook"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "says",
+        "worth",
+        "shown",
+        "more",
+        "clear",
+        "notes",
+        "kept",
+        "technical"
+      ],
+      "type": "object"
+    },
+    "Landing": {
+      "additionalProperties": false,
+      "description": "One landing. ``says`` is the first line and ``passes`` what let it land beside its inspection, or what was sent back of it, a sentence each. ``counts`` is how many stand how, ``sends`` what sending one back does, and ``most`` the letters the note may have. ``notes`` are what is missing in it.",
+      "properties": {
+        "at": {
+          "type": "number"
+        },
+        "counts": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "groups": {
+          "items": {
+            "$ref": "#/$defs/Findings"
+          },
+          "type": "array"
+        },
+        "landing": {
+          "type": "string"
+        },
+        "most": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "notes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "passes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "project": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        },
+        "sends": {
+          "type": "string"
+        },
+        "technical": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
+        "tint": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "landing",
+        "project",
+        "name",
+        "tint",
+        "title",
+        "at",
+        "says",
+        "passes",
+        "counts",
+        "groups",
+        "sends",
+        "most",
+        "notes",
+        "technical"
+      ],
+      "type": "object"
+    },
+    "LandingRow": {
+      "additionalProperties": false,
+      "description": "A landing with nothing to look at, in the row of its days.",
+      "properties": {
+        "at": {
+          "type": "number"
+        },
+        "landing": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        },
+        "tint": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "landing",
+        "project",
+        "name",
+        "tint",
+        "title",
+        "at",
+        "says"
+      ],
+      "type": "object"
+    },
+    "WorthALook": {
+      "additionalProperties": false,
+      "description": "A landing that stands out: ``why`` in a few words, ``more`` in a sentence or two.",
+      "properties": {
+        "at": {
+          "type": "number"
+        },
+        "landing": {
+          "type": "string"
+        },
+        "more": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "tint": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "why": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "landing",
+        "project",
+        "name",
+        "tint",
+        "title",
+        "at",
+        "why",
+        "more"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "x-owner": "oracle-reviews",
+  "x-routes": [
+    {
+      "answer": {
+        "$ref": "#/$defs/Inspections"
+      },
+      "method": "GET",
+      "path": "/api/v1/inspections",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Landing"
+      },
+      "method": "GET",
+      "path": "/api/v1/landing",
+      "request": null
+    }
+  ]
+}

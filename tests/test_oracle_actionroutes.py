@@ -18,7 +18,9 @@ from invariant.oracle import (
     closehost,
     deeds,
     deedwords,
+    stepwords,
     stopsheet,
+    webactions,
 )
 from invariant.oracle.contract.actions import Act, Confirm, Job
 from invariant.oracle.contract.check import check
@@ -273,13 +275,17 @@ class TestTheConfirmAsTheAppReadsIt:
     @pytest.mark.parametrize("why, said, technical", [
         ("Queued work waits on it.", "Queued work waits on it.", []),
         ("Q7 is not queued any more; nothing was changed",
-         "It cannot be done as things stand now. Nothing was done.",
-         [("Why", "Q7 is not queued any more; nothing was changed")])])
+         "It cannot be done as things stand now.",
+         [("Why", "Q7 is not queued any more; nothing was changed")]),
+        ("something private is in the note; nothing is offered",
+         "Something private is in your note. Write it without.",
+         [("Why", "something private is in the note; nothing is offered")])])
     def test_one_that_may_not_says_why_in_plain_words(self, why, said, technical):
         shown = held(actionroutes.confirm(
             "k", self.body(nonce=None, words=None, expires_in=None, refused=why), NOW), Confirm)
         assert (shown.run, shown.nonce, shown.expires, shown.refused) == (None, None, None, said)
-        assert shown.title == "This cannot be done now"
+        # The sheet's own sentence, so the reason beside it does not say it once more.
+        assert (shown.title, shown.sentence) == ("This cannot be done now", "Nothing was done.")
         assert [(d.name, d.value) for d in shown.technical] == technical
 
 
@@ -318,6 +324,16 @@ class TestTheJobAsTheAppReadsIt:
          "Its sign-off did not come in time. Nothing was done."),
         ("Failed, exit 1. declined on the oracle page: too dear. Nothing was written.",
          "You declined its sign-off. Nothing was done."),
+        ("invariant said: nothing was done: a live invariant session uses this Claude window now",
+         "A task uses it now, so it was left open. Nothing was done."),
+        ("invariant said: nothing was done: process 4100 now belongs to another Claude session",
+         "Another conversation is in its place now, so it was left alone. Nothing was done."),
+        ("invariant said: nothing was done: process 4100 has already exited",
+         "It had ended by itself before that. Nothing was done."),
+        ("invariant said: solid.open-closed on that landing is overturned already: IDEA_9",
+         "It was sent back already, and its follow-up is not done yet. Nothing was done."),
+        ("invariant said: the note carries phone (555***); write it without",
+         "Something private is in your note. Write it without. Nothing was done."),
         ("invariant said: Q5 is started, not failed", deedwords.NOT_DONE), ("", deedwords.NOT_DONE)])
     def test_a_failure_is_said_in_the_apps_words(self, why, said):
         assert actionroutes.job(self.body(ok=False, words={"why": why})).why == said
@@ -329,6 +345,23 @@ class TestTheJobAsTheAppReadsIt:
         (closehost.LEFT_OPEN.format(why="Terminal could not be asked (x)"), deedwords.LEFT_OPEN)])
     def test_what_a_close_did_stands_in_its_line(self, line, said):
         assert actionroutes.job(self.body(words={"outcome": line})).line == said
+
+    @pytest.mark.parametrize("line, said", [
+        (closehost.OUTCOMES["closed_tab"], stepwords.STEPS["close"].done),
+        (closehost.OUTCOMES["not_allowed"], deedwords.LEFT_OPEN),
+        (closehost.LEFT_OPEN.format(why="Terminal could not be asked (x)"), deedwords.LEFT_OPEN),
+        ("", stepwords.STEPS["close"].done)])
+    def test_and_in_that_of_the_recommended_step_too(self, line, said):
+        """As the job has it: cut for its length."""
+        job = self.body(argv=["invariant", "oracle", "close-host", "h1"],
+                        words={"outcome": webactions._clip(line)})
+        assert actionroutes.job(job).line == said
+
+    def test_no_sentence_stands_twice_where_a_step_failed(self):
+        for step in stepwords.STEPS.values():
+            for _, why in (*deedwords.WHYS, ("", deedwords.NOT_DONE)):
+                said = [one.rstrip(".") for one in f"{step.failure} {why}".split(". ")]
+                assert len(set(said)) == len(said), (step.name, why)
 
     @pytest.mark.parametrize("more", [{"state": "running", "ok": None}, {"ok": False}])
     def test_until_it_is_done_it_is_called_by_its_action(self, more):
@@ -385,6 +418,26 @@ class TestWhatIsReadAfterAChange:
         assert self.dropped == ["sent"]
 
 
+def test_a_job_says_whose_it_was():
+    """A task's by its title, and a landing's by its project, whose task has ended."""
+    machine = billing([RUNNING], [start()], [row("s1")])
+
+    class Remote:
+        at = ""
+
+        def job(self, device, job_id):
+            return {"id": "j1", "row": self.at, "argv": [], "state": "running", "ok": None,
+                    "output": "", "words": {"headline": "", "line": "", "why": "", "outcome": ""}}
+
+    remote = Remote()
+    endpoint, parts = Router([actionroutes.group(remote, reads=machine.read)]).find("GET", "/job")
+    for remote.at, whose in ((machine.read().projects[0].sessions[0].key, "Billing, "),
+                             (f"{BILLING}|review:s7", "Billing"), ("/gone|review:s7", None),
+                             (f"{BILLING}|chain:pause", None)):
+        over = endpoint.answer(Call(None, parts, {}, None, b"", lambda: NOW)).value.over
+        assert over == whose or whose is not None and over.startswith(whose) and "s1" not in over
+
+
 #: What ruling 37 replaced: no sentence of an action says one of these.
 _GONE = re.compile(r"\b(?:queues?|queued|sessions?|claude|windows?|chain|proposals?|signature|"
                    r"invariant|allowance)\b", re.IGNORECASE)
@@ -416,6 +469,19 @@ class TestTheAppsOwnWords:
 @pytest.mark.parametrize("body, said", [
     ({"error": "This is running already."}, "This is running already."),
     ({"error": "Q7 moved; nothing ran"}, "It cannot be done as things stand now. Nothing was done."),
+    ({"error": "the recommended step changed since it was confirmed; nothing ran. Open it again"},
+     "It is not as it was when you looked, so it was left alone. Nothing was done."),
+    ({"error": "an info step has no action"},
+     "It is not as it was when you looked, so it was left alone. Nothing was done."),
+    ({"error": "nothing is recommended for this row any more; nothing ran"},
+     "It is not as it was when you looked, so it was left alone. Nothing was done."),
+    ({"error": "that row is not there any more; nothing ran"},
+     "It is not there any more. Nothing was done."),
+    ({"error": "something private is in the note; nothing is offered"},
+     "Something private is in your note. Write it without. Nothing was done."),
+    ({"error": "Plain words on that landing is overturned already, and its follow-up has not "
+               "landed; nothing is offered; nothing ran"},
+     "It was sent back already, and its follow-up is not done yet. Nothing was done."),
     ({}, "It cannot be done as things stand now. Nothing was done.")])
 def test_a_refusal_is_one_plain_sentence(body, said):
     assert actionroutes.refusal(body) == said

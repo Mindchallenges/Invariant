@@ -24,12 +24,14 @@ passkeys may answer. How the pieces play together when one is removed is
 .. comp:: ``oracle/signoffwords``
    :id: COMP_ORACLE_SIGNOFFWORDS
    :part_of: SUB_ORACLE
-   :uses: COMP_ORACLE_CONTRACT, COMP_CORE_SIGNING, COMP_CORE_PLAINWORDS
+   :uses: COMP_ORACLE_CONTRACT, COMP_ORACLE_READS, COMP_CORE_SIGNING, COMP_CORE_PLAINWORDS
 
    **Owns:** what is asked, in plain words, from the signed plan. One table by what a ruling does and one
    by the plan's command, each entry with the card's words, the title and the rows of "What you sign". A
    command neither table knows has no rows, so the app shows the exact lines opened; so has whatever
-   nobody can name. The ways it offers beside the one asked for are made by ``oracle/waywords``, which it is lent.
+   nobody can name. What a task works with is a model, an effort or both, and a signature for a task that others are
+   joined into is for all of them, so each is named (:need:`DEC_ADR_045_I18B`). A rule made to hold again, new words that are the user's own, places that are
+   taken out of a rule, and one more trusted device each have their entry (:need:`DEC_ADR_045_I19B`). A new task's row has its route and its place too (:need:`DEC_ADR_045_I26C`). The ways it offers beside the one asked for are made by ``oracle/waywords``, which it is lent.
 
    **Never does:** name what is asked from the ways beside the plan; read a fact out of a printed line; put
    an id into a sentence.

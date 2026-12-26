@@ -9,8 +9,8 @@
    :need:`DEC_ADR_027_D12`): ``decide``, pure over the queue, the ready
    backlog items, ``oracle.chain``, the live sessions and windows, a pause and
    a clock, returning ``start`` (``auto`` or ``propose``), ``wait``,
-   ``paused`` or ``idle`` with every reason; ``rank`` (tier, priority,
-   natural id); ``in_hours``; and the read-only gatherers ``ready_items`` (the
+   ``paused`` or ``idle`` with every reason; ``rank`` (``core/queue.rank_key``:
+   priority, tier, bugs after ideas, natural id); ``in_hours``; and the read-only gatherers ``ready_items`` (the
    item machines' ``ready`` states) and ``live_sessions`` (the session rows
    of one project of the ``assess`` document).
 
@@ -74,6 +74,10 @@
    a batch ask alike; ``LOOK_PROMPT``, put before the ordinary first prompt of a candidate that ``looks``
    first; the entries ``joined`` into a candidate, named after its prompt; and the verdict ``leaves``, a
    finished session with nothing to start while others of a batch run. ``session_of_host``: the session a host's conversation had, live or over, read from the records.
+
+   Since ADR-045 increment 26 (:need:`DEC_ADR_045_I26C`): a candidate whose brief is the user's own ``words`` begins with the project's ``oracle.chain.prompt``,
+   then the ``note``, with what joined tasks or a look first add, then the words as they were typed. The route is not a candidate's: whether its yes
+   holds is known at the launch alone, and ``routed`` puts its line in there, before the user's words, or at the end of a brief or a continuation's prompt.
 
    **Never does:** start anything, write the queue or the backlog, or import
    ``hosts/``; ``oracle/chainstep`` acts on its verdict.

@@ -392,8 +392,8 @@ ADR-045: I13 to I16
      it is written. It is text, never markup. The user's own turns stay as typed.
    - **One send.** ``oracle/talk.Talker`` stays as it is behind five routes: nonce, fingerprint, hold, ring,
      receipt and audit are ADR-029's. ``turn`` is its nonce, one per read of the conversation, so the
-     task's screen issues none. ``about`` is a choice from increment 14 or a note's id
-     (:need:`DEC_ADR_045_I24`); the engine words both.
+     task's screen issues none. ``about`` is a choice from increment 14, which the engine words; a
+     note has no such id and goes by a route of its own (:need:`DEC_ADR_045_I24B`).
    - **The read** that ``oracle/web`` holds in ``conversation`` and ``confirm_permission`` moves to
      ``oracle/talkreads``, as values. Today's page and the app's routes both ask it.
    - **A permission.** The choices as the prompt has them, in the app's words: "Yes, this once", "Yes, and do

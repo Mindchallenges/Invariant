@@ -4,8 +4,8 @@ The lines
 The engine's half of the plug-in ``oracle-queues``: every project as a line of tasks, one
 stop's sheet and the cards of what waits on a line (:need:`DEC_ADR_045_D3`,
 :need:`DEC_ADR_045_I5`, :need:`DEC_ADR_045_I7`). All of it is pure functions over
-:need:`COMP_ORACLE_READS`. What the screens look like is
-:doc:`/architecture/interfaces/oracle-app/line`; how a line is made, step by step,
+:need:`COMP_ORACLE_READS`. The week's budget has a page of its own (:doc:`the-week-s-budget`). So has a new task (:doc:`adding`).
+What the screens look like is :doc:`/architecture/interfaces/oracle-app/line`; how a line is made, step by step,
 :doc:`/architecture/functions/oracle-app/a-line-is-made`.
 
 .. comp:: ``oracle/stopkinds``
@@ -17,7 +17,8 @@ stop's sheet and the cards of what waits on a line (:need:`DEC_ADR_045_D3`,
    asked in its order, and the first that holds decides: ``asks``, ``reopening``, ``stuck``,
    ``running``, ``quiet``, ``never``, ``held``, ``waits``, ``offer``, ``ready``, ``failed``,
    ``finished``. An entry also says how the stop stands, what that means, what comes if
-   nothing is done, and which actions belong to it in which order. ``asks`` is every stop that calls, by what calls
+   nothing is done, and which actions belong to it in which order, another feature's among them where it has
+   its place (``model``, the settings'). ``asks`` is every stop that calls, by what calls
    (``Session.calls``) or by a sign-off that waits; one that is only silent says for how long
    (:need:`DEC_ADR_045_I15B`). "Under way" needs a window
    the scan sees open, or one that is opening.
@@ -27,7 +28,7 @@ stop's sheet and the cards of what waits on a line (:need:`DEC_ADR_045_D3`,
 .. comp:: ``oracle/linehalts``
    :id: COMP_ORACLE_LINEHALTS
    :part_of: SUB_ORACLE
-   :uses: COMP_ORACLE_READS, COMP_ORACLE_LINEWORDS
+   :uses: COMP_ORACLE_READS, COMP_ORACLE_LINEWORDS, COMP_ORACLE_CONTRACT
 
    **Owns:** what a project waits for where nothing runs in it. ``HALTS`` has one entry for
    each thing that keeps the next task from starting: the user's pause, a circle of waits,
@@ -62,34 +63,34 @@ stop's sheet and the cards of what waits on a line (:need:`DEC_ADR_045_D3`,
 .. comp:: ``oracle/stopsheet``
    :id: COMP_ORACLE_STOPSHEET
    :part_of: SUB_ORACLE
-   :uses: COMP_ORACLE_STOPKINDS, COMP_ORACLE_LINEWORDS, COMP_ORACLE_CONTRACT
+   :uses: COMP_ORACLE_STOPKINDS, COMP_ORACLE_LINEWORDS, COMP_ORACLE_CONTRACT, COMP_ORACLE_LINEHALTS, COMP_ORACLE_SLOTS, COMP_ORACLE_READS
 
-   **Owns:** one stop, tapped: how it stands, what may be done, its model and who signed it,
+   **Owns:** one stop, tapped: how it stands, what may be done, its model, its effort and who signed them,
    and the ids behind it. It words the actions the chain offers and orders them by the
    kind's entry; a feature's own stand where the kind names them, else at the end. ``steps`` is what
-   the lines add to a task's own screen, each with what it does (:need:`DEC_ADR_045_I14B`). "Open the conversation" leads
-   where ``slots.conversation`` says.
+   the lines add to a task's own screen, each with what it does (:need:`DEC_ADR_045_I14B`). "Open the conversation", "See what changed" and "Show the conversations" open screens of other
+   features; one that nobody has is not drawn (``leads``, which its caller hands it, :need:`DEC_ADR_045_I26B`).
 
    **Never does:** offer an action ``chainview`` does not offer.
 
 .. comp:: ``oracle/linecards``
    :id: COMP_ORACLE_LINECARDS
    :part_of: SUB_ORACLE
-   :uses: COMP_ORACLE_LINES, COMP_ORACLE_LINEHALTS, COMP_ORACLE_STOPKINDS, COMP_ORACLE_STOPSHEET, COMP_ORACLE_CONTRACT, COMP_CORE_SETTINGS
+   :uses: COMP_ORACLE_LINES, COMP_ORACLE_LINEHALTS, COMP_ORACLE_STOPKINDS, COMP_ORACLE_STOPSHEET, COMP_ORACLE_BUDGET, COMP_ORACLE_CONTRACT, COMP_CORE_SETTINGS, COMP_ORACLE_LINEWORDS, COMP_ORACLE_READS, COMP_CORE_PLAINWORDS
 
    **Owns:** what waits for the user on the lines, as cards: a window nothing reopens, a
    budget that cannot be read, a setting of the Mac's own that was loosened (one card for the
    Mac, whether or not a task is under way, in the words the chain holds its starts with,
    leading to Settings at that setting),
    tasks that did not start (one a project, with "Start the next task", or "Resume" in a batch), circles, tasks that
-   are cut off, suggestions; and the week's figure. Tasks behind one cause are one card.
+   are cut off, suggestions; and the week's figure, which opens the budget's screen. Tasks behind one cause are one card.
 
    **Never does:** order or fold cards; show what a session asks.
 
 .. comp:: ``oracle/linescreens``
    :id: COMP_ORACLE_LINESCREENS
    :part_of: SUB_ORACLE
-   :uses: COMP_ORACLE_LINES, COMP_ORACLE_LINECARDS, COMP_ORACLE_LINEHALTS, COMP_ORACLE_SLOTS
+   :uses: COMP_ORACLE_LINES, COMP_ORACLE_LINECARDS, COMP_ORACLE_LINEHALTS, COMP_ORACLE_SLOTS, COMP_ORACLE_STOPKINDS, COMP_ORACLE_STOPSHEET, COMP_ORACLE_BUDGET, COMP_ORACLE_LINEWORDS, COMP_ORACLE_READS, COMP_ORACLE_CONTRACT
 
    **Owns:** the first screen and one project's screen as values, whether anything is asked on
    each, and the cards and counts the feature puts there (``contribution``).
@@ -100,9 +101,9 @@ stop's sheet and the cards of what waits on a line (:need:`DEC_ADR_045_D3`,
 .. comp:: ``oracle/lineroutes``
    :id: COMP_ORACLE_LINEROUTES
    :part_of: SUB_ORACLE
-   :uses: COMP_ORACLE_LINES, COMP_ORACLE_LINESCREENS, COMP_ORACLE_STOPSHEET, COMP_ORACLE_ROUTES
+   :uses: COMP_ORACLE_LINES, COMP_ORACLE_LINESCREENS, COMP_ORACLE_STOPSHEET, COMP_ORACLE_BUDGET, COMP_ORACLE_ADDING, COMP_ORACLE_SLOTS, COMP_ORACLE_ROUTES, COMP_ORACLE_READS, COMP_ORACLE_CONTRACT
 
-   **Owns:** the four routes ``/lines``, ``/line``, ``/stops`` and ``/stop``, and the sentence
+   **Owns:** the five routes ``/lines``, ``/line``, ``/stops``, ``/stop`` and ``/budget`` (:doc:`the-week-s-budget`), those below ``/adding`` (:doc:`adding`), and the sentence
    for what is no longer there. It asks every feature's contribution at each request. It is the
    plug-in's entry in the engine: ``contribution`` is the feature as the host is handed it, its
    routes with it.
@@ -114,8 +115,8 @@ stop's sheet and the cards of what waits on a line (:need:`DEC_ADR_045_D3`,
    :part_of: SUB_ORACLE
    :uses: COMP_ORACLE_READS
 
-   **Owns:** the few forms the stops, the sheet and the cards share, so a number, a day or a
-   title reads the same on each; and, in ``lostwords``, one entry for each reason a job has
+   **Owns:** the few forms the stops, the sheet and the cards share, so a number, a day, a
+   title or when something comes reads the same on each; and, in ``lostwords``, one entry for each reason a job has
    no window, what happened and where to act, in the app's words. Today's page keeps a table
    of its own.
 

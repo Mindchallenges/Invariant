@@ -31,9 +31,9 @@
    the digest a page names (``page_digest``), and how a page stands against
    the record (``page_standing``); since ADR-031 increment 3
    (:need:`DEC_ADR_031_I3`) an entry's ``rank`` (``{tier, priority}``) and
-   ``placed`` (``rank``), ``USER``, a free label's rank (``label_key``),
-   ``LAST``, and ``ranks_after``, which compares two ranks, by tier and
-   priority only where either side is a label
+   ``placed`` (``rank`` or ``hand``), ``USER``, a free label's rank (``label_key``),
+   ``LAST``, and ``ranks_after``, which compares two ranks, by priority and
+   tier only where either side is a label
 
    Since ADR-031 increment 7 (BUG_172, :need:`DEC_ADR_031_D17`,
    :need:`DEC_ADR_031_D20`): an entry's ``increment`` (``<record id>#<inc>``,
@@ -120,6 +120,17 @@
    retry goes, before the first entry that waits on the failed one;
    ``expect_unchanged`` refuses an edit asked about another state of the queue,
    by its digest (:need:`DEC_ADR_045_I7`)
+
+   The rank (``rank_key``, ``label_key``, ``LAST``) since :need:`DEC_ADR_045_I24B`: the priority, then the tier, a bug after the
+   ideas of its priority, then the number; "T2" is the tier 2 and ``critical`` the priority ``high``. ``placed`` is ``rank`` or
+   ``hand``, an entry the user moved up, which nothing new is put before. ``SORTING`` is what the task that sorts a project's notes is
+   called, for who adds it and who knows it on the line.
+
+   An entry's ``effort`` (:need:`DEC_ADR_045_I18B`), one of the host's levels as text; ``signature_problem`` holds an entry to
+   the effort its record names, none where it names none, and to the entries joined into it where it names those
+
+   An entry's ``methodology``, ``words`` and ``confirmed`` (:need:`DEC_ADR_045_I26C`): its own route, whether its brief is what the user typed, and a yes typed at the
+   Mac, ``{by}`` or ``{by, of}``. ``signature_problem`` holds an entry to the route its record names, none where it names none; ``route_problem`` is why a yes to a route does not hold
 
    **Never does:** Decide which ``ref`` may go on it or vet a ``brief``
    (``domains/queue`` does); write a clock time; decide what runs next;

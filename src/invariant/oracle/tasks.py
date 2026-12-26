@@ -1,11 +1,17 @@
-"""The tasks of the app: one task's screen, its cards, and the choice of a way past what
-stops it (ADR-045 I14, ADR-044 D9).
+"""The tasks of the app: one task's screen, its cards, the choice of a way past what stops it
+(ADR-045 I14, ADR-044 D9), and what outlived its task (I26B).
 
 The engine's half of the feature ``oracle-sessions``, and its entry. ``taskscreen`` puts a
-task together and ``taskcards`` its card; here a request is matched to one, and a choice
-the app names by a rule and a way becomes the sentence its agent reads. The conversation's
-own routes are handed in, and served in this feature's one group, so that nothing of
-either is left where the feature is.
+task together, ``taskcards`` its card and ``leftovers`` what no task has any more; here a
+request is matched to one, and a choice the app names by a rule and a way becomes the sentence
+its agent reads.
+
+**The conversation is this feature's too** (``conversations``). It and the task need each
+other: the one asks what a choice says and what waits beside a conversation, the other
+what was said last. :func:`contribution` makes both, from what the host lends, and serves
+them in one group, so that a build without the feature has nothing of either. The routes of a
+conversation that is opened by hand (``newtalk``) are in it too; what those are lent is
+``OpeningLent`` here, since the composition root takes this module alone.
 
 **A choice is held to what is so now.** The same facts the screen is made of are asked
 again, and where the rule does not stop the task any more, or has no such way, nothing is
@@ -17,17 +23,22 @@ pattern is named.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from http import HTTPStatus
-from typing import Literal
+from typing import Any, Literal
 
-from . import slots, taskcards, taskscreen
+from . import leftovers, slots, taskcards, taskscreen
 from . import taskwords as words
 from .contract import sessions as contract
-from .contract.shared import Card
-from .contract.tasks import GET_TASK, Step
+from .contract.leftovers import GET_LEFTOVERS
+from .contract.shared import Card, Count
+from .contract.tasks import GET_TASK, Happened, Said, Step
+from .conversations import ConversationPage
+from .newtalk import Lent as OpeningLent
+from .newtalk import OpeningTalks
 from .reads import Reads, Session
 from .routes import Answer, Call, Data, Endpoint, Refused, RouteGroup
+from .talk import SessionTalk, Talker
 
 #: The feature's id, in the app and here.
 FEATURE = "oracle-sessions"
@@ -39,21 +50,30 @@ class TaskPage:
 
     def __init__(self, reads: Callable[[], Reads],
                  features: Callable[[], Sequence[slots.Contribution]],
-                 lent: taskscreen.Lent) -> None:
+                 lent: taskscreen.Lent, left: leftovers.Lent) -> None:
         self._reads = reads
         self._features = features
         self._lent = lent
+        self._left = left
 
     def contribution(self, conversation: Sequence[Endpoint] = ()) -> slots.Contribution:
         """The feature as the host is handed it, ``conversation``'s routes with it."""
         return slots.Contribution(
-            FEATURE, cards=self.cards,
-            screens=(taskscreen.SCREEN, slots.CONVERSATION),
-            routes=RouteGroup(contract.FEATURE.id, (Endpoint(GET_TASK, self._show),
-                                                    *conversation)))
+            FEATURE, cards=self.cards, counts=self.counts,
+            screens=(taskscreen.SCREEN, slots.CONVERSATION, leftovers.SCREEN),
+            routes=RouteGroup(contract.FEATURE.id, (
+                Endpoint(GET_TASK, self._show), Endpoint(GET_LEFTOVERS, self._behind),
+                *conversation)))
 
     def cards(self, reads: Reads) -> Iterable[Card]:
         return taskcards.cards(reads, self._lent, self._features())
+
+    def counts(self, reads: Reads) -> Iterable[Count]:
+        found = leftovers.count(reads)
+        return () if found is None else (found,)
+
+    def _behind(self, call: Call) -> Answer:
+        return Data(leftovers.leftovers(self._reads(), self._left))
 
     def _show(self, call: Call) -> Answer:
         found = taskscreen.task(self._reads(), call.query.get("key", ""), self._features(),
@@ -83,3 +103,35 @@ class TaskPage:
                 stop["case"]["title"] or words.UNNAMED, chosen["title"],
                 stop["case"].get("section"))
         return None
+
+
+def contribution(
+    reads: Callable[[], Reads], features: Callable[[], Sequence[slots.Contribution]],
+    talk: SessionTalk, talker: Talker, *,
+    document: Callable[[], Mapping[str, Any]], last: Callable[[], Mapping[str, Any]],
+    step: Callable[[Sequence[str]], taskscreen.StepWords | None],
+    ran: Callable[[Any, str], Iterable[Happened]],
+    declared: Callable[[str], taskscreen.Stop | None], ways: taskscreen.WayMaker,
+    unlanded: Callable[[str], int | None], opening: OpeningLent,
+) -> slots.Contribution:
+    """The feature as the host is handed it: its tasks and their conversations, with the
+    routes of both. ``document`` scans anew, as a sending needs it, and ``last`` is the scan
+    the reads were made of; ``talk`` and ``talker`` are what today's page reads and sends
+    through, and ``unlanded`` how much in a folder never landed. ``opening`` is what a new
+    conversation is lent (``newtalk.Lent``), and the rest what a task's screen is
+    (``taskscreen.Lent``)."""
+    talks = ConversationPage(
+        document, reads, talk, talker,
+        about=lambda window, about: None if about.rule is None else page.sentence(
+            window.project, window.session, about.rule, about.way),
+        outside=lambda session, seen: page.outside(session, seen))
+
+    def heard(key: str) -> tuple[tuple[Said, ...], bool, bool]:
+        return talks.heard(last(), key)
+
+    page = TaskPage(
+        reads, features, taskscreen.Lent(heard=heard, step=step, ran=ran, declared=declared,
+                                         ways=ways),
+        leftovers.Lent(step=step, unlanded=unlanded, said=lambda key: next(
+            (one.text for one in heard(key)[0] if one.by == "agent"), None)))
+    return page.contribution((*talks.endpoints(), *OpeningTalks(reads, opening).endpoints()))

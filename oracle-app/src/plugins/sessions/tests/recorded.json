@@ -211,6 +211,10 @@
     {
      "name": "Runs on",
      "value": "large"
+    },
+    {
+     "name": "Effort",
+     "value": "Extra high"
     }
    ],
    "technical": [
@@ -530,6 +534,10 @@
     {
      "name": "Runs on",
      "value": "large"
+    },
+    {
+     "name": "Effort",
+     "value": "Extra high"
     }
    ],
    "technical": [
@@ -1026,6 +1034,10 @@
     {
      "name": "Runs on",
      "value": "large"
+    },
+    {
+     "name": "Effort",
+     "value": "Extra high"
     }
    ],
    "technical": [
@@ -1158,6 +1170,10 @@
     {
      "name": "Runs on",
      "value": "large"
+    },
+    {
+     "name": "Effort",
+     "value": "Extra high"
     }
    ],
    "technical": [
@@ -1502,6 +1518,10 @@
     {
      "name": "Runs on",
      "value": "large"
+    },
+    {
+     "name": "Effort",
+     "value": "Extra high"
     }
    ],
    "technical": [
@@ -1599,6 +1619,10 @@
     {
      "name": "Runs on",
      "value": "large"
+    },
+    {
+     "name": "Effort",
+     "value": "Extra high"
     }
    ],
    "technical": [
@@ -1705,6 +1729,10 @@
     {
      "name": "Runs on",
      "value": "large"
+    },
+    {
+     "name": "Effort",
+     "value": "Extra high"
     }
    ],
    "technical": [
@@ -2028,6 +2056,10 @@
     {
      "name": "Runs on",
      "value": "large"
+    },
+    {
+     "name": "Effort",
+     "value": "Extra high"
     }
    ],
    "technical": [
@@ -2140,6 +2172,10 @@
     {
      "name": "Runs on",
      "value": "large"
+    },
+    {
+     "name": "Effort",
+     "value": "Extra high"
     }
    ],
    "technical": [
@@ -2482,6 +2518,10 @@
     {
      "name": "Runs on",
      "value": "large"
+    },
+    {
+     "name": "Effort",
+     "value": "Extra high"
     }
    ],
    "technical": [
@@ -2554,6 +2594,10 @@
     {
      "name": "Runs on",
      "value": "large"
+    },
+    {
+     "name": "Effort",
+     "value": "Extra high"
     }
    ],
    "technical": [
@@ -2626,6 +2670,10 @@
     {
      "name": "Runs on",
      "value": "large"
+    },
+    {
+     "name": "Effort",
+     "value": "Extra high"
     }
    ],
    "technical": [
@@ -2708,6 +2756,10 @@
     {
      "name": "Runs on",
      "value": "large"
+    },
+    {
+     "name": "Effort",
+     "value": "Extra high"
     }
    ],
    "technical": [
@@ -2803,6 +2855,10 @@
     {
      "name": "Runs on",
      "value": "large"
+    },
+    {
+     "name": "Effort",
+     "value": "Extra high"
     }
    ],
    "technical": [
@@ -4853,7 +4909,7 @@
   "2": {
    "adds": "python3 *",
    "expires": 1797422520.0,
-   "kept": "It is kept on the Mac, in the settings of that folder. You find it on today’s page under “Phone rules”, and can remove it there.",
+   "kept": "It is kept on the Mac, in the settings of that folder. You find it in Settings, under “Trusted devices”, and can remove it there.",
    "line": "npm install date-tools",
    "run": "Always allow",
    "says": "The agent does this now, and may then do everything this rule covers without asking you, in every conversation that works in the same folder of Billing. What is asked stands here as far as the Mac shows it: a long line may be cut, and of a file only its name stands here, not what is written into it.",
@@ -4879,6 +4935,511 @@
    "says": "The agent does not do this in “Round the sums”, Billing. It may stop there and wait until you write to it.",
    "title": "Say no to this?",
    "turn": "made-up"
+  }
+ },
+ "leftovers": {
+  "full": {
+   "says": "No calls for you here. These things outlived their task, and nothing happens if you leave them.",
+   "unread": null,
+   "shown": 3,
+   "conversations": [
+    {
+     "key": "/work/website/.git|host:h-1",
+     "project": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "title": "A conversation in Website",
+     "says": "Still open on the Mac, quiet for 2 days.",
+     "last": "Last said: “The contact form is live.”",
+     "opens": {
+      "kind": "screen",
+      "to": "conversation",
+      "query": {
+       "of": "/work/website/.git|host:h-1"
+      }
+     },
+     "action": {
+      "id": "close",
+      "words": "Close it",
+      "confirm": "/work/website/.git|host:h-1",
+      "opens": null,
+      "note": null
+     }
+    },
+    {
+     "key": "/work/billing/.git|host:h-2",
+     "project": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "title": "“Mend the header”, a conversation in Billing",
+     "says": "Still open on the Mac, quiet for 5 hours.",
+     "last": "Last said: “Shall I change the footer too?”",
+     "opens": {
+      "kind": "screen",
+      "to": "conversation",
+      "query": {
+       "of": "/work/billing/.git|host:h-2"
+      }
+     },
+     "action": {
+      "id": "close",
+      "words": "Close it",
+      "confirm": "/work/billing/.git|host:h-2",
+      "opens": null,
+      "note": null
+     }
+    },
+    {
+     "key": "/work/website/.git|host:h-3",
+     "project": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "title": "A conversation in Website",
+     "says": "Still open on the Mac, quiet for 6 days. It cannot be closed from here: its folder could not be read. Close it on the Mac.",
+     "last": null,
+     "opens": {
+      "kind": "screen",
+      "to": "conversation",
+      "query": {
+       "of": "/work/website/.git|host:h-3"
+      }
+     },
+     "action": null
+    },
+    {
+     "key": "/work/website/.git|host:h-5",
+     "project": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "title": "A conversation in Website",
+     "says": "It has closed already. It goes from this list by itself within a day.",
+     "last": null,
+     "opens": null,
+     "action": null
+    },
+    {
+     "key": "/work/billing/.git|host:h-4",
+     "project": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "title": "A conversation in Billing",
+     "says": "In use on the Mac, or it was a moment ago, so it is left alone. Whether it can be closed is looked at once it has been quiet for an hour.",
+     "last": null,
+     "opens": {
+      "kind": "screen",
+      "to": "conversation",
+      "query": {
+       "of": "/work/billing/.git|host:h-4"
+      }
+     },
+     "action": null
+    }
+   ],
+   "more_conversations": "2 more",
+   "folders": [
+    {
+     "key": "/work/billing/.git|worktree:/work/billing-old",
+     "project": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "title": "A folder in Billing",
+     "says": "No task uses it. Everything in it has landed."
+    },
+    {
+     "key": "/work/billing/.git|worktree:/work/billing-torn",
+     "project": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "title": "A folder in Billing",
+     "says": "No task uses it. It cannot be told whether everything in it has landed."
+    },
+    {
+     "key": "/work/billing/.git|worktree:/work/billing-new",
+     "project": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "title": "A folder in Billing",
+     "says": "No task uses it. 3 changes in it never landed."
+    },
+    {
+     "key": "/work/website/.git|worktree:/work/website-old",
+     "project": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "title": "A folder in Website",
+     "says": "No task uses it. 1 change in it never landed."
+    }
+   ],
+   "more_folders": "1 more",
+   "how": "Folders are removed at the Mac. Closing always asks first, and looks again whether anybody uses the conversation.",
+   "technical": [
+    {
+     "name": "A conversation in Website",
+     "value": "h-1"
+    },
+    {
+     "name": "“Mend the header”, a conversation in Billing",
+     "value": "h-2"
+    },
+    {
+     "name": "A conversation in Website",
+     "value": "h-3"
+    },
+    {
+     "name": "A conversation in Website",
+     "value": "h-5"
+    },
+    {
+     "name": "A conversation in Billing",
+     "value": "h-4"
+    },
+    {
+     "name": "A folder in Billing",
+     "value": "billing-old, session/old"
+    },
+    {
+     "name": "A folder in Billing",
+     "value": "billing-torn, session/old"
+    },
+    {
+     "name": "A folder in Billing",
+     "value": "billing-new, session/new"
+    },
+    {
+     "name": "A folder in Website",
+     "value": "website-old, session/old"
+    }
+   ]
+  },
+  "reasons": {
+   "says": "No calls for you here. These things outlived their task, and nothing happens if you leave them.",
+   "unread": null,
+   "shown": 3,
+   "conversations": [
+    {
+     "key": "/work/billing/.git|host:h-0",
+     "project": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "title": "A conversation in Billing",
+     "says": "Still open on the Mac, quiet for 9 days. One task in Billing has no conversation; this may be it.",
+     "last": null,
+     "opens": {
+      "kind": "screen",
+      "to": "conversation",
+      "query": {
+       "of": "/work/billing/.git|host:h-0"
+      }
+     },
+     "action": {
+      "id": "adopt",
+      "words": "Give the conversation its task",
+      "confirm": "/work/billing/.git|host:h-0",
+      "opens": null,
+      "note": null
+     }
+    },
+    {
+     "key": "/work/website/.git|host:h-gone",
+     "project": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "title": "A conversation in Website",
+     "says": "It has closed already. It goes from this list by itself within a day.",
+     "last": null,
+     "opens": null,
+     "action": null
+    },
+    {
+     "key": "/work/website/.git|host:h-1",
+     "project": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "title": "A conversation in Website",
+     "says": "Still open on the Mac, quiet for 7 days. It cannot be closed from here: its program could not be looked at. Close it on the Mac.",
+     "last": null,
+     "opens": {
+      "kind": "screen",
+      "to": "conversation",
+      "query": {
+       "of": "/work/website/.git|host:h-1"
+      }
+     },
+     "action": null
+    },
+    {
+     "key": "/work/website/.git|host:h-2",
+     "project": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "title": "A conversation in Website",
+     "says": "Still open on the Mac, quiet for 7 days. It cannot be closed from here: it is not known when its program started. Close it on the Mac.",
+     "last": null,
+     "opens": {
+      "kind": "screen",
+      "to": "conversation",
+      "query": {
+       "of": "/work/website/.git|host:h-2"
+      }
+     },
+     "action": null
+    },
+    {
+     "key": "/work/website/.git|host:h-3",
+     "project": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "title": "A conversation in Website",
+     "says": "Still open on the Mac, quiet for 7 days. It cannot be closed from here: its program may be a newer one. Close it on the Mac.",
+     "last": null,
+     "opens": {
+      "kind": "screen",
+      "to": "conversation",
+      "query": {
+       "of": "/work/website/.git|host:h-3"
+      }
+     },
+     "action": null
+    },
+    {
+     "key": "/work/website/.git|host:h-4",
+     "project": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "title": "A conversation in Website",
+     "says": "Still open on the Mac, quiet for 7 days. It cannot be closed from here: the records of the programs on the Mac could not be read. Close it on the Mac.",
+     "last": null,
+     "opens": {
+      "kind": "screen",
+      "to": "conversation",
+      "query": {
+       "of": "/work/website/.git|host:h-4"
+      }
+     },
+     "action": null
+    },
+    {
+     "key": "/work/website/.git|host:h-5",
+     "project": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "title": "A conversation in Website",
+     "says": "Still open on the Mac, quiet for 7 days. It cannot be closed from here: another conversation is in its place now. Close it on the Mac.",
+     "last": null,
+     "opens": {
+      "kind": "screen",
+      "to": "conversation",
+      "query": {
+       "of": "/work/website/.git|host:h-5"
+      }
+     },
+     "action": null
+    },
+    {
+     "key": "/work/website/.git|host:h-6",
+     "project": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "title": "A conversation in Website",
+     "says": "Still open on the Mac, quiet for 7 days. It cannot be closed from here: its folder could not be read. Close it on the Mac.",
+     "last": null,
+     "opens": {
+      "kind": "screen",
+      "to": "conversation",
+      "query": {
+       "of": "/work/website/.git|host:h-6"
+      }
+     },
+     "action": null
+    },
+    {
+     "key": "/work/website/.git|host:h-7",
+     "project": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "title": "A conversation in Website",
+     "says": "Still open on the Mac, quiet for 7 days. It cannot be closed from here: it was started outside of this project. Close it on the Mac.",
+     "last": null,
+     "opens": {
+      "kind": "screen",
+      "to": "conversation",
+      "query": {
+       "of": "/work/website/.git|host:h-7"
+      }
+     },
+     "action": null
+    },
+    {
+     "key": "/work/website/.git|host:h-untold",
+     "project": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "title": "A conversation in Website",
+     "says": "It cannot be told whether it is still open. Look at it on the Mac.",
+     "last": null,
+     "opens": null,
+     "action": null
+    }
+   ],
+   "more_conversations": "7 more",
+   "folders": [],
+   "more_folders": null,
+   "how": "Closing always asks first, and looks again whether anybody uses the conversation.",
+   "technical": [
+    {
+     "name": "A conversation in Billing",
+     "value": "h-0"
+    },
+    {
+     "name": "A conversation in Website",
+     "value": "h-gone"
+    },
+    {
+     "name": "A conversation in Website",
+     "value": "h-1"
+    },
+    {
+     "name": "A conversation in Website",
+     "value": "h-2"
+    },
+    {
+     "name": "A conversation in Website",
+     "value": "h-3"
+    },
+    {
+     "name": "A conversation in Website",
+     "value": "h-4"
+    },
+    {
+     "name": "A conversation in Website",
+     "value": "h-5"
+    },
+    {
+     "name": "A conversation in Website",
+     "value": "h-6"
+    },
+    {
+     "name": "A conversation in Website",
+     "value": "h-7"
+    },
+    {
+     "name": "A conversation in Website",
+     "value": "h-untold"
+    }
+   ]
+  },
+  "nothing": {
+   "says": "No calls for you here. Nothing is left over.",
+   "unread": null,
+   "shown": 3,
+   "conversations": [],
+   "more_conversations": null,
+   "folders": [],
+   "more_folders": null,
+   "how": null,
+   "technical": []
+  },
+  "held": {
+   "says": "No calls for you here. But no task starts by itself in Website while a conversation is open there.",
+   "unread": null,
+   "shown": 3,
+   "conversations": [
+    {
+     "key": "/work/website/.git|host:h-1",
+     "project": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "title": "A conversation in Website",
+     "says": "Still open on the Mac, quiet for 2 days.",
+     "last": null,
+     "opens": {
+      "kind": "screen",
+      "to": "conversation",
+      "query": {
+       "of": "/work/website/.git|host:h-1"
+      }
+     },
+     "action": {
+      "id": "close",
+      "words": "Close it",
+      "confirm": "/work/website/.git|host:h-1",
+      "opens": null,
+      "note": null
+     }
+    }
+   ],
+   "more_conversations": null,
+   "folders": [],
+   "more_folders": null,
+   "how": "Closing always asks first, and looks again whether anybody uses the conversation.",
+   "technical": [
+    {
+     "name": "A conversation in Website",
+     "value": "h-1"
+    }
+   ]
+  },
+  "asks": {
+   "says": "No task starts by itself in Website while a conversation is open there, and that one asks you something: its card is above the lines.",
+   "unread": null,
+   "shown": 3,
+   "conversations": [],
+   "more_conversations": null,
+   "folders": [],
+   "more_folders": null,
+   "how": null,
+   "technical": []
+  },
+  "one_unread": {
+   "says": "No calls for you here. These things outlived their task, and nothing happens if you leave them.",
+   "unread": "What is left over in Billing cannot be read now.",
+   "shown": 3,
+   "conversations": [
+    {
+     "key": "/work/website/.git|host:h-1",
+     "project": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "title": "A conversation in Website",
+     "says": "Still open on the Mac, quiet for 2 days.",
+     "last": null,
+     "opens": {
+      "kind": "screen",
+      "to": "conversation",
+      "query": {
+       "of": "/work/website/.git|host:h-1"
+      }
+     },
+     "action": {
+      "id": "close",
+      "words": "Close it",
+      "confirm": "/work/website/.git|host:h-1",
+      "opens": null,
+      "note": null
+     }
+    }
+   ],
+   "more_conversations": null,
+   "folders": [],
+   "more_folders": null,
+   "how": "Closing always asks first, and looks again whether anybody uses the conversation.",
+   "technical": [
+    {
+     "name": "A conversation in Website",
+     "value": "h-1"
+    }
+   ]
+  },
+  "none_read": {
+   "says": "What is left over cannot be read now. Oracle asks again by itself.",
+   "unread": null,
+   "shown": 3,
+   "conversations": [],
+   "more_conversations": null,
+   "folders": [],
+   "more_folders": null,
+   "how": null,
+   "technical": []
   }
  }
 }

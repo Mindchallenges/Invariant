@@ -18,11 +18,16 @@ from ..core.agents import parse
 from ..core.manifest import DATA_DIR, Manifest
 from ..core.needs import ITEM_ROLES
 from ..core.queue import DELIVERED_ROLE
-from ..core.settings import Facts, checks_of
+from ..core.settings import Facts, checks_of, in_words
 from ..domains.queue import MIRROR_ROLE
 
 #: The host's effort levels whose own word is not one a person reads.
 EFFORT_WORDS = {"xhigh": "Extra high", "max": "Highest"}
+
+
+def route_words(lane: str) -> str:
+    """What a route is called, as "Usual route" says it: "A new feature"."""
+    return in_words("methodology.pipeline", lane)
 
 
 def setting_facts(manifest: Manifest | None, env: Mapping[str, str] | None = None) -> Facts:

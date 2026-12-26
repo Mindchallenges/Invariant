@@ -93,7 +93,7 @@ class TestTheStandingVerdict:
             _verdict("a", "pass"), _verdict("a", "fail"), _verdict("b", "na")]))
         _, landing = _one(tmp_path)
         assert landing["counts"] == {"pass": 0, "fail": 1, "na": 1, "total": 2}
-        assert landing["why"] == [{"kind": "fail", "n": 1}]
+        assert landing["why"] == [{"kind": "fail", "n": 1, "rules": [None]}]
 
 
 class TestTheUsersRuling:
@@ -104,8 +104,43 @@ class TestTheUsersRuling:
         _write(tmp_path, "s1", _session("s1"), _pipeline([_verdict("a", "pass")],
                                                           landings=landings))
         _, landing = _one(tmp_path)
-        assert landing["why"] == [{"kind": "ruling",
-                                   "rulings": ["exception", "grant", "override"]}]
+        assert landing["why"] == [{
+            "kind": "ruling", "rulings": ["exception", "grant", "override"], "passes": [
+                {"ruling": "exception", "rules": [], "n": 1},
+                {"ruling": "grant", "rules": [None], "n": 1},
+                {"ruling": "override", "rules": [], "n": 1}]}]
+
+    def test_which_rules_it_was_and_how_many_it_let_through(self, tmp_path):
+        """What the app says of each (ADR-045 I26B): by the project's title for the rule, or
+        the engine's for a checkpoint, and none for a rule neither knows."""
+        found = {"status": "excepted", "rule": "oracle.plain-words"}
+        landings = [{"grants": [{"guideline": "test.new_test_fails", "outcome": "spent"}],
+                     "forced": True,
+                     "gates": [{"findings": [
+                         {**found, "citations": [{"path": path}]} for path in ("a", "b", "a")]}]}]
+        _write(tmp_path, "s1", _session("s1", overrides=[
+            {"rule": "gone.rule", "one_shot": True}, {"rule": "gone.rule", "one_shot": True},
+            {"from": "a", "to": "b", "gates": ["docs.updated"]}]), _pipeline(
+                [_verdict("oracle.plain-words", "fail")], landings=landings, overrides=[
+                    {"from": "a", "to": "b", "gates": ["docs.updated", "test.all_pass"]},
+                    {"from": "b", "to": "c", "gates": [], "structural": True}]))
+        reader = reviews.ReviewReader(clock=lambda: NOW, settings=lambda root: (
+            reviews.ProjectSettings(tmp_path, 14, None, {"oracle.plain-words": "Plain words"})))
+        (landing,) = reader.read(_document())["landings"]
+        assert landing["why"] == [
+            {"kind": "fail", "n": 1, "rules": ["Plain words"]},
+            {"kind": "ruling", "rulings": ["exception", "grant", "override"], "passes": [
+                {"ruling": "exception", "rules": ["Plain words"], "n": 2},
+                {"ruling": "grant", "rules": ["A new test must fail first", None], "n": 2},
+                {"ruling": "override", "rules": [], "n": 3}]}]
+        assert "passes" not in landing and "rulings" not in landing
+
+    def test_a_landing_says_whether_its_project_keeps_a_backlog(self, tmp_path):
+        _write(tmp_path, "s1", _session("s1"), _pipeline())
+        assert _one(tmp_path)[1]["backlog"] is True
+        reader = reviews.ReviewReader(clock=lambda: NOW, settings=lambda root: (
+            reviews.ProjectSettings(tmp_path, 14, backlog=False)))
+        assert reader.read(_document())["landings"][0]["backlog"] is False
 
     def test_a_held_grant_and_a_new_finding_are_no_ruling(self, tmp_path):
         landings = [{"forced": False, "grants": [{"outcome": "held"}, "junk"],
@@ -119,22 +154,26 @@ class TestTheUsersRuling:
         _write(tmp_path, "s2", _session("s2", overrides=[
             {"from": "reviewed", "to": "merged", "gates": [], "structural": True}]), _pipeline())
         read = _reader(tmp_path).read(_document())
-        assert [x["why"] for x in read["landings"]] == [
-            [{"kind": "ruling", "rulings": ["override"]}]] * 2
+        assert [x["why"] for x in read["landings"]] == [[{
+            "kind": "ruling", "rulings": ["override"],
+            "passes": [{"ruling": "override", "rules": [], "n": 1}]}]] * 2
 
     def test_a_spent_grant_on_the_session_and_what_is_no_ruling(self, tmp_path):
         _write(tmp_path, "s1", _session("s1", overrides=[
             {"rule": "r", "one_shot": True},
             {"rule": "docs-lock.takeover", "unit": "u", "reason": "stale"},
             {"from": "a", "to": "b", "gates": []}, "junk"]), _pipeline())
-        assert _one(tmp_path)[1]["why"] == [{"kind": "ruling", "rulings": ["grant"]}]
+        assert _one(tmp_path)[1]["why"] == [{
+            "kind": "ruling", "rulings": ["grant"],
+            "passes": [{"ruling": "grant", "rules": [None], "n": 1}]}]
 
     def test_a_fail_under_a_ruling_names_both_the_fail_first(self, tmp_path):
         landings = [{"grants": [{"outcome": "spent"}]}]
         _write(tmp_path, "s1", _session("s1"), _pipeline([_verdict("a", "fail")],
                                                           landings=landings))
-        assert _one(tmp_path)[1]["why"] == [{"kind": "fail", "n": 1},
-                                            {"kind": "ruling", "rulings": ["grant"]}]
+        first, second = _one(tmp_path)[1]["why"]
+        assert first == {"kind": "fail", "n": 1, "rules": [None]}
+        assert (second["kind"], second["rulings"]) == ("ruling", ["grant"])
 
 
 class TestTheOverturnsFollowUp:
@@ -174,7 +213,7 @@ class TestTheOverturnsFollowUp:
         queue.write_text("{", encoding="utf-8")
         read, landing = _one(state, queue)
         assert landing["why"] == []
-        assert read["errors"][0]["project"] == "Heap"
+        assert (read["errors"][0]["project"], read["errors"][0]["part"]) == ("Heap", "queue")
         assert "not valid JSON" in read["errors"][0]["error"]
 
     def test_the_queue_is_parsed_once_per_change(self, tmp_path, monkeypatch):
@@ -221,6 +260,13 @@ class TestTheSettings:
         (root / MANIFEST_RELPATH).write_text(yaml.safe_dump({"version": 1}), encoding="utf-8")
         found = reviews.project_settings(str(root))
         assert found.queue is not None and found.queue.name == "queue.json"
+        assert found.backlog is True
+
+    def test_a_project_without_a_backlog_says_so(self, tmp_path):
+        root = _project(tmp_path, None, None)
+        (root / MANIFEST_RELPATH).write_text(yaml.safe_dump(
+            {"version": 1, "items": {"backend": "none"}}), encoding="utf-8")
+        assert reviews.project_settings(str(root)).backlog is False
 
     def test_a_queue_that_cannot_be_found_is_none(self, tmp_path, monkeypatch):
         root = tmp_path / "p"
@@ -457,7 +503,7 @@ class TestARulesTitle:
             reviews.ProjectSettings(tmp_path, 14, None, {}, "the ruleset has 1 problem(s): x")))
         read = reader.read(_document())
         assert len(read["landings"]) == 1
-        assert read["errors"] == [{"project": "Heap", "part": "ruleset",
+        assert read["errors"] == [{"project": "Heap", "project_key": "K", "part": "ruleset",
                                    "error": "the ruleset has 1 problem(s): x"}]
         assert [v["title"] for v in reader.verdicts(_document(), "K|s1")] == [
             "oracle.plain-words"]

@@ -96,6 +96,10 @@ pairing, so the token rule needs no exception (:doc:`oracle-panel.md </architect
 Pairing
 -------
 
+A device that is trusted can ask for the code too, from Settings in the app, with a passkey
+(:doc:`/architecture/functions/oracle-app/a-device-is-trusted`). What the page for a device that is not trusted says, in each
+state, is on :doc:`/architecture/interfaces/oracle-app/trusted-devices`: it has the field for the code itself.
+
 ``oracle web pair`` issues a 10-character code that lives 5 minutes
 (``--ttl``) and works once, and prints it as two groups of five,
 ``ABCDE-FGHJK`` (``devices.display_code``), in the text and in its link
@@ -119,10 +123,20 @@ make it again.
 .. code:: json
 
    {"version": 1,
-    "devices":  [{"id": "<8 hex>", "name": "<--name>", "hash": "sha256:<hex>",
-                  "paired": "<iso>"}],
-    "pairings": [{"hash": "sha256:<hex>", "name": "<--name>", "expires": 1792640300.0}],
+    "devices":  [{"id": "<8 hex>", "name": "iPhone 2", "hash": "sha256:<hex>",
+                  "paired": "<iso>", "pairing": "<16 hex>", "seen": 1792640900.0}],
+    "pairings": [{"id": "<16 hex>", "hash": "sha256:<hex>", "name": null, "expires": 1792640300.0}],
     "failed": 0}
+
+**What it goes by** (:need:`DEC_ADR_045_I19B`). ``name`` is the one ``--name`` gave with the code; where that is null, what the
+browser says it is when it uses the code: "iPhone", "iPad", "Mac", "Android device", "Windows computer", "Linux computer",
+else "Device", with a number from the second on. It is read once and only to name the device; nothing is allowed or refused by it.
+
+**Which code it used** is ``pairing``, the code's id, by which whoever asked for the code learns that it was used, or ends it before.
+A device from before has none.
+
+**When it was last here** is ``seen``, written after its token held and at most every ten minutes a device. It is a note: where it
+cannot be written, the request is answered all the same. A device that was not here since has none.
 
 +----------------------------------+----------------------------------+
 | Property                         | Why                              |

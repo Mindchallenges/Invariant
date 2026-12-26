@@ -4,8 +4,8 @@ The engine recommends one command for a task (``oracle/recommend``), and both pa
 let the user run it through the same confirm. Today's page words it in
 ``oracle/panel``; :data:`STEPS` has the app's words for the same steps, by the name
 that table gives each command: what it is called and does, what is asked before,
-and what is said once it is over. "Open in Terminal" is one of them, though nobody
-recommends it.
+and what is said once it is over. "Open in Terminal" and "Send it back", of a finding on
+work that has landed (I26B), are among them, though nobody recommends either.
 
 **Nothing is claimed that the exit alone does not tell.** Tests that end red did
 run, so their failure says that the output knows more, and "Nothing was changed" is
@@ -46,7 +46,8 @@ class Step:
 
 
 _NOTHING = "Nothing was changed. You can try again, or look at it on the Mac."
-_LOOK = "The output says why. You can try again, or look at it on the Mac."
+#: Why stands beside it (``deedwords.why``), and so does that the output says it.
+_LOOK = "You can try again, or look at it on the Mac."
 
 
 def _shows(name: str, title: str, says: str, ran: tuple[str, str], sentence: str = "") -> Step:
@@ -54,6 +55,12 @@ def _shows(name: str, title: str, says: str, ran: tuple[str, str], sentence: str
     return Step(name, title, says, f"{title}?", sentence or f"{says} Nothing is changed.", title,
                 "Done", "The output shows it.", "It could not be shown", _NOTHING, ran)
 
+
+#: What sending a finding back does, on whose line.
+_SENDS = ("A follow-up with your note goes first on {whose} line. The work that landed stays as it "
+          "is.")
+_STRICTER = " It makes things stricter, so it needs no passkey."
+_SOMEBODYS = _SENDS.format(whose="the project’s")
 
 _REOPENED = ("Its conversation was opened again", "Its conversation could not be opened")
 
@@ -138,6 +145,11 @@ STEPS: Mapping[str, Step] = {step.name: step for step in (
          "Open in Terminal", "Opened on the Mac",
          "It is on the Mac’s screen now. You need do nothing more here.", "It did not open",
          _NOTHING, ("It was opened on the Mac’s screen", "It could not be opened on the Mac")),
+    Step("overturn", "Send it back", _SOMEBODYS, "Send this finding back?",
+         _SOMEBODYS + _STRICTER, "Send it back", "Sent back",
+         "Its follow-up stands first on the project’s line, with your note.",
+         "It was not sent back", _LOOK,
+         ("A finding on it was sent back", "A finding on it was not sent back")),
 )}
 
 
@@ -183,5 +195,17 @@ def _attach(name: str, facts: Mapping[str, Any], argv: Iterable[str], cwd: str |
     return _in_the_apps_words(panel.attach_confirm_words(name, facts, argv, cwd, now), argv, [])
 
 
+def _sent_back(project: str, facts: Mapping[str, Any], argv: Iterable[str], cwd: str | None,
+               now: float | None = None) -> dict[str, Any]:
+    """A finding sent back: whose line it goes on, and the house rule by its name. One that has
+    none is no id in the question."""
+    argv, title = tuple(argv), facts["title"]
+    sheet = _in_the_apps_words(
+        panel.overturn_confirm_words(project, facts, argv, cwd, now), argv, [])
+    return {**sheet, "place": f"In {project}",
+            "sentence": _SENDS.format(whose=f"{project}’s") + _STRICTER,
+            **({"title": f"Send “{title}” back?"} if title != facts["rule"] else {})}
+
+
 #: The app's words for a sheet.
-WORDING = Wording(_step, _attach)
+WORDING = Wording(_step, _attach, _sent_back)

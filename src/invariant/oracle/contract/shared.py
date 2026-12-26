@@ -1,6 +1,8 @@
 """What more than one feature says: a card, an action, a count, a detail
-(ADR-045 I5), a change that may need the passkey (I18), and the ways past what
-stops the work (I13).
+(ADR-045 I5), a change that may need the passkey (I18), a model or an effort to pick
+for a task (I18B), and the ways past what stops the work (I13). A project's button is
+one feature's alone (I17, I19B), but two of its modules' of which the first joins the
+second: neither could take it from the other without a circle.
 
 It has no route. Each feature's file holds the ones it speaks in; those the
 host's own parts draw are written into a file of this module's too, so the
@@ -93,6 +95,20 @@ class Count:
     id: str
     says: str
     opens: Opens | None
+
+
+# -- a project to show -----------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class SettingsProject:
+    """One project's button. ``tint`` is its colour's number and ``unread`` why
+    its settings, or its house rules, cannot be read, or null."""
+
+    key: str
+    name: str
+    tint: int
+    unread: str | None
 
 
 # -- a change that may need the passkey ------------------------------------------------
@@ -189,6 +205,25 @@ class Change:
     steps: tuple[ChangedStep, ...]
 
 
+# -- what a task works with ------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class WorkChoice:
+    """One model, or one effort, that a task can work with.
+
+    ``value`` is what is sent for it, and null for "As the project has it: Opus".
+    ``more`` is what it means, "Smaller and faster.", or null. ``now`` says that it
+    holds today, and ``locked`` that picking it would ask for the passkey.
+    """
+
+    value: str | None
+    says: str
+    more: str | None
+    now: bool
+    locked: bool
+
+
 # -- a way past what stops the work ----------------------------------------------------
 
 
@@ -259,6 +294,38 @@ class Ways:
     def __post_init__(self) -> None:
         if sum(way.recommended for way in self.open) > 1:
             raise ValueError("one way at most is recommended: the fix")
+
+
+# -- a run that is followed by its turn --------------------------------------------------
+
+
+@dataclass(frozen=True)
+class RunTurn:
+    """A turn alone: the yes to a plan, or "Go back" from the passkey."""
+
+    turn: str
+
+
+@dataclass(frozen=True)
+class RunSignature:
+    """What the passkey gave, and the request it is for."""
+
+    request: str
+    key_id: str
+    authenticator_data: str
+    client_data_json: str
+    signature: str
+
+
+@dataclass(frozen=True)
+class ProjectName:
+    """A project to pick for something new. ``tint`` is its colour's number and ``unread``
+    why it cannot be picked now, or null."""
+
+    key: str
+    name: str
+    tint: int
+    unread: str | None
 
 
 #: What the host's own parts are drawn from: the ways through, what follows, the

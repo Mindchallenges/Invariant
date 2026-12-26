@@ -62,7 +62,8 @@
    the ``oracle.chain`` keys and their refusals (:need:`DEC_ADR_027_D12`;
    ``daily_cap`` (null since ADR-038, no cap), ``prompt`` with the shipped
    default prompts, :need:`DEC_ADR_027_D19`, ``bind_wait`` and
-   ``DEFAULT_CONTINUE_PROMPT``, :need:`DEC_ADR_038_I1`, ``kill_after``,
+   ``DEFAULT_CONTINUE_PROMPT``, :need:`DEC_ADR_038_I1`, ``SORT_NOTES_PROMPT``, the first
+   prompt of "Sort your notes", no setting, :need:`DEC_ADR_045_I24B`, ``kill_after``,
    :need:`DEC_ADR_042_D2`, ``failover``, :need:`DEC_ADR_042_D10`, ``common_files``,
    :need:`DEC_ADR_046_D3`); the files every change is judged by (``policy_files``,
    :need:`DEC_ADR_046_I3`); ``host.window_model`` and

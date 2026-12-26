@@ -216,7 +216,8 @@ gains ``tab``, the code of its last line (``closehost.outcome_word``):
 ``closed_tab``, ``closed_window``, ``not_allowed``, ``no_tty``, ``not_terminal``,
 ``unknown_app``, ``busy``, ``no_tab`` (also for ``not_running``, which says the same
 sentence), ``tab_not_closable``, ``self_closing`` or ``failed``. Only the fixed words before a
-reason's detail are matched, so the processes, the tty and any error stay
+reason's detail are matched, and a line that was cut for its length by its beginning
+(:need:`DEC_ADR_045_I26B`), so the processes, the tty and any error stay
 out of the log (:doc:`state_model.md </architecture/state_model>`, "The web actions' audit
 log"). A refused or failed close, and every other step, has no ``tab``.
 

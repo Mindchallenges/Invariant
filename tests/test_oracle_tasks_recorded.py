@@ -1,5 +1,5 @@
-"""The recorded answers of the app's tasks and conversations are the engine's of today, and
-each is what its route says it is (ADR-045 I14, I15)."""
+"""The recorded answers of the app's tasks and conversations, and of what outlived its task, are
+the engine's of today, and each is what its route says it is (ADR-045 I14, I15, I26B)."""
 
 from __future__ import annotations
 
@@ -8,11 +8,13 @@ import json
 from tasks_recorded import TARGET, record
 
 from invariant.oracle.contract.core import read, to_json
+from invariant.oracle.contract.leftovers import Leftovers
 from invariant.oracle.contract.sessions import Asked, Conversation, Sent
 from invariant.oracle.contract.tasks import Task
 
 #: What each part of the file is an answer of.
-TYPES = {"tasks": Task, "conversations": Conversation, "sends": Sent, "sheets": Asked}
+TYPES = {"tasks": Task, "conversations": Conversation, "sends": Sent, "sheets": Asked,
+         "leftovers": Leftovers}
 AGAIN = ("the tasks' answers have changed. Record them again: "
          "PYTHONPATH=src:tests python -m tasks_recorded")
 

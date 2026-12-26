@@ -8,33 +8,6 @@
   line-height: 1.5;
 }
 
-.projects {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--gap-tight) var(--gap);
-}
-
-/* The ground is the project's colour and the text on it the page's own. */
-.project {
-  background: none;
-  border: medium solid currentcolor;
-  border-radius: var(--radius-button);
-  cursor: pointer;
-  font-family: inherit;
-  font-size: var(--type-button);
-  font-weight: var(--type-button-weight);
-  min-height: var(--target-min);
-  padding: 0 var(--gap-wide);
-}
-
-.project[aria-pressed="true"] {
-  background: currentcolor;
-}
-
-.project[aria-pressed="true"] > span {
-  color: var(--color-bg);
-}
-
 .lock {
   align-items: baseline;
   color: var(--color-dim);

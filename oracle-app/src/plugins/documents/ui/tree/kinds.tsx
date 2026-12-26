@@ -9,6 +9,8 @@ import { Need } from "./Need";
 import { About, Nodes, markOf, placesOf, useAround } from "./Tree";
 import { WORDS } from "../words";
 import type { Shown } from "../../entities/marked";
+import { placesIn, plainOf } from "../../entities/section";
+import { Titled } from "../NoteMark";
 import styles from "./tree.module.css";
 
 export interface DrawProps {
@@ -65,10 +67,13 @@ export const headingAt = (depth: number) => HEADINGS[Math.min(Math.max(depth, 1)
 function Heading({ shown }: DrawProps) {
   const level = number(has(shown, "level")) ?? 2;
   const At = headingAt(level);
+  const places = placesIn(shown.node);
   return (
-    <At {...placesOf(shown)} className={classes(styles.heading, styles[`h${Math.min(level, 4)}`])}>
-      <Inside shown={shown} />
-    </At>
+    <Titled section={places.length === 0 ? null : { places, need: null, heading: plainOf(shown.node), isTop: false }}>
+      <At {...placesOf(shown)} className={classes(styles.heading, styles[`h${Math.min(level, 4)}`])}>
+        <Inside shown={shown} />
+      </At>
+    </Titled>
   );
 }
 

@@ -6,7 +6,7 @@ ADR-045: I13, the engine's half
    :status: accepted
    :part_of: DEC_ADR_045
    :amends: DEC_ADR_045_I13, DEC_ADR_045_I19, DEC_ADR_045_I4B, DEC_ADR_045_I5
-   :affects: COMP_ORACLE_SIGNOFFS, COMP_ORACLE_SIGNOFFWORDS, COMP_ORACLE_SIGNERKEYS, COMP_ORACLE_DEVICES, COMP_ORACLE_SIGNEDRUNS, COMP_ORACLE_TODAYCARDS, COMP_CLI_SIGNOFF_WIRING, COMP_CLI_SIGNER_REMOVAL, COMP_CLI_MAIN, COMP_CORE_ROUTES, COMP_DOMAINS_GUIDELINES, COMP_DOMAINS_SETTINGS, COMP_DOMAINS_SETTINGPLACES
+   :affects: COMP_ORACLE_SIGNOFFS, COMP_ORACLE_SIGNOFFWORDS, COMP_ORACLE_SIGNERKEYS, COMP_ORACLE_DEVICES, COMP_ORACLE_SIGNEDRUNS, COMP_CLI_SIGNOFF_WIRING, COMP_CLI_SIGNER_REMOVAL, COMP_CLI_MAIN, COMP_CORE_ROUTES, COMP_DOMAINS_GUIDELINES, COMP_DOMAINS_SETTINGS, COMP_DOMAINS_SETTINGPLACES
 
    Every point is a *design reading*; none changes a ruling.
 
@@ -99,7 +99,7 @@ ADR-045: I13, the engine's half
      - *The default house rules* carry the layers and the rules they were asked with.
      - *No line does the same* for a command nobody knows, and for a new limit of parallel tracks alone: typed once the
        last of them has ended it would begin new ones. Then ``invariant oracle status`` stands there, and why.
-   - **A strong model has no such line:** a terminal asks for the passkey too. There it says so, and the line
+   - **What a task works with has no such line** (a model, and since :need:`DEC_ADR_045_I18B` an effort): a terminal asks for the passkey too. There it says so, and the line
      is ``invariant oracle status``, which says what the connection lacks.
 
    *Who can sign.*

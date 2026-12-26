@@ -87,6 +87,11 @@ def silent(sign: Sign) -> bool:
         STUCK_REPORTED, STUCK_WINDOW)
 
 
+def untold(sign: Sign) -> bool:
+    """Whether it asked for something in a window nobody can tell of."""
+    return sign.kind == UNTOLD
+
+
 def asked(sign: Sign) -> str | None:
     """What an agent waits for that ``sign`` speaks of, in the reads' names; ``None`` where
     it waits for nothing."""

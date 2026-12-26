@@ -256,6 +256,11 @@
    for all the rules asked about, asked of ``plan_baseline`` and of the admission
    ``guidelines.baseline_only_shrinks`` reads.
 
+   ``breaks_in_file``, the findings of one rule that a program checks in one file, by the evaluator a baseline is
+   recorded with, without those that have a pass; or that nobody can tell, where the file cannot be read or what checks the rule names no
+   line. ``ruleset_as``, the ruleset a text would make in the file's place, of which ``plan_render`` plans the pages where it is handed one
+   (:need:`DEC_ADR_045_I19B`).
+
    **Never does:** Decide policy — levels come from the manifest; write a
    generated file (``domains/guidelines`` does); evaluate a guideline itself
    (``core/findings`` does); decide whether a loosened setting was allowed

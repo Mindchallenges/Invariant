@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from .reads import NO_NAME, NO_TITLE
 
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+_DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
 
 def many(n: int, one: str, several: str | None = None) -> str:
@@ -57,6 +58,18 @@ def since(at: float, now: float) -> str:
         part = "morning" if then.hour < 12 else "afternoon" if then.hour < 18 else "evening"
         return f"since this {part}"
     return "since yesterday" if days == 1 else f"since {day(at, now)}"
+
+
+def coming(at: float, now: float) -> str | None:
+    """When something comes: today, in 5 hours; tomorrow; on Monday, in 3 days. ``None`` once
+    it is past."""
+    if at <= now:
+        return None
+    then = _local(at)
+    days = (then.date() - _local(now).date()).days
+    if days > 1:
+        return f"on {_DAYS[then.weekday()]}, in {days} days"
+    return f"{'tomorrow' if days else 'today'}, in {span(at - now)}"
 
 
 def headed(said: str) -> str:

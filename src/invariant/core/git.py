@@ -318,6 +318,22 @@ def uncommitted_count(cwd: Path) -> int | None:
     return len([line for line in out.splitlines() if line.strip()])
 
 
+def unlanded(cwd: Path, base: str) -> int | None:
+    """How much in the folder ``cwd`` never landed on ``base``: the commits of its branch
+    that ``base`` has neither as they are nor as the same change, and the files nobody
+    committed (DEC_ADR_045_I26B).
+
+    A merge is no change of its own and does not count. ``None`` where git cannot answer.
+    Somebody may work in the folder, so it asks :func:`without_optional_locks`.
+    """
+    with without_optional_locks():
+        code, out, _ = _run(["cherry", "--end-of-options", base, "HEAD"], cwd)
+        loose = uncommitted_count(cwd) if code == 0 else None
+    if loose is None:
+        return None
+    return sum(line.startswith("+ ") for line in out.splitlines()) + loose
+
+
 def branch_files(cwd: Path, base: str, tip: str = "HEAD") -> list[Path] | None:
     """Paths touched by commits on ``tip`` since ``base``.
 

@@ -5,7 +5,7 @@
  * `./use-cases`, `./adapters`): this one reaches the components, which they must
  * not. What each thing is for stands in the app's README.
  */
-export const SDK_VERSION = "0.6.0";
+export const SDK_VERSION = "0.10.0";
 
 export * from "./plugin";
 export * from "./adapters";
@@ -29,6 +29,7 @@ export {
 export { useAfterAction, useFocusHeld, useFocusKept } from "../ui/after";
 export { TODAY } from "../ui/base-path";
 export { classes } from "../ui/css";
+export { useRoomBeside } from "../ui/room";
 export { tintOf } from "../ui/tints";
 export { wordsOfLeft, wordsOfNotSigned, wordsOfProblem } from "../ui/words";
 export { Act, ActRow, todayAt } from "../ui/parts/Act";
@@ -51,6 +52,7 @@ export { Line } from "../ui/parts/Line";
 export { Mark } from "../ui/parts/Mark";
 export { Part } from "../ui/parts/Part";
 export { PasskeyStep } from "../ui/parts/PasskeyStep";
+export { OpenProjectSheet, ProjectSheetButtons } from "../ui/parts/ProjectSheets";
 export { Row } from "../ui/parts/Row";
 export { ScreenFrame, ScreenHead } from "../ui/parts/ScreenFrame";
 export { ScreenLink } from "../ui/parts/ScreenLink";

@@ -1,0 +1,3319 @@
+{
+ "adding": {
+  "usual": {
+   "says": "Say what should be done. The rest is filled in as Billing usually has it, and you can change it. Nothing goes on the line until you put it there.",
+   "projects": [
+    {
+     "key": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "unread": null
+    },
+    {
+     "key": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/work/billing/.git",
+   "unread": null,
+   "then": "It starts by itself when its turn comes. Until then you can move it or take it off.",
+   "next": "Next, after the task under way",
+   "ahead": "3 tasks are ahead of it now.",
+   "after": [
+    {
+     "key": "/work/billing/.git|stop:Q1",
+     "title": "Import the invoices"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q2",
+     "title": "Send the reminders"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q3",
+     "title": "Print the letters"
+    }
+   ],
+   "route": {
+    "says": "Billing’s tasks take the route “A new feature”. One with fewer checkpoints needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: A new feature",
+      "more": null,
+      "short": "a new feature",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "spec-first",
+      "says": "A design first",
+      "more": null,
+      "short": "a design first",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "bugfix",
+      "says": "A fix",
+      "more": null,
+      "short": "a fix",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs-project",
+      "says": "A project of documents only",
+      "more": null,
+      "short": "a project of documents only",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs",
+      "says": "A change to the documents",
+      "more": null,
+      "short": "a change to the documents",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "chore",
+      "says": "A small chore",
+      "more": null,
+      "short": "a small chore",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "none",
+      "says": "No steps at all",
+      "more": null,
+      "short": "a task of the route “No steps at all”",
+      "locked": true,
+      "warning": "Nothing checks the work before it lands."
+     }
+    ]
+   },
+   "model": {
+    "says": "Billing’s tasks run on Opus. A bigger one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: Opus",
+      "more": null,
+      "short": "Opus",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "sonnet",
+      "says": "Sonnet",
+      "more": "Smaller and faster.",
+      "short": "Sonnet",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "fable",
+      "says": "Fable",
+      "more": "Bigger. It spends more of the week’s budget.",
+      "short": "Fable",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "effort": {
+    "says": "Billing’s tasks run at high effort. A higher one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: High",
+      "more": null,
+      "short": "high effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "low",
+      "says": "Low",
+      "more": null,
+      "short": "low effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "medium",
+      "says": "Medium",
+      "more": null,
+      "short": "medium effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "xhigh",
+      "says": "Extra high",
+      "more": null,
+      "short": "extra high effort",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "max",
+      "says": "Highest",
+      "more": null,
+      "short": "highest effort",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "most": 2000
+  },
+  "long": {
+   "says": "Say what should be done. The rest is filled in as Billing usually has it, and you can change it. Nothing goes on the line until you put it there.",
+   "projects": [
+    {
+     "key": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "unread": null
+    },
+    {
+     "key": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/work/billing/.git",
+   "unread": null,
+   "then": "It starts by itself when its turn comes. Until then you can move it or take it off.",
+   "next": "Next, after the task under way",
+   "ahead": "12 tasks are ahead of it now.",
+   "after": [
+    {
+     "key": "/work/billing/.git|stop:Q1",
+     "title": "Import the invoices"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q2",
+     "title": "Send the reminders"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q3",
+     "title": "Print the letters"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q4",
+     "title": "Round the sums"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q5",
+     "title": "Tidy shelf 1"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q6",
+     "title": "Tidy shelf 2"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q7",
+     "title": "Tidy shelf 3"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q8",
+     "title": "Tidy shelf 4"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q9",
+     "title": "Tidy shelf 5"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q10",
+     "title": "Tidy shelf 6"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q11",
+     "title": "Tidy shelf 7"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q12",
+     "title": "Tidy shelf 8"
+    }
+   ],
+   "route": {
+    "says": "Billing’s tasks take the route “A new feature”. One with fewer checkpoints needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: A new feature",
+      "more": null,
+      "short": "a new feature",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "spec-first",
+      "says": "A design first",
+      "more": null,
+      "short": "a design first",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "bugfix",
+      "says": "A fix",
+      "more": null,
+      "short": "a fix",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs-project",
+      "says": "A project of documents only",
+      "more": null,
+      "short": "a project of documents only",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs",
+      "says": "A change to the documents",
+      "more": null,
+      "short": "a change to the documents",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "chore",
+      "says": "A small chore",
+      "more": null,
+      "short": "a small chore",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "none",
+      "says": "No steps at all",
+      "more": null,
+      "short": "a task of the route “No steps at all”",
+      "locked": true,
+      "warning": "Nothing checks the work before it lands."
+     }
+    ]
+   },
+   "model": {
+    "says": "Billing’s tasks run on Opus. A bigger one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: Opus",
+      "more": null,
+      "short": "Opus",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "sonnet",
+      "says": "Sonnet",
+      "more": "Smaller and faster.",
+      "short": "Sonnet",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "fable",
+      "says": "Fable",
+      "more": "Bigger. It spends more of the week’s budget.",
+      "short": "Fable",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "effort": {
+    "says": "Billing’s tasks run at high effort. A higher one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: High",
+      "more": null,
+      "short": "high effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "low",
+      "says": "Low",
+      "more": null,
+      "short": "low effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "medium",
+      "says": "Medium",
+      "more": null,
+      "short": "medium effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "xhigh",
+      "says": "Extra high",
+      "more": null,
+      "short": "extra high effort",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "max",
+      "says": "Highest",
+      "more": null,
+      "short": "highest effort",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "most": 2000
+  },
+  "two_under_way": {
+   "says": "Say what should be done. The rest is filled in as Billing usually has it, and you can change it. Nothing goes on the line until you put it there.",
+   "projects": [
+    {
+     "key": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "unread": null
+    },
+    {
+     "key": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/work/billing/.git",
+   "unread": null,
+   "then": "It starts by itself when its turn comes. Until then you can move it or take it off.",
+   "next": "Next, after the tasks under way",
+   "ahead": "3 tasks are ahead of it now.",
+   "after": [
+    {
+     "key": "/work/billing/.git|stop:Q1",
+     "title": "Import the invoices"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q2",
+     "title": "Send the reminders"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q3",
+     "title": "Print the letters"
+    }
+   ],
+   "route": {
+    "says": "Billing’s tasks take the route “A new feature”. One with fewer checkpoints needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: A new feature",
+      "more": null,
+      "short": "a new feature",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "spec-first",
+      "says": "A design first",
+      "more": null,
+      "short": "a design first",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "bugfix",
+      "says": "A fix",
+      "more": null,
+      "short": "a fix",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs-project",
+      "says": "A project of documents only",
+      "more": null,
+      "short": "a project of documents only",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs",
+      "says": "A change to the documents",
+      "more": null,
+      "short": "a change to the documents",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "chore",
+      "says": "A small chore",
+      "more": null,
+      "short": "a small chore",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "none",
+      "says": "No steps at all",
+      "more": null,
+      "short": "a task of the route “No steps at all”",
+      "locked": true,
+      "warning": "Nothing checks the work before it lands."
+     }
+    ]
+   },
+   "model": {
+    "says": "Billing’s tasks run on Opus. A bigger one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: Opus",
+      "more": null,
+      "short": "Opus",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "sonnet",
+      "says": "Sonnet",
+      "more": "Smaller and faster.",
+      "short": "Sonnet",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "fable",
+      "says": "Fable",
+      "more": "Bigger. It spends more of the week’s budget.",
+      "short": "Fable",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "effort": {
+    "says": "Billing’s tasks run at high effort. A higher one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: High",
+      "more": null,
+      "short": "high effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "low",
+      "says": "Low",
+      "more": null,
+      "short": "low effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "medium",
+      "says": "Medium",
+      "more": null,
+      "short": "medium effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "xhigh",
+      "says": "Extra high",
+      "more": null,
+      "short": "extra high effort",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "max",
+      "says": "Highest",
+      "more": null,
+      "short": "highest effort",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "most": 2000
+  },
+  "nothing_there": {
+   "says": "Say what should be done. The rest is filled in as Billing usually has it, and you can change it. Nothing goes on the line until you put it there.",
+   "projects": [
+    {
+     "key": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "unread": null
+    },
+    {
+     "key": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/work/billing/.git",
+   "unread": null,
+   "then": "It starts by itself when its turn comes. Until then you can move it or take it off.",
+   "next": "Next",
+   "ahead": "No task is ahead of it.",
+   "after": [],
+   "route": {
+    "says": "Billing’s tasks take the route “A new feature”. One with fewer checkpoints needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: A new feature",
+      "more": null,
+      "short": "a new feature",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "spec-first",
+      "says": "A design first",
+      "more": null,
+      "short": "a design first",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "bugfix",
+      "says": "A fix",
+      "more": null,
+      "short": "a fix",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs-project",
+      "says": "A project of documents only",
+      "more": null,
+      "short": "a project of documents only",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs",
+      "says": "A change to the documents",
+      "more": null,
+      "short": "a change to the documents",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "chore",
+      "says": "A small chore",
+      "more": null,
+      "short": "a small chore",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "none",
+      "says": "No steps at all",
+      "more": null,
+      "short": "a task of the route “No steps at all”",
+      "locked": true,
+      "warning": "Nothing checks the work before it lands."
+     }
+    ]
+   },
+   "model": {
+    "says": "Billing’s tasks run on Opus. A bigger one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: Opus",
+      "more": null,
+      "short": "Opus",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "sonnet",
+      "says": "Sonnet",
+      "more": "Smaller and faster.",
+      "short": "Sonnet",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "fable",
+      "says": "Fable",
+      "more": "Bigger. It spends more of the week’s budget.",
+      "short": "Fable",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "effort": {
+    "says": "Billing’s tasks run at high effort. A higher one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: High",
+      "more": null,
+      "short": "high effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "low",
+      "says": "Low",
+      "more": null,
+      "short": "low effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "medium",
+      "says": "Medium",
+      "more": null,
+      "short": "medium effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "xhigh",
+      "says": "Extra high",
+      "more": null,
+      "short": "extra high effort",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "max",
+      "says": "Highest",
+      "more": null,
+      "short": "highest effort",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "most": 2000
+  },
+  "none_under_way": {
+   "says": "Say what should be done. The rest is filled in as Billing usually has it, and you can change it. Nothing goes on the line until you put it there.",
+   "projects": [
+    {
+     "key": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "unread": null
+    },
+    {
+     "key": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/work/billing/.git",
+   "unread": null,
+   "then": "It starts by itself when its turn comes. Until then you can move it or take it off.",
+   "next": "Next",
+   "ahead": "2 tasks are ahead of it now.",
+   "after": [
+    {
+     "key": "/work/billing/.git|stop:Q2",
+     "title": "Send the reminders"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q3",
+     "title": "Print the letters"
+    }
+   ],
+   "route": {
+    "says": "Billing’s tasks take the route “A new feature”. One with fewer checkpoints needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: A new feature",
+      "more": null,
+      "short": "a new feature",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "spec-first",
+      "says": "A design first",
+      "more": null,
+      "short": "a design first",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "bugfix",
+      "says": "A fix",
+      "more": null,
+      "short": "a fix",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs-project",
+      "says": "A project of documents only",
+      "more": null,
+      "short": "a project of documents only",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs",
+      "says": "A change to the documents",
+      "more": null,
+      "short": "a change to the documents",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "chore",
+      "says": "A small chore",
+      "more": null,
+      "short": "a small chore",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "none",
+      "says": "No steps at all",
+      "more": null,
+      "short": "a task of the route “No steps at all”",
+      "locked": true,
+      "warning": "Nothing checks the work before it lands."
+     }
+    ]
+   },
+   "model": {
+    "says": "Billing’s tasks run on Opus. A bigger one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: Opus",
+      "more": null,
+      "short": "Opus",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "sonnet",
+      "says": "Sonnet",
+      "more": "Smaller and faster.",
+      "short": "Sonnet",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "fable",
+      "says": "Fable",
+      "more": "Bigger. It spends more of the week’s budget.",
+      "short": "Fable",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "effort": {
+    "says": "Billing’s tasks run at high effort. A higher one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: High",
+      "more": null,
+      "short": "high effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "low",
+      "says": "Low",
+      "more": null,
+      "short": "low effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "medium",
+      "says": "Medium",
+      "more": null,
+      "short": "medium effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "xhigh",
+      "says": "Extra high",
+      "more": null,
+      "short": "extra high effort",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "max",
+      "says": "Highest",
+      "more": null,
+      "short": "highest effort",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "most": 2000
+  },
+  "another": {
+   "says": "Say what should be done. The rest is filled in as Website usually has it, and you can change it. Nothing goes on the line until you put it there.",
+   "projects": [
+    {
+     "key": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "unread": null
+    },
+    {
+     "key": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/work/website/.git",
+   "unread": null,
+   "then": "It starts by itself when its turn comes. Until then you can move it or take it off.",
+   "next": "Next",
+   "ahead": "No task is ahead of it.",
+   "after": [],
+   "route": {
+    "says": "Website’s tasks take the route “A small chore”. One with fewer checkpoints needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: A small chore",
+      "more": null,
+      "short": "a small chore",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "tdd",
+      "says": "A new feature",
+      "more": null,
+      "short": "a new feature",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "spec-first",
+      "says": "A design first",
+      "more": null,
+      "short": "a design first",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "bugfix",
+      "says": "A fix",
+      "more": null,
+      "short": "a fix",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "docs-project",
+      "says": "A project of documents only",
+      "more": null,
+      "short": "a project of documents only",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs",
+      "says": "A change to the documents",
+      "more": null,
+      "short": "a change to the documents",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "none",
+      "says": "No steps at all",
+      "more": null,
+      "short": "a task of the route “No steps at all”",
+      "locked": true,
+      "warning": "Nothing checks the work before it lands."
+     }
+    ]
+   },
+   "model": {
+    "says": "Website’s tasks run on Sonnet. A bigger one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: Sonnet",
+      "more": null,
+      "short": "Sonnet",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "opus",
+      "says": "Opus",
+      "more": "Bigger. It spends more of the week’s budget.",
+      "short": "Opus",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "fable",
+      "says": "Fable",
+      "more": "Bigger. It spends more of the week’s budget.",
+      "short": "Fable",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "effort": {
+    "says": "Website’s tasks run at low effort. A higher one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: Low",
+      "more": null,
+      "short": "low effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "medium",
+      "says": "Medium",
+      "more": null,
+      "short": "medium effort",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "high",
+      "says": "High",
+      "more": null,
+      "short": "high effort",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "xhigh",
+      "says": "Extra high",
+      "more": null,
+      "short": "extra high effort",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "max",
+      "says": "Highest",
+      "more": null,
+      "short": "highest effort",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "most": 2000
+  },
+  "paused": {
+   "says": "Say what should be done. The rest is filled in as Billing usually has it, and you can change it. Nothing goes on the line until you put it there.",
+   "projects": [
+    {
+     "key": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "unread": null
+    },
+    {
+     "key": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/work/billing/.git",
+   "unread": null,
+   "then": "Nothing starts here until you resume it. Until it starts you can move it or take it off.",
+   "next": "Next, after the task under way",
+   "ahead": "3 tasks are ahead of it now.",
+   "after": [
+    {
+     "key": "/work/billing/.git|stop:Q1",
+     "title": "Import the invoices"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q2",
+     "title": "Send the reminders"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q3",
+     "title": "Print the letters"
+    }
+   ],
+   "route": {
+    "says": "Billing’s tasks take the route “A new feature”. One with fewer checkpoints needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: A new feature",
+      "more": null,
+      "short": "a new feature",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "spec-first",
+      "says": "A design first",
+      "more": null,
+      "short": "a design first",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "bugfix",
+      "says": "A fix",
+      "more": null,
+      "short": "a fix",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs-project",
+      "says": "A project of documents only",
+      "more": null,
+      "short": "a project of documents only",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs",
+      "says": "A change to the documents",
+      "more": null,
+      "short": "a change to the documents",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "chore",
+      "says": "A small chore",
+      "more": null,
+      "short": "a small chore",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "none",
+      "says": "No steps at all",
+      "more": null,
+      "short": "a task of the route “No steps at all”",
+      "locked": true,
+      "warning": "Nothing checks the work before it lands."
+     }
+    ]
+   },
+   "model": {
+    "says": "Billing’s tasks run on Opus. A bigger one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: Opus",
+      "more": null,
+      "short": "Opus",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "sonnet",
+      "says": "Sonnet",
+      "more": "Smaller and faster.",
+      "short": "Sonnet",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "fable",
+      "says": "Fable",
+      "more": "Bigger. It spends more of the week’s budget.",
+      "short": "Fable",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "effort": {
+    "says": "Billing’s tasks run at high effort. A higher one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: High",
+      "more": null,
+      "short": "high effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "low",
+      "says": "Low",
+      "more": null,
+      "short": "low effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "medium",
+      "says": "Medium",
+      "more": null,
+      "short": "medium effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "xhigh",
+      "says": "Extra high",
+      "more": null,
+      "short": "extra high effort",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "max",
+      "says": "Highest",
+      "more": null,
+      "short": "highest effort",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "most": 2000
+  },
+  "by_hand": {
+   "says": "Say what should be done. The rest is filled in as Billing usually has it, and you can change it. Nothing goes on the line until you put it there.",
+   "projects": [
+    {
+     "key": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "unread": null
+    },
+    {
+     "key": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/work/billing/.git",
+   "unread": null,
+   "then": "Nothing on this line starts by itself: start the task there when you want it. Until it starts you can move it or take it off.",
+   "next": "Next, after the task under way",
+   "ahead": "3 tasks are ahead of it now.",
+   "after": [
+    {
+     "key": "/work/billing/.git|stop:Q1",
+     "title": "Import the invoices"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q2",
+     "title": "Send the reminders"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q3",
+     "title": "Print the letters"
+    }
+   ],
+   "route": {
+    "says": "Billing’s tasks take the route “A new feature”. One with fewer checkpoints needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: A new feature",
+      "more": null,
+      "short": "a new feature",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "spec-first",
+      "says": "A design first",
+      "more": null,
+      "short": "a design first",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "bugfix",
+      "says": "A fix",
+      "more": null,
+      "short": "a fix",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs-project",
+      "says": "A project of documents only",
+      "more": null,
+      "short": "a project of documents only",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs",
+      "says": "A change to the documents",
+      "more": null,
+      "short": "a change to the documents",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "chore",
+      "says": "A small chore",
+      "more": null,
+      "short": "a small chore",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "none",
+      "says": "No steps at all",
+      "more": null,
+      "short": "a task of the route “No steps at all”",
+      "locked": true,
+      "warning": "Nothing checks the work before it lands."
+     }
+    ]
+   },
+   "model": {
+    "says": "Billing’s tasks run on Opus. A bigger one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: Opus",
+      "more": null,
+      "short": "Opus",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "sonnet",
+      "says": "Sonnet",
+      "more": "Smaller and faster.",
+      "short": "Sonnet",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "fable",
+      "says": "Fable",
+      "more": "Bigger. It spends more of the week’s budget.",
+      "short": "Fable",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "effort": {
+    "says": "Billing’s tasks run at high effort. A higher one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: High",
+      "more": null,
+      "short": "high effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "low",
+      "says": "Low",
+      "more": null,
+      "short": "low effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "medium",
+      "says": "Medium",
+      "more": null,
+      "short": "medium effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "xhigh",
+      "says": "Extra high",
+      "more": null,
+      "short": "extra high effort",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "max",
+      "says": "Highest",
+      "more": null,
+      "short": "highest effort",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "most": 2000
+  },
+  "by_hand_and_paused": {
+   "says": "Say what should be done. The rest is filled in as Billing usually has it, and you can change it. Nothing goes on the line until you put it there.",
+   "projects": [
+    {
+     "key": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "unread": null
+    },
+    {
+     "key": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/work/billing/.git",
+   "unread": null,
+   "then": "Nothing on this line starts by itself, and it is paused. Resume it, then start the task there when you want it. Until it starts you can move it or take it off.",
+   "next": "Next, after the task under way",
+   "ahead": "3 tasks are ahead of it now.",
+   "after": [
+    {
+     "key": "/work/billing/.git|stop:Q1",
+     "title": "Import the invoices"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q2",
+     "title": "Send the reminders"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q3",
+     "title": "Print the letters"
+    }
+   ],
+   "route": {
+    "says": "Billing’s tasks take the route “A new feature”. One with fewer checkpoints needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: A new feature",
+      "more": null,
+      "short": "a new feature",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "spec-first",
+      "says": "A design first",
+      "more": null,
+      "short": "a design first",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "bugfix",
+      "says": "A fix",
+      "more": null,
+      "short": "a fix",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs-project",
+      "says": "A project of documents only",
+      "more": null,
+      "short": "a project of documents only",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs",
+      "says": "A change to the documents",
+      "more": null,
+      "short": "a change to the documents",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "chore",
+      "says": "A small chore",
+      "more": null,
+      "short": "a small chore",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "none",
+      "says": "No steps at all",
+      "more": null,
+      "short": "a task of the route “No steps at all”",
+      "locked": true,
+      "warning": "Nothing checks the work before it lands."
+     }
+    ]
+   },
+   "model": {
+    "says": "Billing’s tasks run on Opus. A bigger one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: Opus",
+      "more": null,
+      "short": "Opus",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "sonnet",
+      "says": "Sonnet",
+      "more": "Smaller and faster.",
+      "short": "Sonnet",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "fable",
+      "says": "Fable",
+      "more": "Bigger. It spends more of the week’s budget.",
+      "short": "Fable",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "effort": {
+    "says": "Billing’s tasks run at high effort. A higher one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: High",
+      "more": null,
+      "short": "high effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "low",
+      "says": "Low",
+      "more": null,
+      "short": "low effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "medium",
+      "says": "Medium",
+      "more": null,
+      "short": "medium effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "xhigh",
+      "says": "Extra high",
+      "more": null,
+      "short": "extra high effort",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "max",
+      "says": "Highest",
+      "more": null,
+      "short": "highest effort",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "most": 2000
+  },
+  "budget_unread": {
+   "says": "Say what should be done. The rest is filled in as Billing usually has it, and you can change it. Nothing goes on the line until you put it there.",
+   "projects": [
+    {
+     "key": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "unread": null
+    },
+    {
+     "key": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/work/billing/.git",
+   "unread": null,
+   "then": "This week’s budget cannot be read, so nothing starts by itself until it can, or until you let it go ahead. Until it starts you can move it or take it off.",
+   "next": "Next, after the task under way",
+   "ahead": "3 tasks are ahead of it now.",
+   "after": [
+    {
+     "key": "/work/billing/.git|stop:Q1",
+     "title": "Import the invoices"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q2",
+     "title": "Send the reminders"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q3",
+     "title": "Print the letters"
+    }
+   ],
+   "route": {
+    "says": "Billing’s tasks take the route “A new feature”. One with fewer checkpoints needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: A new feature",
+      "more": null,
+      "short": "a new feature",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "spec-first",
+      "says": "A design first",
+      "more": null,
+      "short": "a design first",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "bugfix",
+      "says": "A fix",
+      "more": null,
+      "short": "a fix",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs-project",
+      "says": "A project of documents only",
+      "more": null,
+      "short": "a project of documents only",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs",
+      "says": "A change to the documents",
+      "more": null,
+      "short": "a change to the documents",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "chore",
+      "says": "A small chore",
+      "more": null,
+      "short": "a small chore",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "none",
+      "says": "No steps at all",
+      "more": null,
+      "short": "a task of the route “No steps at all”",
+      "locked": true,
+      "warning": "Nothing checks the work before it lands."
+     }
+    ]
+   },
+   "model": {
+    "says": "Billing’s tasks run on Opus. A bigger one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: Opus",
+      "more": null,
+      "short": "Opus",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "sonnet",
+      "says": "Sonnet",
+      "more": "Smaller and faster.",
+      "short": "Sonnet",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "fable",
+      "says": "Fable",
+      "more": "Bigger. It spends more of the week’s budget.",
+      "short": "Fable",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "effort": {
+    "says": "Billing’s tasks run at high effort. A higher one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: High",
+      "more": null,
+      "short": "high effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "low",
+      "says": "Low",
+      "more": null,
+      "short": "low effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "medium",
+      "says": "Medium",
+      "more": null,
+      "short": "medium effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "xhigh",
+      "says": "Extra high",
+      "more": null,
+      "short": "extra high effort",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "max",
+      "says": "Highest",
+      "more": null,
+      "short": "highest effort",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "most": 2000
+  },
+  "budget_used_up": {
+   "says": "Say what should be done. The rest is filled in as Billing usually has it, and you can change it. Nothing goes on the line until you put it there.",
+   "projects": [
+    {
+     "key": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "unread": null
+    },
+    {
+     "key": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/work/billing/.git",
+   "unread": null,
+   "then": "The budget you set for the week is used up. Nothing starts by itself until less of it is used, and once it cannot be read any more, Oracle asks you. Until it starts you can move it or take it off.",
+   "next": "Next, after the task under way",
+   "ahead": "3 tasks are ahead of it now.",
+   "after": [
+    {
+     "key": "/work/billing/.git|stop:Q1",
+     "title": "Import the invoices"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q2",
+     "title": "Send the reminders"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q3",
+     "title": "Print the letters"
+    }
+   ],
+   "route": {
+    "says": "Billing’s tasks take the route “A new feature”. One with fewer checkpoints needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: A new feature",
+      "more": null,
+      "short": "a new feature",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "spec-first",
+      "says": "A design first",
+      "more": null,
+      "short": "a design first",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "bugfix",
+      "says": "A fix",
+      "more": null,
+      "short": "a fix",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs-project",
+      "says": "A project of documents only",
+      "more": null,
+      "short": "a project of documents only",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs",
+      "says": "A change to the documents",
+      "more": null,
+      "short": "a change to the documents",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "chore",
+      "says": "A small chore",
+      "more": null,
+      "short": "a small chore",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "none",
+      "says": "No steps at all",
+      "more": null,
+      "short": "a task of the route “No steps at all”",
+      "locked": true,
+      "warning": "Nothing checks the work before it lands."
+     }
+    ]
+   },
+   "model": {
+    "says": "Billing’s tasks run on Opus. A bigger one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: Opus",
+      "more": null,
+      "short": "Opus",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "sonnet",
+      "says": "Sonnet",
+      "more": "Smaller and faster.",
+      "short": "Sonnet",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "fable",
+      "says": "Fable",
+      "more": "Bigger. It spends more of the week’s budget.",
+      "short": "Fable",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "effort": {
+    "says": "Billing’s tasks run at high effort. A higher one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: High",
+      "more": null,
+      "short": "high effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "low",
+      "says": "Low",
+      "more": null,
+      "short": "low effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "medium",
+      "says": "Medium",
+      "more": null,
+      "short": "medium effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "xhigh",
+      "says": "Extra high",
+      "more": null,
+      "short": "extra high effort",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "max",
+      "says": "Highest",
+      "more": null,
+      "short": "highest effort",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "most": 2000
+  },
+  "loosened": {
+   "says": "Say what should be done. The rest is filled in as Billing usually has it, and you can change it. Nothing goes on the line until you put it there.",
+   "projects": [
+    {
+     "key": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "unread": null
+    },
+    {
+     "key": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/work/billing/.git",
+   "unread": null,
+   "then": "One of your settings on this Mac was loosened, and nobody allowed it. Nothing starts by itself until you put it back, or sign it at the Mac. Until it starts you can move it or take it off.",
+   "next": "Next, after the task under way",
+   "ahead": "3 tasks are ahead of it now.",
+   "after": [
+    {
+     "key": "/work/billing/.git|stop:Q1",
+     "title": "Import the invoices"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q2",
+     "title": "Send the reminders"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q3",
+     "title": "Print the letters"
+    }
+   ],
+   "route": {
+    "says": "Billing’s tasks take the route “A new feature”. One with fewer checkpoints needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: A new feature",
+      "more": null,
+      "short": "a new feature",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "spec-first",
+      "says": "A design first",
+      "more": null,
+      "short": "a design first",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "bugfix",
+      "says": "A fix",
+      "more": null,
+      "short": "a fix",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs-project",
+      "says": "A project of documents only",
+      "more": null,
+      "short": "a project of documents only",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs",
+      "says": "A change to the documents",
+      "more": null,
+      "short": "a change to the documents",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "chore",
+      "says": "A small chore",
+      "more": null,
+      "short": "a small chore",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "none",
+      "says": "No steps at all",
+      "more": null,
+      "short": "a task of the route “No steps at all”",
+      "locked": true,
+      "warning": "Nothing checks the work before it lands."
+     }
+    ]
+   },
+   "model": {
+    "says": "Billing’s tasks run on Opus. A bigger one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: Opus",
+      "more": null,
+      "short": "Opus",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "sonnet",
+      "says": "Sonnet",
+      "more": "Smaller and faster.",
+      "short": "Sonnet",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "fable",
+      "says": "Fable",
+      "more": "Bigger. It spends more of the week’s budget.",
+      "short": "Fable",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "effort": {
+    "says": "Billing’s tasks run at high effort. A higher one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: High",
+      "more": null,
+      "short": "high effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "low",
+      "says": "Low",
+      "more": null,
+      "short": "low effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "medium",
+      "says": "Medium",
+      "more": null,
+      "short": "medium effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "xhigh",
+      "says": "Extra high",
+      "more": null,
+      "short": "extra high effort",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "max",
+      "says": "Highest",
+      "more": null,
+      "short": "highest effort",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "most": 2000
+  },
+  "starts_failed": {
+   "says": "Say what should be done. The rest is filled in as Billing usually has it, and you can change it. Nothing goes on the line until you put it there.",
+   "projects": [
+    {
+     "key": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "unread": null
+    },
+    {
+     "key": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/work/billing/.git",
+   "unread": null,
+   "then": "2 tasks did not start, so nothing more starts by itself until you start one. Until it starts you can move it or take it off.",
+   "next": "Next, after the task under way",
+   "ahead": "3 tasks are ahead of it now.",
+   "after": [
+    {
+     "key": "/work/billing/.git|stop:Q1",
+     "title": "Import the invoices"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q2",
+     "title": "Send the reminders"
+    },
+    {
+     "key": "/work/billing/.git|stop:Q3",
+     "title": "Print the letters"
+    }
+   ],
+   "route": {
+    "says": "Billing’s tasks take the route “A new feature”. One with fewer checkpoints needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: A new feature",
+      "more": null,
+      "short": "a new feature",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "spec-first",
+      "says": "A design first",
+      "more": null,
+      "short": "a design first",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "bugfix",
+      "says": "A fix",
+      "more": null,
+      "short": "a fix",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs-project",
+      "says": "A project of documents only",
+      "more": null,
+      "short": "a project of documents only",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs",
+      "says": "A change to the documents",
+      "more": null,
+      "short": "a change to the documents",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "chore",
+      "says": "A small chore",
+      "more": null,
+      "short": "a small chore",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "none",
+      "says": "No steps at all",
+      "more": null,
+      "short": "a task of the route “No steps at all”",
+      "locked": true,
+      "warning": "Nothing checks the work before it lands."
+     }
+    ]
+   },
+   "model": {
+    "says": "Billing’s tasks run on Opus. A bigger one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: Opus",
+      "more": null,
+      "short": "Opus",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "sonnet",
+      "says": "Sonnet",
+      "more": "Smaller and faster.",
+      "short": "Sonnet",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "fable",
+      "says": "Fable",
+      "more": "Bigger. It spends more of the week’s budget.",
+      "short": "Fable",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "effort": {
+    "says": "Billing’s tasks run at high effort. A higher one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: High",
+      "more": null,
+      "short": "high effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "low",
+      "says": "Low",
+      "more": null,
+      "short": "low effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "medium",
+      "says": "Medium",
+      "more": null,
+      "short": "medium effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "xhigh",
+      "says": "Extra high",
+      "more": null,
+      "short": "extra high effort",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "max",
+      "says": "Highest",
+      "more": null,
+      "short": "highest effort",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "most": 2000
+  },
+  "a_circle": {
+   "says": "Say what should be done. The rest is filled in as Billing usually has it, and you can change it. Nothing goes on the line until you put it there.",
+   "projects": [
+    {
+     "key": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "unread": null
+    },
+    {
+     "key": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/work/billing/.git",
+   "unread": null,
+   "then": "Tasks here wait for each other in a circle, and nothing below them starts until one stops waiting. Until it starts you can move it or take it off.",
+   "next": "Next, after the task under way",
+   "ahead": "3 tasks are ahead of it now.",
+   "after": [
+    {
+     "key": "/work/billing/.git|stop:Q1",
+     "title": "Import the invoices"
+    }
+   ],
+   "route": {
+    "says": "Billing’s tasks take the route “A new feature”. One with fewer checkpoints needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: A new feature",
+      "more": null,
+      "short": "a new feature",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "spec-first",
+      "says": "A design first",
+      "more": null,
+      "short": "a design first",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "bugfix",
+      "says": "A fix",
+      "more": null,
+      "short": "a fix",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs-project",
+      "says": "A project of documents only",
+      "more": null,
+      "short": "a project of documents only",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs",
+      "says": "A change to the documents",
+      "more": null,
+      "short": "a change to the documents",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "chore",
+      "says": "A small chore",
+      "more": null,
+      "short": "a small chore",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "none",
+      "says": "No steps at all",
+      "more": null,
+      "short": "a task of the route “No steps at all”",
+      "locked": true,
+      "warning": "Nothing checks the work before it lands."
+     }
+    ]
+   },
+   "model": {
+    "says": "Billing’s tasks run on Opus. A bigger one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: Opus",
+      "more": null,
+      "short": "Opus",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "sonnet",
+      "says": "Sonnet",
+      "more": "Smaller and faster.",
+      "short": "Sonnet",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "fable",
+      "says": "Fable",
+      "more": "Bigger. It spends more of the week’s budget.",
+      "short": "Fable",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "effort": {
+    "says": "Billing’s tasks run at high effort. A higher one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: High",
+      "more": null,
+      "short": "high effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "low",
+      "says": "Low",
+      "more": null,
+      "short": "low effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "medium",
+      "says": "Medium",
+      "more": null,
+      "short": "medium effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "xhigh",
+      "says": "Extra high",
+      "more": null,
+      "short": "extra high effort",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "max",
+      "says": "Highest",
+      "more": null,
+      "short": "highest effort",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "most": 2000
+  },
+  "line_unread": {
+   "says": "The line of Billing cannot be read now, so nothing can be put on it. Pick another project, or look at it on the Mac.",
+   "projects": [
+    {
+     "key": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "unread": "Its line cannot be read now."
+    },
+    {
+     "key": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/work/billing/.git",
+   "unread": "Its line cannot be read now.",
+   "then": null,
+   "next": "Next",
+   "ahead": "",
+   "after": [],
+   "route": {
+    "says": "",
+    "picks": []
+   },
+   "model": {
+    "says": "",
+    "picks": []
+   },
+   "effort": {
+    "says": "",
+    "picks": []
+   },
+   "most": 2000
+  },
+  "works_unread": {
+   "says": "What a task in Billing works with cannot be read now, so nothing can be put on its line. Pick another project, or look at it on the Mac.",
+   "projects": [
+    {
+     "key": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "unread": "What its tasks work with cannot be read now."
+    },
+    {
+     "key": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/work/billing/.git",
+   "unread": "What its tasks work with cannot be read now.",
+   "then": null,
+   "next": "Next",
+   "ahead": "",
+   "after": [],
+   "route": {
+    "says": "",
+    "picks": []
+   },
+   "model": {
+    "says": "",
+    "picks": []
+   },
+   "effort": {
+    "says": "",
+    "picks": []
+   },
+   "most": 2000
+  },
+  "none_can_be_read": {
+   "says": "The line of Billing cannot be read now, so nothing can be put on it. Look at it on the Mac.",
+   "projects": [
+    {
+     "key": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "unread": "Its line cannot be read now."
+    },
+    {
+     "key": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "unread": "Its line cannot be read now."
+    }
+   ],
+   "project": "/work/billing/.git",
+   "unread": "Its line cannot be read now.",
+   "then": null,
+   "next": "Next",
+   "ahead": "",
+   "after": [],
+   "route": {
+    "says": "",
+    "picks": []
+   },
+   "model": {
+    "says": "",
+    "picks": []
+   },
+   "effort": {
+    "says": "",
+    "picks": []
+   },
+   "most": 2000
+  },
+  "first_that_can_be_read": {
+   "says": "Say what should be done. The rest is filled in as Website usually has it, and you can change it. Nothing goes on the line until you put it there.",
+   "projects": [
+    {
+     "key": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "unread": "Its line cannot be read now."
+    },
+    {
+     "key": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "unread": null
+    }
+   ],
+   "project": "/work/website/.git",
+   "unread": null,
+   "then": "It starts by itself when its turn comes. Until then you can move it or take it off.",
+   "next": "Next",
+   "ahead": "No task is ahead of it.",
+   "after": [],
+   "route": {
+    "says": "Website’s tasks take the route “A new feature”. One with fewer checkpoints needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: A new feature",
+      "more": null,
+      "short": "a new feature",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "spec-first",
+      "says": "A design first",
+      "more": null,
+      "short": "a design first",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "bugfix",
+      "says": "A fix",
+      "more": null,
+      "short": "a fix",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs-project",
+      "says": "A project of documents only",
+      "more": null,
+      "short": "a project of documents only",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "docs",
+      "says": "A change to the documents",
+      "more": null,
+      "short": "a change to the documents",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "chore",
+      "says": "A small chore",
+      "more": null,
+      "short": "a small chore",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "none",
+      "says": "No steps at all",
+      "more": null,
+      "short": "a task of the route “No steps at all”",
+      "locked": true,
+      "warning": "Nothing checks the work before it lands."
+     }
+    ]
+   },
+   "model": {
+    "says": "Website’s tasks run on Opus. A bigger one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: Opus",
+      "more": null,
+      "short": "Opus",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "sonnet",
+      "says": "Sonnet",
+      "more": "Smaller and faster.",
+      "short": "Sonnet",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "fable",
+      "says": "Fable",
+      "more": "Bigger. It spends more of the week’s budget.",
+      "short": "Fable",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "effort": {
+    "says": "Website’s tasks run at high effort. A higher one spends more of the week’s budget, so it needs your passkey.",
+    "picks": [
+     {
+      "value": null,
+      "says": "As the project has it: High",
+      "more": null,
+      "short": "high effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "low",
+      "says": "Low",
+      "more": null,
+      "short": "low effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "medium",
+      "says": "Medium",
+      "more": null,
+      "short": "medium effort",
+      "locked": false,
+      "warning": null
+     },
+     {
+      "value": "xhigh",
+      "says": "Extra high",
+      "more": null,
+      "short": "extra high effort",
+      "locked": true,
+      "warning": null
+     },
+     {
+      "value": "max",
+      "says": "Highest",
+      "more": null,
+      "short": "highest effort",
+      "locked": true,
+      "warning": null
+     }
+    ]
+   },
+   "most": 2000
+  },
+  "no_project": {
+   "says": "No project is registered on this Mac, so there is no line to put a task on.",
+   "projects": [],
+   "project": null,
+   "unread": null,
+   "then": null,
+   "next": "Next",
+   "ahead": "",
+   "after": [],
+   "route": {
+    "says": "",
+    "picks": []
+   },
+   "model": {
+    "says": "",
+    "picks": []
+   },
+   "effort": {
+    "says": "",
+    "picks": []
+   },
+   "most": 2000
+  }
+ },
+ "plans": {
+  "free": {
+   "turn": "turn-1",
+   "refused": null,
+   "where": "In Billing",
+   "was": "A new feature, Opus, high effort",
+   "becomes": "A new feature, Opus, high effort",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": "Send the invoice again",
+   "marks": []
+  },
+  "next": {
+   "turn": "turn-2",
+   "refused": null,
+   "where": "In Billing",
+   "was": "A new feature, Opus, high effort",
+   "becomes": "A new feature, Opus, high effort",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": "Send the invoice again",
+   "marks": []
+  },
+  "after": {
+   "turn": "turn-3",
+   "refused": null,
+   "where": "In Billing",
+   "was": "A new feature, Opus, high effort",
+   "becomes": "A new feature, Opus, high effort",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": "Send the invoice again",
+   "marks": []
+  },
+  "smaller": {
+   "turn": "turn-4",
+   "refused": null,
+   "where": "In Billing",
+   "was": "A new feature, Opus, high effort",
+   "becomes": "A new feature, Sonnet, low effort",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": "Send the invoice again",
+   "marks": []
+  },
+  "bigger_model": {
+   "turn": "turn-5",
+   "refused": null,
+   "where": "In Billing",
+   "was": "A new feature, Opus, high effort",
+   "becomes": "A new feature, Fable, high effort",
+   "locked": true,
+   "says": "It is bigger than the project’s own, so it needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant queue add --brief-file <file with your words> --model fable --project Billing --by <your name>"
+   },
+   "title": "Send the invoice again",
+   "marks": []
+  },
+  "higher_effort": {
+   "turn": "turn-6",
+   "refused": null,
+   "where": "In Billing",
+   "was": "A new feature, Opus, high effort",
+   "becomes": "A new feature, Opus, highest effort",
+   "locked": true,
+   "says": "It is bigger than the project’s own, so it needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant queue add --brief-file <file with your words> --effort max --project Billing"
+   },
+   "title": "Send the invoice again",
+   "marks": []
+  },
+  "fewer": {
+   "turn": "turn-7",
+   "refused": null,
+   "where": "In Billing",
+   "was": "A new feature, Opus, high effort",
+   "becomes": "A small chore, Opus, high effort",
+   "locked": true,
+   "says": "This route has fewer checkpoints than the project’s own, so it needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant queue add --brief-file <file with your words> --methodology chore --project Billing --by <your name>"
+   },
+   "title": "Send the invoice again",
+   "marks": []
+  },
+  "fewer_and_dangerous": {
+   "turn": "turn-8",
+   "refused": null,
+   "where": "In Billing",
+   "was": "A new feature, Opus, high effort",
+   "becomes": "No steps at all, Opus, high effort",
+   "locked": true,
+   "says": "This route has fewer checkpoints than the project’s own, so it needs your passkey.",
+   "warning": "Nothing checks the work before it lands.",
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant queue add --brief-file <file with your words> --methodology none --project Billing --by <your name>"
+   },
+   "title": "Send the invoice again",
+   "marks": []
+  },
+  "fewer_and_bigger": {
+   "turn": "turn-9",
+   "refused": null,
+   "where": "In Billing",
+   "was": "A new feature, Opus, high effort",
+   "becomes": "No steps at all, Fable, highest effort",
+   "locked": true,
+   "says": "The route has fewer checkpoints and the model or the effort is bigger than the project’s own, so it needs your passkey.",
+   "warning": "Nothing checks the work before it lands.",
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant queue add --brief-file <file with your words> --methodology none --model fable --effort max --project Billing --by <your name>"
+   },
+   "title": "Send the invoice again",
+   "marks": []
+  },
+  "always": {
+   "turn": "turn-10",
+   "refused": null,
+   "where": "In Billing",
+   "was": "A new feature, Opus, high effort",
+   "becomes": "A new feature, Sonnet, high effort",
+   "locked": true,
+   "says": "This model always needs your passkey.",
+   "warning": null,
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant queue add --brief-file <file with your words> --model sonnet --project Billing --by <your name>"
+   },
+   "title": "Send the invoice again",
+   "marks": []
+  },
+  "no_passkey": {
+   "turn": "turn-9",
+   "refused": null,
+   "where": "In Billing",
+   "was": "A new feature, Opus, high effort",
+   "becomes": "No steps at all, Fable, highest effort",
+   "locked": true,
+   "says": "The route has fewer checkpoints and the model or the effort is bigger than the project’s own, so it needs your passkey.",
+   "warning": "Nothing checks the work before it lands.",
+   "steps": [],
+   "signing": {
+    "can": false,
+    "why_not": "No passkey is registered for this page yet. Make one under “Who can sign”.",
+    "line": "invariant queue add --brief-file <file with your words> --methodology none --model fable --effort max --project Billing --by <your name>"
+   },
+   "title": "Send the invoice again",
+   "marks": []
+  },
+  "not_secure": {
+   "turn": "turn-8",
+   "refused": null,
+   "where": "In Billing",
+   "was": "A new feature, Opus, high effort",
+   "becomes": "No steps at all, Opus, high effort",
+   "locked": true,
+   "says": "This route has fewer checkpoints than the project’s own, so it needs your passkey.",
+   "warning": "Nothing checks the work before it lands.",
+   "steps": [],
+   "signing": {
+    "can": false,
+    "why_not": "This page has no secure connection, so it cannot ask for your passkey.",
+    "line": "invariant queue add --brief-file <file with your words> --methodology none --project Billing --by <your name>"
+   },
+   "title": "Send the invoice again",
+   "marks": []
+  },
+  "another_project": {
+   "turn": "turn-11",
+   "refused": null,
+   "where": "In Website",
+   "was": "A new feature, Opus, high effort",
+   "becomes": "A new feature, Opus, high effort",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": "Send the invoice again",
+   "marks": []
+  },
+  "private": {
+   "turn": null,
+   "refused": "There is something private in these words, such as an address or a key, so they cannot go on the line: it is kept with the project. Take out what is marked.",
+   "where": "In Billing",
+   "was": "A new feature, Opus, high effort",
+   "becomes": null,
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": null,
+   "marks": [
+    "somebody@example.com"
+   ]
+  },
+  "no_text": {
+   "turn": null,
+   "refused": "There is a character in these words that cannot be sent. Type them again without it.",
+   "where": "In Billing",
+   "was": "A new feature, Opus, high effort",
+   "becomes": null,
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": null,
+   "marks": []
+  },
+  "nothing_typed": {
+   "turn": null,
+   "refused": "Say first what should be done.",
+   "where": "In Billing",
+   "was": "A new feature, Opus, high effort",
+   "becomes": null,
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": null,
+   "marks": []
+  },
+  "too_long": {
+   "turn": null,
+   "refused": "These words are too long: 2000 letters is the most. Shorten them.",
+   "where": "In Billing",
+   "was": "A new feature, Opus, high effort",
+   "becomes": null,
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": null,
+   "marks": []
+  },
+  "there": {
+   "turn": null,
+   "refused": "This task is on the line already, word for word. Change its words to add another.",
+   "where": "In Billing",
+   "was": "A new feature, Opus, high effort",
+   "becomes": null,
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": null,
+   "marks": []
+  },
+  "same_name": {
+   "turn": "turn-12",
+   "refused": null,
+   "where": "In Billing",
+   "was": "A new feature, Opus, high effort",
+   "becomes": "A new feature, Opus, high effort",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": "Send the invoice again 2",
+   "marks": []
+  },
+  "no_name": {
+   "turn": "turn-13",
+   "refused": null,
+   "where": "In Billing",
+   "was": "A new feature, Opus, high effort",
+   "becomes": "A new feature, Opus, high effort",
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": "A task of your own",
+   "marks": []
+  },
+  "after_gone": {
+   "turn": null,
+   "refused": "The task it was to stand behind is not to come any more. Pick another place.",
+   "where": "In Billing",
+   "was": "A new feature, Opus, high effort",
+   "becomes": null,
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": null,
+   "marks": []
+  },
+  "choice_gone": {
+   "turn": null,
+   "refused": "What was picked cannot be picked any more. Look at the choices again.",
+   "where": "In Billing",
+   "was": "A new feature, Opus, high effort",
+   "becomes": null,
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null,
+   "title": null,
+   "marks": []
+  }
+ },
+ "added": {
+  "writing": {
+   "change": {
+    "turn": "turn-1",
+    "state": "working",
+    "ask": null,
+    "says": "Writing it down.",
+    "holds": null,
+    "steps": []
+   },
+   "stop": null,
+   "off": null
+  },
+  "preparing": {
+   "change": {
+    "turn": "turn-9",
+    "state": "working",
+    "ask": null,
+    "says": "Getting it ready to sign.",
+    "holds": null,
+    "steps": []
+   },
+   "stop": null,
+   "off": null
+  },
+  "asks": {
+   "change": {
+    "turn": "turn-9",
+    "state": "asks",
+    "ask": {
+     "request": "0123456789ab",
+     "challenge": "bWFkZS11cC1jaGFsbGVuZ2U",
+     "keys": [
+      "bWFkZS11cA"
+     ],
+     "rp_id": "mac.example.ts.net"
+    },
+    "says": "It waits for your passkey.",
+    "holds": null,
+    "steps": []
+   },
+   "stop": null,
+   "off": null
+  },
+  "signed": {
+   "change": {
+    "turn": "turn-9",
+    "state": "done",
+    "ask": null,
+    "says": "“Send the invoice again” stands at the end, after 3 others.",
+    "holds": "It starts by itself when its turn comes.",
+    "steps": []
+   },
+   "stop": "/work/billing/.git|stop:Q4",
+   "off": {
+    "id": "remove",
+    "words": "Take it off again",
+    "confirm": "/work/billing/.git|chain:remove:Q4",
+    "opens": null,
+    "note": null
+   }
+  },
+  "at_the_end": {
+   "change": {
+    "turn": "turn-1",
+    "state": "done",
+    "ask": null,
+    "says": "“Send the invoice again” stands at the end, after 3 others.",
+    "holds": "It starts by itself when its turn comes.",
+    "steps": []
+   },
+   "stop": "/work/billing/.git|stop:Q4",
+   "off": {
+    "id": "remove",
+    "words": "Take it off again",
+    "confirm": "/work/billing/.git|chain:remove:Q4",
+    "opens": null,
+    "note": null
+   }
+  },
+  "alone": {
+   "change": {
+    "turn": "turn-1",
+    "state": "done",
+    "ask": null,
+    "says": "“Send the invoice again” is the only task on the line.",
+    "holds": "It starts by itself when its turn comes.",
+    "steps": []
+   },
+   "stop": "/work/billing/.git|stop:Q1",
+   "off": {
+    "id": "remove",
+    "words": "Take it off again",
+    "confirm": "/work/billing/.git|chain:remove:Q1",
+    "opens": null,
+    "note": null
+   }
+  },
+  "next": {
+   "change": {
+    "turn": "turn-2",
+    "state": "done",
+    "ask": null,
+    "says": "“Send the invoice again” comes next, after the task under way.",
+    "holds": "It starts by itself when its turn comes.",
+    "steps": []
+   },
+   "stop": "/work/billing/.git|stop:Q4",
+   "off": {
+    "id": "remove",
+    "words": "Take it off again",
+    "confirm": "/work/billing/.git|chain:remove:Q4",
+    "opens": null,
+    "note": null
+   }
+  },
+  "next_none_under_way": {
+   "change": {
+    "turn": "turn-2",
+    "state": "done",
+    "ask": null,
+    "says": "“Send the invoice again” comes next.",
+    "holds": "It starts by itself when its turn comes.",
+    "steps": []
+   },
+   "stop": "/work/billing/.git|stop:Q4",
+   "off": {
+    "id": "remove",
+    "words": "Take it off again",
+    "confirm": "/work/billing/.git|chain:remove:Q4",
+    "opens": null,
+    "note": null
+   }
+  },
+  "after": {
+   "change": {
+    "turn": "turn-3",
+    "state": "done",
+    "ask": null,
+    "says": "“Send the invoice again” stands behind “Send the reminders” and waits until that has landed.",
+    "holds": "It starts by itself when its turn comes.",
+    "steps": []
+   },
+   "stop": "/work/billing/.git|stop:Q4",
+   "off": {
+    "id": "remove",
+    "words": "Take it off again",
+    "confirm": "/work/billing/.git|chain:remove:Q4",
+    "opens": null,
+    "note": null
+   }
+  },
+  "paused": {
+   "change": {
+    "turn": "turn-1",
+    "state": "done",
+    "ask": null,
+    "says": "“Send the invoice again” stands at the end, after 3 others.",
+    "holds": "Nothing starts here until you resume it.",
+    "steps": []
+   },
+   "stop": "/work/billing/.git|stop:Q4",
+   "off": {
+    "id": "remove",
+    "words": "Take it off again",
+    "confirm": "/work/billing/.git|chain:remove:Q4",
+    "opens": null,
+    "note": null
+   }
+  },
+  "by_hand": {
+   "change": {
+    "turn": "turn-1",
+    "state": "done",
+    "ask": null,
+    "says": "“Send the invoice again” stands at the end, after 3 others.",
+    "holds": "Nothing on this line starts by itself: start the task there when you want it.",
+    "steps": []
+   },
+   "stop": "/work/billing/.git|stop:Q4",
+   "off": {
+    "id": "remove",
+    "words": "Take it off again",
+    "confirm": "/work/billing/.git|chain:remove:Q4",
+    "opens": null,
+    "note": null
+   }
+  },
+  "under_way": {
+   "change": {
+    "turn": "turn-1",
+    "state": "done",
+    "ask": null,
+    "says": "“Send the invoice again” is under way.",
+    "holds": null,
+    "steps": []
+   },
+   "stop": "/work/billing/.git|stop:Q4",
+   "off": null
+  },
+  "went_back": {
+   "change": {
+    "turn": "turn-9",
+    "state": "not_done",
+    "ask": null,
+    "says": "You went back. Nothing was changed.",
+    "holds": null,
+    "steps": []
+   },
+   "stop": null,
+   "off": null
+  },
+  "too_late": {
+   "change": {
+    "turn": "turn-9",
+    "state": "not_done",
+    "ask": null,
+    "says": "Nobody signed in time. Nothing was changed.",
+    "holds": null,
+    "steps": []
+   },
+   "stop": null,
+   "off": null
+  },
+  "not_written": {
+   "change": {
+    "turn": "turn-1",
+    "state": "not_done",
+    "ask": null,
+    "says": "The task was not put on the line. Try again, or look at it on the Mac.",
+    "holds": null,
+    "steps": []
+   },
+   "stop": null,
+   "off": null
+  }
+ },
+ "refused": {
+  "project_gone": {
+   "status": 404,
+   "sentence": "This project is not here any more."
+  },
+  "plan_project_gone": {
+   "status": 404,
+   "sentence": "This project is not here any more."
+  },
+  "plan_works_unread": {
+   "status": 409,
+   "sentence": "What a task in Billing works with cannot be read now. Look at it on the Mac."
+  },
+  "plan_line_unread": {
+   "status": 409,
+   "sentence": "The line of Billing cannot be read now, so nothing can be put on it. Look at it on the Mac."
+  },
+  "busy": {
+   "status": 409,
+   "sentence": "Another change is still being made. Wait until it is done."
+  },
+  "moved": {
+   "status": 409,
+   "sentence": "Something changed since this was shown. Nothing was written. Look again first."
+  },
+  "never_begun": {
+   "status": 404,
+   "sentence": "This change is not known any more. Nothing was written. Try again."
+  },
+  "not_known": {
+   "status": 404,
+   "sentence": "It is not known here any more how this went. Look on the line whether the task is there."
+  },
+  "misfit": {
+   "status": 409,
+   "sentence": "This passkey did not fit. Nothing was signed. Try again."
+  }
+ }
+}

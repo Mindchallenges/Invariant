@@ -14,11 +14,14 @@ The app and the engine share one thing, the declared interface under ``/api/v1``
    ``Literal``) and what a ``Route`` is, and writes both as a JSON Schema; ``check`` holds a
    value to a schema and refuses one with a keyword it does not know. Each other module is
    one feature's types and routes, its ``FEATURE``: ``meta`` and ``actions`` are the host's,
-   ``lines``, ``questions``, ``documents``, ``settings``, ``signing`` and
-   ``sessions`` a plug-in's each.
+   ``lines``, ``questions``, ``documents``, ``settings``, ``signing``,
+   ``sessions`` and ``reviews`` a plug-in's each. A plug-in with more than one subject has a module for each, with types and
+   routes and no ``FEATURE``, which one of them joins: ``taskmodel``, ``alerts``, ``rulebook`` and ``devices`` are in ``settings``, ``tasks``, ``leftovers`` and ``opening`` in ``sessions``, ``budget`` and ``adding`` in ``lines``, since the app has one
+   file of types for each plug-in.
    ``shared`` holds what several say (``Opens``, ``Detail``, ``Action``, ``Card``, ``Count``, a
-   change, the ways through) and has no route; its file holds the types that the host's own
-   parts draw (``Feature.speaks``). ``FEATURES`` is the one list.
+   change, a model or an effort to pick, a project's button, the ways through) and has no route; its file holds the types that the host's own
+   parts draw (``Feature.speaks``). A project's button is the settings' and the house rules' alike, two modules
+   of one feature of which the first joins the second, so neither could take it from the other without a circle. ``FEATURES`` is the one list.
 
    ``python -m invariant.oracle.contract`` writes ``oracle-app/contract/<feature>.schema.json``,
    from which the app's types are generated; with ``--check`` it says what is stale.

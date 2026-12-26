@@ -1,0 +1,25 @@
+.way {
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: inline-block;
+  font: inherit;
+  font-size: var(--type-second-line-most);
+  font-weight: var(--weight-700);
+  line-height: 1.3;
+  min-height: var(--target-min);
+  padding: 0;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 25%;
+}
+
+.way:disabled {
+  cursor: default;
+  opacity: 50%;
+}
+
+a.way {
+  align-content: center;
+}

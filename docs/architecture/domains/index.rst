@@ -16,3 +16,4 @@ What does it keep track of, in which states, by which rules?
    sweep
    steps
    question
+   note

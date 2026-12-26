@@ -293,6 +293,10 @@ ADR-045: I21 to I24
    :part_of: DEC_ADR_045
    :affects: COMP_DOMAINS_WORKITEM, COMP_CMD_ITEMS, COMP_DOMAINS_RECORDCOMMIT, COMP_ORACLE_TALK, COMP_ORACLE_WEB
 
+   *Finished as* :need:`DEC_ADR_045_I24B` (2026-12-26), after :ref:`ruling 45 <adr-045-ruling-45>`: an agent sorts the
+   notes, and each gets its place on the line, as :ref:`ruling 46 <adr-045-ruling-46>` orders it.
+   Where this says otherwise, that one holds: of "Filing" and "Trying again" nothing is built.
+
    Designed before the code, within :need:`DEC_ADR_045_D12`, as boards 11 and 12 draw it. Each
    point is a *design reading*.
 

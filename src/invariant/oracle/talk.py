@@ -111,6 +111,7 @@ from typing import Any, Protocol
 from ..core.errors import StateError
 from ..core.store import InertStore
 from .attention import AttentionStore
+from .scan import conversation_row
 
 #: The roles a conversation's entry has: the person, Claude, and one of
 #: Claude's tool calls, whose text is its one-line summary.
@@ -1271,9 +1272,7 @@ class Talker:
         except Exception:  # noqa: BLE001 - a machine that cannot be read is not typed into
             self._refuse(send, WHY_FAILED)
             return False
-        from .webactions import find_row
-
-        now = fingerprint(find_row(document, send.row))
+        now = fingerprint(conversation_row(document, send.row))
         if now is None:
             self._refuse(send, WHY_GONE)
             return False
@@ -1370,9 +1369,7 @@ class Talker:
         except Exception:  # noqa: BLE001 - a machine that cannot be read is not typed into
             self._refuse(send, WHY_FAILED)
             return False
-        from .webactions import find_row
-
-        now = fingerprint(find_row(document, send.row))
+        now = fingerprint(conversation_row(document, send.row))
         if now is None:
             self._refuse(send, WHY_GONE)
             return False
@@ -1452,9 +1449,7 @@ class Talker:
         except Exception:  # noqa: BLE001 - a machine that cannot be read is not typed into
             self._refuse(send, WHY_FAILED)
             return False
-        from .webactions import find_row
-
-        now = fingerprint(find_row(document, send.row))
+        now = fingerprint(conversation_row(document, send.row))
         if now is None:
             self._refuse(send, WHY_GONE)
             return False
@@ -1590,9 +1585,7 @@ class Talker:
         except Exception:  # noqa: BLE001 - a machine that cannot be read is not typed into
             self._refuse(send, WHY_FAILED)
             return False
-        from .webactions import find_row
-
-        now = fingerprint(find_row(document, send.row))
+        now = fingerprint(conversation_row(document, send.row))
         if now is None:
             self._refuse(send, WHY_GONE)
             return False

@@ -483,6 +483,7 @@ main.talking .new-pill { bottom: calc(96px + env(safe-area-inset-bottom)); }
 .buttons.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .buttons.grid .btn { flex: none; }
 .now-actions { flex-wrap: wrap; }
+.untrusted { display: flex; flex-direction: column; gap: 12px; max-width: 480px; }
 form { display: grid; gap: 12px; max-width: 360px; margin-top: 16px; }
 form input { font: inherit; padding: 10px; text-transform: uppercase; letter-spacing: .1em;
              min-height: 44px; }
@@ -3484,37 +3485,36 @@ def page(nonce: str, words: Mapping[str, str], interval: float = DEFAULT_INTERVA
     return _document(nonce, words["title"], body, script, head=_app_head(words))
 
 
+_NOT_TRUSTED = "This device is not trusted yet"
+
+
 def message(nonce: str, title: str, text: str) -> str:
     return _document(nonce, title, f"<h1>{escape(title)}</h1><p>{escape(text)}</p>")
 
 
-def not_paired(nonce: str) -> str:
-    """All an unpaired device ever sees: no rows, no project, no name.
+def not_trusted(nonce: str, code: str = "", *, warning: str | None = None,
+                said: str | None = None) -> str:
+    """All a device that is not trusted ever sees: no rows, no project, no name
+    (ADR-045 I19B). It has the field for the code itself, so a home-screen app, which may
+    not share the browser's cookie (ADR-009 D10), is trusted from inside itself.
 
-    It links the pairing form, so a home-screen app, which may not share the
-    browser's cookie (ADR-009 D10), can be paired from inside itself.
+    ``code`` is the one a link brought. Opening that spends nothing; the button does.
+    ``said`` is why the last one was not taken.
     """
+    refused = f'<p class="refused">{escape(said)}</p>' if said else ""
     body = (
-        "<h1>not paired</h1>"
-        "<p>This device is not paired with the oracle. On the Mac, run "
-        "'invariant oracle web pair' and open the link it prints here, or "
-        "type the code it prints into the pairing form. Until you do, this device sees "
-        "nothing.</p>"
-        '<p><a class="link" href="/pair">Enter a pairing code</a></p>'
-    )
-    return _document(nonce, "not paired", body)
-
-
-def pair_form(nonce: str, code: str, warning: str | None = None) -> str:
-    """The form a pairing link opens. Opening it spends nothing; the button does."""
-    body = (
-        "<h1>Pair this device</h1>"
+        f'<main class="untrusted"><h1>{_NOT_TRUSTED}</h1>'
         f"{_warning(warning)}"
-        "<p>The code was printed by 'invariant oracle web pair' on the Mac. "
-        "It works once, for a few minutes. Until you do, this device sees nothing.</p>"
+        "<p>Until you add it, it sees nothing. On a device that is trusted, open Settings, "
+        "Trusted devices, and tap “Trust another device”.</p>"
+        f"{refused}"
         '<form method="post" action="/pair">'
-        '<label>Pairing code <input name="code" required autocomplete="one-time-code" '
+        '<label>The code <input name="code" required autocomplete="one-time-code" '
         f'autocapitalize="characters" value="{escape(code, quote=True)}"></label>'
-        '<button type="submit">Pair this device</button></form>'
+        '<button type="submit">Trust this device</button></form>'
+        '<p class="note">No other device at hand? The Mac can make a code too.</p>'
+        '<details class="disclosure"><summary>How, at the Mac</summary>'
+        '<div class="disclosure-body"><p>Run this line there:</p>'
+        '<p class="mono scroll">invariant oracle web pair</p></div></details></main>'
     )
-    return _document(nonce, "pair this device", body)
+    return _document(nonce, _NOT_TRUSTED, body)

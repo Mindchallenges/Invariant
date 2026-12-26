@@ -1,0 +1,131 @@
+Bugs from BUG_261
+=================
+
+.. bug:: A new task's passkey step shows neither its place nor all its words
+   :id: BUG_261
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: oracle app,oracle/adding
+   :affects: COMP_APP_QUEUES,COMP_ORACLE_ADDING
+
+   **Symptom:** Where a new task needs the passkey, the step with the passkey shows the task's name, route, model, effort and warning. It shows neither the place on the line nor the whole words, though both are signed. The sheet before it and the card of the sign-off have them.
+
+   **Expected:** What is signed is shown where it is signed (:need:`DEC_ADR_044_D7`).
+
+   **Repro:** Add a task with a bigger model, a long text and a chosen place, and stop at "Your signature".
+
+   **Suspected cause:** The step was built as the page of the app's new task describes it (``interfaces/oracle-app/new-task.rst``, "The passkey"), which names neither.
+
+   **Affected:** :need:`COMP_APP_QUEUES`, :need:`COMP_ORACLE_ADDING`
+
+   **Fix sketch / next step:** Change the page first, then the step. A new look of the screen is shown to the user before it is built.
+
+   **Found:** while session 2 of ADR-045 was built and judged (:need:`IDEA_097 <IDEA_097>`, :need:`DEC_ADR_045`); checked in the code on 2026-12-27.
+
+.. bug:: A signed route stays after the project's own gets stricter, unwarned
+   :id: BUG_262
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: domains/queue,core/queue
+   :affects: COMP_DOMAINS_QUEUE,COMP_CORE_QUEUE
+
+   **Symptom:** A task is signed for its model or effort while its route has no fewer checkpoints than the project's own, so no warning about the route is shown. When the project's own route is later made stricter, the task's route has fewer checkpoints and the old signature still lets it run. The user never saw the warning.
+
+   **Expected:** A route that has since come to have fewer checkpoints asks for the user's yes again, or the user is told of it.
+
+   **Repro:** Sign a queued task for a bigger model on the project's own route, then give the project a route with more checkpoints, and start the task.
+
+   **Suspected cause:** ``route_problem`` in ``src/invariant/core/queue.py`` holds a signed entry to its signature alone, which covers the route's name and not what it then lacked. Read in the code, not run.
+
+   **Affected:** :need:`COMP_DOMAINS_QUEUE`, :need:`COMP_CORE_QUEUE`
+
+   **Fix sketch / next step:** A test that changes the project's route between the signature and the start.
+
+   **Found:** while session 2 of ADR-045 was built and judged (:need:`IDEA_097 <IDEA_097>`, :need:`DEC_ADR_045`); checked in the code on 2026-12-27.
+
+.. bug:: After "Go back" at the passkey, the same task cannot be added again for a day
+   :id: BUG_263
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: cli/signed_entries,oracle/adding
+   :affects: COMP_CLI_SIGNED_ENTRIES,COMP_ORACLE_ADDING
+
+   **Symptom:** In the Oracle app, a task that needs the passkey (a bigger model, for one) is added and "Go back" is tapped at the passkey. When the very same task is added again, no passkey is asked and the sheet says "The task was not put on the line. Try again, or look at it on the Mac." Trying again brings the same answer until the declined request expires, after 24 hours. The sentence does not say that an earlier "Go back" is the reason.
+
+   **Expected:** A "Go back" answers for that one try alone. Adding the same task again asks for the passkey again, as a change of a setting does.
+
+   **Repro:** On a page with a registered passkey, add a task with a bigger model, tap "Go back" at "Your signature", then add the same task with the same words, model, effort, route and place. Seen once by a throwaway test over the real command. A word or a choice that differs makes a new request, which is a way round.
+
+   **Evidence:** Read in the code on 2026-12-27.
+
+   * ``CliEntryModels.sign`` in ``src/invariant/cli/signed_entries.py`` puts the number of the page's run on the request and leaves it out of the signed plan, so the plan of a second try has the same digest.
+   * ``RulingSigning.confirm`` in ``src/invariant/domains/signing.py`` finds a request by that digest and answers "declined" at once until it expires (:need:`DEC_ADR_037_D29`).
+   * ``_signed`` in ``src/invariant/cli/main.py``, the route of rulings and settings, puts the run's number into the plan, so there each run of the page is a plan of its own.
+   * ``QueueDomain`` signs ``queue add``, a retry, a continuation and ``queue model`` through the first function. For ``queue model`` from the app the same follows from the code; it was not tried.
+
+   **Affected:** :need:`COMP_CLI_SIGNED_ENTRIES`, :need:`COMP_ORACLE_ADDING`
+
+   **Found:** while increment 26c of ADR-045 was built (:need:`IDEA_097 <IDEA_097>`, :need:`DEC_ADR_045`); shipped with increment 26b or before. :need:`BUG_259 <BUG_259>` is about offering "Try again" after any refusal that stays, and does not cover why this one stays.
+
+.. bug:: A first message of characters nobody sees counts as a message
+   :id: BUG_264
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: oracle/newtalk
+   :affects: COMP_CLI_TALK_WIRING,COMP_ORACLE_NEWTALK
+
+   **Symptom:** In the Oracle app, "New conversation" takes a first message made only of characters nobody sees, such as a byte order mark that a paste brought (U+FEFF). It counts as a message: the conversation opens with one that looks empty, and its agent begins on it.
+
+   **Expected:** Such a message counts as none, as spaces alone do.
+
+   **Repro:** On a project's screen tap "New conversation", put U+FEFF alone into "First message, if you like" and open the conversation. Read in the code, not tried in a real conversation.
+
+   **Evidence:** ``MacTalks.takes`` in ``src/invariant/cli/talk_wiring.py`` leaves such characters out before it looks at the first letter, finds nothing left to refuse, and answers that the message can be sent. It is no way round the passkey.
+
+   **Affected:** :need:`COMP_CLI_TALK_WIRING`, :need:`COMP_ORACLE_NEWTALK`
+
+   **Found:** by the judge of increment 26c of ADR-045 on 2026-12-27 (:need:`IDEA_097 <IDEA_097>`, :need:`DEC_ADR_045_I26D`).
+
+.. bug:: Sweep: tests/test_dogfood_ruleset.py::TestThisRepositorysRuleset::test_the_oracle_page_rules_are_signed_user_owned_design_blockers fails
+   :id: BUG_265
+   :status: filed
+   :sweep_key: test:tests/test_dogfood_ruleset.py::TestThisRepositorysRuleset::test_the_oracle_page_rules_are_signed_user_owned_design_blockers
+   :sweep_range: 30139262ff70..2d0a4bb80af8
+
+   The 2026-12-28 sweep ran `commands.coverage`: 32731 executed, 5 failing. `tests/test_dogfood_ruleset.py::TestThisRepositorysRuleset::test_the_oracle_page_rules_are_signed_user_owned_design_blockers` failed in the whole-suite run and again when re-run alone.
+
+   Commit range since the last sweep: `30139262ff70..2d0a4bb80af8`. Filed by `invariant sweep run`; this key is not filed again while this item is open.
+
+.. bug:: Sweep: tests/test_idea_042_session_id_arg.py::TestTheParserWalk::test_the_shared_id_is_on_no_command_that_resolves_nothing fails
+   :id: BUG_266
+   :status: filed
+   :sweep_key: test:tests/test_idea_042_session_id_arg.py::TestTheParserWalk::test_the_shared_id_is_on_no_command_that_resolves_nothing
+   :sweep_range: 30139262ff70..2d0a4bb80af8
+
+   The 2026-12-28 sweep ran `commands.coverage`: 32731 executed, 5 failing. `tests/test_idea_042_session_id_arg.py::TestTheParserWalk::test_the_shared_id_is_on_no_command_that_resolves_nothing` failed in the whole-suite run and again when re-run alone.
+
+   Commit range since the last sweep: `30139262ff70..2d0a4bb80af8`. Filed by `invariant sweep run`; this key is not filed again while this item is open.
+
+.. bug:: Sweep: tests/test_plugin_removal.py::test_the_settings_are_proven_absent_and_locked_with_all_their_subjects fails
+   :id: BUG_267
+   :status: filed
+   :sweep_key: test:tests/test_plugin_removal.py::test_the_settings_are_proven_absent_and_locked_with_all_their_subjects
+   :sweep_range: 30139262ff70..2d0a4bb80af8
+
+   The 2026-12-28 sweep ran `commands.coverage`: 32731 executed, 5 failing. `tests/test_plugin_removal.py::test_the_settings_are_proven_absent_and_locked_with_all_their_subjects` failed in the whole-suite run and again when re-run alone.
+
+   Commit range since the last sweep: `30139262ff70..2d0a4bb80af8`. Filed by `invariant sweep run`; this key is not filed again while this item is open.
+
+.. bug:: Sweep: tests/test_plugin_removal.py::test_the_tasks_and_their_conversations_are_proven_absent_and_locked fails
+   :id: BUG_268
+   :status: filed
+   :sweep_key: test:tests/test_plugin_removal.py::test_the_tasks_and_their_conversations_are_proven_absent_and_locked
+   :sweep_range: 30139262ff70..2d0a4bb80af8
+
+   The 2026-12-28 sweep ran `commands.coverage`: 32731 executed, 5 failing. `tests/test_plugin_removal.py::test_the_tasks_and_their_conversations_are_proven_absent_and_locked` failed in the whole-suite run and again when re-run alone.
+
+   Commit range since the last sweep: `30139262ff70..2d0a4bb80af8`. Filed by `invariant sweep run`; this key is not filed again while this item is open.

@@ -32,3 +32,14 @@ One page per module of ``cli/``, or per family of modules that change together.
    speech-install
    signing-wired
    tasks-wired
+   model-choices
+   runs-wired
+   adding-wired
+   talk-wired
+   signed-start
+   guideline-rulings
+   rules-wired
+   devices-wired
+   notes-wired
+   oracle-notes
+   inspections-wired

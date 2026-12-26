@@ -26,7 +26,7 @@ from typing import Any, Protocol
 
 import yaml
 
-from ..core import git, rulings
+from ..core import rulings
 from ..core.accepted import Unaccepted
 from ..core.errors import InvariantError, ManifestError
 from ..core.home import (
@@ -44,6 +44,7 @@ from ..core.settings_walk import value_of
 from ..core.signingstore import LOG_NAME
 from ..core.store import JsonStore
 from ..core.textfile import read_exact, write_exact
+from . import checkoutwrite
 from .recordcommit import NoCommit, RecordCommitter
 
 ON_THIS_MAC = "On this Mac"
@@ -53,6 +54,9 @@ LOCK = "settings"
 UNSAVED = "Its settings file has changes nobody has kept yet."
 UNDER_WAY = "Something else is being written there right now."
 UNANSWERED = "The project’s history cannot be read right now."
+#: Why nothing can be written there, in words. A task's own worktree is asked nothing.
+_BUSY: Mapping[str, str] = {
+    "unsaved": UNSAVED, "under-way": UNDER_WAY, "unanswered": UNANSWERED}
 
 
 @dataclass(frozen=True)
@@ -227,40 +231,17 @@ class ProjectPlace:
                 self.admit([self.path, self.log])
             except InvariantError as exc:
                 return str(exc)
-        for top, paths in self._checkouts([self.path, self.log]).items():
-            under_way, changed = git.under_way(top), git.changed_under(top, paths)
-            if under_way is None or changed is None:
-                return UNANSWERED
-            if under_way:
-                return UNDER_WAY
-            if changed:
-                return UNSAVED
-        return None
-
-    def _checkouts(self, paths: Sequence[Path]) -> dict[Path, list[str]]:
-        """The main checkouts ``paths`` lie in, each with its own of them, in
-        their order. A path in a worktree, or in no repository, is in none."""
-        found: dict[Path, list[str]] = {}
-        for path in paths:
-            folder = next(p for p in Path(path).resolve().parents if p.is_dir())
-            top = git.toplevel(folder)
-            if top is None or git.in_linked_worktree(top) is not False:
-                continue
-            top = top.resolve()
-            found.setdefault(top, []).append(Path(path).resolve().relative_to(top).as_posix())
-        return found
+        kept = [top / rel for top, own in checkoutwrite.checkouts([self.path, self.log]).items()
+                for rel in own]
+        why = checkoutwrite.blocked(kept)
+        return None if why is None else _BUSY[why]
 
     def lock(self) -> AbstractContextManager:
         return JsonStore(self.manifest.state_root).lock(LOCK)
 
     def commit(self, paths: Sequence[Path], message: str) -> str | None:
-        """Commit ``paths``, a repository at a time, in their order, so a log
-        is kept before the value that rests on it."""
-        for top, own in self._checkouts(paths).items():
-            said = self.committer(top).commit([top / rel for rel in own], message)
-            if said is not None:
-                return said
-        return None
+        """Commit ``paths``, the log before the value that rests on it."""
+        return checkoutwrite.committed(paths, message, self.committer)
 
 
 class Watch(Protocol):

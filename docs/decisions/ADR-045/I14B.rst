@@ -6,7 +6,7 @@ ADR-045: I14, the engine's half
    :status: accepted
    :part_of: DEC_ADR_045
    :amends: DEC_ADR_045_I14, DEC_ADR_045_I13, DEC_ADR_045_I13B, DEC_ADR_045_I15, DEC_ADR_045_I7, DEC_ADR_045_I5, DEC_ADR_045_I4B
-   :affects: COMP_ORACLE_TASKS, COMP_ORACLE_TASKSCREEN, COMP_ORACLE_TASKWORDS, COMP_ORACLE_TASKCARDS, COMP_ORACLE_WAYWORDS, COMP_ORACLE_STEPWORDS, COMP_ORACLE_APPADDRESS, COMP_ORACLE_HOSTCARDS, COMP_ORACLE_CALLREADS, COMP_ORACLE_TODAYCARDS, COMP_ORACLE_SLOTS, COMP_ORACLE_READS, COMP_ORACLE_SESSIONREADS, COMP_ORACLE_CONVERSATIONS, COMP_ORACLE_WEBACTIONS, COMP_ORACLE_WATCHER, COMP_ORACLE_CHAINSTEP, COMP_ORACLE_SIGNOFFWORDS, COMP_CLI_TASK_WIRING, COMP_CLI_MAIN
+   :affects: COMP_ORACLE_TASKS, COMP_ORACLE_TASKSCREEN, COMP_ORACLE_TASKWORDS, COMP_ORACLE_TASKCARDS, COMP_ORACLE_WAYWORDS, COMP_ORACLE_STEPWORDS, COMP_ORACLE_APPADDRESS, COMP_ORACLE_HOSTCARDS, COMP_ORACLE_CALLREADS, COMP_ORACLE_SLOTS, COMP_ORACLE_READS, COMP_ORACLE_SESSIONREADS, COMP_ORACLE_CONVERSATIONS, COMP_ORACLE_TALKREADS, COMP_ORACLE_TALKWORDS, COMP_ORACLE_WEBACTIONS, COMP_ORACLE_WATCHER, COMP_ORACLE_CHAINSTEP, COMP_ORACLE_SIGNOFFWORDS, COMP_CLI_TASK_WIRING, COMP_CLI_MAIN
 
    Every point is a *design reading*; none changes a ruling. What stops a task, and the choice sent to its
    agent, is :need:`DEC_ADR_044_I5`.
@@ -19,21 +19,29 @@ ADR-045: I14, the engine's half
           T --> C["taskcards"]
           S --> W["taskwords"]
           C --> W
-          CLI["cli/task_wiring"] -. "lends the conversation, the steps, the jobs, the ways, the sign-offs" .-> T
+          T --> V["conversations"]
+          CLI["cli/task_wiring"] -. "lends the talker, the steps, the jobs, the ways, the checkpoints" .-> T
+          CLI -. "lends the sign-offs" .-> R
           S --> R["reads: tasks, sessions, calls"]
           C --> R
 
    *The feature.*
 
-   - **Four modules, one entry.** ``tasks`` has the route, the sentence of a choice and the contribution;
+   - **Four modules for a task, one entry.** ``tasks`` has the route of a task, the sentence of a choice and the contribution;
      ``taskscreen`` puts one task together; ``taskwords`` has the words; ``taskcards`` the cards.
-   - **What it needs of the host is lent** (``taskscreen.Lent``): the last words of a conversation and whether it can be
-     written to, a step's words, what this device ran, the ways as values, what a checkpoint declares, and the
-     sign-off that waits. The surface of :ref:`ruling 40 <adr-045-ruling-40>` stays as the user took it.
-   - **The conversation's routes stay the host's for now.** ``conversations``, ``talkreads`` and ``talkwords`` name
-     types and constants of ``oracle/talk``, which is not on that surface. They are made by the feature's one line all the
-     same and served in its one group, so a build without the feature has none of them. They join it once ``talk`` and
-     ``talkreads`` are on the surface, which is the user's to say.
+   - **What a task's screen needs of the host is lent** (``taskscreen.Lent``): a step's words, what this device ran, the ways as values, and what a
+     checkpoint declares. The sign-off that waits comes with the reads, to which the command line lends it.
+   - **The conversation is the feature's too.** ``conversations`` and ``talkwords`` are its modules, and its entry,
+     ``tasks.contribution``, makes the conversation's page and the task's and serves both in the feature's one group: each needs
+     the other, the one for what a choice says and what waits outside of a conversation, the other for what was said last. The
+     command line lends it the talker, the host's seam, the reads and the rest of ``Lent``, and imports the entry alone.
+     *Changed by* :ref:`ruling 42 <adr-045-ruling-42>`: until then they were the host's, since ``talk`` and ``talkreads`` were not
+     on the surface of :ref:`ruling 40 <adr-045-ruling-40>`. No route's answer changed.
+   - **What stays the host's, and is lent:** ``talk``, which today's page sends through and ``cli/main`` makes, and
+     ``talkreads``, one read for both pages.
+   - **Nothing else joined the surface for it.** What the page took from ``callreads``, ``sessionreads`` and ``signals`` it now asks of what
+     is lent already: what calls, and whether an agent asked where nobody can look (``untold``), of ``reads``; the name a conversation was
+     opened with, and whether its agent's turn waits, of the ``Window`` that ``talkreads`` gives it.
    - ``contract/tasks`` holds the types; the schema file is ``sessions``, one a plug-in
      (:need:`DEC_ADR_045_I13`).
 
@@ -134,7 +142,8 @@ ADR-045: I14, the engine's half
    - ``hostcards`` draws what is the Mac's or a project's: Oracle is older than what is installed, a project or a
      task's record that cannot be read. That the reading of conversations no longer fits is said by ``doctor`` alone, as
      before: no card had it.
-   - ``todaycards`` keeps the two counts, the landings and the leftovers, until increment 26.
+   - ``todaycards`` kept the two counts, the landings and the leftovers, until increment 26: they are ``oracle-reviews``' and this feature's
+     since (:need:`DEC_ADR_045_I26B`).
    - **An app built without this feature has no card for what a task asks,** as one without the sign-offs has none for
      those (:need:`DEC_ADR_045_I13B`). Today's page still draws them and their notices still come.
 
@@ -162,9 +171,13 @@ ADR-045: I14, the engine's half
    *A sign-off of the default house rules* said of the layers "a map of them, to be filled", also where the signed plan
    fills it. It names the layers the plan writes.
 
-   **The map** gains ``oracle-sessions``: the app's folder and the feature's four modules. It requires nobody.
+   **The map** gains ``oracle-sessions``: the app's folder and the feature's four modules, and since ruling 42 the
+   conversation's two. It requires nobody. Its removal run proves that without it no route of a conversation answers, that a card or
+   a stop's sheet opens today's conversation (``slots.conversation``), and that a notice opens the front. Since :need:`DEC_ADR_045_I26B`
+   nothing that opens one is drawn then.
 
    **Patterns.** ``Wording`` is a Strategy (``patterns.rst#gof.strategy``) with two entries until the swap. ``Lent`` is an
-   Adapters' port (``patterns.rst#gof.adapter``): functions the command line fills. ``Addresses`` names none: it asks one
+   Adapters' port (``patterns.rst#gof.adapter``): functions the command line fills, but for one, ``heard``, what was said
+   last, which the feature's entry fills from its own conversation. ``Addresses`` names none: it asks one
    question before it writes an address. ``Call`` and the values of a task are value objects
    (``patterns.rst#domain.value-object``). The tables of words and of routes are declared rows.

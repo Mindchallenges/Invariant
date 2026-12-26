@@ -157,7 +157,6 @@ Ideas from IDEA_092
    :tier: T3
    :area: oracle
    :decided_by: DEC_ADR_045
-   :residue: User's ruling, 2026-12-25, asked by dialog: "Yes, add both": src/invariant/oracle/talk.py and src/invariant/oracle/talkreads.py join the one SDK surface list for all features (34 entries become 36\; ADR-045 ruling 40 asks for each). Owed, for Q377: write it into ADR-045 as the next ruling, add both to the surface in docs/guidelines/ruleset.yaml, move the conversation's routes from the host into the feature oracle-sessions, and correct DEC_ADR_045_I14B and I15B, which say they are not on the surface.
 
    **Need:** The oracle page does not show the work well and cannot configure invariant. In the user's words (2026-12-22): "I need another Claude window to work on invariants, Oracle, visual redesign. It's not informative and cannot represent the data properly, and it does not show and able to configure invariant properly. Oracle should be more useful." Later the same day: "we need to consider to include Sphinx document styles adapting to the new design ... I also want to have access to Sphinx document as a web app in Oracle, so I can easily read documents of each application and use Crypto.js for improving diagrams. all of this must be implemented as an Next.js application. Following all the guidelines and principles from invariant." The user then chose, from a question, the reading of "Crypto.js" as Cytoscape.js.
 
@@ -486,4 +485,4 @@ Ideas from IDEA_092
    * After the command, each joined entry is on the queue on its own again.
    * No entry is lost or queued twice.
 
-   **Found:** 2026-12-24, in session 1b193e93 while building ADR-046 increment 8 (commit 34ee8e6).
+   **Found:** 2026-12-24, in session 1b193e93 while building ADR-046 increment 8.

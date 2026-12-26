@@ -199,7 +199,10 @@ default (the start, triage and reproduce prompts) opens by telling it to run
 ``reproduce-{ref}-{entry}``), ``session isolate --execute`` and ``session plan
 add`` before the work (BUG_158, :need:`DEC_ADR_027_D62`). A brief, or a
 project's own template, is sent as written: the engine adds no step to it, so
-it carries the same step if its window is to bind from the start. A window
+it carries the same step if its window is to bind from the start. One that is the
+user's own words (``words``, :need:`DEC_ADR_045_I26C`) is the exception: the
+project's prompt comes first, then the route that was picked for it, which the launch
+puts in once it has seen that its yes holds, then the words as they were typed (:doc:`/architecture/functions/oracle-app/a-task-is-added`). A window
 that has not bound is not failed for that while it is seen alive (BUG_163,
 :need:`DEC_ADR_027_D72`): the first tick that sees one of its hosts alive
 records ``seen_alive_epoch``, and the 10-minute bind timeout fails only a start

@@ -10,7 +10,8 @@
    ``PlanUsage``, its file ``<oracle home>/oracle/usage.json``
    (``record_usage``, ``read_usage``), ``weekly_max`` from the user config,
    and the pure ``hold``: missing, stale or without a weekly figure holds as
-   ``unknown`` until a greenlight, at or over the cap as ``over``.
+   ``unknown`` until a greenlight, at or over the cap as ``over``. The app says what it
+   found on a screen of its own (:need:`COMP_ORACLE_BUDGET`).
 
    **Never does:** parse a host's output (``hosts/claude_code_usage`` does,
    the CLI joins them), start or hold anything itself.

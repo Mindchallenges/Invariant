@@ -268,7 +268,7 @@ class TestTheRules:
         answer = app.handle(request(path, "wrong", method, origin=ORIGIN))
         other = app.handle(request("/elsewhere", None, method))
         assert (answer.status, answer.headers, answer.body) == (401, other.headers, other.body)
-        assert b"not paired" in answer.body and feature.calls == []
+        assert b"not trusted yet" in answer.body and feature.calls == []
 
     def test_another_name_gets_todays_answer(self, store, token):
         app = make(store)

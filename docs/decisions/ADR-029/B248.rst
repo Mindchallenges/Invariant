@@ -1,0 +1,51 @@
+ADR-029: an empty input line is read as one
+===========================================
+
+.. dec:: BUG_248: the page's reader knows the input line of a window with a name, and leaves out what nobody typed
+   :id: DEC_ADR_029_B248
+   :status: accepted
+   :part_of: DEC_ADR_029
+   :amends: DEC_ADR_029_D29, DEC_ADR_038_B198
+   :affects: COMP_HOSTS_CLAUDE_CODE_TALK, COMP_HOSTS_CLAUDE_CODE_LINE, COMP_HOSTS_TMUX, COMP_CLI_MAIN
+
+   A message from the page was refused in every window with a name, and in one where Claude Code
+   suggests what to say next. Both have an empty input line.
+
+   - **A window with a name.** Its name stands at the end of the rule above the input line, and a
+     no-break space follows the prompt sign. ``claude_code_talk`` translates both in one place
+     (``as_known``), before anything looks for the box. The health check's look uses the same.
+   - **A line across the whole window above the box is a dialog's edge**, so the screen has no box.
+     The health check had this rule alone. It is ``input_box``'s now, since a dialog that opens
+     while a draft stands there waits above it. Else such a window would read as one that asks
+     nothing.
+   - **What Claude Code suggests is faint, and nobody typed it.** A pane read for the page is
+     captured with its styles, and ``as_typed`` answers with the text of a plain capture. It leaves
+     out one thing: what stands in the input line of a box ``input_box`` knows, where all of it is
+     faint. The cursor may stand on its first letter, which is then drawn inverted and not faint.
+     The style is followed over line ends, as tmux writes it. The numbers of a colour are no style.
+   - **Whatever is in doubt stays**, and the message is refused as before: a text with any letter
+     that is not faint, one that reads like a numbered choice, one over several lines, a single
+     letter under the cursor.
+   - **tmux knows nothing of Claude Code.** ``TmuxReader`` takes a function for the styled text.
+     Without one it captures and answers as before, which is what the health check gets: for a line
+     of the oracle's own a suggestion still counts as text (:need:`DEC_ADR_038_B198`).
+   - **As measured** on Claude Code 2.1.358 on 2026-12-27, in a tmux server of its own with a
+     stand-in for the model's API. The screens are ``tests/fixtures/claude_screens_styled``:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 50 50
+
+        * - What stood in the input line
+          - How it was drawn
+        * - a suggestion, or the ``Try "…"`` hint
+          - the first letter inverted, the rest faint; all faint in a window that lost the focus
+        * - a typed text, a pasted block, an image
+          - not faint; the letter under the cursor inverted
+        * - ``ultrathink``
+          - a colour for each letter, some with a 2 among its numbers
+        * - what a slash command takes, behind it
+          - grey, not faint
+
+   - *What stays open:* a suggestion over two lines, and any suggestion in a Terminal window, whose
+     text comes without styles, are still refused.

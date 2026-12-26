@@ -13,6 +13,13 @@ nothing.
   as a credential. A token is that random, so a fast hash is enough; the
   code's hash is weaker, which is why a code is single-use and short-lived.
 * **Revoking** one device removes its hash and leaves the others alone.
+* **Its name** is the one ``pair --name`` gave, else what its browser says it is when it
+  uses the code, with a number for a second one (ADR-045 I19B). Nothing is allowed or
+  refused by it.
+* **Its code.** A code has an id beside it, which is no secret, and the device that used
+  it keeps that id: so whoever asked for the code learns that it was used, or ends it.
+* **When it was last here** is a note, written every ten minutes at most; where it cannot
+  be written, nothing else is lost.
 * **Its passkeys.** With a device stand the ids of the passkeys it made or signed
   with, and when it signed last (ADR-045 I13), so that a passkey can go by the
   name of the device that has it. They open nothing.
@@ -54,6 +61,14 @@ PAIRING_TTL = 300.0
 #: Wrong codes in a row that cancel every pending code.
 MAX_FAILED_REDEEMS = 10
 
+#: How long a device's last visit stays as it was noted.
+SEEN_EVERY = 600.0
+
+#: What a browser's own words about itself say the device is, the first that fits: an
+#: iPhone's speak of a Mac too, and an Android device's of Linux.
+_SAYS_IT_IS = (("iphone", "iPhone"), ("ipad", "iPad"), ("android", "Android device"),
+               ("windows", "Windows computer"), ("macintosh", "Mac"), ("linux", "Linux computer"))
+
 #: Crockford-style: no 0/O, no 1/I, so a code read off a screen is typed right.
 CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 #: 10 characters of 32 is 50 bits.
@@ -72,10 +87,12 @@ class PairingError(InvariantError):
 
 @dataclass(frozen=True)
 class Pairing:
-    """A code just issued. Only ``pair`` ever sees ``code`` in the clear."""
+    """A code just issued. Only ``pair`` ever sees ``code`` in the clear; ``id`` names it
+    to everybody else. ``name`` is ``None`` where its device is to say what it is."""
 
+    id: str
     code: str
-    name: str
+    name: str | None
     expires: float
 
 
@@ -96,9 +113,13 @@ class Device:
     name: str
     paired: str
     keys: tuple[HeldKey, ...] = ()
+    #: The id of the code it used, ``None`` for one from before codes had any.
+    pairing: str | None = None
+    #: When it was last here, in seconds since 1970, ``None`` where that was never noted.
+    seen: float | None = None
 
-    def to_dict(self) -> dict[str, str]:
-        return {"id": self.id, "name": self.name, "paired": self.paired}
+    def to_dict(self) -> dict[str, Any]:
+        return {"id": self.id, "name": self.name, "paired": self.paired, "seen": self.seen}
 
 
 def _hash(secret: str) -> str:
@@ -113,6 +134,22 @@ def normalise_code(code: str) -> str:
 def display_code(code: str) -> str:
     """The code as it is shown and linked: two groups of five, ``AVR7Y-TBRDE``."""
     return f"{code[:5]}-{code[5:]}"
+
+
+def said_of(agent: str) -> str:
+    """What a browser says its device is, "iPhone", else "Device"."""
+    words = agent.lower()
+    return next((name for word, name in _SAYS_IT_IS if word in words), "Device")
+
+
+def _numbered(name: str, taken: set[str]) -> str:
+    """``name``, or "iPhone 2" where a device has it already."""
+    if name not in taken:
+        return name
+    number = 2
+    while f"{name} {number}" in taken:
+        number += 1
+    return f"{name} {number}"
 
 
 def _iso(epoch: float) -> str:
@@ -132,6 +169,9 @@ class DeviceStore:
         self.store = HomeStore(self.home, mode=PRIVATE_FILE_MODE)
         self.clock = clock
         self.token = token
+        #: When each device's visit was last tried to be noted, so that a store that
+        #: cannot be written is not asked at every request.
+        self._noted: dict[str, float] = {}
 
     # -- reads -----------------------------------------------------------
 
@@ -144,6 +184,16 @@ class DeviceStore:
     def pending(self) -> int:
         now = self.clock()
         return sum(1 for p in self._document().get("pairings", []) if p.get("expires", 0) > now)
+
+    def is_open(self, pairing: str) -> bool:
+        """Whether the code with this id can still be used."""
+        now = self.clock()
+        return any(_is(p.get("id"), pairing) and p.get("expires", 0) > now
+                   for p in self._document().get("pairings", []))
+
+    def trusted_with(self, pairing: str) -> Device | None:
+        """The device that used the code with this id, while it is paired."""
+        return next((one for one in self.devices() if _is(one.pairing, pairing)), None)
 
     def verify(self, token: str | None) -> Device | None:
         """The device ``token`` belongs to, else ``None``.
@@ -171,23 +221,32 @@ class DeviceStore:
         private_dir((self.home / DEVICES_FILE).parent)
         return self.store.locked(DEVICES_FILE, {"version": VERSION})
 
-    def issue(self, name: str, ttl: float = PAIRING_TTL) -> Pairing:
-        """A new one-time code for a device to be called ``name``."""
-        if not ttl > 0:
-            raise UsageError(f"a pairing code must live a positive time, not {ttl:g}s")
-        name = name.strip()
-        if not name:
-            raise UsageError("a device needs a name")
+    def issue(self, name: str | None = None, ttl: float = PAIRING_TTL) -> Pairing:
+        """A new one-time code, for a device to be called ``name``, else what it says
+        it is."""
+        name = checked_wish(name, ttl)
         code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
+        ident = secrets.token_hex(8)
         now = self.clock()
         with self._locked() as document:
             _checked(document)
             pairings = _live(document, now)
-            pairings.append({"hash": _hash(code), "name": name, "expires": now + ttl})
-        return Pairing(code=code, name=name, expires=now + ttl)
+            pairings.append({"id": ident, "hash": _hash(code), "name": name,
+                             "expires": now + ttl})
+        return Pairing(id=ident, code=code, name=name, expires=now + ttl)
 
-    def redeem(self, code: str) -> tuple[Device, str]:
-        """Spend ``code``: a new device, and the token it is the only holder of."""
+    def stop(self, pairing: str) -> None:
+        """End the code with this id and no other. One that is over is no mistake."""
+        if not self.is_open(pairing):
+            return
+        with self._locked() as document:
+            _checked(document)
+            pairings = _live(document, self.clock())
+            pairings[:] = [p for p in pairings if not _is(p.get("id"), pairing)]
+
+    def redeem(self, code: str, agent: str = "") -> tuple[Device, str]:
+        """Spend ``code``: a new device, and the token it is the only holder of.
+        ``agent`` is what its browser says of itself, for its name alone."""
         wanted = _hash(normalise_code(code))
         now = self.clock()
         outcome: dict[str, Any] = {}
@@ -217,13 +276,32 @@ class DeviceStore:
                 while device_id in taken:
                     device_id = secrets.token_hex(4)
                 token = self.token(TOKEN_BYTES)
-                row = {"id": device_id, "name": match.get("name", "device"),
-                       "hash": _hash(token), "paired": _iso(now)}
+                name = match.get("name") or _numbered(
+                    said_of(agent), {str(row.get("name")) for row in devices})
+                row = {"id": device_id, "name": name, "hash": _hash(token), "paired": _iso(now)}
+                if match.get("id"):
+                    row["pairing"] = match["id"]
                 devices.append(row)
                 outcome["device"], outcome["token"] = _device(row), token
         if "error" in outcome:
             raise PairingError(outcome["error"])
         return outcome["device"], outcome["token"]
+
+    def here(self, device: Device) -> None:
+        """Note that ``device`` is here, every :data:`SEEN_EVERY` at most. It is a note:
+        where it cannot be written, whoever asked is answered all the same."""
+        now = self.clock()
+        last = max(device.seen or 0.0, self._noted.get(device.id, 0.0))
+        if last and abs(now - last) < SEEN_EVERY:
+            return
+        self._noted[device.id] = now
+        try:
+            with self._locked() as document:
+                for row in _checked(document).get("devices", []):
+                    if row.get("id") == device.id:
+                        row["seen"] = now
+        except (InvariantError, OSError):
+            pass
 
     def keep_key(self, device_id: str, key_id: str, used: float | None) -> None:
         """Remember that a device has the passkey ``key_id``: it signed with it at
@@ -256,6 +334,23 @@ class DeviceStore:
         return _device(removed[0])
 
 
+def checked_wish(name: str | None, ttl: float) -> str | None:
+    """The name a code is asked for with, without the space round it; refused where it is
+    blank, or the code would not live."""
+    if not ttl > 0:
+        raise UsageError(f"a pairing code must live a positive time, not {ttl:g}s")
+    if name is None:
+        return None
+    if not name.strip():
+        raise UsageError("a device needs a name")
+    return name.strip()
+
+
+def _is(ident: Any, wanted: str) -> bool:
+    """Whether a kept id is the one asked for; a code from before has none."""
+    return bool(ident) and ident == wanted
+
+
 def _live(document: dict[str, Any], now: float) -> list[dict[str, Any]]:
     """The pending codes, with the expired ones dropped in place."""
     pairings = document.setdefault("pairings", [])
@@ -265,7 +360,15 @@ def _live(document: dict[str, Any], now: float) -> list[dict[str, Any]]:
 
 def _device(row: dict[str, Any]) -> Device:
     return Device(id=str(row.get("id", "")), name=str(row.get("name", "")),
-                  paired=str(row.get("paired", "")), keys=_held(row))
+                  paired=str(row.get("paired", "")), keys=_held(row),
+                  pairing=str(row["pairing"]) if row.get("pairing") else None,
+                  seen=_time(row.get("seen")))
+
+
+def _time(kept: Any) -> float | None:
+    """A time as it is kept, ``None`` for anything else."""
+    return (float(kept) if isinstance(kept, (int, float)) and not isinstance(kept, bool)
+            else None)
 
 
 def _held(row: dict[str, Any]) -> tuple[HeldKey, ...]:
@@ -274,8 +377,7 @@ def _held(row: dict[str, Any]) -> tuple[HeldKey, ...]:
     kept = row.get("keys")
     if not isinstance(kept, dict):
         return ()
-    return tuple(HeldKey(str(key), float(used) if isinstance(used, (int, float))
-                         and not isinstance(used, bool) else None) for key, used in kept.items())
+    return tuple(HeldKey(str(key), _time(used)) for key, used in kept.items())
 
 
 def _checked(document: Any) -> dict[str, Any]:

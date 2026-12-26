@@ -42,7 +42,8 @@ def test_a_common_file_is_nothing_they_share():
 
 @pytest.mark.parametrize(("more", "why"), [
     ({"mode": "propose"}, "a proposal"), ({"resumes": "s1"}, "continues a session"),
-    ({"model": "big"}, "a model of its own"), ({"state": "started"}, "only queued entries")])
+    ({"model": "big"}, "a model of its own"), ({"methodology": "chore"}, "a route of its own"),
+    ({"state": "started"}, "only queued entries")])
 def test_what_cannot_be_joined_is_neither_offered_nor_joined(more, why):
     queue = _queue(("one", _parts("a"), {}), ("two", _parts("a"), more))
     assert joining.offers(queue, NONE) == []

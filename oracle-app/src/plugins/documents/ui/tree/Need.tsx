@@ -3,7 +3,9 @@
 import { Technical, classes } from "../../../../sdk";
 import type { NeedRead } from "../../entities/contract";
 import { isSaidIn } from "../../entities/said";
+import { placesIn } from "../../entities/section";
 import { beside } from "../../entities/where";
+import { Titled } from "../NoteMark";
 import { StructureView } from "../StructureView";
 import { To, useOpen } from "../To";
 import { WORDS } from "../words";
@@ -27,7 +29,7 @@ export function Need({ shown }: DrawProps) {
     <section {...placesOf(shown)} className={classes(styles.need, whole && markOf(shown.mark))}>
       {head !== undefined && (
         <div className={whole ? undefined : markOf(shown.mark)}>
-          <Head head={head} />
+          <Head head={head} places={placesIn(shown.node)} />
           {!whole && <About shown={shown} />}
         </div>
       )}
@@ -39,15 +41,17 @@ export function Need({ shown }: DrawProps) {
   );
 }
 
-function Head({ head }: { head: NeedRead }) {
+function Head({ head, places }: { head: NeedRead; places: readonly string[] }) {
   const { depth, title } = useAround();
   const At = headingAt(depth + 1);
-  // The need a page is about: its title and how it stands are said at the page's head.
+  // The need a page is about: its title and how it stands are said at the page's head, and its notes stand there.
   if (isSaidIn(title, head.title)) return null;
   return (
     <>
       <p className={styles.word}>{[head.word, head.status].filter(Boolean).join(", ")}</p>
-      <At className={styles.needTitle}>{head.title}</At>
+      <Titled section={places.length === 0 ? null : { places, need: head.id, heading: head.title, isTop: false }}>
+        <At className={styles.needTitle}>{head.title}</At>
+      </Titled>
     </>
   );
 }

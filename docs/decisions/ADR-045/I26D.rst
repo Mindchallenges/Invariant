@@ -1,0 +1,74 @@
+ADR-045: I26, a new conversation
+================================
+
+.. dec:: ADR-045 increment 26, a new conversation: a sheet another feature draws the button for, one name from the plan to the last list, a bigger model signed, and followed until it can be opened
+   :id: DEC_ADR_045_I26D
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_045_I26, DEC_ADR_045_I26C, DEC_ADR_045_I4, DEC_ADR_045_I15, DEC_ADR_009_D16
+   :affects: COMP_ORACLE_NEWTALK, COMP_ORACLE_TASKS, COMP_ORACLE_SIGNEDRUNS, COMP_ORACLE_CONTRACT, COMP_ORACLE_READS, COMP_ORACLE_SESSIONREADS, COMP_ORACLE_STARTSESSION, COMP_ORACLE_SCAN, COMP_ORACLE_TALK, COMP_ORACLE_TALKREADS, COMP_ORACLE_SIGNOFFWORDS, COMP_ORACLE_WEBACTIONS, COMP_CLI_TALK_WIRING, COMP_CLI_TASK_WIRING, COMP_CLI_SIGNED_START, COMP_CLI_MAIN, COMP_CMD_ORACLE, COMP_APP_SDK, COMP_APP_UI, COMP_APP_SESSIONS, COMP_APP_QUEUES
+
+   The other half of board 26 of :need:`DEC_ADR_045_I26`, built as drawn, and the last part of the second session (:ref:`ruling 39 <adr-045-ruling-39>`). Every point is a *design reading*. What the sheet says in each state is on
+   :doc:`/architecture/interfaces/oracle-app/new-task`, the way from a tap to an open conversation at :ref:`start-from-the-app`, each route on :doc:`/architecture/interfaces/oracle-app/api`, and the command on :doc:`/architecture/interfaces/commands/oracle-windows`.
+
+   .. mermaid::
+
+      flowchart LR
+          PS["a project's screen (queues)"] -- "projectSheets: a button, a sheet" --> S["the sheet (sessions)"]
+          S -- "/conversation/new" --> T["oracle/tasks"]
+          T --> N["oracle/newtalk: what one can be, its plan, how it ended"]
+          N --> R["oracle/signedruns: the turn, the run, the passkey"]
+          R -. "oracle start-session --if-named …" .-> C["the command: the name again, the signature, the window"]
+          TW["cli/talk_wiring"] -. "fills TalkDesk" .-> N
+          C --> M["an open conversation"]
+          N -- "is one of this name there?" --> M
+
+   *Where the plan of I26 gave way.*
+
+   - **It is a signed run whether it is locked or not,** and not today's ``Starter`` with its nonce: a passkey is waited for longer than ``RemoteActions`` lets an action last, and one screen follows both. The plan still comes from ``Starter.prepare``, so the app, today's page, the dashboard and the command decide a start in one place. ``launch`` is
+     the command's alone.
+   - **The first message is in no argument of the command.** I26 left it there, "as today". The audit keeps every argument of a run for good, and 26b had made the private file by then (``cli/run_wiring.HandedFiles``). So ``start-session`` gains ``--prompt-file``. Today's page writes the message into the audit until it goes.
+   - **It is looked through for private text all the same,** though nothing of it is kept with the project: it is an argument of the agent's program, which the Mac's list of programs shows while the conversation is open, and with a passkey it is in the Mac's log of what was signed. A message sent later is neither, and the sentence says so.
+   - **The model alone can be picked.** I26 lists efforts beside it. The board draws one row, "Model", and today's page offers no more. The effort is the project's own; ``--effort`` stays at the Mac.
+   - **The project is the one whose screen it is.** I26 lists projects to pick from. The button stands on a project's screen, and another project has a screen of its own.
+   - **By** ``turn``\ **, with two routes for the passkey,** as every change (:need:`DEC_ADR_045_I18B`).
+   - **"Nothing in it starts by itself"** is not so with a first message, on which the agent begins at once. "Its agent does nothing before you write to it" is so with one and without.
+   - **"While yours is open, the line there starts nothing new"** holds where nothing is under way, by itself or by hand. A task that lands hands over to the next one without looking for other conversations (:need:`DEC_ADR_038_D4`), so the line goes on beside yours; on parallel tracks an open conversation holds nothing but the files that were changed in it (:need:`DEC_ADR_046_D9`), and with them a task whose files are not known; and work done in yours, or in another open one, hands over too once it has landed.
+     Where nothing starts by itself nothing is held up, but parallel tracks are asked first, since a batch starts its own tasks whatever the line is set to. Each has its sentence (``BESIDE``), and each says only what yours does to the line, so none promises a start on a line that is paused or held by something else. A conversation the user typed in after its landing holds nothing, but that is one of the line's own, never one opened here.
+   - **"As soon as it is there you can write to it from here"** is the conversation's own screen to say: its program may ask something first. The sheet says that it can be opened from here.
+   - **"“Look at the slow report” opens"** would be a second name. A window is called after its project and the label, in small letters and digits, and every list says that as words: "Billing look at the slow report". The sheet says the same, before the tap and after.
+
+   *What is true from the start.*
+
+   - **A name has one owner.** ``startsession.session_name`` makes it, ``sessionreads.spelled`` (out of ``opened_as``) says it, ``reads`` hands that on. A name that no list could show, since it reads like a command or an id, is refused with its reason. "BUG_12" is said "Bug 12", which is :need:`BUG_258`.
+   - **A name taken meanwhile is never opened under another.** The label is settled with the plan, the time of a nameless one too; the name is in the turn's seal; it is made again at the tap, by the command (``--if-named``), and once more after the passkey, before the signature is spent.
+   - **What is at the passkey is what is signed:** the name, the project, the model with its effort, the first message whole. A signature is for that conversation: its plan names all of it, and it is spent before the window opens. The plan also has the number of the app's run, which is not shown: with it the next try asks anew, and does not find the request that was declined.
+   - **A first message is no way round the lock.** One that begins with a stroke would be a command to the agent's program, which has one that changes the model. What begins like a command or an option is refused, also behind signs nobody can see, which the program may leave out; what the program takes for one its own seam says (``SessionTalk.refuses``), and no list of it is kept here.
+   - **The run's number stays out of the conversation.** A command begun from the app has it in its environment, and a request that carries it is not announced, since its user is looking at it. The agent of the new conversation would inherit it, and ask for signatures nobody hears of. The command takes it out before it opens the window. ``queue add`` opens nothing and has no such need.
+   - **It is followed until it is there.** The command ends once the program is alive; the scan may see it later. ``Opened.waits`` says so for a minute, as today's page has it, then that it is not to be seen; and it is looked for as long as the sheet is open.
+   - **A conversation keeps its key.** Its row is called by its host until its agent begins a task, then by the task. So the screen that was just opened would have said "This conversation is not here any more." in the moment the agent began to work. ``scan.conversation_row`` finds the row of a task by the conversation it is in now, for reading and for sending;
+     what was sent under the old key stays there. The other way round a name is found only where its row leads to it: a task that went on in another conversation has the first one among its earlier ones, maybe still open, and its key opens the other. So ``TalkDesk.found`` says of the first that it is not there.
+   - **Where the app is closed, or Oracle starts anew,** the conversation opens all the same, and its place is known: "Leftovers" until it has a task. A second one of the same name is told that the name is taken.
+
+   *The slot.* ``projectSheets`` of the SDK: a sheet a feature opens on a project's screen, with what its button says. The screen, the lines', draws the buttons and keeps in its address which sheet is open; it knows none of them, and an app without the conversations has no button. ``SDK_VERSION`` becomes 0.10.0. Adding a task stays the lines' own.
+
+   *At the Mac nothing changes* (:ref:`ruling 27 <adr-045-ruling-27>`): ``start-session`` without ``--sign`` asks nobody.
+
+   *On the map* ``oracle/newtalk`` joins ``oracle-sessions``. **Nothing joins the surface.**
+
+   **By name.**
+
+   - *Adapter* (``patterns.rst#gof.adapter``): ``TalkDesk``, the port of ``oracle/newtalk`` for what it asks of a project and the Mac, filled by ``cli/talk_wiring.MacTalks``.
+   - *Dependency injection* (``patterns.rst#enterprise.dependency-injection``): ``Lent`` of ``oracle/newtalk``, which the feature's entry hands on as ``tasks.OpeningLent``.
+   - *Command* (``patterns.rst#gof.command``): a planned conversation, begun as a signed run.
+   - *Value objects* (``patterns.rst#domain.value-object``): ``Choice``, ``Weighed``, ``Prepared`` and ``Words`` of ``oracle/newtalk``, one model as it is judged, what one on it would need, a conversation as the command would open it now, and where the command reads the message; ``_Judged`` there, one as it is judged now, ``_Opens``, an ``Offered`` that knows its project and its name, and ``_Beside`` and ``_Stand``, a row each of
+     the two tables below; and the contract's ``NewTalk``, ``Opening``, ``OpeningPlan`` and ``Opened``. ``Prepared`` of ``cli/talk_wiring`` is the ``Starter``'s answer in the shape of the port. ``WorkChoice`` and ``Followed`` stay what they are; the second gains ``works``, and ``unbegun``, what is said of a yes whose turn is not known, since "Nothing was written" says nothing of a conversation.
+   - *None named:* ``OpeningTalks`` is the routes of one subject. ``REASONS``, ``BESIDE`` and ``STANDS`` of ``oracle/newtalk``, why a passkey is asked, what an open conversation does to the line, what became of one that was opened, and ``MEANS``, what a model means, are tables: a new case is a new entry. ``spelled`` of ``sessionreads``, ``conversation_row`` of ``scan``, ``lent`` of ``cli/talk_wiring`` and ``signed`` of ``cli/signed_start`` are functions.
+     ``MAX_PROMPT`` moves from ``webactions`` to ``startsession``.
+   - *In the app* ``ProjectSheet`` is a slot's entry, declared as a ``DocumentBlock`` is, and names none; ``ProjectSheetButtons`` and ``OpenProjectSheet`` draw it. ``createOpening`` makes the use case ``OpeningOne``, which names none, as every use case of a plug-in there; ``WantedTalk``, what is typed and picked, ``KeptTalk``, what outlives a reload, and ``OpeningState`` are value objects; ``OpeningParts`` is what ``createOpening`` is
+     handed; ``ENDS``, a title for each way it can stand (``End``), is a table; ``Press``, what stands in the main button's place, and ``Drafts``, a draft for each project, are types.
+
+   **SOLID.** *Single responsibility:* ``newtalk`` knows what a new conversation can be and says it, ``startsession`` what one is called and what stands beside it, ``signed_start`` what is signed, ``signedruns`` how a change goes on. *Open/closed:* a state of the line, a reason and an end are entries of tables; the slot takes the next sheet without a change to the screen.
+   *Liskov:* ``TalkDesk`` has its real filling and the tests' one, held to the same cases; an ``OpeningPlan`` is a ``Planned`` wherever one is taken. *Interface segregation:* the feature gets the plan of a start and never its launch; a sheet is told its project and how to close. *Dependency inversion:* the feature names neither the ``Starter``, nor the scan, nor a program.
+
+   **Left out on purpose:** picking an effort, another project, or where the conversation opens; opening one in a task's folder; sending the first message once the conversation is there instead of with it.

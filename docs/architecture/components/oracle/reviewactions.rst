@@ -15,7 +15,9 @@
    <text>`` in the project's root, as a ``chainview.Derived``, or why not.
    Pure but for the port's read. Since ADR-043 increment 3, the step's
    facts carry the verdict's rule ``title`` from that read, for the
-   confirm's words (:need:`DEC_ADR_043_I3`)
+   confirm's words (:need:`DEC_ADR_043_I3`). Since :need:`DEC_ADR_045_I26B` one whose
+   follow-up has not landed is offered no more, since the command refuses it, and ``derive`` is
+   handed the scan for private text, so that a note with some is refused before it is confirmed
 
    **Never does:** Run or write anything; import ``hosts/``; word what the
-   panel says; check the note beyond its length (the command does)
+   panel says; find private text itself, or name what was found

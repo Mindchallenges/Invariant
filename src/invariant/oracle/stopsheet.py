@@ -4,7 +4,8 @@ Part of the feature ``oracle-queues``. Which actions there are is not decided
 here: ``oracle/chainview`` offers them, and one it does not offer is not
 drawn. This module gives each its words on the kind of stop it stands on, and
 the order is the kind's own entry in ``stopkinds.KINDS``. What the other
-features add stands where the kind names it, else at the end. Pure functions
+features add stands where the kind names it, else at the end. What opens a screen
+is drawn where its caller says that one is there (``leads``). Pure functions
 over the reads, so no pattern is named.
 """
 
@@ -12,7 +13,6 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
 from datetime import datetime, timezone
-from functools import partial
 
 from . import slots
 from .contract.lines import StopSheet
@@ -84,13 +84,12 @@ def _argument(case: Case, kind: Kind, action: str) -> str | None:
     return (task.id or task.item) if task is not None else None
 
 
-#: What opens a conversation in an app that has no screen for one.
-_TALK_TODAY = partial(slots.conversation, ())
+#: Two screens of other features: one landing, and what is left over.
+LANDING, LEFTOVERS = "landing", "leftovers"
 
 
-def _today(action: str, words: str, screen: str, key: str | None) -> Action:
-    query = {"key": key} if key is not None else {}
-    return Action(action, words, None, Opens("today", screen, query), None)
+def _screen(action: str, words: str, opens: Opens) -> Action:
+    return Action(action, words, None, opens, None)
 
 
 def _task(project: Machine, session: Session) -> Opens:
@@ -98,32 +97,26 @@ def _task(project: Machine, session: Session) -> Opens:
     return Opens("screen", "task", {"key": session_stop(project.key, session.id)})
 
 
-def _shown(case: Case, tasks: bool, talk: Callable[[str], Opens]) -> Iterable[Action]:
-    """What only opens something: the task's own screen, or a page of today's that can
-    already show it."""
+def _shown(case: Case, tasks: bool) -> Iterable[Action]:
+    """What only opens something: the task's own screen, its conversation, the one that holds
+    the line, or the landing."""
     session, task = case.session, case.task
     if opened(case, tasks) == "task":
-        yield Action("session", "Open the task", None, Opens("screen", "task", {"key": case.key}),
-                     None)
+        yield _screen("session", "Open the task", Opens("screen", "task", {"key": case.key}))
     if session is not None and session.window == OPEN:
-        yield Action("conversation", "Open the conversation", None, talk(session.key), None)
-    elif session is not None and not tasks:
-        yield _today("session", "Open the task", "detail", session.key)
+        yield _screen("conversation", "Open the conversation", slots.conversation(session.key))
     idle = case.project.idle
     if idle is not None and idle.window:
         words = ("Show the conversations" if (case.project.windows or 1) > 1
                  else "Show the conversation")
         holder = case.project.session(idle.session)
-        if holder is not None and tasks:
-            yield Action("windows", words, None, _task(case.project, holder), None)
-        else:
-            yield (_today("windows", words, "detail", holder.key) if holder is not None
-                   else _today("windows", words, "leftovers", None))
+        yield _screen("windows", words, _task(case.project, holder) if holder is not None
+                      else Opens("screen", LEFTOVERS, {}))
     if task is not None and task.landing is not None:
         failed = task.state == FAILED
-        yield _today("why" if failed else "changed",
-                     "See why it failed" if failed else "See what changed", "landing",
-                     task.landing)
+        yield _screen("why" if failed else "changed",
+                      "See why it failed" if failed else "See what changed",
+                      Opens("screen", LANDING, {"id": task.landing}))
 
 
 def _found(project: Machine, judged: Sequence[tuple[Case, Kind]],
@@ -157,11 +150,11 @@ def _fold_means(cases: Sequence[Case], kind: Kind) -> tuple[str, ...]:
 def sheet(reads: Reads, key: str,
           added: Callable[[Subject], Iterable[Action]], *,
           tasks: bool = False,
-          talk: Callable[[str], Opens] = _TALK_TODAY) -> StopSheet | None:
+          leads: Callable[[Opens | None], bool] = lambda opens: True) -> StopSheet | None:
     """The stop ``key`` names, whole; ``None`` when no line has it any more.
     ``added`` is what the other features put on it, and ``tasks`` says that a task has
-    a screen of its own, which then comes first. ``talk`` is what opens a conversation, by
-    its key."""
+    a screen of its own, which then comes first. ``leads`` says of what a tap opens whether
+    it is there: what is not is not drawn."""
     project = reads.project(key.rpartition("|stop:")[0])
     if project is None:
         return None
@@ -172,7 +165,8 @@ def sheet(reads: Reads, key: str,
     cases = [c for c, _ in found]
     actions = [*offered(case, kind, fold)]
     if not fold:
-        actions += [*_shown(case, tasks, talk), *added(case.subject)]
+        actions += [*filter(lambda action: leads(action.opens), _shown(case, tasks)),
+                    *added(case.subject)]
     known = {action: n for n, action in enumerate(kind.actions)} | ({"session": -1} if tasks else {})
     own = {*_WORDS, "conversation", "session", "windows", "why", "changed"}
     actions = sorted((a for a in actions if a.id in known or a.id not in own),
@@ -222,12 +216,11 @@ def steps(session: Session, reads: Reads) -> Iterable[Step]:
 
 def _facts(case: Case) -> tuple[Detail, ...]:
     task = case.task
-    if task is None or task.model is None:
+    if task is None:
         return ()
-    said = [Detail("Runs on", task.model)]
-    if task.signed is not None:
-        said.append(Detail("Signed by", task.signed))
-    return tuple(said)
+    said = (("Route", task.route), ("Runs on", task.model), ("Effort", task.effort),
+            ("Signed by", task.signed))
+    return tuple(Detail(name, value) for name, value in said if value is not None)
 
 
 def _technical(cases: Sequence[Case]) -> tuple[Detail, ...]:

@@ -1,5 +1,6 @@
 """The queue verbs a stop's sheet runs (ADR-045 I7): ``queue unwait``, ``queue
-retry``, ``queue remove`` with several entries, and ``--if-unchanged``.
+retry``, ``queue remove`` with several entries, and ``--if-unchanged``; and
+``queue model``, an entry's model and effort (ADR-045 I18B).
 
 The record's own edits (``core/queue``), the operations under the lock
 (``domains/queue``) and the commands (the plug-in ``cli/commands/queue``). A
@@ -18,7 +19,7 @@ from test_adr_027_inc3 import (  # noqa: F401 - a fixture used by name
     _file,
     project,
 )
-from test_idea_087_signed_model_entries import LADDER
+from test_idea_087_signed_model_entries import EFFORTS, LADDER
 
 from invariant.cli.commands import queue as verbs
 from invariant.core import queue as record
@@ -208,10 +209,13 @@ class Desk:
     def forbidden(self):
         return ("haiku",)
 
+    def efforts(self):
+        return EFFORTS
+
     def project(self):
         return "demo"
 
-    def sign(self, confirmation, by):
+    def sign(self, confirmation, by, ready=None):
         self.asked.append((confirmation, by))
         self.during()
         if self.refuse is not None:
@@ -393,3 +397,72 @@ class TestTheCommands:
         shell.domain.move("Q4", 1)
         _refused(shell.domain, lambda: shell(*words, "--if-unchanged", stale), "changed since")
         assert shell(*words, "--if-unchanged", queue_digest(shell.domain.list())) == 0
+
+
+class TestTheModelAndTheEffort:
+    @pytest.fixture(autouse=True)
+    def _desk(self, domain):
+        domain.models = Desk()
+
+    def _entry(self, shell, entry: str = "Q4"):
+        return shell.domain.list().find(entry)
+
+    def test_both_at_once(self, shell):
+        assert shell("model", "Q4", "opus", "--effort", "high") == 0
+        payload, text = shell.out[-1]
+        assert payload == {"entry": self._entry(shell).to_dict(), "written": True}
+        assert (payload["entry"]["model"], payload["entry"]["effort"]) == ("opus", "high")
+        assert text == "Q4 (model opus, effort high)"
+
+    def test_what_is_not_named_stays(self, shell):
+        shell("model", "Q4", "opus", "--effort", "high")
+        shell("model", "Q4", "--effort", "low")
+        assert (self._entry(shell).model, self._entry(shell).effort) == ("opus", "low")
+        shell("model", "Q4", "--clear")
+        assert (self._entry(shell).model, self._entry(shell).effort) == (None, "low")
+        assert shell.out[-1][1] == "Q4 (effort low)"
+        shell("model", "Q4", "--clear-effort")
+        assert self._entry(shell).effort is None
+        assert shell.out[-1][1] == "Q4 runs on the default window model and effort"
+
+    def test_sign_and_who_signs_it(self, shell):
+        assert shell("model", "Q4", "--effort", "max", "--sign", "--by", "Ada") == 0
+        ((asked, by),) = shell.domain.models.asked
+        assert (asked.command, by, asked.payload["effort"]) == ("queue model", "Ada", "max")
+        assert shell.out[-1][1] == "Q4 (effort max, signed by Ada)"
+
+    def test_nobody_signed_is_no_success(self, shell):
+        shell.domain.models = Desk(refuse=SigningRefused("not signed"))
+        assert shell("model", "Q4", "fable") == 1
+        assert shell.out[-1][1] == "not signed" and self._entry(shell).model is None
+
+    @pytest.mark.parametrize("words, needle", [
+        (("Q4",), "name the model or the effort"),
+        (("Q4", "--sign"), "name the model or the effort"),
+        (("Q4", "opus", "--clear"), "not both"),
+        (("Q4", "--effort", "high", "--clear-effort"), "not both"),
+        (("Q4", "haiku"), "forbidden-model list"),
+        (("Q4", "--effort", "extreme"), "low, medium, high, xhigh, max"),
+        (("Q1", "opus"), "Q1 is failed"),
+        (("Q9", "opus"), "no entry"),
+        (("Q4", "--clear", "--clear-effort"), "nothing to change"),
+        (("Q4", "opus", "--if-unchanged", "x"), "changed since this was confirmed")])
+    def test_what_is_refused_writes_nothing(self, shell, words, needle):
+        _refused(shell.domain, lambda: shell("model", *words), needle)
+        assert shell.domain.models.asked == []
+
+    def test_sign_with_nothing_left_to_sign_is_refused(self, shell):
+        shell("model", "Q4", "opus")
+        _refused(shell.domain, lambda: shell("model", "Q4", "--clear", "--sign"), "neither")
+
+    def test_it_takes_the_queue_it_was_asked_about(self, shell):
+        digest = queue_digest(shell.domain.list())
+        assert shell("model", "Q4", "opus", "--if-unchanged", digest) == 0
+
+    def test_the_composition_root_learns_which_project_is_meant(self, shell):
+        """The page's own run begins outside of every project."""
+        named, own = [], shell.ports
+        shell.ports = lambda args: named.append(args.project) or own(args)
+        shell("model", "Q4", "opus", "--project", "billing")
+        shell("model", "Q4", "sonnet")
+        assert named == ["billing", None]

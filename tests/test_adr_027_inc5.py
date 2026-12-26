@@ -138,12 +138,13 @@ class TestTheRecord:
         q.mark("Q1", "done")
         assert q.serving("IDEA_60") is None
 
-    def test_the_rank_key_is_tier_priority_then_natural_id(self):
+    def test_the_rank_key_is_priority_tier_then_natural_id(self):
+        """The priority comes first since ADR-045 ruling 46."""
         keys = sorted(
             [("IDEA_10", 1, "low"), ("IDEA_9", 1, "low"), ("BUG_2", None, "high"),
              ("IDEA_3", "2", "high"), ("IDEA_4", 1, "high")],
             key=lambda t: queue_record.rank_key(t[0], t[1], t[2]))
-        assert [k[0] for k in keys] == ["IDEA_4", "IDEA_9", "IDEA_10", "IDEA_3", "BUG_2"]
+        assert [k[0] for k in keys] == ["IDEA_4", "IDEA_3", "BUG_2", "IDEA_9", "IDEA_10"]
 
 
 # -- the settings -------------------------------------------------------------------

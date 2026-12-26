@@ -1,0 +1,79 @@
+.list {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+
+.title {
+  font-size: var(--type-row-least);
+  font-weight: var(--weight-700);
+  padding: 0 0 var(--gap-tight);
+}
+
+.panel {
+  background: var(--color-panel);
+  border-radius: var(--radius-card);
+  padding: 0 var(--gap-wide);
+}
+
+.row {
+  align-items: center;
+  border-top: thin solid var(--color-rule);
+  cursor: pointer;
+  display: flex;
+  gap: var(--gap);
+  line-height: 1.375;
+  min-height: var(--button-height);
+  padding: var(--gap-tight) 0;
+}
+
+.row:first-child {
+  border-top: 0;
+}
+
+.row:has(input:focus-visible) {
+  outline: medium solid var(--color-ink);
+  outline-offset: calc(var(--gap-tight) / 2);
+}
+
+/* A thin line around nothing, and a thick one in the colour of what is picked:
+   hollow or filled, so it is not told by its colour alone. */
+.ring {
+  appearance: none;
+  background: none;
+  border: calc(var(--gap-tight) / 2.75) solid var(--color-edge);
+  border-radius: 50%;
+  flex: none;
+  height: calc(var(--target-min) / 2.2);
+  margin: 0;
+  outline: none;
+  width: calc(var(--target-min) / 2.2);
+}
+
+.ring:checked {
+  border-color: var(--color-pick);
+  border-width: calc(var(--gap-tight) * 1.1);
+}
+
+.words {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.says {
+  font-size: var(--type-row-least);
+  font-weight: var(--weight-700);
+}
+
+.more {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+}
+
+.now {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+}

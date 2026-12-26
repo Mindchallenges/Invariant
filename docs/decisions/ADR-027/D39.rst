@@ -193,6 +193,9 @@ Decisions made building increment 5
      one function.
    - **Amended by** (built in increment 3, :need:`DEC_ADR_031_I3`) :ref:`ADR-031 ruling 9 <adr-031-ruling-9>`: entries a
      session placed by rank are ranked entries too (:need:`DEC_ADR_031_D10`).
+   - **Amended by** :need:`DEC_ADR_045_I24B`: an entry moved up by hand is not ranked against, and the
+     rank is :ref:`ADR-045 ruling 46 <adr-045-ruling-46>`'s, the priority before the tier. Entries on the
+     queue keep their places.
 
 .. dec:: An entry may name the item it serves
    :id: DEC_ADR_027_D48

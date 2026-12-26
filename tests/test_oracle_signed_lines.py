@@ -35,7 +35,7 @@ from invariant.oracle import signoffwords as words
 
 def _asking(*given, **more):
     """A plan as the feature reads it, its lines typed as the engine has them."""
-    return words.Asking(*given, for_task=routes.for_task, **more)
+    return words.Asking(*given, for_task=routes.for_task, effort_words=str, **more)
 
 FOLDER = re.compile(r"^cd <[^>]*> && ")
 

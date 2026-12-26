@@ -18,7 +18,7 @@ import shlex
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -7617,12 +7617,26 @@ def cmd_session_teardown(args) -> int:
 # -- pipeline ----------------------------------------------------------
 
 
+def _task_lane(ctx, session, asked: str | None) -> tuple[str | None, str | None]:
+    """The route a session's pipeline runs on, and what is said of it: ``asked``, unless the
+    queue started the session for an entry with a route of its own (``QueueDomain.lane_for``,
+    ADR-045 I26C). A queue that cannot be read has no such entry; a refusal stands."""
+    try:
+        choice = _queue_domain(ctx).lane_for(session.id, session.name or "", asked)
+    except GateFailure:
+        raise
+    except (InvariantError, OSError):
+        return asked, None
+    return choice.lane, choice.said
+
+
 def cmd_pipeline_start(args) -> int:
     ctx = Context(session_id=args.id)
     session = ctx.require_session()
+    lane, said = _task_lane(ctx, session, args.methodology)
     pipeline = ctx.pipelines.start(
         session.id,
-        methodology=args.methodology,
+        methodology=lane,
         task=args.task or "",
         # The baseline watermark every later per-state spend is subtracted
         # from (ADR-002 D3). Without it the first state would have a duration
@@ -7633,6 +7647,8 @@ def cmd_pipeline_start(args) -> int:
         cwd=ctx.cwd,
     )
     lines = [f"pipeline {pipeline.methodology} started in {pipeline.state}"]
+    if said:
+        lines.append(f"  {said}")
     pin = pipeline.ruleset
     if pin is not None and pin.get("digest"):
         lines.append(f"  ruleset {pin['path']} pinned at {pin['digest']}")
@@ -8179,15 +8195,17 @@ def _queue_of(manifest, store: JsonStore | None = None):
     ``ChainHands``, the landing's re-render. A queue not on this machine is
     refused first, exit 2, naming the link (ADR-035 D12); the committer and
     the home asked under the lock are injected here, the composition root,
-    and the gate on an entry's model (ADR-037 D28), ``CliEntryModels``."""
+    with the gate on an entry's model (ADR-037 D28), ``CliEntryModels``, and the
+    project's own route, which another is measured by (ADR-045 I26C)."""
     from ..core.queue import refuse_unavailable
     from ..domains.queue import QueueDomain
-    from .signed_entries import CliEntryModels
+    from .signed_entries import CliEntryModels, own_route
 
     refuse_unavailable(manifest)
     return QueueDomain(manifest, store if store is not None else JsonStore(manifest.state_root),
                        committer=_queue_committer(manifest), home=_queue_home(manifest),
-                       models=CliEntryModels(manifest), common=project_common_files)
+                       models=CliEntryModels(manifest), common=project_common_files,
+                       route=lambda: own_route(manifest))
 
 
 def _registered_queue(selector: str):
@@ -8259,28 +8277,19 @@ def _queue_lines(queue, in_loop: Collection[str] = (),
         extra += f" (retry of {entry.retry_of})" if entry.retry_of else ""
         extra += f" (triage of {entry.triage_of})" if entry.triage_of else ""
         extra += f" (resumes {entry.resumes})" if entry.resumes else ""
-        extra += _model_words(entry)
-        extra += " (by rank)" if entry.placed else ""
+        extra += queue_plugin.runs_words(entry)
+        extra += {"rank": " (by rank)", "hand": " (by hand)"}.get(entry.placed, "")
         extra += " [in a loop]" if entry.id in in_loop else ""
         lines.append(
             f"  {position}. {entry.id}  {entry.state:<8} {entry.ref}{extra}  "
             f"[{entry.added_by}]"
         )
         if entry.brief:
-            lines.append(f"       brief: {entry.brief}")
+            first, *more = entry.brief.splitlines()
+            lines.append(f"       brief: {first}{' …' if more else ''}")
         if beside and entry.id in beside:
             lines.append(f"       {beside[entry.id]}")
     return lines
-
-
-def _model_words(entry) -> str:
-    """`` (model M)``, with ``, signed by NAME`` when it carries a signature
-    (ADR-037 D23); nothing for an entry naming no model."""
-    if not entry.model:
-        return ""
-    signed = entry.signed if isinstance(entry.signed, dict) else None
-    by = f", signed by {signed.get('by')}" if signed else ""
-    return f" (model {entry.model}{by})"
 
 
 def _queue_document(domain, queue) -> dict:
@@ -8327,6 +8336,33 @@ def _plan_page_lines(ctx) -> list[str]:
     return [f"plan page {out.relpath}: {out.status}", *domain.notes]
 
 
+def _own_words(source: str | None) -> str | None:
+    """A task's words from ``--brief-file``, line ends as they are; ``-`` is what comes in."""
+    if source is None:
+        return None
+    try:
+        raw = sys.stdin.buffer.read() if source == "-" else Path(source).read_bytes()
+        return raw.decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise UsageError(f"the task's words cannot be read from {source}: "
+                         f"{getattr(exc, 'strerror', None) or 'they are no text'}; nothing was "
+                         f"queued") from exc
+
+
+def _typed_yes(args) -> Callable[[list[str], dict, str], str | None] | None:
+    """What asks the user at a terminal for a yes to an entry's route, and answers who gave it
+    (ADR-045 I26C); ``None`` where nobody is there to ask."""
+    if getattr(args, "json", False) or not _stdin_is_terminal():
+        return None
+
+    def yes(shown: list[str], _payload: dict, question: str) -> str | None:
+        if not _asked_here(shown, question):
+            return None
+        return (args.by or "").strip() or os.environ.get("USER") or "the user"
+
+    return yes
+
+
 def cmd_queue_add(args) -> int:
     """Put work on the project's queue (ADR-027 D2): an item id or a label.
 
@@ -8340,14 +8376,23 @@ def cmd_queue_add(args) -> int:
     ``--retry-of`` adds a retry of a failed entry, linked to it (ruling 23, D77).
     ``--model`` names the model the entry's window runs on; at or above the
     user's minimum model the add waits for the user's signature (ADR-037
-    D23), and a refused or unsigned one writes nothing, exit 1. ``--parts``
+    D23), and a refused or unsigned one writes nothing, exit 1. ``--effort``
+    names how long its agent thinks, and ``--sign`` has both signed where the
+    model line would not ask (ADR-045 I18B). ``--parts``
     says what the work changes, ``--unknown --why`` that nobody can (ADR-046 D2).
+
+    ``--brief-file`` is a task in the user's own words, which name it too where
+    ``REF`` is left out; ``--next`` and ``--after`` say its place in words; and
+    ``--methodology`` is its route, one with fewer checkpoints than the project's
+    own only with the user's yes (ADR-045 I26C). The file is read before anything
+    waits: whoever wrote it may take it away meanwhile.
     """
     from ..core.signing import SigningRefused
     from .commands import queue as queue_plugin
     from .signed_entries import refusal
 
     parts, unknown = queue_plugin.said_changes(args, UsageError)
+    words = _own_words(args.brief_file)
     adder = _queue_adder(args)
     domain = (_registered_queue(args.project) if args.project
               else _queue_domain(Context(session_id=args.id)))
@@ -8356,15 +8401,19 @@ def cmd_queue_add(args) -> int:
                            mode="propose" if args.propose else None, serves=args.serves,
                            priority=args.priority, tier=args.tier, increment=args.increment,
                            waits_on=args.waits_on, retry_of=args.retry_of,
-                           model=args.model, by=args.by, parts=parts, unknown=unknown)
+                           model=args.model, effort=args.effort, sign=args.sign, by=args.by,
+                           parts=parts, unknown=unknown, words=words, next_up=args.next,
+                           after=args.after, methodology=args.methodology,
+                           yes=_typed_yes(args))
     except SigningRefused as exc:
         return refusal(args, exc)
     _page_notes(domain)
     queue = domain.list()
     position = next(n for n, e in enumerate(queue.entries, start=1) if e.id == entry.id)
-    how = ("by rank" if entry.placed else "appended" if args.at is None
-           else f"at position {args.at}")
-    document = {"entry": entry.to_dict(), "told": list(domain.told),
+    how = ("by rank" if entry.placed else "next" if args.next
+           else f"behind {args.after}" if args.after is not None
+           else "appended" if args.at is None else f"at position {args.at}")
+    document = {"entry": entry.to_dict(), "written": True, "told": list(domain.told),
                 **_queue_document(domain, queue)}
     head = f"queued {entry.id}: {entry.ref} ({how}, position {position})"
     return emit(args, document, "\n".join([head, *domain.told, *_queue_lines(queue)]))
@@ -8440,28 +8489,6 @@ def cmd_queue_parts(args) -> int:
         args, queue=domain, refuse=UsageError, after=lambda: _page_notes(domain), emit=emit)
 
 
-def cmd_queue_model(args) -> int:
-    """Switch a queued entry's model, or ``--clear`` it (ADR-037 ruling 20, D24).
-
-    At or above the user's minimum model the switch waits for the user's
-    signature, as ``queue add --model`` does; below it, or cleared, it is
-    written at once and any signature the entry carried is dropped.
-    """
-    from ..core.signing import SigningRefused
-    from .signed_entries import refusal
-
-    if (args.model is None) == (not args.clear):
-        raise UsageError("name the model the entry runs on, or give --clear; not both")
-    domain = _queue_domain(Context())
-    try:
-        entry = domain.set_model(args.entry, None if args.clear else args.model, by=args.by)
-    except SigningRefused as exc:
-        return refusal(args, exc)
-    _page_notes(domain)
-    text = f"{entry.id}{_model_words(entry) or ' runs on the default window model'}"
-    return emit(args, {"entry": entry.to_dict()}, text)
-
-
 def cmd_queue_mirror(args) -> int:
     """Mirror the backlog onto the queue now (ADR-027 ruling 18).
 
@@ -8507,12 +8534,14 @@ def cmd_queue_list(args) -> int:
 
 def _queue_ports(args):
     """What the ``queue`` plug-in's verbs are handed (ADR-045 I7): this project's
-    queue, and how every queue command prints."""
+    queue, or that of the registered one ``--project`` names, and how every queue
+    command prints."""
     from ..core.signing import SigningRefused
     from .commands import queue as queue_plugin
     from .signed_entries import refusal
 
-    domain = _queue_domain(Context())
+    project = getattr(args, "project", None)
+    domain = _registered_queue(project) if project else _queue_domain(Context())
 
     def after() -> dict:
         _page_notes(domain)
@@ -8526,8 +8555,8 @@ def _queue_ports(args):
 
 
 def cmd_queue_verb(args) -> int:
-    """``queue unwait``, ``queue retry`` and ``queue remove``: the ``queue`` plug-in's
-    (ADR-045 I7)."""
+    """``queue unwait``, ``queue retry``, ``queue remove`` and ``queue model``: the ``queue``
+    plug-in's (ADR-045 I7, I18B)."""
     from .commands import queue as queue_plugin
 
     return queue_plugin.queue_command(args, _queue_ports)
@@ -9652,6 +9681,8 @@ class _Confirmed:
 
     signed: str | None = None
     who: str | None = None
+    #: The signed record itself, for whoever keeps it with something else.
+    record: Any = None
 
 
 def _at_a_terminal(args) -> bool:
@@ -9709,10 +9740,22 @@ def _signing_sleep(seconds: float) -> None:
     time.sleep(seconds)
 
 
+def _asked_here(shown: list[str], question: str) -> bool:
+    """The user's yes at this terminal: ``shown``, then ``question``, which nothing answers for
+    them."""
+    print("\n".join(shown))
+    try:
+        answer = input(f"{question} [y/N] ")
+    except EOFError:
+        answer = ""
+    return answer.strip().lower() in ("y", "yes")
+
+
 def _confirmed(
     args, shown: list[str], payload: dict, question: str, *, ctx: Context, command: str,
     files: Sequence = (), by: str | None = None, log_rel: str | None = None, log=None,
     refused: str | None = None, choices: Callable[[], dict | None] | None = None,
+    ready: Callable[[], Mapping[str, str] | None] | None = None,
 ) -> _Confirmed | None:
     """The user's confirmation of a ruling (ADR-032 D7, ADR-037 ruling 1).
 
@@ -9722,14 +9765,11 @@ def _confirmed(
     ``None`` (the refusal or the decline printed) when there is no yes. ``log`` keeps
     the signed record in place of the project's own, and ``refused`` is said where nobody
     can be asked: both for a yes that rules on no guideline (ADR-046 D10).
-    ``choices`` answers the ways of the case ruled on (:func:`_ways_about`)."""
+    ``choices`` answers the ways of the case ruled on (:func:`_ways_about`). ``ready`` is
+    asked once a signature is there and before it is spent: why nothing can be written
+    now, as it is answered, or ``None``."""
     if not getattr(args, "json", False) and _stdin_is_terminal():
-        print("\n".join(shown))
-        try:
-            answer = input(f"{question} [y/N] ")
-        except EOFError:
-            answer = ""
-        if answer.strip().lower() not in ("y", "yes"):
+        if not _asked_here(shown, question):
             print("declined: nothing was written")
             return None
         return _Confirmed()
@@ -9741,7 +9781,7 @@ def _confirmed(
              "\n".join([*shown, refused or _NOT_AT_A_TERMINAL]))
         return None
     return _signed(args, shown, payload, question, config, ctx=ctx, command=command,
-                   files=files, by=by, log_rel=log_rel, log=log, choices=choices)
+                   files=files, by=by, log_rel=log_rel, log=log, choices=choices, ready=ready)
 
 
 def _ways_about(ctx: Context, target: str, way: str | None,
@@ -9777,19 +9817,29 @@ def _ways_shown(request) -> list[str]:
 
 
 def _signed(args, shown, payload, question, config, *, ctx, command, files, by, log_rel,
-            log=None, choices=None):
+            log=None, choices=None, ready=None):
     """The signed route (ADR-037 D1): the request filed or found, announced,
     waited for, verified and logged by ``domains/signing``; declined on the
-    oracle page, nothing is written (D31)."""
+    oracle page, nothing is written (D31). A run of the oracle's own page puts its number
+    on the request, which is then not announced: its user looks at it (ADR-045 I18)."""
     from ..core.home import signers_of, wait_minutes
     from ..core.signing import Confirmation, SigningDeclined, SigningRefused
     from ..core.signingstore import signing_home
-    from ..domains.signing import Declined, RulingSigning, Waiting
+    from ..domains.signing import Declined, Held, RulingSigning, Waiting
+    from .setting_wiring import RUN_ENV
 
     minutes = wait_minutes(config)
+    run = os.environ.get(RUN_ENV) or None
+    # Each of the page's runs is a plan of its own: a "Go back" answers for one of them.
     confirmation = Confirmation(
         command=command, project=_project_identity(ctx), files=tuple(files),
-        shown=tuple(shown), question=question, payload=payload)
+        shown=tuple(shown), question=question,
+        payload={**payload, "run": run} if run is not None else payload)
+    held: dict[str, str] = {}
+
+    def holds() -> str | None:
+        held.update((ready() if ready is not None else None) or {})
+        return held.get("refused")
 
     def waiting(request) -> None:
         print("\n".join([
@@ -9803,7 +9853,7 @@ def _signed(args, shown, payload, question, config, *, ctx, command, files, by, 
                          wait_seconds=minutes * 60, waiting=waiting)
     try:
         outcome = flow.confirm(confirmation, by=by, log=log or _ruling_log(ctx, log_rel),
-                               choices=choices)
+                               run=run, ready=holds, choices=choices)
     except SigningRefused as exc:
         emit(args, {**payload, "written": False, "refused": str(exc), "signed": None},
              "\n".join([*shown, f"refused: {exc}. Nothing was written."]))
@@ -9820,8 +9870,14 @@ def _signed(args, shown, payload, question, config, *, ctx, command, files, by, 
         declined = SigningDeclined(outcome.request.id, outcome.note, outcome.route)
         emit(args, {**payload, **declined_document(declined)}, declined_text(declined))
         return None
+    if isinstance(outcome, Held):
+        emit(args, {**payload, "written": False, **held, "request": outcome.request.id,
+                    "signed": None},
+             f"refused: {outcome.why.rstrip('.')}. Nothing was written, and the signature is "
+             f"not used up: run the same command again.")
+        return None
     print(f"signed by {outcome.record.who}: record {outcome.record.id}", file=sys.stderr)
-    return _Confirmed(outcome.record.id, outcome.record.who)
+    return _Confirmed(outcome.record.id, outcome.record.who, outcome.record)
 
 
 _ONLY_YOU_SAY_SO = (
@@ -9921,16 +9977,6 @@ def _today():
     return datetime.datetime.now().astimezone().date()
 
 
-def _ruling_shown(edit) -> list[str]:
-    """The lines a ruling shows, signed or asked: what it does, where, and
-    the entry it writes in full."""
-    return [
-        f"guidelines {edit.what}: in {edit.relpath}",
-        f"  {edit.shows}:",
-        *(f"    {line}" for line in edit.entry.splitlines()),
-    ]
-
-
 def _task_here(ctx: Context) -> str | None:
     """The task a ruling is asked in, or ``None``: its tree is the one it is written
     in, so a plan names it and the same ruling can be typed anywhere."""
@@ -9938,201 +9984,90 @@ def _task_here(ctx: Context) -> str | None:
     return session.id if session is not None else None
 
 
-def _write_ruling_edit(args, ctx: Context, plan, question: str, *, command: str,
-                       choices: Callable[[], dict | None] | None = None) -> int:
-    """Confirm and write one ruling. ``plan(by, signed)`` plans it: once with
-    the name the route gives (:func:`_ruler`) and no ``signed``, which is
-    shown and signed, and once more with the signer and the record's id when
-    it was signed (ADR-037 D4, ADR-040 D4), written only over the file the
-    first plan read."""
+def _rules_apart(ctx: Context):
+    """A project's rules as the checkout in hand has them, whoever asks: a change from
+    outside of a task reads no task's own copy (ADR-045 I19B)."""
+    return replace(ctx.rule_context(), session=None, pipeline=None, earlier_pipelines=())
+
+
+def _nobody_holds(ctx: Context) -> Callable[[Sequence[Path]], None]:
+    """What refuses paths in a store's documents that some task holds or waits for."""
+    return lambda paths: ctx.sessions.docs_write(None, paths)
+
+
+def _ruling_ports(args):
+    """What the ``guidelines`` plug-in's commands are handed (ADR-045 I19B): the rules of
+    the project ``--project`` names, else of the one in hand, in this session's own copy
+    unless they are committed or the project was named."""
     from ..domains.guidelines import EditRefused
+    from . import ruling_commit
+    from .commands import guidelines as guidelines_plugin
+    from .setting_wiring import registered_as
+    from .signed_entries import KeptInHand
 
-    go, by = _ruler(args)
-    if not go:
-        return 1
-    edit = plan(by, None)
-    shown = _ruling_shown(edit)
-    payload = {"file": edit.relpath, "entry": edit.entry, "reason": args.reason,
-               "about": dict(edit.about), "session": _task_here(ctx)}
-    confirmed = _confirmed(
-        args, shown, payload, question, ctx=ctx, command=command, by=by,
-        files=(_file_change(ctx, edit.path, edit.before, edit.after),), log_rel=edit.relpath,
-        choices=choices)
-    if confirmed is None:
-        return 1
-    if edit.after is None:
-        print(f"not written: {edit.why}. Add the entry to {edit.relpath} by hand:\n{edit.entry}")
-        return 1
-    if confirmed.signed is not None:
-        signed = plan(confirmed.who or by, confirmed.signed)
-        if signed.before != edit.before or signed.after is None:
-            raise EditRefused(
-                f"{edit.relpath} changed since the plan was signed, so it was not written",
-                "run the command again, and sign the new plan",
-            )
-        edit = signed
-    _guidelines_domain(ctx).write_edit(edit)
-    return emit(args, {**payload, "written": True, "signed": confirmed.signed},
-                f"written: {edit.relpath}. Run 'invariant guidelines render', review and "
-                f"commit it.")
+    named = getattr(args, "project", None)
+    apart = named is not None or getattr(args, "commit", False)
+    ctx = (Context(session_id=args.id) if named is None
+           else Context(cwd=Path(registered_as(named, _project_index().list()).root)))
+    rules = _rules_apart(ctx) if apart else ctx.rule_context()
+    nobody_holds = _nobody_holds(ctx)
+    admit = nobody_holds if apart else _store_policy_writes(ctx)
 
+    def confirm(args, edit, shown, payload, question, *, command, by, choices, ready):
+        from ..core.signingstore import LOG_NAME, RulingLog
 
-def cmd_guidelines_except(args) -> int:
-    """Record the user's exception to a guideline, confirmed at a terminal
-    (ADR-032 D7): an agent proposes this line, the user runs it."""
-    ctx = Context(session_id=args.id)
-    domain = _guidelines_domain(ctx)
-    return _write_ruling_edit(
-        args, ctx,
-        lambda by, signed: domain.plan_except(
-            args.rule, args.path, fingerprint=args.fingerprint, by=by,
-            reason=args.reason, today=_today(), signed=signed,
-        ),
-        "Record this exception?", command="guidelines except",
-        choices=_ways_about(ctx, args.rule, "file" if args.fingerprint is None else "line",
-                            path=args.path, fingerprint=args.fingerprint))
+        return _confirmed(
+            args, shown, payload, question, ctx=ctx, command=command, by=by,
+            files=(_file_change(ctx, edit.path, edit.before, edit.after),), choices=choices,
+            # What is committed is written with the rest, once it is signed.
+            log=KeptInHand() if ready is not None else RulingLog(
+                edit.path.parent / LOG_NAME, admit=admit),
+            ready=ready)
+
+    return guidelines_plugin.Ports(
+        rules=_guidelines_domain_over(rules, admit=admit), today=_today, ruler=_ruler,
+        confirm=confirm,
+        # Outside of a task nothing stops the work, so there is no way past it.
+        ways=lambda target, way, on: None if apart else _ways_about(ctx, target, way, **on),
+        task=lambda: None if apart else _task_here(ctx), shown=ruling_commit.shown,
+        blocked=lambda edit: ruling_commit.not_now(rules, edit, nobody_holds),
+        commit=lambda edit, record: ruling_commit.commit(
+            rules, edit, record, nobody_holds, CheckoutCommitter),
+        emit=emit, refuse=EditRefused, usage=UsageError)
 
 
-def _loosen_level(args) -> str:
-    """``guidelines loosen``'s severity, ``--level`` (ADR-040 ruling 12).
+def cmd_guidelines_ruling(args) -> int:
+    """The user's word on a house rule: ``except``, ``loosen``, ``tighten``, ``retire``,
+    ``amend`` and ``add``, by the ``guidelines`` plug-in."""
+    from .commands import guidelines as guidelines_plugin
 
-    ``--to`` names the signer asked, as on every ruling command; the old
-    ``--to warn|off`` has no alias and is refused naming ``--level``."""
-    if args.level is not None:
-        return args.level
-    signer = (args.signer or "").strip()
-    if signer in ("warn", "off"):
-        raise UsageError(
-            f"the severity loosen lowers to is --level {signer}; --to names the signer "
-            "asked on the signing route")
-    raise UsageError("--level is required: warn, or off to pause the rule")
+    return guidelines_plugin.ruling_command(args, _ruling_ports)
 
 
-def cmd_guidelines_loosen(args) -> int:
-    """Lower a guideline to warn or off and record the user's ruling,
-    confirmed at a terminal or signed (ADR-032 D7, ADR-040 D4)."""
-    level = _loosen_level(args)
-    ctx = Context(session_id=args.id)
-    domain = _guidelines_domain(ctx)
-    return _write_ruling_edit(
-        args, ctx,
-        lambda by, signed: domain.plan_loosen(
-            args.target, level=level, by=by, reason=args.reason, today=_today(),
-            signed=signed,
-        ),
-        "Record this ruling?", command="guidelines loosen",
-        # Switched off, the rule no longer warns: that is no way of its own.
-        choices=_ways_about(ctx, args.target, "warn" if level == "warn" else None))
+def _plugin_ruling(args, plan, question: str, way: str) -> int:
+    """One of the user's two rulings on a plug-in, asked and written as those on a rule."""
+    from .commands import guidelines as guidelines_plugin
 
-
-def cmd_guidelines_retire(args) -> int:
-    """Retire a guideline into the ruleset's ``retired`` list with the user's
-    ruling, confirmed at a terminal (ADR-032 ruling 13)."""
-    ctx = Context(session_id=args.id)
-    domain = _guidelines_domain(ctx)
-    return _write_ruling_edit(
-        args, ctx,
-        lambda by, signed: domain.plan_retire(
-            args.rule, by=by, reason=args.reason, today=_today(), signed=signed
-        ),
-        "Retire this rule?", command="guidelines retire",
-        choices=_ways_about(ctx, args.rule, "retire"))
-
-
-def _read_rulings_file(path: str, holds: str) -> str:
-    """The text of the file a ruling command was given; ``holds`` says what
-    such a file holds, for the refusal. The path is in no part of the plan."""
-    from ..domains.guidelines import EditRefused
-
-    try:
-        return Path(path).read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        raise EditRefused(f"cannot read {path}: {exc}",
-                          f"name a YAML file holding {holds}") from exc
-
-
-def _planned(args, edit) -> int:
-    """What ``--dry-run`` prints: the plan as it would be shown to the signer."""
-    return emit(args, {"file": edit.relpath, "entry": edit.entry, "written": False,
-                       "dry_run": True, "signed": None},
-                "\n".join([*_ruling_shown(edit),
-                           "dry run: nothing was written, and no signature was asked"]))
-
-
-def cmd_guidelines_add(args) -> int:
-    """Add rules of the project's own from a file, with the user's ruling,
-    confirmed at a terminal or signed on the oracle page (ADR-043 D3,
-    DEC_ADR_043_I1)."""
-    additions = _read_rulings_file(args.file, "the rules (and sections) to add")
-    ctx = Context(session_id=args.id)
-    domain = _guidelines_domain(ctx)
-
-    def plan(by, signed):
-        return domain.plan_add(additions, by=by, reason=args.reason, today=_today(),
-                               signed=signed)
-
-    if args.dry_run:
-        return _planned(args, plan(_named(args), None))
-    return _write_ruling_edit(args, ctx, plan, "Add these rules?", command="guidelines add")
-
-
-def _named(args) -> str:
-    """Who a plan that is only shown would be ruled by, as far as it is said."""
-    return (args.by or args.signer or "").strip() or "<who>"
-
-
-def cmd_guidelines_amend(args) -> int:
-    """Change rules' words and add to where they look, from a file, in one
-    request (DEC_ADR_045_D4, DEC_ADR_045_I1). New words are confirmed at a
-    terminal or signed; a file that only adds places asks for nothing."""
-    changes = _read_rulings_file(args.file, "the decision and the rules to change")
-    ctx = Context(session_id=args.id)
-    domain = _guidelines_domain(ctx)
-
-    def plan(by, signed):
-        return domain.plan_amend(changes, by=by, reason=args.reason, today=_today(),
-                                 signed=signed)
-
-    edit = plan(_named(args), None)
-    if args.dry_run:
-        return _planned(args, edit)
-    if edit.asks:
-        return _write_ruling_edit(args, ctx, plan, "Change these rules as shown?",
-                                  command="guidelines amend")
-    domain.write_edit(edit)
-    return emit(args, {"file": edit.relpath, "entry": edit.entry, "written": True,
-                       "signed": None},
-                "\n".join([*_ruling_shown(edit), (
-                    f"written: {edit.relpath}. No words change, so no ruling was asked. Run "
-                    f"'invariant guidelines render', review and commit it.")]))
+    ports = _ruling_ports(args)
+    return guidelines_plugin.record(
+        args, ports, lambda by, signed: plan(ports.rules)(
+            args.plugin, by=by, reason=args.reason, today=_today(), signed=signed),
+        question=question, command=f"guidelines plugins {way}",
+        way=lambda args: (args.plugin, way, {}))
 
 
 def cmd_guidelines_plugins_essential(args) -> int:
     """Mark a plug-in essential with the user's ruling, confirmed at a
     terminal (ADR-033 D21): an agent proposes this line, the user runs it."""
-    ctx = Context(session_id=args.id)
-    domain = _guidelines_domain(ctx)
-    return _write_ruling_edit(
-        args, ctx,
-        lambda by, signed: domain.plan_essential(
-            args.plugin, by=by, reason=args.reason, today=_today(), signed=signed
-        ),
-        "Mark this plug-in essential?", command="guidelines plugins essential",
-        choices=_ways_about(ctx, args.plugin, "essential"))
+    return _plugin_ruling(args, lambda rules: rules.plan_essential,
+                          "Mark this plug-in essential?", "essential")
 
 
 def cmd_guidelines_plugins_approve(args) -> int:
     """Approve an external plug-in's declared capabilities with the user's
     ruling, confirmed at a terminal (ADR-033 D23)."""
-    ctx = Context(session_id=args.id)
-    domain = _guidelines_domain(ctx)
-    return _write_ruling_edit(
-        args, ctx,
-        lambda by, signed: domain.plan_approve(
-            args.plugin, by=by, reason=args.reason, today=_today(), signed=signed
-        ),
-        "Approve these capabilities?", command="guidelines plugins approve",
-        choices=_ways_about(ctx, args.plugin, "approve"))
+    return _plugin_ruling(args, lambda rules: rules.plan_approve,
+                          "Approve these capabilities?", "approve")
 
 
 #: What ``guidelines signer add`` says when it may not ask (ADR-037 ruling 2).
@@ -11392,6 +11327,12 @@ def _oracle_names_in_use() -> set[str]:
     return _real_oracle_names_in_use()
 
 
+def _can_start(root: Path) -> bool:
+    """Whether ``oracle start-session`` starts the program the agents of the project at
+    ``root`` work in; the app asks it before it offers one (ADR-045 I26D)."""
+    return Manifest.locate(root).get("host.kind") == "claude_code"
+
+
 def _start_prepare(index, selector: str, label: str | None, prompt: str | None, now: float,
                    project: dict | None = None, model: str | None = None,
                    effort: str | None = None):
@@ -11422,8 +11363,8 @@ def _start_prepare(index, selector: str, label: str | None, prompt: str | None, 
             f"carries a manifest; nothing was launched. `invariant oracle projects "
             f"prune` drops it"
         )
-    kind = Manifest.locate(Path(entry.root)).get("host.kind")
-    if kind != "claude_code":
+    if not _can_start(Path(entry.root)):
+        kind = Manifest.locate(Path(entry.root)).get("host.kind")
         raise UsageError(
             f"oracle start-session starts a Claude Code session, and {entry.name}'s "
             f"host.kind is {kind!r}, not 'claude_code'"
@@ -11497,6 +11438,47 @@ def _oracle_starter(index):
     return Starter(prepare=prepare, launch=launch)
 
 
+def _first_message(index, args) -> str | None:
+    """The first prompt of ``oracle start-session``: ``--prompt`` as it is, or what
+    ``--prompt-file`` holds, vetted by the project's own patterns (ADR-045 I26D)."""
+    from ..domains.session import vet_text
+    from ..oracle.startsession import MAX_PROMPT
+
+    source = args.prompt_file
+    if source is None:
+        return args.prompt
+    if args.prompt is not None:
+        raise UsageError("give --prompt or --prompt-file, not both; nothing was launched")
+    try:
+        words = Path(source).read_bytes().decode("utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise UsageError(f"the first message cannot be read from {source}: "
+                         f"{getattr(exc, 'strerror', None) or 'it is no text'}; nothing was "
+                         f"launched") from None
+    if "\0" in words:
+        raise UsageError("a first message is text; this one holds a character that is none, so "
+                         "nothing was launched")
+    manifest = Manifest.locate(Path(_chain_entry(index, args.project).root))
+    return vet_text(manifest, words, noun="first message", refused="nothing was launched",
+                    again="start it again", bound=MAX_PROMPT)
+
+
+@contextlib.contextmanager
+def _unsaid(prompt: str | None, source: str | None) -> Iterator[None]:
+    """An error in here names the file a first message came from and never its words. The line
+    to run by hand would hold them all, as its last argument and the error's end, and nothing
+    else of an error is the message, whatever words it has in common with it."""
+    try:
+        yield
+    except InvariantError as exc:
+        if source is not None and prompt:
+            held, named = f" {shlex.quote(prompt)}", f' "$(cat {shlex.quote(source)})"'
+            exc.args = tuple(f"{said.removesuffix(held)}{named}"
+                             if "by hand:\n" in said and said.endswith(held) else said
+                             for said in map(str, exc.args))
+        raise
+
+
 def cmd_oracle_start_session(args) -> int:
     """Open a new Claude window, Remote Control on, in a registered project (ADR-009 D16).
 
@@ -11509,12 +11491,30 @@ def cmd_oracle_start_session(args) -> int:
     already open in the project and the main checkout's uncommitted changes;
     neither blocks the start. The panel's "New session" sheet runs the same
     two steps (``_oracle_starter``).
+
+    The app begins the command itself (ADR-045 I26D), with ``--prompt-file``, ``--if-named``
+    and, where it asks for the passkey, ``--sign``. The file is read before anything waits:
+    a start of the oracle takes it away. And the number of the page's run goes out of the
+    environment before the window opens: an agent that inherited it would ask for signatures
+    nobody is told of.
     """
+    from ..core.signing import SigningRefused
     from ..hosts import claude_code_launch as launch
     from ..oracle import startsession
+    from .setting_wiring import RUN_ENV
+    from .signed_entries import refusal
+    from .signed_start import signed
 
-    entry, result = _start_prepare(_project_index(), args.project, args.name, args.prompt,
-                                   time.time(), model=args.model, effort=args.effort)
+    if args.by is not None and not args.sign:
+        raise UsageError("--by names who signs, so it goes with --sign; nothing was launched")
+    index = _project_index()
+    prompt = _first_message(index, args)
+    with _unsaid(prompt, args.prompt_file):
+        entry, result = _start_prepare(index, args.project, args.name, prompt,
+                                       time.time(), model=args.model, effort=args.effort)
+    if args.if_named is not None and result["name"] != args.if_named:
+        raise InvariantError(f"the window would be named {result['name']}, not "
+                             f"{args.if_named}; nothing was launched")
     result["dry_run"] = bool(args.dry_run)
     head = [
         f"start {result['name']} in {entry.name} on {result['model']} at {result['effort']}"
@@ -11529,7 +11529,22 @@ def cmd_oracle_start_session(args) -> int:
             )
         return emit(args, result, "\n".join(lines))
 
-    result, opened = _start_launch(result)
+    def free() -> str | None:
+        """Why the window would not get its name any more."""
+        now = startsession.session_name(entry.name, result["label"], _oracle_names_in_use())
+        return None if now == result["name"] else (
+            f"another window took the name {result['name']} meanwhile")
+
+    record = None
+    if args.sign:
+        try:
+            record = signed(Manifest.locate(Path(entry.root)), result, by=args.by, free=free)
+        except SigningRefused as exc:
+            return refusal(args, exc)
+    os.environ.pop(RUN_ENV, None)
+    with _unsaid(prompt, args.prompt_file):
+        result, opened = _start_launch(result)
+    result |= {"written": True, "signed": record.id if record is not None else None}
     return emit(args, result, "\n".join([*head, *opened]))
 
 
@@ -11678,14 +11693,18 @@ def _real_chain_hands(index):
     names. The oracle imports neither.
     """
     from ..domains.queue import QueueDomain
+    from ..oracle.chain import routed
     from ..oracle.chainstep import ChainHands
 
     def queue_of(key: str) -> QueueDomain:
         return _queue_of(Manifest.locate(Path(index.match(key).root)))
 
     def start(key: str, label: str, prompt: str, entry: str | None) -> dict:
-        model = _entry_model(index.match(key).root, entry)
-        _, prepared = _start_prepare(index, key, label, prompt, time.time(), model=model)
+        chosen = _entry_runs_on(index.match(key), entry)
+        if chosen.route:
+            prompt = routed(prompt, chosen.route)
+        _, prepared = _start_prepare(index, key, label, prompt, time.time(), model=chosen.model,
+                                     effort=chosen.effort)
         result, _lines = _start_launch(prepared)
         return {"name": result["name"], "pid": (result.get("successor") or {}).get("pid")}
 
@@ -11771,43 +11790,79 @@ def _real_chain_resumer(index):
                entry: str | None) -> dict:
         project = index.match(key)
         name = startsession.session_name(project.name, label, _oracle_names_in_use())
-        plan, pid = _open_claude_window(name, line, cwd, resume=host,
-                                        model=_entry_model(project.root, entry))
+        chosen = _entry_runs_on(project, entry)
+        plan, pid = _open_claude_window(name, line, cwd, resume=host, model=chosen.model,
+                                        effort=chosen.effort)
         return {"name": plan.name, "pid": pid}
 
     return resume
 
 
-def _entry_model(root, entry: str | None) -> str | None:
-    """The model a window launched for queue entry ``entry`` runs on
-    (DEC_ADR_037_D26): the entry's, where ``QueueDomain.launch_model`` finds
-    it holds; ``None`` for the default window model otherwise. Why an entry's
-    own model was not used is sent to the user through the oracle's
-    notifier, never raised: the window still opens, on the default."""
+def _entry_runs_on(project, entry: str | None):
+    """The model, the effort and the route a window launched for queue entry ``entry`` of the
+    registered ``project`` goes by (DEC_ADR_037_D26, DEC_ADR_045_I18B, I26C): the entry's own, where
+    ``QueueDomain.launch_model`` finds they hold; ``None`` for each that is the
+    project's. Why the entry's own were not used is sent to the user through the
+    oracle's notifier, never raised: the window still opens."""
+    from ..domains.queue import LaunchModel
+
     if not entry:
-        return None
+        return LaunchModel(None)
     try:
-        chosen = _queue_of(Manifest.locate(Path(root))).launch_model(entry)
+        chosen = _queue_of(Manifest.locate(Path(project.root))).launch_model(entry)
     except (InvariantError, OSError) as exc:
-        _entry_model_said(root, f"{entry}'s model could not be read ({exc}), so it runs on "
-                                f"the default model")
-        return None
+        chosen = LaunchModel(None, f"what {entry} runs on could not be read ({exc}), so it runs "
+                                   f"on the default model and effort", why="that could not be read")
     if chosen.note:
-        _entry_model_said(root, chosen.note)
-    return chosen.model
+        _entry_model_said(project, entry, chosen)
+    return chosen
 
 
-def _entry_model_said(root, note: str) -> None:
-    """Tell the user why an entry runs on the default model; a notice that
-    fails is said on stderr, since the launch goes on either way."""
+def _entry_model_said(project, entry: str, chosen) -> None:
+    """Tell the user why an entry runs on the project's model and effort, or takes its route: in
+    plain words, the task by its title, with its line a tap away. One notice, whatever does not
+    hold. The ids are said on stderr, with a notice that fails, since the launch goes on either
+    way."""
     from ..oracle.notify import Notification
 
+    print(f"invariant: {chosen.note}", file=sys.stderr)
     try:
+        title = _entry_title(project.root, entry)
+        about, message = _not_as_picked(f"“{title}”" if title else "A task", chosen.why,
+                                        chosen.route_why)
         _oracle_notifier().notify(Notification(
-            title=f"invariant: {Path(str(root)).name}", subtitle="entry model",
-            message=note))
+            title=f"invariant: {project.name}", subtitle=about, message=message,
+            opens=_app_addresses().project(project.key)))
     except Exception as exc:  # noqa: BLE001 - the window opens on the default whatever the notice
-        print(f"invariant: {note} (the notice was not sent: {exc})", file=sys.stderr)
+        print(f"invariant: the notice was not sent: {exc}", file=sys.stderr)
+
+
+def _not_as_picked(task: str, why: str | None, route_why: str | None) -> tuple[str, str]:
+    """What a notice is about and says, where the model and effort (``why``) or the route
+    (``route_why``) picked for ``task`` are not taken: one reason is said once."""
+    works = "works with the project’s own {}, and not with what was picked for it: {}."
+    takes = "takes the project’s own route, and not the one that was picked for it: {}."
+    if route_why is None:
+        return "Model and effort", f"{task} {works.format('model and effort', why)}"
+    if why is None:
+        return "Route", f"{task} {takes.format(route_why)}"
+    both = "Route, model and effort"
+    if why == route_why:
+        return both, f"{task} {works.format('route, model and effort', why)}"
+    return both, (f"{task} {works.format('model and effort', why)} "
+                  f"It {takes.format(route_why)}")
+
+
+def _entry_title(root, entry: str) -> str | None:
+    """What a queue entry goes by, as its stop on the line does, or ``None``."""
+    from ..oracle.reads import item_titles
+    from ..oracle.titles import titled
+
+    try:
+        found = _queue_of(Manifest.locate(Path(root))).list().find(entry)
+    except (InvariantError, OSError):
+        return None
+    return titled(found.to_dict(), item_titles(str(root)))
 
 
 def _chain_resumer(index):
@@ -13075,11 +13130,11 @@ def _oracle_web_wait():
 
 def _real_oracle_talk():
     from ..hosts.claude_code_launch import TerminalReader, TerminalTyper
-    from ..hosts.claude_code_talk import ClaudeCodeTalk
+    from ..hosts.claude_code_talk import ClaudeCodeTalk, as_typed
     from ..hosts.tmux import TmuxReader, TmuxTyper
 
     return ClaudeCodeTalk(typer=TmuxTyper(fallback=TerminalTyper()),
-                          reader=TmuxReader(fallback=TerminalReader()))
+                          reader=TmuxReader(fallback=TerminalReader(), styled=as_typed))
 
 
 def _oracle_talk():
@@ -13132,12 +13187,14 @@ def _web_port(port: int) -> int:
 def _oracle_remote(index, scan, reviews):
     """The page's confirm-first actions: the row steps, the start, the chain's
     actions and, through the same ``Reviews`` port the page reads, the
-    overturn (ADR-040 increment 4)."""
+    overturn (ADR-040 increment 4), whose note is looked through for private text
+    before it is confirmed (ADR-045 I26B)."""
     from ..oracle.webactions import AuditLog, RemoteActions
+    from .note_wiring import private
 
     return RemoteActions(_oracle_actions(), scan, AuditLog(index.home),
                          starter=_oracle_starter(index), chains=_oracle_chain_reader(index),
-                         reviews=reviews)
+                         reviews=reviews, private=private)
 
 
 class _LastRead:
@@ -13191,16 +13248,58 @@ def _questions_feature(parts: _OracleParts):
 
 def _lines_feature(parts: _OracleParts):
     from ..oracle import lineroutes
+    from ..oracle.webactions import AuditLog
+    from . import adding_wiring
 
-    return lineroutes.contribution(parts.reader.read, lambda: parts.features)
+    return lineroutes.contribution(
+        parts.reader.read, lambda: parts.features,
+        lineroutes.Lent(**adding_wiring.lent(
+            parts.index.home, signing=parts.signing,
+            audit=lambda line: AuditLog(parts.index.home).record(dict(line)), clock=time.time,
+            fresh=parts.reader.drop, queue_of=_queue_at,
+            root_of=lambda key: _root_or_none(parts.index, key))))
 
 
 def _documents_feature(parts: _OracleParts):
-    from ..oracle.documents.feature import Library
+    from ..oracle.documents.feature import Course, Lent, Library
+    from . import note_wiring
 
-    return Library(parts.index.home, _oracle_builds(parts.index, parts.reader),
-                   lambda: _library_projects(parts.index),
-                   _library_tasks(parts.reader)).contribution()
+    def course(root: Path) -> Course | None:
+        said = note_wiring.course(root)
+        return None if said is None else Course(**said)
+
+    return Library(
+        parts.index.home, _oracle_builds(parts.index, parts.reader),
+        lambda: _library_projects(parts.index), _library_tasks(parts.reader),
+        sorter=note_wiring.LineSorter(lambda key: _library_root(parts.index, key), _queue_at),
+        lent=Lent(reads=parts.reader.read, document=parts.document, talk=parts.talk,
+                  talker=parts.sender, course=course, private=note_wiring.private),
+    ).contribution()
+
+
+def _queue_at(root: Path):
+    return _queue_of(Manifest.locate(root))
+
+
+def _root_or_none(index, key: str) -> Path | None:
+    """The folder of the registered project with this key, or ``None``."""
+    entry = index.get(key)
+    return None if entry is None else Path(entry.root)
+
+
+def _library_root(index, key: str) -> Path:
+    """The folder of the registered project with this key; refused where there is none."""
+    entry = index.get(key)
+    if entry is None:
+        raise UsageError(f"no registered project has the key {key}")
+    return Path(entry.root)
+
+
+def _documents_notes():
+    """The user's notes, for ``invariant oracle notes``: the Library's own, by its line."""
+    from ..oracle.documents.feature import Notebook
+
+    return Notebook(_project_index().home)
 
 
 def _documents_checks() -> list[tuple[str, bool, str]]:
@@ -13214,21 +13313,47 @@ def _documents_checks() -> list[tuple[str, bool, str]]:
 
 
 def _sessions_feature(parts: _OracleParts):
-    """One task's screen and its conversation (ADR-045 I14, I15)."""
+    """One task's screen, its conversation, and a new one (ADR-045 I14, I15, I26D)."""
     from ..oracle import tasks
+    from ..oracle.webactions import AuditLog
+    from . import talk_wiring
     from .task_wiring import task_page
 
     return task_page(
         tasks, document=parts.document, last=parts.document.last, reads=parts.reader.read,
-        talk=parts.talk,
-        sender=parts.sender, remote=parts.remote,
-        features=lambda: parts.features)
+        talk=parts.talk, sender=parts.sender, remote=parts.remote,
+        features=lambda: parts.features,
+        opening=tasks.OpeningLent(**talk_wiring.lent(
+            parts.index.home, signing=parts.signing,
+            audit=lambda line: AuditLog(parts.index.home).record(dict(line)), clock=time.time,
+            fresh=parts.reader.drop, starter=_oracle_starter(parts.index), talk=parts.talk,
+            can_start=_can_start,
+            scanned=lambda: (parts.reader.read(), parts.document.last())[1],
+            root_of=lambda key: _root_or_none(parts.index, key))))
+
+
+def _tasks_under_way(reader) -> Callable[[str], int | None]:
+    """How many tasks are under way in a project, for the warning of a change of its
+    rules (ADR-045 ruling 44): those that have not landed, but for one its agent has left
+    for good. ``None`` where nobody can tell."""
+    def counted(key: str) -> int | None:
+        project = reader.read().project(key)
+        if project is None or project.unread is not None:
+            return None
+        return sum(not (one.landed or one.left) for one in project.sessions)
+
+    return counted
 
 
 def _settings_feature(parts: _OracleParts):
     from ..core.rules import load_ruleset
     from ..oracle import settings
+    from ..oracle.phonerules import PhoneRuleDesk, PhoneRules
     from ..oracle.webactions import AuditLog
+    from .alerts_wiring import DeviceAlerts
+    from .device_wiring import PairedDevices
+    from .model_choices import EntryChoices
+    from .rule_wiring import HouseRules
     from .setting_wiring import settings_page
 
     def door(row: str, _device: str, project) -> str | None:
@@ -13246,7 +13371,17 @@ def _settings_feature(parts: _OracleParts):
     return settings_page(
         settings, registered=parts.index.list, committer=CheckoutCommitter, signing=parts.signing,
         audit=lambda line: AuditLog(parts.index.home).record(dict(line)), clock=time.time,
-        door=door).contribution()
+        door=door, entry_of=lambda key: parts.reader.read().entry_of(key),
+        entries=EntryChoices(_queue_at),
+        alerts=DeviceAlerts(parts.index.home, _oracle_push_post()),
+        rules=HouseRules(
+            parts.index.home, rules=lambda root: _rules_apart(Context(root)),
+            admit=lambda root: _nobody_holds(Context(root)), today=_today),
+        phones=PairedDevices(parts.devices, PhoneRuleDesk(
+            PhoneRules(parts.index.home),
+            lambda path, rule: parts.talk.remove_rule(path, rule),
+            AuditLog(parts.index.home).record)),
+        under_way=_tasks_under_way(parts.reader)).contribution()
 
 
 def _signoffs_feature(parts: _OracleParts):
@@ -13268,22 +13403,25 @@ def _host_feature(parts: _OracleParts):
     return HostCards(parts.document.last).contribution()
 
 
-def _today_feature(parts: _OracleParts):
-    from ..oracle.todaycards import TodayCards
+def _reviews_feature(parts: _OracleParts):
+    """What the agents found on work that has landed (ADR-045 I26B)."""
+    from ..oracle import inspections
+    from . import review_wiring
 
-    return TodayCards(
-        parts.document.last,
-        lambda: parts.reviews.read(parts.document.last())).contribution()
+    return inspections.contribution(parts.reader.read, inspections.Lent(
+        **review_wiring.lent(parts.reviews, parts.document.last)))
 
 
 @dataclass(frozen=True)
 class _OracleFeature:
     """A feature as it is registered: what makes its half here, ``doctor``'s rows about
-    it, where it has any, and which of its screens a notice may open."""
+    it, where it has any, which of its screens a notice may open, and the notes
+    ``invariant oracle notes`` works on, where it keeps them."""
 
     made: Callable[[_OracleParts], Any]
     checks: Callable[[], list[tuple[str, bool, str]]] | None = None
     opened: tuple[str, ...] = ()
+    notes: Callable[[], Any] | None = None
 
 
 #: Each feature of the new app under its id (ADR-045 I5), and all that leads to
@@ -13294,8 +13432,9 @@ _ORACLE_FEATURES = {
     "oracle-queues": _OracleFeature(_lines_feature, opened=("project",)),
     "oracle-sessions": _OracleFeature(_sessions_feature, opened=("task", "conversation")),
     "host": _OracleFeature(_host_feature),
-    "today": _OracleFeature(_today_feature),
-    "oracle-documents": _OracleFeature(_documents_feature, checks=_documents_checks),
+    "oracle-reviews": _OracleFeature(_reviews_feature),
+    "oracle-documents": _OracleFeature(_documents_feature, checks=_documents_checks,
+                                       notes=_documents_notes),
     "oracle-settings": _OracleFeature(_settings_feature),
     # After the settings: each says which requests its own page is looking at.
     "oracle-signing": _OracleFeature(_signoffs_feature, opened=("signoff",)),
@@ -13386,17 +13525,21 @@ def _oracle_reader(index, document, reviews, **more):
     """The machine as the new app's features read it (ADR-045 I5); ``more`` is what is
     known of it beside the scan (``task_wiring.reads_more``)."""
     from ..oracle.reads import Reader
+    from .model_choices import effort_words
+    from .setting_facts import route_words
     from .setting_wiring import mac_settings
 
-    def landings(read) -> set[str]:
+    def landings(read) -> dict[str, str | None]:
         try:
-            return {landing["id"] for landing in reviews.read(read)["landings"]}
+            return {landing["id"]: landing["commit"]
+                    for landing in reviews.read(read)["landings"]}
         except InvariantError:
-            return set()                                # a stop then only lacks "See what changed"
+            return {}                                   # a stop then only lacks "See what changed"
 
     return Reader(document, _oracle_chain_reader(index).read, ended=_oracle_history(index).of,
                   landings=landings, clock=time.time,
-                  loosened=lambda: [one.key for one in mac_settings().problems()], **more)
+                  loosened=lambda: [one.key for one in mac_settings().problems()],
+                  effort_words=effort_words, route_words=route_words, **more)
 
 
 def cmd_oracle_web(args) -> int:
@@ -13537,6 +13680,23 @@ def _oracle_transcriber():
     return WhisperCpp(program=speech.program_path, model=speech.model_path)
 
 
+def cmd_oracle_notes(args) -> int:
+    """The user's notes on the documents, for the agent that sorts them (ADR-045 I24B): which
+    are not sorted, and what came of one. The ``oracle`` plug-in's handler, handed the notes by
+    their feature's own line, so without the Library there are none."""
+    from . import note_wiring
+    from .commands import oracle as oracle_plugin
+
+    notes = next((feature.notes for feature in _ORACLE_FEATURES.values()
+                  if feature.notes is not None), None)
+    if notes is None:
+        raise UsageError("This Oracle keeps no notes.")
+    index = _project_index()
+    entry = _chain_entry(index, args.project or str(Context().manifest.state_root))
+    return oracle_plugin.notes_command(args, oracle_plugin.NotePorts(
+        **note_wiring.command_ports(notes(), entry, _queue_at), emit=emit, refuse=UsageError))
+
+
 def cmd_oracle_speech_install(args) -> int:
     """Fetch and keep what writes a spoken answer down, after a yes at a terminal."""
     import platform
@@ -13626,53 +13786,22 @@ def _serve_always(listener, home, port: int, certificates, build, remote,
     return EXIT_OK
 
 
-def _minutes(seconds: float) -> str:
-    if seconds >= 60 and seconds % 60 == 0:
-        return _plural(int(seconds // 60), "minute")
-    return f"{seconds:g} seconds"
-
-
 def cmd_oracle_web_pair(args) -> int:
-    """Issue a one-time pairing code, and the link a phone opens to use it."""
-    from ..oracle.devices import DeviceStore, display_code
+    """Issue a one-time pairing code, and the link a phone opens to use it: with ``--to``
+    once a signer said yes on the oracle page (ADR-045 I19B)."""
+    from ..oracle.devices import DeviceStore
     from ..oracle.home import oracle_home
-    from ..oracle.tls import read_certificate
-    from ..oracle.web import LOOPBACK, tailnet_addresses, url_for
+    from . import device_pairing
+    from .setting_wiring import RUN_ENV
 
     port = _web_port(args.port if args.port is not None else _serving_port())
-    found = tailnet_addresses(_oracle_web_addresses()())
-    if not found and args.allow_loopback:
-        found = [LOOPBACK]
-    pairing = DeviceStore(oracle_home()).issue(args.name, ttl=args.ttl)
-    shown = display_code(pairing.code)
-    path = f"/pair?code={shown}"
-    # Once a certificate is kept, the page is served over HTTPS at its name,
-    # and nowhere else (ADR-008 D22).
-    certificate = read_certificate(oracle_home())
-    if found and found != [LOOPBACK] and certificate is not None and (
-            certificate.not_after > time.time()):
-        links = [f"https://{certificate.name}:{port}{path}"]
-    else:
-        links = [url_for(address, port, path) for address in found]
-    lines = [
-        f"pairing code for {pairing.name}: {shown}",
-        f"  it works once, for {_minutes(args.ttl)}",
-    ]
-    if links:
-        lines.append("  open on the device, while the page is served "
-                     "('invariant oracle install --web', or 'invariant oracle web'):")
-        lines.extend(f"    {link}" for link in links)
-    else:
-        lines.append(
-            "  no Tailscale address on this Mac yet; start Tailscale, run "
-            "'invariant oracle web', and open its address with /pair on the device"
-        )
-    return emit(
-        args,
-        {"code": pairing.code, "name": pairing.name, "expires": pairing.expires,
-         "links": links},
-        "\n".join(lines),
-    )
+    done = device_pairing.pair(
+        DeviceStore(oracle_home()), args.name, args.ttl,
+        device_pairing.links_of(_oracle_web_addresses(), port, loopback=args.allow_loopback),
+        args.to, announce=_signing_announce, clock=_signing_clock, sleep=_signing_sleep,
+        run=os.environ.get(RUN_ENV) or None)
+    emit(args, done, device_pairing.said(done, args.ttl))
+    return EXIT_OK if done.get("written", True) else 1
 
 
 def _serving_port() -> int:
@@ -13686,6 +13815,13 @@ def _serving_port() -> int:
         return reported
     installed = _oracle_web_installer().status().port
     return installed if installed is not None else DEFAULT_PORT
+
+
+def _moment(epoch: float) -> str:
+    """A time as the devices' other one is written, "2026-12-02T08:00:00+00:00"."""
+    from datetime import datetime, timezone
+
+    return datetime.fromtimestamp(epoch, timezone.utc).isoformat(timespec="seconds")
 
 
 def cmd_oracle_web_devices(args) -> int:
@@ -13707,6 +13843,7 @@ def cmd_oracle_web_devices(args) -> int:
               for d in devices}
     text = "\n".join(
         f"  {d.id}  {d.name}  paired {d.paired}"
+        + (f"  · last here {_moment(d.seen)}" if d.seen is not None else "")
         + ("  · notifications on" if counts[d.id] else "")
         for d in devices) or "  no paired devices"
     if pending:
@@ -13747,7 +13884,7 @@ def cmd_oracle_web_revoke(args) -> int:
         lines.append(f"  its phone rules could not be read: {unread}")
     return emit(
         args,
-        {"revoked": device.to_dict(), "push_dropped": dropped,
+        {"written": True, "revoked": device.to_dict(), "push_dropped": dropped,
          "phone_rules": [r.to_dict() for r in rules]},
         "\n".join(lines),
     )
@@ -15077,9 +15214,19 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     q = queue.add_parser(
         "add", help="put a work item id or a label on the queue", parents=[session_arg]
     )
-    q.add_argument("ref", help="a work item id (it must be open) or a free label")
+    q.add_argument("ref", nargs="?", default=None,
+                   help="a work item id (it must be open) or a free label; with --brief-file it "
+                        "may be left out, and is then the first sentence of the words")
     q.add_argument("--brief", default=None,
                    help="the next session's first prompt; one line, privacy-scanned")
+    q.add_argument("--brief-file", default=None, metavar="F",
+                   help="the task in the user's own words, of several lines if need be, from a "
+                        "file (- is stdin); they follow the project's own first prompt "
+                        "(ADR-045 I26C)")
+    q.add_argument("--next", action="store_true",
+                   help="put it before the first queued entry")
+    q.add_argument("--after", default=None, metavar="Q<n>",
+                   help="put it right behind this queued or started entry, which it then waits on")
     q.add_argument("--at", type=int, default=None,
                    help="the position to put it at, counting from 1 (default: a session's "
                         "entry by rank, a user's at the end)")
@@ -15118,18 +15265,20 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
                    help="the model the entry's window runs on, the host's own text; at or "
                         "above the user's minimum model it waits for the user's signature "
                         "(ADR-037 D23)")
+    q.add_argument("--effort", default=None, metavar="LEVEL",
+                   help="how long the agent of the entry's window thinks before it acts, one of "
+                        "the host's own levels (default: the project's own)")
+    q.add_argument("--methodology", default=None, metavar="LANE",
+                   help="the route the entry's pipeline runs on (default: the project's own); one "
+                        "with fewer checkpoints needs the user's yes, typed or with --sign "
+                        "(ADR-045 I26C)")
+    q.add_argument("--sign", action="store_true",
+                   help="ask for the user's signature on the route, the model and the effort also "
+                        "where the model line would not (ADR-045 I18B)")
     q.add_argument("--by", default=None, metavar="NAME",
-                   help="the registered signer who signs an entry's model (default: the "
-                        "only one)")
+                   help="who says yes: the registered signer who signs (default: the only one), "
+                        "or at a terminal your name (default: your login's)")
     q.set_defaults(func=cmd_queue_add)
-    q = queue.add_parser("model", help="switch a queued entry's model (ADR-037 ruling 20)")
-    q.add_argument("entry", help="the entry's id, Q<n>")
-    q.add_argument("model", nargs="?", default=None,
-                   help="the model its window runs on, the host's own text")
-    q.add_argument("--clear", action="store_true", help="it runs on the default window model")
-    q.add_argument("--by", default=None, metavar="NAME",
-                   help="the registered signer who signs the switch (default: the only one)")
-    q.set_defaults(func=cmd_queue_model)
     q = queue.add_parser("wait-on", help="say what a queued entry waits on")
     q.add_argument("entry", help="the entry's id, Q<n>")
     q.add_argument("refs", nargs="*", default=[], metavar="REF",
@@ -15456,121 +15605,43 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
         help="plan, scan and report what would be written, and write nothing",
     )
     q.set_defaults(func=cmd_guidelines_baseline)
-    q = guide.add_parser(
-        "except",
-        help="record the user's exception to a guideline, confirmed at a terminal "
-        "(ADR-032 D7); an agent proposes this line, the user runs it",
-        parents=[session_arg],
-    )
-    q.add_argument("rule", help="the guideline's id, a rule derived from the layer map included")
-    q.add_argument("path", help="the project-relative path or glob the exception sets aside")
-    q.add_argument("--fingerprint", help="excuse one finding (twelve hex) rather than the file")
-    q.add_argument("--by", help="at a terminal, your own name as the one giving the "
-                   "ruling; refused on the signing route (ADR-040 D4)")
-    q.add_argument("--to", dest="signer", metavar="SIGNER",
-                   help="on the signing route, the registered signer asked to sign "
-                   "(default: the only one); refused at a terminal (ADR-040 D4)")
-    q.add_argument("--reason", required=True, help="why")
-    q.set_defaults(func=cmd_guidelines_except)
-    q = guide.add_parser(
-        "loosen",
-        help="lower a guideline to warn or off and record the user's ruling, confirmed "
-        "at a terminal (ADR-032 D7)",
-        parents=[session_arg],
-    )
-    q.add_argument("target", metavar="rule-id", help="the guideline's id, or 'layers' for the map")
-    q.add_argument(
-        "--level", choices=("warn", "off"),
-        help="the severity it is lowered to, required; off pauses it (ADR-032 "
-        "ruling 13, ADR-040 ruling 12)",
-    )
-    q.add_argument("--by", help="at a terminal, your own name as the one giving the "
-                   "ruling; refused on the signing route (ADR-040 D4)")
-    q.add_argument("--to", dest="signer", metavar="SIGNER",
-                   help="on the signing route, the registered signer asked to sign "
-                   "(default: the only one); refused at a terminal (ADR-040 D4)")
-    q.add_argument("--reason", required=True, help="why")
-    q.set_defaults(func=cmd_guidelines_loosen)
-    q = guide.add_parser(
-        "retire",
-        help="take a guideline out for good into the ruleset's retired list, "
-        "confirmed at a terminal (ADR-032 ruling 13)",
-        parents=[session_arg],
-    )
-    q.add_argument("rule", help="the declared guideline's id")
-    q.add_argument("--by", help="at a terminal, your own name as the one giving the "
-                   "ruling; refused on the signing route (ADR-040 D4)")
-    q.add_argument("--to", dest="signer", metavar="SIGNER",
-                   help="on the signing route, the registered signer asked to sign "
-                   "(default: the only one); refused at a terminal (ADR-040 D4)")
-    q.add_argument("--reason", required=True, help="why")
-    q.set_defaults(func=cmd_guidelines_retire)
-    q = guide.add_parser(
-        "add",
-        help="add rules of the project's own from a file with the user's ruling, "
-        "confirmed at a terminal or signed (ADR-043 D3)",
-        parents=[session_arg],
-    )
-    q.add_argument("file", help="a YAML file holding the rules, and any new sections, to add")
-    q.add_argument("--by", help="at a terminal, your own name as the one giving the "
-                   "ruling; refused on the signing route (ADR-040 D4)")
-    q.add_argument("--to", dest="signer", metavar="SIGNER",
-                   help="on the signing route, the registered signer asked to sign "
-                   "(default: the only one); refused at a terminal (ADR-040 D4)")
-    q.add_argument("--reason", required=True, help="why")
-    q.add_argument("--dry-run", action="store_true",
-                   help="print the plan and write nothing; no signature is asked")
-    q.set_defaults(func=cmd_guidelines_add)
-    q = guide.add_parser(
-        "amend",
-        help="change rules' words and add to where they look, from a file, in one request; "
-        "new words are confirmed at a terminal or signed (ADR-045 D4)",
-        parents=[session_arg],
-    )
-    q.add_argument("file", help="a YAML file: decision, and rules, each an id with the whole "
-                   "new statement and the applies_to and links it gains")
-    q.add_argument("--by", help="at a terminal, your own name as the one giving the "
-                   "ruling; refused on the signing route (ADR-040 D4)")
-    q.add_argument("--to", dest="signer", metavar="SIGNER",
-                   help="on the signing route, the registered signer asked to sign "
-                   "(default: the only one); refused at a terminal (ADR-040 D4)")
-    q.add_argument("--reason", required=True, help="why")
-    q.add_argument("--dry-run", action="store_true",
-                   help="print the plan and write nothing; no signature is asked")
-    q.set_defaults(func=cmd_guidelines_amend)
-    q = guide.add_parser(
-        "plugins",
-        help="the user's rulings on the plugins map, each confirmed at a terminal (ADR-033)",
-    )
-    plugin_rulings = q.add_subparsers(dest="plugins_cmd", required=True)
-    q = plugin_rulings.add_parser(
-        "essential",
-        help="mark a plug-in essential with the user's reason, confirmed at a terminal "
-        "(ADR-033 D21); an agent proposes this line, the user runs it",
-        parents=[session_arg],
-    )
-    q.add_argument("plugin", help="the plug-in's id in the plugins map")
-    q.add_argument("--reason", required=True, help="why it is essential")
-    q.add_argument("--by", help="at a terminal, your own name as the one giving the "
-                   "ruling; refused on the signing route (ADR-040 D4)")
-    q.add_argument("--to", dest="signer", metavar="SIGNER",
-                   help="on the signing route, the registered signer asked to sign "
-                   "(default: the only one); refused at a terminal (ADR-040 D4)")
-    q.set_defaults(func=cmd_guidelines_plugins_essential)
-    q = plugin_rulings.add_parser(
-        "approve",
-        help="approve an external plug-in's declared capabilities, confirmed at a "
-        "terminal (ADR-033 D23)",
-        parents=[session_arg],
-    )
-    q.add_argument("plugin", help="the external plug-in's id in the plugins map")
-    q.add_argument("--by", help="at a terminal, your own name as the one giving the "
-                   "ruling; refused on the signing route (ADR-040 D4)")
-    q.add_argument("--to", dest="signer", metavar="SIGNER",
-                   help="on the signing route, the registered signer asked to sign "
-                   "(default: the only one); refused at a terminal (ADR-040 D4)")
-    q.add_argument("--reason", required=True, help="why")
-    q.set_defaults(func=cmd_guidelines_plugins_approve)
+    if "guidelines" not in without:
+        from .commands import guidelines as guidelines_plugin
+
+        guidelines_plugin.add_arguments(guide, [session_arg], cmd_guidelines_ruling)
+        q = guide.add_parser(
+            "plugins",
+            help="the user's rulings on the plugins map, each confirmed at a terminal (ADR-033)",
+        )
+        plugin_rulings = q.add_subparsers(dest="plugins_cmd", required=True)
+        q = plugin_rulings.add_parser(
+            "essential",
+            help="mark a plug-in essential with the user's reason, confirmed at a terminal "
+            "(ADR-033 D21); an agent proposes this line, the user runs it",
+            parents=[session_arg],
+        )
+        q.add_argument("plugin", help="the plug-in's id in the plugins map")
+        q.add_argument("--reason", required=True, help="why it is essential")
+        q.add_argument("--by", help="at a terminal, your own name as the one giving the "
+                       "ruling; refused on the signing route (ADR-040 D4)")
+        q.add_argument("--to", dest="signer", metavar="SIGNER",
+                       help="on the signing route, the registered signer asked to sign "
+                       "(default: the only one); refused at a terminal (ADR-040 D4)")
+        q.set_defaults(func=cmd_guidelines_plugins_essential)
+        q = plugin_rulings.add_parser(
+            "approve",
+            help="approve an external plug-in's declared capabilities, confirmed at a "
+            "terminal (ADR-033 D23)",
+            parents=[session_arg],
+        )
+        q.add_argument("plugin", help="the external plug-in's id in the plugins map")
+        q.add_argument("--by", help="at a terminal, your own name as the one giving the "
+                       "ruling; refused on the signing route (ADR-040 D4)")
+        q.add_argument("--to", dest="signer", metavar="SIGNER",
+                       help="on the signing route, the registered signer asked to sign "
+                       "(default: the only one); refused at a terminal (ADR-040 D4)")
+        q.add_argument("--reason", required=True, help="why")
+        q.set_defaults(func=cmd_guidelines_plugins_approve)
     q = guide.add_parser(
         "signer",
         help="the signers whose passkeys may sign a ruling on the oracle page (ADR-037)",
@@ -15812,9 +15883,14 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     )
     q.add_argument("project", help="a registered project, by its key, root or name")
     q.add_argument("--prompt", default=None, help="the new session's first prompt")
+    q.add_argument("--prompt-file", default=None, metavar="FILE",
+                   help="read the first prompt from FILE instead, so that it is no argument of "
+                        "this command; its line breaks are kept, and private text is refused")
     q.add_argument("--name", default=None,
                    help="the label after the project in the session name "
                         "(default: MMDD-HHMM)")
+    q.add_argument("--if-named", default=None, metavar="NAME",
+                   help="open it only if NAME is the name it gets, else refuse (exit 1)")
     q.add_argument("--model", default=None,
                    help="the model the window runs on (default: host.window_model, "
                         "else the host's own default); a forbidden one is refused")
@@ -15822,6 +15898,11 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
                    help="the effort level the window runs at (default: "
                         "host.window_effort, else the host's own default); one the "
                         "host does not know is refused")
+    q.add_argument("--sign", action="store_true",
+                   help="ask for your signature on the oracle page before it opens, whatever "
+                        "the model")
+    q.add_argument("--by", default=None, metavar="SIGNER",
+                   help="with --sign, the registered signer who signs (default: the only one)")
     q.add_argument("--dry-run", action="store_true",
                    help="print the command and the facts; launch nothing")
     q.set_defaults(func=cmd_oracle_start_session)
@@ -15926,12 +16007,16 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     web.set_defaults(func=cmd_oracle_web)
     web_actions = web.add_subparsers(dest="web_action")
     q = web_actions.add_parser("pair", help="a one-time code that pairs one device")
-    q.add_argument("--name", default="device", help="what to call the device")
+    q.add_argument("--name", default=None,
+                   help="what to call the device (default: what its browser says it is)")
     q.add_argument("--ttl", type=float, default=300.0, help="seconds the code lives")
     q.add_argument("--port", type=int, default=None,
                    help="the port the link names (default: the one the page serves on)")
     q.add_argument("--allow-loopback", action="store_true",
                    help="with no Tailscale address, link 127.0.0.1")
+    q.add_argument("--to", default=None, metavar="SIGNER",
+                   help="ask this signer on the oracle page first; the code is made once it "
+                        "is signed")
     q.set_defaults(func=cmd_oracle_web_pair)
     web_actions.add_parser("devices", help="the paired devices").set_defaults(
         func=cmd_oracle_web_devices
@@ -15963,6 +16048,29 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     speech.add_parser(
         "remove", help="delete what was installed, after asking at a terminal").set_defaults(
         func=cmd_oracle_speech_remove)
+
+    notes = oracle.add_parser(
+        "notes", help="what your user left on the documents, for the agent that sorts it "
+                      "(ADR-045 increment 24)"
+    ).add_subparsers(dest="notes_action", required=True)
+    q = notes.add_parser("list",
+                         help="every note that is not sorted yet; writes nothing")
+    q.add_argument("--project", metavar="NAME", default=None,
+                   help="a registered project, by its key, root or name (default: this one)")
+    q.set_defaults(func=cmd_oracle_notes)
+    q = notes.add_parser("sorted",
+                         help="what came of one note; its item then gets its place on the line")
+    q.add_argument("note", metavar="ID", help="the note's id, from 'oracle notes list'")
+    came = q.add_mutually_exclusive_group(required=True)
+    came.add_argument("--item", metavar="ITEM", default=None,
+                      help="the item that was filed for it")
+    came.add_argument("--covered-by", metavar="ITEM", default=None,
+                      help="an item that was there already and covers it")
+    came.add_argument("--nothing", metavar="WHY", default=None,
+                      help="no item came of it: why, in one sentence your user reads")
+    q.add_argument("--project", metavar="NAME", default=None,
+                   help="a registered project, by its key, root or name (default: this one)")
+    q.set_defaults(func=cmd_oracle_notes)
 
     p = sub.add_parser(
         "ask", help="ask your user a question, whole, and wait for the answer (ADR-045)")

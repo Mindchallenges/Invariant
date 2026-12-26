@@ -188,6 +188,10 @@ JOINED_PROMPT = (
     "work is done when every one's is met."
 )
 JOINED_TASK = "{entry} {ref}"
+#: What stands before the user's own words in a first prompt, on a line of its own (ADR-045 I26C).
+OWN_WORDS = "What your user asks for, in their own words:"
+#: How a first prompt names the route its entry is held to.
+ROUTE_LINE = "Your user chose the route {lane}: invariant pipeline start --methodology {lane}."
 #: The first line of a window reopened on a crashed session's conversation
 #: (ADR-038 D10), naming the invariant session to resume when it is unbound.
 CRASH_LINE = (
@@ -328,6 +332,8 @@ class Ready:
     status: str
     tier: Any = None
     priority: Any = None
+    #: A bug comes after the ideas of its priority (ADR-045 ruling 46).
+    bug: bool = False
 
 
 @dataclass(frozen=True)
@@ -361,6 +367,8 @@ class Candidate:
     #: Why it starts anywhere but the queue's first queued entry, one line
     #: the first prompt ends with (ADR-038 D14); ``None`` in rank.
     note: str | None = None
+    #: Its ``brief`` is the user's own words (ADR-045 I26C).
+    words: bool = False
 
 
 @dataclass
@@ -630,7 +638,7 @@ def entry_candidate(entry) -> Candidate:
     return Candidate("queue", entry.ref, entry=entry.id, brief=entry.brief,
                      triage_of=entry.triage_of, retry_of=entry.retry_of,
                      blind=entry.blind or 0, resumes=entry.resumes,
-                     joined=tuple(entry.joined or ()))
+                     joined=tuple(entry.joined or ()), words=bool(entry.words))
 
 
 def reproducing(candidate: Candidate, unreproduced: Mapping[str, int],
@@ -967,8 +975,9 @@ def _held(queue: Queue) -> set[str]:
 
 
 def rank(items: Sequence[Ready]) -> list[Ready]:
-    """Tier ascending, then priority, then id in natural order (D12)."""
-    return sorted(items, key=lambda i: rank_key(i.id, i.tier, i.priority))
+    """The priority, then the tier, a bug after the ideas of its priority, then the id in natural
+    order (D12, ADR-045 ruling 46)."""
+    return sorted(items, key=lambda i: rank_key(i.id, i.tier, i.priority, bug=i.bug))
 
 
 def in_hours(hours: tuple[int, int] | None, now: datetime) -> bool:
@@ -1008,7 +1017,8 @@ def ready_items(items, item_list) -> list[Ready]:
         if item.status in ready[item.type]:
             fields = item.fields or {}
             out.append(
-                Ready(item.id, item.title, item.status, fields.get("tier"), fields.get("priority"))
+                Ready(item.id, item.title, item.status, fields.get("tier"),
+                      fields.get("priority"), bug=item.type == "bug")
             )
     return out
 
@@ -1334,8 +1344,11 @@ def render_prompt(settings: ChainSettings, candidate: Candidate) -> str:
     the fix's), with ``{attempt}`` too (ruling 20). A candidate started out of
     rank ends it with its ``note`` (ADR-038 D14). One that ``looks`` has
     :data:`LOOK_PROMPT` before it, and one whose session does further entries'
-    work names them after it (:data:`JOINED_PROMPT`, ADR-046 D22, D23).
+    work names them after it (:data:`JOINED_PROMPT`, ADR-046 D22, D23). The
+    user's own words are no first prompt: they come after the template and all of
+    this, on lines of their own, so nothing is read into them (ADR-045 I26C).
     """
+    own = candidate.words and not candidate.reproduce
     if candidate.reproduce:
         prompt = string.Formatter().vformat(settings.reproduce_prompt, (), {
             "ref": candidate.ref,
@@ -1343,7 +1356,7 @@ def render_prompt(settings: ChainSettings, candidate: Candidate) -> str:
             "entry": candidate.entry or "new",
             "attempt": candidate.blind + 1,
         })
-    elif candidate.brief:
+    elif candidate.brief and not own:
         prompt = candidate.brief
     else:
         prompt = string.Formatter().vformat(settings.prompt, (), {
@@ -1357,7 +1370,20 @@ def render_prompt(settings: ChainSettings, candidate: Candidate) -> str:
     if candidate.joined:
         prompt += " " + JOINED_PROMPT.format(
             n=len(candidate.joined), tasks="; ".join(map(_joined_task, candidate.joined)))
-    return f"{prompt} {candidate.note}" if candidate.note else prompt
+    if candidate.note:
+        prompt = f"{prompt} {candidate.note}"
+    return f"{prompt}{_BEFORE_WORDS}{candidate.brief}" if own and candidate.brief else prompt
+
+
+_BEFORE_WORDS = f"\n\n{OWN_WORDS}\n"
+
+
+def routed(prompt: str, lane: str) -> str:
+    """A first prompt that names the route ``lane``: at its end, and before the user's own
+    words where it has any. Whoever opens the window calls it, since only there is it known
+    whether the user's yes to that route holds."""
+    said, before, words = prompt.partition(_BEFORE_WORDS)
+    return f"{said} {ROUTE_LINE.format(lane=lane)}{before}{words}"
 
 
 def _joined_task(joined: Mapping[str, Any]) -> str:

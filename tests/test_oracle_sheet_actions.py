@@ -452,13 +452,15 @@ class TestTheRead:
     def test_what_an_entry_waits_for_and_runs_on(self, mac):
         with mac.domain._editing("test") as queue:
             queue.find("Q7").model = "fable"
+            queue.find("Q7").effort = "max"
             queue.find("Q7").signed = {"by": "Ada", "request": "r", "record": {"id": "sign:r"}}
         entries = {e["id"]: e for e in mac.read()["entries"]}
         assert [(w["on"], w["state"]) for w in entries["Q4"]["unmet"]] == [
             ("Q2", "never"), ("Q7", "pending")]
-        assert (entries["Q7"]["model"], entries["Q7"]["signed"]) == ("fable", {"by": "Ada"})
-        assert (entries["Q8"]["model"], entries["Q8"]["signed"], entries["Q8"]["unmet"]) == (
-            None, None, [])
+        assert (entries["Q7"]["model"], entries["Q7"]["effort"], entries["Q7"]["signed"]) == (
+            "fable", "max", {"by": "Ada"})
+        assert (entries["Q8"]["model"], entries["Q8"]["effort"], entries["Q8"]["signed"],
+                entries["Q8"]["unmet"]) == (None, None, None, [])
 
     def test_when_a_start_began_and_whether_it_did_anything(self, mac):
         (start,) = mac.read()["current"]

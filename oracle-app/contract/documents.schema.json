@@ -679,6 +679,421 @@
       ],
       "type": "object"
     },
+    "Note": {
+      "additionalProperties": false,
+      "description": "A note of the user's on a section, and what became of it.\n\n``place`` is where it stands now, null where its section is gone. ``says`` is how it stands, whole. ``may`` is what can be done with it, and ``opens`` the task its sentence speaks of, on the line, or null. ``open``: something may still happen to it by itself.",
+      "properties": {
+        "at": {
+          "type": "number"
+        },
+        "heading": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "item": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NoteItem"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "may": {
+          "items": {
+            "enum": [
+              "change",
+              "take_back",
+              "try"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "open": {
+          "type": "boolean"
+        },
+        "opens": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Opens"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "place": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "quote": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        },
+        "tone": {
+          "enum": [
+            "plain",
+            "warn"
+          ],
+          "type": "string"
+        },
+        "words": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "place",
+        "heading",
+        "quote",
+        "words",
+        "at",
+        "says",
+        "tone",
+        "may",
+        "opens",
+        "item",
+        "open"
+      ],
+      "type": "object"
+    },
+    "NoteAgent": {
+      "additionalProperties": false,
+      "description": "An agent that can be written to from this page now, by its task's title.",
+      "properties": {
+        "session": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session",
+        "title"
+      ],
+      "type": "object"
+    },
+    "NoteChanged": {
+      "additionalProperties": false,
+      "description": "What is done with a note: other words, taken back, or tried again. ``words`` is there for ``change`` alone.",
+      "properties": {
+        "do": {
+          "enum": [
+            "change",
+            "take_back",
+            "try"
+          ],
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "words": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "do",
+        "words"
+      ],
+      "type": "object"
+    },
+    "NoteItem": {
+      "additionalProperties": false,
+      "description": "The item of the backlog a note became, or that covers it.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "type": "object"
+    },
+    "NoteKept": {
+      "additionalProperties": false,
+      "description": "What came of it. ``refused`` says why nothing was kept, and ``marks`` are the words that caused it, as they were typed; else ``note`` is it, or null once it was taken back.",
+      "properties": {
+        "marks": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "note": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Note"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "refused": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "note",
+        "refused",
+        "marks"
+      ],
+      "type": "object"
+    },
+    "NoteSent": {
+      "additionalProperties": false,
+      "description": "A note to keep. ``once`` is made when the sheet opens, so sending it again is the same note. ``need`` is the need it stands on, or null.",
+      "properties": {
+        "heading": {
+          "type": "string"
+        },
+        "need": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "once": {
+          "type": "string"
+        },
+        "page": {
+          "type": "string"
+        },
+        "place": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project": {
+          "type": "string"
+        },
+        "quote": {
+          "type": "string"
+        },
+        "words": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "once",
+        "project",
+        "page",
+        "need",
+        "place",
+        "heading",
+        "quote",
+        "words"
+      ],
+      "type": "object"
+    },
+    "NoteTold": {
+      "additionalProperties": false,
+      "description": "A note for the agent of one task. It is one message and none of the backlog's. ``once`` is as in ``NoteSent``.",
+      "properties": {
+        "heading": {
+          "type": "string"
+        },
+        "once": {
+          "type": "string"
+        },
+        "page": {
+          "type": "string"
+        },
+        "place": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project": {
+          "type": "string"
+        },
+        "quote": {
+          "type": "string"
+        },
+        "session": {
+          "type": "string"
+        },
+        "words": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "once",
+        "session",
+        "project",
+        "page",
+        "place",
+        "heading",
+        "quote",
+        "words"
+      ],
+      "type": "object"
+    },
+    "NoteUntold": {
+      "additionalProperties": false,
+      "description": "Taking a message back, while it has not gone out; ``id`` is the sending's.",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "Notes": {
+      "additionalProperties": false,
+      "description": "The notes on one page, in the order they are shown, and what a new one becomes.\n\n``asked`` is the page's first line as they have it: what they ask of the user, or that nothing is asked. ``becomes`` stands under the field; where it is null no note can be kept, and ``why_not`` says why. ``most`` and ``most_quoted`` are letters. ``agents`` are those a note can go to instead, the one that changes this page first; where there is none, ``why_no_agent`` says why, or is null where nobody is at work.",
+      "properties": {
+        "agents": {
+          "items": {
+            "$ref": "#/$defs/NoteAgent"
+          },
+          "type": "array"
+        },
+        "asked": {
+          "type": "string"
+        },
+        "becomes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "most": {
+          "type": "integer"
+        },
+        "most_quoted": {
+          "type": "integer"
+        },
+        "notes": {
+          "items": {
+            "$ref": "#/$defs/Note"
+          },
+          "type": "array"
+        },
+        "told": {
+          "items": {
+            "$ref": "#/$defs/Told"
+          },
+          "type": "array"
+        },
+        "why_no_agent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "why_not": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "asked",
+        "becomes",
+        "why_not",
+        "most",
+        "most_quoted",
+        "notes",
+        "agents",
+        "why_no_agent",
+        "told"
+      ],
+      "type": "object"
+    },
+    "Opens": {
+      "additionalProperties": false,
+      "description": "What a tap shows: a screen of the app, a screen of today's page, or a stop.\n\n``to`` is the screen's name, or the stop's key; ``query`` is what the screen is told beside it.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "screen",
+            "today",
+            "stop"
+          ],
+          "type": "string"
+        },
+        "query": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "to": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "to",
+        "query"
+      ],
+      "type": "object"
+    },
     "PageRead": {
       "additionalProperties": false,
       "description": "A page's head and one part of it: the one the place asked for is in, else the first.\n\n``over`` is the project and the part of the book, ``line`` how the page stands and when it changed. ``edition`` is to be sent with every further part. ``older`` says why this is not the newest, ``missing`` that something cannot be shown; ``view`` is the need whose drawing belongs to the page. Each of these is null where there is nothing to say.",
@@ -853,6 +1268,182 @@
       "required": [
         "text",
         "found"
+      ],
+      "type": "object"
+    },
+    "Sent": {
+      "additionalProperties": false,
+      "description": "What was sent from this device, and what became of it.\n\n``of`` is the conversation it went to, where it is followed. ``text`` is what is typed there, the Mac's own sentence of a choice with it, and stands in the answer to the sending alone: the Mac keeps none, so a read has null. ``until`` is when it can no longer be undone, or null. ``back`` are the words of the button that takes it back, or null, and ``again`` says that it may be sent anew.",
+      "properties": {
+        "again": {
+          "type": "boolean"
+        },
+        "back": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "message",
+            "interrupt",
+            "question",
+            "permission"
+          ],
+          "type": "string"
+        },
+        "of": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "held",
+            "queued",
+            "due",
+            "typed",
+            "delivered",
+            "not_confirmed",
+            "refused",
+            "cancelled",
+            "dropped"
+          ],
+          "type": "string"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "tone": {
+          "enum": [
+            "plain",
+            "warn",
+            "bad"
+          ],
+          "type": "string"
+        },
+        "until": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "of",
+        "kind",
+        "state",
+        "says",
+        "tone",
+        "text",
+        "until",
+        "back",
+        "again"
+      ],
+      "type": "object"
+    },
+    "TaskBehind": {
+      "additionalProperties": false,
+      "description": "A task whose design is on this page. ``says`` is how it stands, and ``opens`` shows it on its line.",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "opens": {
+          "$ref": "#/$defs/Opens"
+        },
+        "says": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "title",
+        "says",
+        "opens"
+      ],
+      "type": "object"
+    },
+    "TasksBehind": {
+      "additionalProperties": false,
+      "description": "The tasks behind a page, what is open first. ``more`` says how many there are beyond the first ``shown``, or is null.",
+      "properties": {
+        "more": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shown": {
+          "type": "integer"
+        },
+        "tasks": {
+          "items": {
+            "$ref": "#/$defs/TaskBehind"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "tasks",
+        "shown",
+        "more"
+      ],
+      "type": "object"
+    },
+    "Told": {
+      "additionalProperties": false,
+      "description": "What was sent to an agent from this page, and what became of it. What it said is kept by nobody once it was typed.",
+      "properties": {
+        "heading": {
+          "type": "string"
+        },
+        "place": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sent": {
+          "$ref": "#/$defs/Sent"
+        }
+      },
+      "required": [
+        "place",
+        "heading",
+        "sent"
       ],
       "type": "object"
     },
@@ -1099,6 +1690,62 @@
       "path": "/api/v1/documents/looked",
       "request": {
         "$ref": "#/$defs/Looked"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/TasksBehind"
+      },
+      "method": "GET",
+      "path": "/api/v1/documents/tasks",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Notes"
+      },
+      "method": "GET",
+      "path": "/api/v1/notes",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/NoteKept"
+      },
+      "method": "POST",
+      "path": "/api/v1/notes",
+      "request": {
+        "$ref": "#/$defs/NoteSent"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/NoteKept"
+      },
+      "method": "POST",
+      "path": "/api/v1/notes/change",
+      "request": {
+        "$ref": "#/$defs/NoteChanged"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Sent"
+      },
+      "method": "POST",
+      "path": "/api/v1/notes/tell",
+      "request": {
+        "$ref": "#/$defs/NoteTold"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Sent"
+      },
+      "method": "POST",
+      "path": "/api/v1/notes/untell",
+      "request": {
+        "$ref": "#/$defs/NoteUntold"
       }
     }
   ]

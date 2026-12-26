@@ -9,7 +9,10 @@ from __future__ import annotations
 
 from .builds import Builds, LiveTask
 from .index import possible
-from .routes import Library, Registered
+from .notebook import Notebook
+from .notes import Course, Lent
+from .routes import Library, Registered, Together
 from .running import LowPriority
 
-__all__ = ["Builds", "Library", "LiveTask", "LowPriority", "Registered", "possible"]
+__all__ = ["Builds", "Course", "Lent", "Library", "LiveTask", "LowPriority", "Notebook",
+           "Registered", "Together", "possible"]

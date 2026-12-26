@@ -347,35 +347,26 @@ class Stretch:
     states: tuple[str, ...]
 
 
-@dataclass(frozen=True)
-class Route:
-    """A route as a person names it, and its parts in their order."""
-
-    says: str | None
-    parts: tuple[Stretch, ...]
-
-
 _DESIGN = Stretch("Design", ("designing",))
 _CHECKING = Stretch("Checking", ("reviewing",))
 _LANDING = Stretch("Landing", ("committed",))
-#: The routes that ship with invariant, by their names.
-ROUTES: Mapping[str, Route] = {
-    "tdd": Route("a new feature", (
+#: The parts of each route that ships with invariant, in their order, by the route's name. What
+#: a route is called is the settings' to say, and the reads have it in words.
+ROUTES: Mapping[str, tuple[Stretch, ...]] = {
+    "tdd": (
         _DESIGN, Stretch("Tests first, then the code", ("red", "green", "refactor")), _CHECKING,
-        _LANDING)),
-    "spec-first": Route("a new feature, written down first", (
+        _LANDING),
+    "spec-first": (
         _DESIGN, Stretch("Written down", ("specified",)), Stretch("The code", ("implementing",)),
-        _CHECKING, _LANDING)),
-    "bugfix": Route("a fix", (
+        _CHECKING, _LANDING),
+    "bugfix": (
         Stretch("Looking at the bug", ("triaging",)),
         Stretch("Proving the bug", ("reproducing", "reproduced", "not_reproducible")),
-        Stretch("The fix", ("fixing",)), Stretch("Checking", ("verifying",)), _LANDING)),
-    "chore": Route("a small change", (Stretch("The work", ("doing",)), _CHECKING, _LANDING)),
-    "docs": Route("a change to the documents", (
-        Stretch("Writing", ("drafting",)), _CHECKING, _LANDING)),
-    "docs-project": Route("a change to the documents", (
-        Stretch("Writing", ("drafting",)), _CHECKING, _LANDING)),
-    "none": Route(None, (Stretch("The work", ("working",)),)),
+        Stretch("The fix", ("fixing",)), Stretch("Checking", ("verifying",)), _LANDING),
+    "chore": (Stretch("The work", ("doing",)), _CHECKING, _LANDING),
+    "docs": (Stretch("Writing", ("drafting",)), _CHECKING, _LANDING),
+    "docs-project": (Stretch("Writing", ("drafting",)), _CHECKING, _LANDING),
+    "none": (Stretch("The work", ("working",)),),
 }
 DONE, LAST, HERE = "done", "comes last", "here now"
 

@@ -39,7 +39,7 @@ from typing import Any
 from ..core import git
 from ..core.errors import StateError, UsageError
 from ..core.manifest import Manifest
-from ..core.store import JsonStore
+from .home import HomeStore
 
 INDEX_FILE = "projects.json"
 VERSION = 1
@@ -74,22 +74,6 @@ class ProjectEntry:
     def has_manifest(self) -> bool:
         """Whether the recorded root still carries a manifest."""
         return bool(self.root) and Manifest.is_project_root(Path(self.root))
-
-
-class HomeStore(JsonStore):
-    """A JSON store over the oracle home.
-
-    The base class's ``ensure_root`` lays out a PROJECT state root —
-    ``sessions/``, ``pipelines/`` — which has no meaning here. The home holds
-    the index, its lock directory and the watcher's ``oracle/`` directory
-    (:mod:`invariant.oracle.watcher`), and nothing else.
-    """
-
-    def ensure_root(self) -> None:
-        try:
-            (self.root / "locks").mkdir(parents=True, exist_ok=True)
-        except OSError as exc:
-            raise StateError(f"cannot create the oracle home {self.root}: {exc}") from exc
 
 
 def _rows(document: Any) -> list[dict[str, Any]]:

@@ -45,8 +45,8 @@ something. The first line says "The agent waits for your yes or no. Nothing more
 opens a sheet with the exact choice; for "do not ask again": "Always allow this?", "The agent does this now, and may then
 do everything this rule covers without asking you, in every conversation that works in the same folder of Billing.",
 "This is what it asks for:", the line, "It adds this rule:", the rule, "It is kept on the Mac, in the settings of that
-folder. You find it on today's page under “Phone rules”, and can remove it there.", "Always allow" (main), "Go back". The app has no
-place of its own for these yet; with :need:`DEC_ADR_045_I26` it has, and the sentence names that one.
+folder. You find it in Settings, under “Trusted devices”, and can remove it there.", "Always allow" (main), "Go back". That is
+the app's own place for them (:doc:`trusted-devices`).
 
 **Where writing is not possible** the field gives way to one sentence: "You can read here, but not write: Oracle does not
 reach the place where this conversation is open. Write to the agent there."; "Oracle cannot read all of this conversation, so

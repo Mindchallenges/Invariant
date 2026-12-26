@@ -81,9 +81,9 @@ plug-ins that need the same get it from here.
 | `sdk`, reading | `usePolled` for a read of its own; `useRunning` for whatever has `start` and `stop`, and `wake` where it has something to look at. Both look again when somebody is back at the page. `useAfterAction`: something to do as soon as an action is over. `useHost`, `useSender`, `usePasskey`, `useActions`, `useBusy`; `useNow`, the time, for what is counted down |
 | `sdk`, moving | `ScreenLink` by a screen's name and query, `useHost().navigation` for a button, `useQuery` and `useHere` within the screen, `useHasScreen` for what another feature may not have brought, `TODAY` and `todayAt` for today's page, `ScreenFrame` for a screen that is opened from another (the way back above it; `Back` alone where the way back folds away with more), and `ScreenHead` for whose it is, its title and its first lines. No plug-in writes an address of the app or imports `next/link` |
 | `sdk`, over the page | `Sheet` (`over` is the small line above its title), `Step` (what takes the place of the step before it, on a sheet or a screen, takes the keyboard too), `FullScreen`, `useDialog` for neither. `useFocusKept` and `useFocusHeld` give the keyboard on where what had it is gone |
-| `sdk`, to fill in | `Choices` with `Choice` (cards, or `rows`), `Box`, `Select`, `Field` (`figures` for a number, `ref` to give it the keyboard), `Button` (`main`, `submit`, `pressed`), `LinkButton` |
-| `sdk`, to do | `Act` (one thing that may be done, as the Mac names it: it asks first, or opens a screen, today's page or a stop), `ActRow` (the same as an item of a list), `TapRow` for a row with a tap of its own (`disabled` while it cannot be tapped). `useActions().look` shows how an earlier action ended |
-| `sdk`, to read | `Part` (a piece under its heading), `Columns` and `Column` (beside each other on a Mac), `Mark` (a stop's mark on its rail), `Row` (opens in place; a list of them is a `ul`), `Line` (to run at the Mac, with a button that copies it), `Exact` (a text that is run or allowed as it stands, which breaks at its spaces alone), `Card`, `Age`, `Ago`, `Technical`, `Warning`, `DrawingFrame`, `Heard` (read out, not drawn), `DocumentBlocks` (what others put beside a document) |
+| `sdk`, to fill in | `Choices` with `Choice` (cards, or `rows`), `Box`, `Select`, `Field` (`figures` for a number, `marks` for words of it that were refused, `whole` to cut nothing that is pasted, `ref` to give it the keyboard), `Button` (`main`, `submit`, `pressed`), `LinkButton` |
+| `sdk`, to do | `ProjectSheetButtons` and `OpenProjectSheet` (what others open on a project's screen: a plug-in names it in `projectSheets`, and the screen keeps in its address which one is open); `Act` (one thing that may be done, as the Mac names it: it asks first, or opens a screen, today's page or a stop), `ActRow` (the same as an item of a list), `TapRow` for a row with a tap of its own (`disabled` while it cannot be tapped). `useActions().look` shows how an earlier action ended |
+| `sdk`, to read | `Part` (a piece under its heading), `Columns` and `Column` (beside each other on a Mac), `useRoomBeside` (whether a list and what was tapped in it stand beside each other; with a number, only from so many pixels on, for a third column), `Mark` (a stop's mark on its rail), `Row` (opens in place; a list of them is a `ul`), `Line` (to run at the Mac or to open elsewhere, with a button that copies it, `main` where that is what the screen is for), `Exact` (a text that is run or allowed as it stands, which breaks at its spaces alone), `Card`, `Age`, `Ago`, `Technical`, `Warning`, `DrawingFrame`, `Heard` (read out, not drawn), `DocumentBlocks` (what others put beside a document) |
 | `sdk`, to choose and sign | `PasskeyStep` (board 8: both values, what can go wrong, the button that asks), `Ways` (every way through, each opening in place; the feature keeps what is typed to a way, and gives the button's words, what a tap does and how it went), `Follows` (what comes of a choice; never folded, framed where it is permanent) |
 | `sdk`, words and looks | `wordsOfProblem`, `wordsOfLeft`, `wordsOfNotSigned` (of a change; a feature that signs something else hands in its own sentences), `classes`, `tintOf` (a project's colour) |
 
@@ -95,6 +95,13 @@ The settings' tests read answers of the real engine, in
 says something else by now; they are then recorded again, from the repository:
 
     PYTHONPATH=src:tests python -m settings_recorded
+
+So do the tests of the notes on a document, in
+`src/plugins/documents/tests/recorded.json`, written by `python -m notes_page`,
+of the week's budget, in `queues`, by `python -m budget_recorded`, of a new task,
+there too, by `python -m adding_recorded`, of the tasks
+and what is left over, in `sessions`, by `python -m tasks_recorded`, and of the
+inspections, in `reviews`, by `python -m inspections_page`.
 
 A plug-in's tests draw a screen with `showScreen` (`tests/a-screen.tsx`), over the
 host of `tests/a-host.ts`. What they share stands in the plug-in's `tests/`.

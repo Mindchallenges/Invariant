@@ -154,7 +154,7 @@ Serve the page
        in the same process (exit 75 if that exec fails, for launchd to start it
        again). The report carries "build", the stamp it started from.
 
-   invariant oracle web pair [--name device] [--ttl 300] [--port PORT] [--allow-loopback] [--json]
+   invariant oracle web pair [--name NAME] [--ttl 300] [--port PORT] [--allow-loopback] [--to SIGNER] [--json]
        Issue a one-time pairing code, valid --ttl seconds, and print it with its
        link: https://<host>.<tailnet>.ts.net:<port>/pair?code=<code> when a
        valid certificate is kept (read from the file; Tailscale is not asked),
@@ -165,18 +165,32 @@ Serve the page
        an HttpOnly, SameSite=Strict cookie, Secure over HTTPS. Only the code's
        hash is stored.
        Without a Tailscale address it still issues the code and says so.
-       JSON: {"code", "name", "expires", "links"}.
+       Without --name the device goes by what its browser says it is when it
+       uses the code ("iPhone", "iPhone 2").
+       --to (ADR-045 increment 19; DEC_ADR_045_I19B) asks a signer on the
+       oracle page first and needs no terminal: the request says "Trust one
+       more device" and "WARNING: That device can then read every project and
+       talk to its agents.", and the code is made once it is signed. The
+       record goes into this Mac's own signed-rulings.jsonl, without the code
+       or the link. Refused, exit 1, before anybody is asked: no such signer;
+       no address in the private network. The oracle's app begins this for
+       "Trust another device". Exit 1 too where it was not signed.
+       JSON: {"id", "code", "name", "expires", "links"}, with --to also
+       "written", "refused", "signed" and, where the Mac has no address,
+       "blocked": "no-address". "name" is null without --name.
 
    invariant oracle web devices [--json]
-       The paired devices and the count of unused codes; a device with web
+       The paired devices and the count of unused codes, each with when it was
+       last here where that is known; a device with web
        push on says "notifications on". JSON: {"devices": [{"id", "name",
-       "paired", "push"}], "pending"}, "push" the device's push subscriptions
+       "paired", "seen", "push"}], "pending"}, "push" the device's push subscriptions
        (null when web/push.json cannot be read).
 
    invariant oracle web revoke ID [--json]
        Forget one device; its next request gets nothing, its web push
        subscriptions are dropped, and the others are untouched. An unknown ID
-       exits 2. JSON: {"revoked", "push_dropped"}.
+       exits 2. JSON: {"written": true, "revoked", "push_dropped",
+       "phone_rules"}. The oracle's app begins this for "Remove".
 
 The other two routes into the index are automatic: ``init`` (above) and the
 first SessionStart in a project, which ``invariant hook session-start``
@@ -191,7 +205,7 @@ their lock under the oracle home (and, with web push on, each push's result in
 ``web/push.json``, and each end its reaper asks for in ``web/actions.log``,
 ADR-042 increment 6), never under a project's state root; both derived files
 are safe to delete. ``oracle web`` writes nothing
-but ``web/devices.json`` under the oracle home, when a device pairs, and
+but ``web/devices.json`` under the oracle home, when a device pairs and, every ten minutes at most, when one is here, and
 ``web/actions.log``, one line when an action from the page starts and one when
 it ends, and ``web/push.json`` when a device turns web push on or off and when
 push is first offered (its VAPID key); what a confirmed action changes is what

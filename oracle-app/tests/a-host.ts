@@ -25,7 +25,7 @@ function hereWith(moved: () => void): Here {
   };
 }
 
-const ALONE: Installed = { screens: [], documentBlocks: [] };
+const ALONE: Installed = { screens: [], documentBlocks: [], projectSheets: [] };
 
 /** A host with nothing real behind it: recorded answers, and a clock moved by hand. */
 export function aHost(recorded: Readonly<Record<string, Answer<unknown>>> = {}, running: string | null = null) {

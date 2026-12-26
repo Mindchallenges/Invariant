@@ -65,9 +65,9 @@ This module is the one place that says what it shows and what may be done:
   refuses it under its lock if the entry moved since.
 
 * **A task's sheet** (ADR-045 I5, I7): what the new app's lines and sheets need
-  beside today's page. Each entry's ``unmet`` waits, whole, its ``model`` and
-  who ``signed`` it, and whether its work is ``closed`` on the backlog; each
-  start's time and whether its session is still ``work_free``; the queue's
+  beside today's page. Each entry's ``unmet`` waits, whole, its route (``methodology``), its
+  ``model``, its ``effort`` and who ``signed`` it, and whether its work is ``closed`` on the
+  backlog; each start's time and whether its session is still ``work_free``; the queue's
   ``digest``, the open ``windows`` that hold the chain, and the sessions whose
   window may be closed (``closable``). The actions the sheet adds are
   ``oracle/deeds``' table: this module offers and derives them beside its own,
@@ -396,7 +396,9 @@ class ChainReader:
         return {
             "hold": held.kind if held else None,
             "weekly": reading.weekly if reading else None,
+            "weekly_resets_at": reading.weekly_resets_at if reading else None,
             "five_hour": reading.five_hour if reading else None,
+            "five_hour_resets_at": reading.five_hour_resets_at if reading else None,
             "read_at": reading.read_at if reading else None,
             "cap": self.cap,
             "greenlight": given.get("at") if given and greenlight is not None else None,
@@ -555,9 +557,10 @@ def _entry(entry, position: int, unmet=None, waited_on: bool = False,
     return {"id": entry.id, "ref": entry.ref, "state": entry.state, "mode": entry.mode,
             "brief": entry.brief, "added_by": entry.added_by, "reason": entry.reason,
             "triage_of": entry.triage_of, "retry_of": entry.retry_of,
-            "serves": entry.serves, "blind": entry.blind,
+            "serves": entry.serves, "increment": entry.increment, "blind": entry.blind,
             "waits_on": [w.on for w in unmet or ()], "waited_on": waited_on,
-            "unmet": [w.to_dict() for w in unmet or ()], "model": entry.model,
+            "unmet": [w.to_dict() for w in unmet or ()], "methodology": entry.methodology,
+            "model": entry.model, "effort": entry.effort,
             "signed": {"by": signed.get("by")} if signed else None, "closed": closed,
             "session": entry.session, "position": position}
 

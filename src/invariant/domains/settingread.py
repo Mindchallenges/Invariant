@@ -37,6 +37,12 @@ _SHIPPED = "Comes with invariant."
 _ON_MAC = "Set on this Mac."
 
 
+def day_words(day: datetime.date, today: datetime.date) -> str:
+    """ "12 December", with the year where it is another one: how the settings, the house
+    rules and the trusted devices say a day."""
+    return f"{day.day} {day:%B}" + (f" {day.year}" if day.year != today.year else "")
+
+
 @dataclass(frozen=True)
 class Reading:
     """One setting as it stands."""
@@ -197,5 +203,4 @@ class Standing:
             return date
 
     def _said(self, day: datetime.date) -> str:
-        """ "12 December", with the year where it is another one."""
-        return f"{day.day} {day:%B}" + (f" {day.year}" if day.year != self.today.year else "")
+        return day_words(day, self.today)

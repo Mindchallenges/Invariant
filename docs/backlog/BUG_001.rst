@@ -38,7 +38,7 @@ Bugs from BUG_001
 
    **Repro debt (since 2026-12-25):** not expressible in-target. The symptom is real, but what remains of it is how a machine installs the library, which no test in this suite can see or turn green. A test that built its own editable install would stay red after the decided remedy, and one that denied on an internal error would contradict the decision above. Live-environment leg: the ``LIVE LEG`` line of the residue.
 
-   What was measured on 2026-12-25, main at 9620689:
+   What was measured on 2026-12-25 on main:
 
    - The decision is not in effect on the machine measured. Every ``invariant`` on PATH leads to one editable install of this repository's main checkout, and every other registered project with hooks installed resolves its shims to it.
    - In a throwaway copy, one consumer project, one command the engine must deny (``session.no_machine_wide_kill``), one mid-edit library tree. With an undefined name in ``core/rules.py``, the editable install answered exit 0, no decision and the degraded marker; a non-editable install of the same commit still denied. With the tree clean, both denied.

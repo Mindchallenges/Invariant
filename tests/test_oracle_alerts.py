@@ -267,3 +267,68 @@ def test_a_notice_for_one_channel_goes_to_that_one_and_answers_for_it(home):
     assert mac.sent == [] and [one.channel for one in fan.last] == [PUSH]
     fan.notify(replace(_alert(), only=MAC))
     assert len(mac.sent) == 1 and [one.channel for one in fan.last] == [MAC]
+
+
+# -- the device in hand, for the app (ADR-045 I18B) ------------------------------------------------
+
+
+@pytest.fixture
+def two(home):
+    """Two devices that have alerts on, and what reaches the push services."""
+    phone, tablet = pair(home), pair(home, "iPad")
+    desk = wiring.DeviceAlerts(home, Post())
+    desk.key()
+    desk.on(phone.id, Browser(APPLE).subscription(), "https://oracle.example")
+    desk.on(tablet.id, Browser(GOOGLE).subscription(), "https://oracle.example")
+    return phone.id, tablet.id
+
+
+def test_a_device_turns_its_own_alerts_on_and_off(home, two):
+    phone, tablet = two
+    desk = wiring.DeviceAlerts(home, Post())
+    assert desk.can() is True
+    assert desk.key() == push.PushBook(home).key()["public"]
+    assert (desk.stands(phone)["on"], desk.stands(phone)["lost"]) == (True, False)
+    assert {row["origin"] for row in push.PushBook(home).subscriptions()} == {
+        "https://oracle.example"}
+    desk.off(phone, None)
+    assert desk.stands(phone)["on"] is False and desk.stands(tablet)["on"] is True
+    assert [line["device_name"] for line in audited(home)] == ["iPhone"]
+    desk.off(tablet, "https://another.example")
+    assert desk.stands(tablet)["on"] is True
+
+
+def test_a_subscription_no_push_service_gave_is_refused(home, two):
+    with pytest.raises(push.PushError):
+        wiring.DeviceAlerts(home, Post()).on(
+            two[0], Browser("https://example.org/x").subscription(), "https://oracle.example")
+
+
+def test_a_test_goes_to_the_device_in_hand_alone(home, two):
+    post = Post(201)
+    assert wiring.DeviceAlerts(home, post).test(two[0], "A test.") is True
+    assert [call["url"] for call in post.calls] == [APPLE]
+
+
+def test_a_test_that_does_not_arrive_is_not_said_to_have_gone(home, two):
+    """What became of the device by it is in how it stands."""
+    phone, tablet = two
+
+    def tried(*answers) -> tuple[bool, bool, bool]:
+        desk = wiring.DeviceAlerts(home, Post(*answers))
+        went = desk.test(phone, "A test.")
+        return went, desk.stands(phone)["on"], desk.stands(phone)["lost"]
+
+    assert tried(503) == tried(OSError("no route")) == (False, True, False)
+    assert tried(410) == tried() == (False, False, True)
+    assert wiring.DeviceAlerts(home, Post()).stands(tablet)["on"] is True
+
+
+def test_what_the_mac_cannot_do_or_read(home, two, monkeypatch):
+    desk = wiring.DeviceAlerts(home, Post())
+    (home / push.PUSH_FILE).write_text("[]")
+    for asked in (desk.key, lambda: desk.stands(two[0])):
+        with pytest.raises(StateError):
+            asked()
+    monkeypatch.setattr(wiring, "unavailable", lambda: "web push needs the cryptography package")
+    assert desk.can() is False

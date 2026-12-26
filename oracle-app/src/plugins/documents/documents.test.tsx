@@ -316,7 +316,7 @@ describe("reading a page", () => {
   });
   it("has room for what other features put beside it", async () => {
     const View = ({ project, page: of }: { project: string; page: string }) => <p>{`Notes on ${project}, ${of}`}</p>;
-    const host = { ...aHost({ [at("/page", BILL)]: good(page()) }), installed: { screens: [], documentBlocks: [{ id: "notes", View }] } };
+    const host = { ...aHost({ [at("/page", BILL)]: good(page()) }), installed: { screens: [], documentBlocks: [{ id: "notes", View }], projectSheets: [] } };
     await showScreen(documents, "page", { query: BILL, host });
     expect(screen.getByText("Notes on billing, bill")).toBeTruthy();
   });

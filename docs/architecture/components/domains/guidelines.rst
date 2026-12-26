@@ -91,6 +91,10 @@
    file the CLI read, through ``core/guidelines.add_rules``, refusing an id
    the parsed ruleset holds (a derived or paused rule included) and
    validating the result, as the other rulings are.
+   ADR-045 increment 19 (:need:`DEC_ADR_045_I19B`): ``plan_tighten`` plans ``guidelines tighten``, a rule or the layer map
+   that holds again or harder, refused by ``core/guidelines.raising_refusal``; ``plan_amend`` takes a rule's whole list of ``places`` and the user's
+   ``own_words``. A ``RulingEdit`` has a ``warning``, what can go wrong, which the terminal, the request and the app show alike (only a removal has one), and
+   ``digest``, over the text before, the act and the entry with its ruling, by which ``--if-plan`` knows a plan again.
 
 ``GDOM`` is ``domains/guidelines``, the effects the ruleset has on the tree
 (IDEA_031 A2 increment 3, ADR-012 D12). It is not an FSM, like ``stats`` and

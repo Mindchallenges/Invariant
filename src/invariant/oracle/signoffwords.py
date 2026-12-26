@@ -27,6 +27,7 @@ from typing import Any, Protocol
 from ..core.plainwords import plain
 from ..core.signing import SigningRequest
 from .contract.shared import Detail, Follows, Ways
+from .reads import spelled
 
 Payload = Mapping[str, Any]
 Rows = tuple[Detail, ...]
@@ -68,7 +69,8 @@ class Asking:
     change that names no project is made, and ``task`` gives the title of an entry or of
     a task under way, where the line has one. ``registered`` says how a command is told
     each project the plan is made in, ``None`` for one it cannot be told, and ``for_task``
-    is how a line is typed for one task (``core/routes.for_task``)."""
+    is how a line is typed for one task (``core/routes.for_task``). ``effort_words`` says
+    what one of the host's effort levels is called, and ``route_words`` what a route is."""
 
     command: str
     payload: Payload
@@ -78,6 +80,8 @@ class Asking:
     task: Callable[[Any], str | None] = lambda _key: None
     registered: Callable[[], tuple[str | None, ...]] = tuple
     for_task: Callable[[str, str], str] = field(kw_only=True)
+    effort_words: Callable[[str], str] = field(kw_only=True)
+    route_words: Callable[[str], str] = field(default=str, kw_only=True)
 
     def placed(self, line: str) -> str:
         """``line``, which acts on the tree it is typed in, for the tree that is meant."""
@@ -129,8 +133,10 @@ class Said:
 
 #: Where a passkey is asked for at a terminal too: what says why this page has none.
 NO_LINE = "invariant oracle status"
-PASSKEY_ALONE = "A strong model is allowed with a passkey alone."
+PASSKEY_ALONE = "What a task works with is allowed with a passkey alone."
 UNKNOWN_LINE = "What it was asked with is not known here, so no line at the Mac does the same."
+#: At a terminal nobody is asked for a passkey, so no line there asks for this one.
+AT_THE_MAC = "Without a passkey a conversation is opened at the Mac."
 #: A new limit alone: once the last of the tracks has ended, its line would begin others.
 ENDED_TRACKS = "Typed after the last of these tasks has ended, a line would begin new tracks."
 
@@ -168,10 +174,10 @@ def project_name(identity: object) -> str | None:
     return _WORKTREE.sub("", str(identity or "").rstrip("/").rpartition("/")[2]) or None
 
 
-def _listed(said: Sequence[str]) -> str:
-    named = list(said[:_NAMED])
-    if len(said) > _NAMED:
-        named.append(f"{len(said) - _NAMED} more")
+def _listed(said: Sequence[str], most: int = _NAMED) -> str:
+    named = list(said[:most])
+    if len(said) > most:
+        named.append(f"{len(said) - most} more")
     return named[0] if len(named) == 1 else f"{', '.join(named[:-1])} and {named[-1]}"
 
 
@@ -187,7 +193,7 @@ def _some(count: int, one: str, many: str) -> str:
 
 _LAYERS = "all the rules about which layer may use which"
 #: The deeds that are about the layer map.
-_MAP = ("layers-warn", "layers-off")
+_MAP = ("layers-warn", "layers-off", "layers-hold", "layers-hold-warn")
 
 
 def _ruling(it: Asking, card: str, title: str, signed: str, *rows: Detail) -> Said:
@@ -226,9 +232,10 @@ def _pass_for(count: str, among: Callable[[Asking], str]) -> Callable[[Asking], 
     return said
 
 
-def _lowering(card: str, title: str, signed: str, now: str, *, of_the_map: bool = False
-              ) -> Callable[[Asking], Said]:
-    """A rule, or the whole layer map, that is held less strictly from now on."""
+def _level(card: str, title: str, signed: str, now: str, *, of_the_map: bool = False
+           ) -> Callable[[Asking], Said]:
+    """A rule, or the whole layer map, that is held otherwise from now on: looser, or
+    again."""
     def said(it: Asking) -> Said:
         what = _LAYERS if of_the_map else it.name
         on = (Detail("Rules", "every one about which layer may use which") if of_the_map
@@ -272,16 +279,26 @@ RULINGS: Mapping[str, Callable[[Asking], Said]] = {
     "text-under": _pass_for(
         "one exact text in everything under {path}",
         lambda it: f"one exact text in {it.about.get('path')} and everything beneath it"),
-    "warn": _lowering("making {what} only warn", "Make {what} only warn?",
-                      "A rule that only warns", "it warns and stops nothing"),
-    "off": _lowering("switching {what} off", "Switch {what} off?", "A house rule switched off",
-                     "it is switched off"),
-    "layers-warn": _lowering("making {what} only warn", "Make {what} only warn?",
-                             "Layer rules that only warn", "they warn and stop nothing",
-                             of_the_map=True),
-    "layers-off": _lowering("switching {what} off", "Switch {what} off?",
-                            "The layer rules switched off", "they are switched off",
-                            of_the_map=True),
+    "warn": _level("making {what} only warn", "Make {what} only warn?",
+                   "A rule that only warns", "it warns and stops nothing"),
+    "off": _level("switching {what} off", "Switch {what} off?", "A house rule switched off",
+                  "it is switched off"),
+    "layers-warn": _level("making {what} only warn", "Make {what} only warn?",
+                          "Layer rules that only warn", "they warn and stop nothing",
+                          of_the_map=True),
+    "layers-off": _level("switching {what} off", "Switch {what} off?",
+                         "The layer rules switched off", "they are switched off",
+                         of_the_map=True),
+    "hold": _level("making {what} stop the work", "Make {what} stop the work?",
+                   "A rule that stops the work", "it stops the work"),
+    "hold-warn": _level("making {what} warn again", "Make {what} warn again?",
+                        "A rule that warns again", "it warns again and stops nothing"),
+    "layers-hold": _level("making {what} stop the work", "Make {what} stop the work?",
+                          "Layer rules that stop the work", "they stop the work",
+                          of_the_map=True),
+    "layers-hold-warn": _level("making {what} warn again", "Make {what} warn again?",
+                               "Layer rules that warn again",
+                               "they warn again and stop nothing", of_the_map=True),
     "retire": _retired,
     "approve": _approved,
     "essential": _essential,
@@ -306,18 +323,42 @@ def _added(it: Asking) -> Said:
 
 
 def _amended(it: Asking) -> Said:
+    """New words, other places, or both. Places that are only more of them stand beside
+    either and are asked for by nothing."""
     reworded, wider = it.about.get("new_words") or (), it.about.get("more_places") or ()
-    if not reworded:
+    placed = it.about.get("other_places") or ()
+    if not reworded and not placed:
         return _unnamed(it, "new words for house rules", "Give house rules new words?")
-    count = _some(len(reworded), "house rule", "house rules")
+    rules = list(dict.fromkeys(str(one.get("rule")) for one in (*reworded, *placed)))
+    count = _some(len(rules), "house rule", "house rules")
+    what = " and ".join([*(["new words"] if reworded else []),
+                         *(["other places"] if placed else [])])
+    does = [*(["puts new words in place of the old ones"] if reworded else []),
+            *(["changes where rules hold"] if placed else []),
+            *(["lets rules look at more of the project"] if wider else [])]
+    did = ", and ".join(does)
     return Said(
-        f"new words for {count}", f"Give {count} new words?", "New words for house rules",
-        ("Puts new words in place of the old ones"
-         + (", and lets rules look at more of the project" if wider else "")
-         + ". Every change from now on is held to them."),
-        (Detail("New words", _titled(reworded)),
+        f"{what} for {count}", f"Give {count} {what}?",
+        f"{what[:1].upper()}{what[1:]} for house rules",
+        f"{did[:1].upper()}{did[1:]}. Every change from now on is held to them.",
+        (*((Detail("New words", _titled(reworded)),) if reworded else ()),
+         *((Detail("Whose words", "your own"),)
+           if reworded and it.about.get("own_words") else ()),
+         *((Detail("Other places", _titled(placed)),) if placed else ()),
+         *(Detail(name, _in_each(placed, key)) for name, key in (
+             ("Not there any more", "gone"), ("There from now on", "come"))
+           if any(one.get(key) for one in placed)),
          *((Detail("More to look at", _titled(wider)),) if wider else ())),
         it.placed(f"invariant guidelines amend <file with the new words> {it.by}"))
+
+
+def _in_each(rules: Sequence[Mapping[str, Any]], key: str) -> str:
+    """The places of each rule that has any, every one, since they are what is signed; with
+    the rule's title where there are several."""
+    said = [(str(one.get("title")), ", ".join(map(str, one[key]))) for one in rules
+            if one.get(key)]
+    return said[0][1] if len(rules) == 1 else "; ".join(
+        f"“{title}”: {places}" for title, places in said)
 
 
 def _filled(layers: Sequence[str]) -> str:
@@ -364,6 +405,21 @@ def _passkey(it: Asking) -> Said:
         f"invariant guidelines signer revoke -- {shlex.quote(str(key))}")
 
 
+def _device(it: Asking) -> Said:
+    """One more trusted device. The code is made once it is signed, and no plan holds it."""
+    ttl, name = it.payload.get("ttl"), it.payload.get("name")
+    if not ttl:
+        return _unnamed(it, "one more trusted device", "Trust one more device?")
+    works = f"once, for {left(float(ttl))}"
+    return Said(
+        "one more trusted device", "Trust one more device?", "One more trusted device",
+        (f"Makes a link and a code, which work {works}. The device that uses them can then read "
+         "every project and talk to its agents."),
+        (Detail("Device", str(name) if name else "the one that uses the code"),
+         Detail("The code works", works)),
+        "invariant oracle web pair" + (f" --name {shlex.quote(str(name))}" if name else ""))
+
+
 def _setting(it: Asking) -> Said:
     name, typed, level = (it.payload.get(key) for key in ("name", "typed", "level"))
     if not name:
@@ -403,26 +459,92 @@ def _setting_line(it: Asking, typed: Sequence[str], level: str | None) -> str:
 THIS_MAC = "this Mac"
 
 
-def _brief(it: Asking) -> str | None:
+def _first(brief: object) -> str | None:
     """The first sentence of a task's brief, where a person can read it."""
-    first = str(it.payload.get("brief") or "").strip().split("\n")[0].split(". ")[0].rstrip(".")
+    first = str(brief or "").strip().split("\n")[0].split(". ")[0].rstrip(".")
     return first if first and plain(first) and len(first) <= _LONGEST else None
 
 
-def _model(card: tuple[str, str], title: tuple[str, str], signed: str, does: str, of: str
-           ) -> Callable[[Asking], Said]:
-    """A strong model for a task. ``of`` is the plan's key for one the line has
-    already. ``card`` and ``title`` are each said of a task nobody can name, and of
-    one that has a title."""
+def _of_all(it: Asking, of: str) -> list[str | None]:
+    """The title of the task a plan is about, then of each one joined into it: the
+    signature is for all of them. One in the user's own words goes by the label the plan has
+    for it, which is its name on the line."""
+    joined, label = it.payload.get("joined") or (), str(it.payload.get("ref") or "")
+    return [(label if it.payload.get("words") and label and plain(label) else None)
+            or it.task(it.payload.get(of)) or _first(it.payload.get("brief")),
+            *(it.task(one.get("entry")) or _first(one.get("brief")) for one in joined)]
+
+
+def _works_with(it: Asking) -> dict[str, str]:
+    """The route, the model and the effort a plan holds, each in words and by its row's
+    name."""
+    route, model, effort = (str(it.payload.get(key) or "").strip()
+                            for key in ("methodology", "model", "effort"))
+    found = {"Route": it.route_words(route) if route else "",
+             "Model": model[:1].upper() + model[1:],
+             "Effort": it.effort_words(effort) if effort else ""}
+    return {name: value for name, value in found.items() if value}
+
+
+#: What each thing of a task's own is called in a sentence, by its row's name.
+_OWN = {"Route": "a route", "Model": "a model", "Effort": "an effort"}
+#: Where a new task is to stand, by the plan's word for it.
+_STANDS = {"next": "Next on the line", "end": "At the end of the line"}
+#: How the plan names the task that another is to stand behind.
+_AFTER = "after "
+
+
+def _place(it: Asking) -> Rows | None:
+    """The row of where a new task is to stand: no row where the plan holds no place, and
+    ``None`` where nobody can say which it is."""
+    place = str(it.payload.get("place") or "")
+    if not place:
+        return ()
+    before = it.task(place.removeprefix(_AFTER)) if place.startswith(_AFTER) else None
+    says = _STANDS.get(place) or (f"Behind “{before}”" if before else None)
+    return (Detail("Place", says),) if says else None
+
+
+def _together(own: Mapping[str, str]) -> str:
+    """What a task works with, as one part of a sentence: "Large, high effort and the route
+    “A fix”"."""
+    level, route = own.get("Effort"), own.get("Route")
+    runs = ", ".join(filter(None, (
+        own.get("Model"), level and f"{level[:1].lower()}{level[1:]} effort")))
+    return " and ".join(filter(None, (runs, route and f"the route “{route}”")))
+
+
+def _runs_on(of: str, nobody: str, title: str, signed: str, does: str
+             ) -> Callable[[Asking], Said]:
+    """What a task works with: a route, a model, an effort, whatever the plan holds, and
+    where a new one is to stand.
+    ``of`` is the plan's key for a task the line has already, and ``nobody`` what one
+    is called that has no title here. ``does`` can say how many ``tasks`` it is, or how
+    many ``more``, and what is of ``their`` own."""
     def said(it: Asking) -> Said:
-        model = str(it.payload.get("model") or "a strong model").strip()
-        model = model[:1].upper() + model[1:]
-        task = it.task(it.payload.get(of)) or _brief(it)
-        rows = (Detail("Task", task), Detail("Model", model)) if task else ()
-        filled = {"task": f"“{task}”", "model": model}
-        known = task is not None
-        return Said(card[known].format(**filled), title[known].format(**filled), signed, does, rows,
-                    no_line=PASSKEY_ALONE)
+        own, titles = _works_with(it), _of_all(it, of)
+        if not own:
+            return _unnamed(it, "what a task works with", "Change what a task works with?")
+        count, known, place = len(titles), all(titles), _place(it)
+        if known:
+            task = f"“{titles[0]}”" + (
+                f" and {_some(count - 1, 'more task', 'more tasks')}" if count > 1 else "")
+        else:
+            task = nobody if count == 1 else f"{count} tasks"
+        words = {
+            "task": task, "their": "its" if count == 1 else "their",
+            "with": _together(own), "own": _listed([_OWN[one] for one in own]),
+            "tasks": "one task" if count == 1 else f"{count} tasks, done as one,",
+            "more": "one more task" if count == 1 else f"{count} tasks, done as one,"}
+        named = (Detail("Task", str(titles[0])) if count == 1
+                 else Detail("Tasks", _listed([f"“{one}”" for one in titles], count)))
+        return Said(f"{_listed([f'the {one.lower()}' for one in own])} for {task}",
+                    title.format(**words), signed.format(**words), does.format(**words),
+                    (named, *place, *(Detail(*one) for one in own.items()))
+                    if known and place is not None else (),
+                    # A route alone takes a typed yes at the Mac too, so that is not said of it.
+                    no_line=UNKNOWN_LINE if "Route" in own and "Model" not in own
+                    else PASSKEY_ALONE)
     return said
 
 
@@ -467,6 +589,24 @@ def _parallel(it: Asking) -> Said:
         no_line=ENDED_TRACKS)
 
 
+def _conversation(it: Asking) -> Said:
+    """A conversation opened by hand, by the name every list has for it, with all that its
+    agent is told first."""
+    name, own = spelled(str(it.payload.get("name") or "")), _works_with(it)
+    if name is None or not own:
+        return _unnamed(it, "a new conversation", "Open a new conversation?")
+    words, runs = it.payload.get("words"), _together(own)
+    return Said(
+        f"a new conversation, “{name}”, with {runs}", f"Open “{name}” with {runs}?",
+        "A new conversation",
+        "Opens it on the Mac, in the project’s main folder. " + (
+            "Its agent begins with the message below." if words else
+            "Its agent does nothing before you write to it."),
+        (Detail("Conversation", name), *(Detail(*one) for one in own.items()),
+         *((Detail("First message", str(words)),) if words else ())),
+        no_line=AT_THE_MAC)
+
+
 def _unnamed(_it: Asking, card: str, title: str) -> Said:
     """A plan that does not hold what it is about: its lines say it."""
     return Said(card, title, ANY.signed, ANY.does, no_line=UNKNOWN_LINE)
@@ -478,25 +618,21 @@ COMMANDS: Mapping[str, Callable[[Asking], Said]] = {
     "guidelines amend": _amended,
     "guidelines adopt": _defaults,
     "guidelines signer revoke": _passkey,
+    "oracle web pair": _device,
     "config set": _setting,
-    "queue add": _model(
-        ("the model a new task works with", "the model {task} works with"),
-        ("Put a new task on the line, to work with {model}?",
-         "Put {task} on the line, to work with {model}?"),
-        "A new task with a strong model",
-        "Puts one more task on the line, with a model you want to be asked about.", "retry_of"),
-    "queue model": _model(
-        ("the model a task works with", "the model {task} works with"),
-        ("Let a task work with {model}?", "Let {task} work with {model}?"),
-        "Another model for a task",
-        "One task on the line gets a model you want to be asked about.", "entry"),
+    "queue add": _runs_on(
+        "retry_of", "a new task", "Put {task} on the line, to work with {with}?",
+        "New work with {own} of its own", "Puts {more} on the line, with {own} of {their} own."),
+    "queue model": _runs_on(
+        "entry", "a task", "Let {task} work with {with}?", "Waiting work with {own} of its own",
+        "Gives {tasks} {own} of {their} own."),
     "queue join": _joined,
     "oracle chain parallel": _parallel,
-    "session next": _model(
-        ("the model the next task works with", "the model {task} goes on with"),
-        ("Go on with the same work, with {model}?", "Go on with {task}, with {model}?"),
-        "A strong model for the next task",
-        "The line goes on with this work, with a model you want to be asked about.", "resumes"),
+    "oracle start-session": _conversation,
+    "session next": _runs_on(
+        "resumes", "the same work", "Go on with {task}, with {with}?",
+        "The same work with {own} of its own",
+        "The line goes on with this work, with {own} of its own."),
 }
 
 

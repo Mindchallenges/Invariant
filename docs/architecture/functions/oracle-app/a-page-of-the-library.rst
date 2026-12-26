@@ -77,5 +77,5 @@ way. The last good page stays. A failure is not tried again until the files or t
 others. A Python whose SQLite cannot search says "Searching is not possible on this Mac.", and
 ``invariant doctor`` names it.
 
-**Not built yet:** a note on a section, and the way from a task to its design and back
-(:need:`DEC_ADR_045_I24`).
+A note on a section and what becomes of it is :doc:`a-note-finds-its-way`. From a task to its design and back leads
+``documents/tasks``: the pages its increment, its item or its landing names (:need:`DEC_ADR_045_I24B`).

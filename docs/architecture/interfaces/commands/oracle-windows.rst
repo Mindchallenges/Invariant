@@ -89,7 +89,7 @@ invariant oracle: windows
        osascript off macOS) exits 1 with the line to run by hand. JSON:
        {"target", "name", "project", "host_id", "lines"}.
 
-   invariant oracle start-session PROJECT [--prompt TEXT] [--name LABEL] [--model MODEL] [--effort LEVEL] [--dry-run] [--json]
+   invariant oracle start-session PROJECT [--prompt TEXT | --prompt-file FILE] [--name LABEL] [--if-named NAME] [--model MODEL] [--effort LEVEL] [--sign [--by SIGNER]] [--dry-run] [--json]
        Open a new window, where the project's host.launch says (a detached
        tmux session named invariant-<name> by default, or a macOS Terminal
        window, ADR-042 D3), running `claude --name <name>
@@ -132,6 +132,25 @@ invariant oracle: windows
        the name was made from (the time when --name was not given). The web
        page's "New session…" sheet and the dashboard's n run this command's own
        prepare and launch steps, not a copy (oracle.md, "Start a session").
+       What the app begins it with (ADR-045 I26D): --prompt-file reads the
+       first prompt from FILE, so that it is no argument of this command: its
+       line breaks kept, at most 4000 characters, looked through for private
+       text by the project's own patterns. With --prompt, empty, longer, no
+       such file, no UTF-8 text or a NUL in it: exit 2; private text: exit 1;
+       the file is read before anything waits. No error repeats the message:
+       the line to run by hand has "$(cat FILE)" in its place.
+       --if-named NAME opens the window only under that name; another one now
+       is exit 1. --sign asks for your passkey on the oracle page before it
+       opens, whatever the model; one signature covers the name, the project,
+       the model, the effort and the first prompt. Without a signer, declined,
+       not signed in time, or with the name taken by then (the signature is
+       kept unspent): exit 1. The signed record goes to this Mac's log
+       (~/.invariant/signed-rulings.jsonl). --by names the signer where there
+       are several; alone it is refused (exit 2). With --dry-run nothing is
+       asked. Without --sign nothing is asked, whatever the model: at the Mac
+       that is as it was. JSON gains "written", true once the window counts;
+       refused with --sign, {"written": false, "refused", "request",
+       "signed"}, as the queue's commands answer.
 
    invariant oracle next PROJECT [--json]
        Built (IDEA_057, ADR-027 increment 1). What the oracle would start next
@@ -142,7 +161,7 @@ invariant oracle: windows
        in a ready state, `oracle.chain` and one scan of its sessions and
        windows, and prints the verdict: start (auto or propose), wait, paused
        or idle, the candidate (the queue's head, else the backlog's first
-       ready item by tier, priority and id) and why (oracle.md, "What runs
+       ready item by priority, tier and id) and why (oracle.md, "What runs
        next"). Exit 0 whatever it decides. JSON: {"project", "verdict",
        "mode", "candidate": {"source", "ref", "entry", "brief", "title"} |
        null, "reasons", "facts": {"live_sessions": [{"session_id", "name",

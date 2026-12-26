@@ -11,7 +11,8 @@
    then. ``input_line`` reads a screen and answers with an ``InputLine``
    (``patterns.rst#domain.value-object``): what Claude Code's input line holds and the row it
    stands in, or ``None`` where the screen does not say that a line may be typed. It finds the
-   box with ``claude_code_talk``'s ``input_box``, in a window with a name too, and answers only
+   box with ``claude_code_talk``'s ``input_box``, which knows a window with a name and refuses one
+   with a dialog's edge above the box (:need:`DEC_ADR_029_B248`), and answers only
    where Claude's own line of being at rest or at work stands right above it and the line with
    the mode right under it. ``LineTyper`` stands in front of a typer with the same ``type``
    (``patterns.rst#gof.proxy``): it looks, has the text put down, looks again, and has the

@@ -7,7 +7,7 @@ shows and none guesses (:need:`DEC_ADR_045_I5`, :need:`DEC_ADR_045_I14`).
 .. comp:: ``oracle/reads``
    :id: COMP_ORACLE_READS
    :part_of: SUB_ORACLE
-   :uses: COMP_ORACLE_SCAN, COMP_ORACLE_HISTORY, COMP_ORACLE_SIGNALS, COMP_CORE_QUEUE, COMP_CORE_PLAINWORDS, COMP_DOMAINS_WORKITEM, COMP_ORACLE_SESSIONREADS, COMP_ORACLE_TITLES, COMP_ORACLE_WAITS, COMP_ORACLE_CHAIN, COMP_ORACLE_CALLREADS
+   :uses: COMP_ORACLE_SCAN, COMP_ORACLE_HISTORY, COMP_ORACLE_SIGNALS, COMP_CORE_QUEUE, COMP_CORE_PLAINWORDS, COMP_DOMAINS_WORKITEM, COMP_ORACLE_SESSIONREADS, COMP_ORACLE_TITLES, COMP_ORACLE_WAITS, COMP_ORACLE_CHAIN, COMP_ORACLE_CALLREADS, COMP_ORACLE_LINEWORDS, COMP_CORE_ERRORS, COMP_CORE_MANIFEST
 
    **Owns:** ``Reads``, one moment of the machine as frozen values
    (``patterns.rst#domain.value-object``): each ``Project`` with its tasks, the starts the
@@ -20,8 +20,16 @@ shows and none guesses (:need:`DEC_ADR_045_I5`, :need:`DEC_ADR_045_I14`).
    runs, which is never so in a batch until it is ending, and what holds a batch stands in ``idle`` as an idle chain's hold does
    (:need:`DEC_ADR_046_I8`). Nobody waits there for a read under way. What a
    read does not say is ``None`` here, never a guess, and a project that cannot be read says where the reading failed.
+   ``Project.items`` are its work items by id (``Item``: the title, how it stands, open, delivered or closed, and the needs it says
+   decide it), out of the same read of the backlog the titles are from, kept for a minute; a ``Task`` has the item it ``serves``, the ``increments`` it
+   carries and the ``commit`` its landing is, for who leads from a task to its design, and says whether it ``sorts_notes``, whether the
+   backlog put it on the line (``mirrored``), which then starts it by a setting of its own, and whether the line goes past it, since it is only a
+   suggestion (``aside``) (:need:`DEC_ADR_045_I24B`).
+   ``Usage`` has all that is known of the week's budget: both shares and when each starts anew, the limit, when it was read, and whether the user said go ahead since.
+   ``Reads.left`` is what no task has and nobody is called for, a conversation or a folder (``Left``), and ``called`` what a session goes by, for who names one that is no row any more (:need:`DEC_ADR_045_I26B`).
    ``Reads.task_of`` finds the task and the session a key names, by an entry or by
-   a session. ``calls`` are the rows that wait for the user (:need:`COMP_ORACLE_CALLREADS`).
+   a session, ``Reads.entry_of`` the task alone, by its entry, however it stands. ``Task.route`` is the route a task has of its own, ``Session.route`` the one a session is on, both in words (``route_words``, which the reader is handed), or ``None``. ``Task.effort`` is in words, which the reader is
+   handed (``effort_words``). ``calls`` are the rows that wait for the user (:need:`COMP_ORACLE_CALLREADS`).
    ``Session.calls`` is what of a task calls for the user now, from :need:`COMP_ORACLE_CALLREADS`, ``asks`` what its agent waits
    for of that, ``signoff`` the request for the user's signature that waits, and ``comes_back`` how a conversation that is not
    open does (:need:`DEC_ADR_045_I15B`). What the chain knows of a lost conversation is left out where nobody can
@@ -34,13 +42,15 @@ shows and none guesses (:need:`DEC_ADR_045_I5`, :need:`DEC_ADR_045_I14`).
 .. comp:: ``oracle/sessionreads``
    :id: COMP_ORACLE_SESSIONREADS
    :part_of: SUB_ORACLE
-   :uses: COMP_ORACLE_SIGNALS, COMP_ORACLE_ATTACH, COMP_CORE_PLAINWORDS
+   :uses: COMP_ORACLE_SCAN, COMP_ORACLE_SIGNALS, COMP_ORACLE_ATTACH, COMP_CORE_PLAINWORDS
 
    **Owns:** ``about``, all that a session's row says beside what ``reads.Session`` has: its
    route and where on it it is, its plan, what waits or failed, the step that is due
    (``Due``), what stops it (``Stopper``) with the ways past it as the gate cache has them and which checkpoints
    were asked (:need:`DEC_ADR_044_I5`), its last events, its branch and folder. ``reads``
-   hands it out as ``Reads.about``.
+   hands it out as ``Reads.about``. ``left_of`` says the same of a row no task has: whether it is a folder or a conversation, how that stands in the scan's own word, and the step that is due, with why it is none that can be run
+   (:need:`DEC_ADR_045_I26B`). A row that calls for the user is none. ``spelled`` is what a conversation no task has goes by, out of the name of its window: ``opened_as`` says it of a row,
+   and whoever opens one asks it beforehand (:need:`DEC_ADR_045_I26D`).
 
    **Never does:** word anything: a cause, a rule and a step keep the engine's names.
 

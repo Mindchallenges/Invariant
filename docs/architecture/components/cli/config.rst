@@ -20,19 +20,20 @@ The settings on the command line
    :uses: COMP_CORE_SETTINGS, COMP_CORE_MACHINES, COMP_CORE_HOME, COMP_HOSTS_CLAUDE_CODE, COMP_ORACLE_USAGE
 
    **Owns:** what a comparison of settings needs from the host, the user and the oracle: the
-   model ladder, the forbidden models, the effort levels and what "nothing set" stands for.
+   model ladder, the forbidden models, the effort levels and what "nothing set" stands for; and what a route is
+   called, in the settings' words, for every screen that names one (:need:`DEC_ADR_045_I26C`).
 
    **Never does:** compare.
 
 .. comp:: ``cli/setting_wiring``
    :id: COMP_CLI_SETTING_WIRING
    :part_of: SUB_COMMAND_LINE
-   :uses: COMP_CLI_SETTING_FACTS, COMP_DOMAINS_SETTINGS, COMP_DOMAINS_SETTINGPLACES, COMP_DOMAINS_SETTINGSIGNED, COMP_DOMAINS_SETTINGREAD, COMP_DOMAINS_MACSETTINGS, COMP_DOMAINS_SIGNING, COMP_ORACLE_SIGNEDRUNS
+   :uses: COMP_CLI_SETTING_FACTS, COMP_DOMAINS_SETTINGS, COMP_DOMAINS_SETTINGPLACES, COMP_DOMAINS_SETTINGSIGNED, COMP_DOMAINS_SETTINGREAD, COMP_DOMAINS_MACSETTINGS, COMP_DOMAINS_SIGNING, COMP_CLI_RUN_WIRING, COMP_ORACLE_SIGNEDRUNS
 
    **Owns:** the settings' use cases put together, for the command and for the app's Settings
    screen alike: which places the arguments name, who allows a change, and how a project's
    settings stand. The screen's own module, a plug-in's entry, is handed to ``settings_page`` by
-   ``cli/main``, the composition root. ``unallowed`` gives the chain what is looser in the user's own file than
+   ``cli/main``, the composition root, and so are the desks of the feature's other subjects. ``unallowed`` gives the chain what is looser in the user's own file than
    they allowed, a sentence each. ``wrote_in_mac_file`` tells the watch what a command just
    wrote there: ``guidelines signer add`` and ``revoke``; ``store init``, ``link``, ``clone``
    and ``migrate``; and ``init`` where it links a store. A list that cannot be read is said

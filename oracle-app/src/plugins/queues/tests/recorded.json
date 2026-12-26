@@ -1,0 +1,327 @@
+{
+ "room": {
+  "stands": "normal",
+  "says": "No calls for you. Nothing waits for this budget while it can be read and less than 80 % is used. Once it cannot be read, Oracle asks you.",
+  "used": 62.0,
+  "share": "62 %",
+  "limit": 80.0,
+  "stops": "80 %",
+  "begins": "The week starts anew on Saturday, in 3 days.",
+  "goes": null,
+  "last": null,
+  "line": null,
+  "action": null,
+  "then": null,
+  "hours": {
+   "used": 12.0,
+   "share": "12 %",
+   "says": "A second limit of your plan. It starts anew in 2 hours. The lines do not wait for it."
+  },
+  "read": 1797422160.0,
+  "reads": "A reading counts for half an hour, and a conversation used on the Mac brings a new one.",
+  "counts": "It counts everything on your plan, also what you do outside Oracle. How much one project used is not known, so it is not shown.",
+  "setting": {
+   "kind": "screen",
+   "to": "settings",
+   "query": {
+    "project": "/work/billing/.git",
+    "key": "chain.weekly_usage_max"
+   }
+  }
+ },
+ "reached": {
+  "stands": "reached",
+  "says": "No calls for you. No task starts by itself until less than 80 % is used. Once this cannot be read any more, Oracle asks you.",
+  "used": 83.0,
+  "share": "83 %",
+  "limit": 80.0,
+  "stops": "80 %",
+  "begins": "The week starts anew on Saturday, in 3 days.",
+  "goes": {
+   "first": "The tasks under way go on.",
+   "rest": "What you start by hand still starts."
+  },
+  "last": null,
+  "line": null,
+  "action": null,
+  "then": null,
+  "hours": {
+   "used": 12.0,
+   "share": "12 %",
+   "says": "A second limit of your plan. It starts anew in 2 hours. The lines do not wait for it."
+  },
+  "read": 1797422160.0,
+  "reads": "A reading counts for half an hour, and a conversation used on the Mac brings a new one.",
+  "counts": "It counts everything on your plan, also what you do outside Oracle. How much one project used is not known, so it is not shown.",
+  "setting": {
+   "kind": "screen",
+   "to": "settings",
+   "query": {
+    "project": "/work/billing/.git",
+    "key": "chain.weekly_usage_max"
+   }
+  }
+ },
+ "over": {
+  "stands": "reached",
+  "says": "No calls for you. No task starts by itself until less than 100 % is used. Once this cannot be read any more, Oracle asks you.",
+  "used": 104.0,
+  "share": "104 %",
+  "limit": 100.0,
+  "stops": "100 %",
+  "begins": "The week starts anew on Saturday, in 3 days.",
+  "goes": {
+   "first": "The tasks under way go on.",
+   "rest": "What you start by hand still starts."
+  },
+  "last": null,
+  "line": null,
+  "action": null,
+  "then": null,
+  "hours": {
+   "used": 12.0,
+   "share": "12 %",
+   "says": "A second limit of your plan. It starts anew in 2 hours. The lines do not wait for it."
+  },
+  "read": 1797422160.0,
+  "reads": "A reading counts for half an hour, and a conversation used on the Mac brings a new one.",
+  "counts": "It counts everything on your plan, also what you do outside Oracle. How much one project used is not known, so it is not shown.",
+  "setting": {
+   "kind": "screen",
+   "to": "settings",
+   "query": {
+    "project": "/work/billing/.git",
+    "key": "chain.weekly_usage_max"
+   }
+  }
+ },
+ "stale": {
+  "stands": "unread",
+  "says": "This is your call. How much is used cannot be read, so nothing starts by itself until it can, or until you say go ahead.",
+  "used": null,
+  "share": null,
+  "limit": 80.0,
+  "stops": "80 %",
+  "begins": "The week starts anew on Saturday, in 3 days.",
+  "goes": null,
+  "last": "It was last 62 %, 3 hours ago. It is read again when a conversation is used on the Mac.",
+  "line": null,
+  "action": {
+   "id": "greenlight",
+   "words": "Go ahead without it",
+   "confirm": "oracle|chain:greenlight",
+   "opens": null,
+   "note": null
+  },
+  "then": "It counts until the next reading.",
+  "hours": null,
+  "read": null,
+  "reads": null,
+  "counts": "It counts everything on your plan, also what you do outside Oracle. How much one project used is not known, so it is not shown.",
+  "setting": {
+   "kind": "screen",
+   "to": "settings",
+   "query": {
+    "project": "/work/billing/.git",
+    "key": "chain.weekly_usage_max"
+   }
+  }
+ },
+ "restarted": {
+  "stands": "unread",
+  "says": "This is your call. How much is used cannot be read, so nothing starts by itself until it can, or until you say go ahead.",
+  "used": null,
+  "share": null,
+  "limit": 80.0,
+  "stops": "80 %",
+  "begins": null,
+  "goes": null,
+  "last": "It was last 62 %, 3 days ago, and the week has started anew since. It is read again when a conversation is used on the Mac.",
+  "line": null,
+  "action": {
+   "id": "greenlight",
+   "words": "Go ahead without it",
+   "confirm": "oracle|chain:greenlight",
+   "opens": null,
+   "note": null
+  },
+  "then": "It counts until the next reading.",
+  "hours": null,
+  "read": null,
+  "reads": null,
+  "counts": "It counts everything on your plan, also what you do outside Oracle. How much one project used is not known, so it is not shown.",
+  "setting": {
+   "kind": "screen",
+   "to": "settings",
+   "query": {
+    "project": "/work/billing/.git",
+    "key": "chain.weekly_usage_max"
+   }
+  }
+ },
+ "no_figure": {
+  "stands": "unread",
+  "says": "This is your call. How much is used cannot be read, so nothing starts by itself until it can, or until you say go ahead.",
+  "used": null,
+  "share": null,
+  "limit": 80.0,
+  "stops": "80 %",
+  "begins": "The week starts anew on Saturday, in 3 days.",
+  "goes": null,
+  "last": "The last reading, 4 minutes ago, did not say how much of the week is used. It is read again when a conversation is used on the Mac.",
+  "line": null,
+  "action": {
+   "id": "greenlight",
+   "words": "Go ahead without it",
+   "confirm": "oracle|chain:greenlight",
+   "opens": null,
+   "note": null
+  },
+  "then": "It counts until the next reading.",
+  "hours": {
+   "used": 12.0,
+   "share": "12 %",
+   "says": "A second limit of your plan. It starts anew in 2 hours. The lines do not wait for it."
+  },
+  "read": null,
+  "reads": null,
+  "counts": "It counts everything on your plan, also what you do outside Oracle. How much one project used is not known, so it is not shown.",
+  "setting": {
+   "kind": "screen",
+   "to": "settings",
+   "query": {
+    "project": "/work/billing/.git",
+    "key": "chain.weekly_usage_max"
+   }
+  }
+ },
+ "never": {
+  "stands": "unread",
+  "says": "This is your call. How much is used cannot be read, so nothing starts by itself until it can, or until you say go ahead.",
+  "used": null,
+  "share": null,
+  "limit": 80.0,
+  "stops": "80 %",
+  "begins": null,
+  "goes": null,
+  "last": "There is no reading of it on this Mac. Set it up there once, and it is read whenever a conversation is used:",
+  "line": "invariant hooks statusline",
+  "action": {
+   "id": "greenlight",
+   "words": "Go ahead without it",
+   "confirm": "oracle|chain:greenlight",
+   "opens": null,
+   "note": null
+  },
+  "then": "It counts until the next reading.",
+  "hours": null,
+  "read": null,
+  "reads": null,
+  "counts": "It counts everything on your plan, also what you do outside Oracle. How much one project used is not known, so it is not shown.",
+  "setting": {
+   "kind": "screen",
+   "to": "settings",
+   "query": {
+    "project": "/work/billing/.git",
+    "key": "chain.weekly_usage_max"
+   }
+  }
+ },
+ "torn": {
+  "stands": "unread",
+  "says": "This is your call. How much is used cannot be read, so nothing starts by itself until it can, or until you say go ahead.",
+  "used": null,
+  "share": null,
+  "limit": 80.0,
+  "stops": "80 %",
+  "begins": "The week starts anew on Saturday, in 3 days.",
+  "goes": null,
+  "last": "It was last 62 %, 3 hours ago. It is read again when a conversation is used on the Mac.",
+  "line": null,
+  "action": null,
+  "then": "It cannot be let go ahead from here now. Look at it on the Mac.",
+  "hours": null,
+  "read": null,
+  "reads": null,
+  "counts": "It counts everything on your plan, also what you do outside Oracle. How much one project used is not known, so it is not shown.",
+  "setting": {
+   "kind": "screen",
+   "to": "settings",
+   "query": {
+    "project": "/work/billing/.git",
+    "key": "chain.weekly_usage_max"
+   }
+  }
+ },
+ "ahead": {
+  "stands": "ahead",
+  "says": "No calls for you. You let the lines go ahead without this budget, until it is read again.",
+  "used": null,
+  "share": null,
+  "limit": 80.0,
+  "stops": "80 %",
+  "begins": "The week starts anew on Saturday, in 3 days.",
+  "goes": null,
+  "last": "It was last 62 %, 3 hours ago. It is read again when a conversation is used on the Mac.",
+  "line": null,
+  "action": null,
+  "then": null,
+  "hours": null,
+  "read": null,
+  "reads": null,
+  "counts": "It counts everything on your plan, also what you do outside Oracle. How much one project used is not known, so it is not shown.",
+  "setting": {
+   "kind": "screen",
+   "to": "settings",
+   "query": {
+    "project": "/work/billing/.git",
+    "key": "chain.weekly_usage_max"
+   }
+  }
+ },
+ "ahead_never": {
+  "stands": "ahead",
+  "says": "No calls for you. You let the lines go ahead without this budget, until it is read.",
+  "used": null,
+  "share": null,
+  "limit": 80.0,
+  "stops": "80 %",
+  "begins": null,
+  "goes": null,
+  "last": "There is no reading of it on this Mac. Set it up there once, and it is read whenever a conversation is used:",
+  "line": "invariant hooks statusline",
+  "action": null,
+  "then": null,
+  "hours": null,
+  "read": null,
+  "reads": null,
+  "counts": "It counts everything on your plan, also what you do outside Oracle. How much one project used is not known, so it is not shown.",
+  "setting": {
+   "kind": "screen",
+   "to": "settings",
+   "query": {
+    "project": "/work/billing/.git",
+    "key": "chain.weekly_usage_max"
+   }
+  }
+ },
+ "no_project": {
+  "stands": "normal",
+  "says": "No calls for you. Nothing waits for this budget while it can be read and less than 80 % is used. Once it cannot be read, Oracle asks you.",
+  "used": 62.0,
+  "share": "62 %",
+  "limit": 80.0,
+  "stops": "80 %",
+  "begins": "The week starts anew on Saturday, in 3 days.",
+  "goes": null,
+  "last": null,
+  "line": null,
+  "action": null,
+  "then": null,
+  "hours": null,
+  "read": 1797422160.0,
+  "reads": "A reading counts for half an hour, and a conversation used on the Mac brings a new one.",
+  "counts": "It counts everything on your plan, also what you do outside Oracle. How much one project used is not known, so it is not shown.",
+  "setting": null
+ }
+}

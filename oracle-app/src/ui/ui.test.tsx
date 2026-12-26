@@ -7,8 +7,10 @@ import { Header } from "./Header";
 import { HostProvider, useBusy, useHost, usePolled, useRunning } from "./host";
 import { FullScreen } from "./parts/FullScreen";
 import { Button, LinkButton } from "./parts/Button";
+import { Line } from "./parts/Line";
 import { Sheet } from "./parts/Sheet";
 import { answered } from "../entities/answer";
+import { useRoomBeside } from "./room";
 import { wordsOfHeader, wordsOfProblem } from "./words";
 
 const tabs = [
@@ -72,7 +74,7 @@ it("has a sentence for every problem", () => {
   ];
   expect(new Set(says).size).toBe(5);
   expect(says[0]).toBe(
-    "This device is not trusted any more. Trust it again from the Mac.",
+    "This device is not trusted any more. Trust it again from another one or the Mac.",
   );
   expect(says[4]).toBe("It is busy.");
 });
@@ -137,6 +139,42 @@ it("tells the main button from the others", () => {
   const link = screen.getByRole("link", { name: "Open" });
   expect(link.getAttribute("href")).toBe("/");
   expect(link.className).not.toBe(screen.getByRole("button", { name: "Save" }).className);
+});
+
+it("draws the button of a line as the main one where copying it is what the sheet is for", () => {
+  render(
+    <>
+      <Line line="a" />
+      <Line main line="b" button="Copy the link" />
+      <Button main>Save</Button>
+    </>,
+  );
+  const look = (name: string) => screen.getByRole("button", { name }).className;
+  expect(look("Copy the link")).toBe(look("Save"));
+  expect(look("Copy")).not.toBe(look("Save"));
+});
+
+it("knows whether two things stand beside each other from the style sheet, again with each resize", () => {
+  const Says = () => (useRoomBeside() ? "beside" : "alone");
+  render(<Says />);
+  expect(screen.getByText("alone")).toBeTruthy();
+  document.documentElement.style.setProperty("--sheet-height", "100%");
+  act(() => void window.dispatchEvent(new Event("resize")));
+  expect(screen.getByText("beside")).toBeTruthy();
+  document.documentElement.style.removeProperty("--sheet-height");
+});
+
+it("has room for a third column only in a wider window", () => {
+  const Says = () => {
+    const [wide, wider] = [useRoomBeside(window.innerWidth), useRoomBeside(window.innerWidth + 1)];
+    return wider ? "three" : wide ? "wide enough" : "two";
+  };
+  document.documentElement.style.setProperty("--sheet-height", "100%");
+  render(<Says />);
+  expect(screen.getByText("wide enough")).toBeTruthy();
+  document.documentElement.style.removeProperty("--sheet-height");
+  act(() => void window.dispatchEvent(new Event("resize")));
+  expect(screen.getByText("two")).toBeTruthy();
 });
 
 it("has a button that sends its form, and one that stays pressed", () => {

@@ -64,13 +64,24 @@ state its machine marks ``mirror`` (the shipped bug machine ``filed`` and
 ``reproduced``; ideas ``proposed``, ``accepted`` and ``in_progress``), or one
 ``oracle.chain.mirror_states`` names, gets one entry ``added_by: backlog``,
 before the first queued ranked entry (a mirrored one, or one a session placed
-by rank, :need:`DEC_ADR_031_I3`) that ranks after it, else at the end. It is skipped while any entry names it in any state, while a live entry
+by rank, :need:`DEC_ADR_031_I3`) that ranks after it, else at the end, and always behind the last queued entry
+the user moved up (``placed: hand``), which nothing new passes. It is skipped while any entry names it in any state, while a live entry
 serves it, while a live session names it in its name or an open deliverable,
 and once the mirror has added it in its current open spell (the queue's
 ``mirrored``), so an entry the user removed stays off. A queued mirrored
 entry leaves when its item leaves the mirrored states or another live entry
 serves it. The chain step has the hands run it for an idle project at most
-once a minute; ``invariant queue mirror`` runs it by hand.
+once a minute, and ``invariant oracle notes sorted`` when an item came of a note
+(:doc:`/architecture/functions/oracle-app/a-note-finds-its-way`); ``invariant queue
+mirror`` runs it by hand.
+
+.. _queue-rank:
+
+**The rank** (:ref:`ADR-045 ruling 46 <adr-045-ruling-46>`, :need:`DEC_ADR_045_I24B`) is one function,
+``core/queue.rank_key``: the priority first, ``high`` before ``medium`` before ``low``, then none;
+of equals the lower tier, then one without; a bug after every idea of its priority, whatever tier it may be given; then
+the number. ``critical`` counts as ``high``, a tier written "T2" as 2. It places what is
+new: an entry on the queue keeps its place.
 
 **Serves** (:need:`DEC_ADR_027_D48`). ``invariant queue add REF --serves
 ITEM`` and ``invariant queue link ID ITEM`` (``--clear``) say which open item

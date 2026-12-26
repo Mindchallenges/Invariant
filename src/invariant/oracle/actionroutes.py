@@ -22,7 +22,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
 from ..core.plainwords import plain
-from . import deedwords, stepwords
+from . import deedwords, reviewactions, stepwords
 from .attach import ATTACH
 from .chainview import parse_key
 from .contract.actions import FEATURE, GET_CONFIRM, GET_JOB, POST_ACT, Confirm, Job
@@ -37,13 +37,18 @@ if TYPE_CHECKING:
 
 NOT_NOW = "This cannot be done now"
 NO_JOB = "What became of this is not known any more."
-REFUSED = "It cannot be done as things stand now. Nothing was done."
+NOTHING = "Nothing was done."
+REFUSED = f"It cannot be done as things stand now. {NOTHING}"
 #: An entry's id, which is no plain word though it looks like one.
 _ENTRY = re.compile(r"\bQ\d+\b")
 
 
 def _said(why: str) -> str:
-    """``why`` where a user can read it, else the sentence that holds for any."""
+    """What the app says of ``why`` (``deedwords``), else ``why`` itself where a user can read
+    it, else the sentence that holds for any."""
+    own = deedwords.refused(why)
+    if own is not None:
+        return own
     return (deedwords.typeset(why) if why.endswith(".") and plain(why) and not _ENTRY.search(why)
             else REFUSED)
 
@@ -55,14 +60,15 @@ def refusal(body: Mapping[str, Any]) -> str:
 
 def confirm(key: str, body: Mapping[str, Any], now: float) -> Confirm:
     """``RemoteActions.confirm``'s answer; one with no words may not run. The chain's
-    own actions are asked in the app's words, and every other as the page has it."""
+    own actions are asked in the app's words, and every other as the page has it. That nothing was
+    done is said by the sheet, so a reason that ends with it says it no second time."""
     words, nonce, why = body.get("words"), body.get("nonce"), body.get("refused")
     ttl = body.get("expires_in")
     if not words or nonce is None:
         said = _said(str(why or ""))
         technical = (Detail("Why", str(why)),) if why and said != deedwords.typeset(str(why)) else ()
-        return Confirm(key, NOT_NOW, "Nothing was done.", "", (), None, said, None, None,
-                       technical)
+        return Confirm(key, NOT_NOW, NOTHING, "", (), None, said.removesuffix(f" {NOTHING}"),
+                       None, None, technical)
     named = [("Command", words.get("command")), ("Folder", words.get("cwd")),
              ("With", ", ".join(words.get("env") or ())),
              ("Names", ", ".join(words.get("names") or ()))]
@@ -91,8 +97,10 @@ def job(body: Mapping[str, Any], over: str | None = None) -> Job:
     why = deedwords.why(words.get("why") or "") if ended and not ok else None
     step, action = _step(body), body.get("action")
     if step is not None:
-        headline, line = ((deedwords.UNDER_WAY, step.run) if not ended
-                          else (step.headline, step.done) if ok else (step.failed, step.failure))
+        headline, line = (
+            (deedwords.UNDER_WAY, step.run) if not ended
+            else (step.headline, deedwords.outcome(words.get("outcome")) or step.done) if ok
+            else (step.failed, step.failure))
     else:
         headline = (deedwords.UNDER_WAY if not ended else words["headline"] if ok
                     else deedwords.FAILED)
@@ -143,7 +151,12 @@ def group(remote: RemoteActions, drop: Callable[[], None] = lambda: None,
     app looks at the line in the same moment as it hears of the end. ``reads`` say
     whose an action was."""
     def over(row: str) -> str | None:
-        """A job's project and task, "Billing, Round the sums", while it is there."""
+        """A job's project and task, "Billing, Round the sums", while it is there; of a
+        landing, whose task has ended, its project."""
+        landed = reviewactions.job_project(row)
+        if reads is not None and landed is not None:
+            project = reads().project(landed)
+            return project.name if project is not None else None
         return next((f"{project.name}, {session.title}" for project in reads().projects
                      for session in project.sessions if session.key == row),
                     None) if reads is not None else None

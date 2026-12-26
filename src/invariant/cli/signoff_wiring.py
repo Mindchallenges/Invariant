@@ -12,8 +12,10 @@ from typing import Any
 
 from ..core.errors import StateError
 from ..core.identity import repo_identity
-from ..oracle.signedruns import SignedRuns
 from . import setting_wiring
+from .model_choices import effort_words
+from .run_wiring import signed_runs
+from .setting_facts import route_words
 from .task_wiring import way_words
 
 Audit = Callable[[Mapping[str, Any]], None]
@@ -26,16 +28,12 @@ def signoff_page(screen: Any, *, signing: Any, devices: Any, audit: Audit,
     module, ``oracle/signoffs``; ``signing`` the page's ``SigningPage``, and
     ``devices`` the paired ones, which remember their passkeys. ``registered`` are
     the oracle's projects, by whose names a command takes one."""
-    runs = SignedRuns(lambda argv, more: setting_wiring._start(argv, more), signing.desk, clock,
-                      audit, variable=setting_wiring.RUN_ENV, named="signer-removal")
-    # A request its user is looking at has no card: the settings said so of their
-    # runs before, and this says it of its own.
-    before = signing.looked_at
-    signing.looked_at = lambda run: before(run) or runs.knows(run)
+    runs = signed_runs(signing, lambda argv, more: setting_wiring._start(argv, more), clock,
+                       audit, variable=setting_wiring.RUN_ENV, named="signer-removal")
     return screen.feature(
         signing, devices, runs, _refusing(signing.desk, audit),
         (sys.executable, "-m", "invariant"), reads, way_words(),
-        _names(registered))
+        _names(registered), effort_words, route_words)
 
 
 def _names(registered: Callable[[], Sequence[Any]]) -> Callable[[str], str | None]:

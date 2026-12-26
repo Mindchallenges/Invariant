@@ -1,9 +1,27 @@
 /*
  * Written by scripts/generate.mjs, never by hand. Made from, each with its SHA-256:
- * oracle-app/contract/settings.schema.json a576581448e38b177d87f8a64af6b1b7f52d3dff608111aab291565cb6a87d10
+ * oracle-app/contract/settings.schema.json 9e13677dfd484b77a49c35d02222426412fe8dbb4b6daa11666dda61e3cb5d9c
  * oracle-app/scripts/lib/schema.mjs 1455ef915bd3c2d00dd95be15cbdfbf9e3dcb3a8cf91e7f4c7c24cd0ee86f8a8
  */
 import type { Route } from "../../../sdk/entities";
+
+/**
+ * The alerts of the device that asks, and of no other.
+ *
+ * ``on`` says that the Mac sends them here. ``can`` says whether they can be turned on from this page now, ``why_not`` why not, or null. ``key`` is what the browser subscribes with, null where ``can`` is false. ``says`` is how they stand, in one sentence; what only the browser knows it does not say.
+ */
+export type Alerts = {
+  readonly can: boolean;
+  readonly key: string | null;
+  readonly on: boolean;
+  readonly says: string;
+  readonly why_not: string | null;
+};
+
+/** No more alerts for this device: of the one subscription ``endpoint`` names, or of all it has where that is null. */
+export type AlertsOff = {
+  readonly endpoint: string | null;
+};
 
 /** The yes to a plan. */
 export type Applying = {
@@ -31,6 +49,11 @@ export type ChangedStep = {
   readonly why: string | null;
 };
 
+/** "Stop, trust nothing": the code of this turn ends at once. */
+export type CodeStopping = {
+  readonly turn: string;
+};
+
 /** "Go back" from the passkey. The change ends before this is answered, so the next one can begin at once. */
 export type Declining = {
   readonly turn: string;
@@ -43,6 +66,53 @@ export type Detail = {
 };
 
 /**
+ * What a new device needs, for the device that asked for it alone.
+ *
+ * ``open`` while it works, with the ``link``, the ``code`` and when it ``ends``, in seconds since 1970. ``used`` once a device was trusted with it, and ``over`` once it ended without one: then the three are null. ``says`` is one sentence in every state.
+ */
+export type DeviceCode = {
+  readonly code: string | null;
+  readonly ends: number | null;
+  readonly link: string | null;
+  readonly says: string;
+  readonly state: "open" | "used" | "over";
+};
+
+/** A device more, or one less. ``device`` is null for ``trust`` alone. */
+export type DevicePlanning = {
+  readonly act: "trust" | "remove";
+  readonly device: string | null;
+};
+
+/**
+ * The trusted devices, this one first, and what belongs to them.
+ *
+ * ``permissions`` are the newest first, null where they cannot be read, and ``unlisted`` is the sentence under them, true in each case. ``signing`` says who can sign, in a few words, and ``signers`` what its row opens.
+ */
+export type Devices = {
+  readonly asked: string;
+  readonly devices: ReadonlyArray<TrustedDevice>;
+  readonly permissions: ReadonlyArray<StandingPermission> | null;
+  readonly signers: Opens;
+  readonly signing: string;
+  readonly technical: ReadonlyArray<Detail>;
+  readonly unlisted: string;
+};
+
+/** One text that breaks the rule now. ``at`` are the lines it stands on, and ``mark`` names the text, wherever that stands in the file: a pass for it is for each of them. */
+export type FoundLine = {
+  readonly at: ReadonlyArray<number>;
+  readonly mark: string;
+  readonly text: string;
+};
+
+/** The lines of one file that break a rule now, the first fifty. ``says`` is said where there are none and why, or where there are more, else null. */
+export type FoundLines = {
+  readonly lines: ReadonlyArray<FoundLine>;
+  readonly says: string | null;
+};
+
+/**
  * What a tap shows: a screen of the app, a screen of today's page, or a stop.
  *
  * ``to`` is the screen's name, or the stop's key; ``query`` is what the screen is told beside it.
@@ -51,6 +121,18 @@ export type Opens = {
   readonly kind: "screen" | "today" | "stop";
   readonly query: Readonly<Record<string, string>>;
   readonly to: string;
+};
+
+/** A permission as it is asked about. ``nonce`` takes it back, once, within two minutes, and ends the one this device was given before. */
+export type PermissionAsked = {
+  readonly nonce: string;
+  readonly permission: StandingPermission;
+};
+
+/** The yes to "Ask me again for this?". */
+export type PermissionBack = {
+  readonly id: string;
+  readonly nonce: string;
 };
 
 /**
@@ -85,6 +167,134 @@ export type Planning = {
   readonly key: string;
   readonly project: string;
   readonly value: string | null;
+};
+
+/**
+ * One house rule, whole.
+ *
+ * ``says`` is its first sentence, whether anything is asked and how it stays. ``asks`` is what it asks, in its own words, and ``facts`` the plain table under it. ``holds`` are the ways it can hold, the strictest first. ``places`` is where it holds, as it is written. ``one_line`` says whether a pass can be for one line of a file: only a rule that a program checks has such lines.
+ */
+export type Rule = {
+  readonly acts: ReadonlyArray<RuleAct>;
+  readonly asks: string;
+  readonly facts: ReadonlyArray<Detail>;
+  readonly holds: ReadonlyArray<RuleHold>;
+  readonly id: string;
+  readonly name: string;
+  readonly one_line: boolean;
+  readonly passes: ReadonlyArray<RulePass>;
+  readonly places: ReadonlyArray<string>;
+  readonly project: string;
+  readonly says: string;
+  readonly technical: ReadonlyArray<Detail>;
+  readonly tint: number;
+  readonly title: string;
+  readonly topic: string;
+};
+
+/**
+ * One row under "Change it".
+ *
+ * ``says`` stands under its title, and ``about`` on its sheet: what it means for how the rule holds now. ``warning`` is what can go wrong, or null. It is the plan's too, so it is there before anything is filled in and is said once. ``why_not`` says why it cannot be done to this rule and what to do instead, or null.
+ */
+export type RuleAct = {
+  readonly about: string;
+  readonly id: "pass" | "hold" | "words" | "remove";
+  readonly says: string;
+  readonly title: string;
+  readonly warning: string | null;
+  readonly why_not: string | null;
+};
+
+/** What "Add a rule" needs. ``holds`` are the ways a new rule can hold, none of them now. ``warning`` is what can go wrong, or null. ``why_not`` says why none can be added from here, or null, and then ``holds`` is empty. */
+export type RuleAdding = {
+  readonly holds: ReadonlyArray<RuleHold>;
+  readonly warning: string | null;
+  readonly why_not: string | null;
+};
+
+/**
+ * One way a rule can hold.
+ *
+ * ``more`` stands under it, "It still looks and reports, but stops nothing.", or is null. ``now`` says that it holds like that today. ``why_not`` says why it cannot hold like that, or null, and is said in the place of ``more``. There is no lock beside one, since every change of a rule asks for the passkey.
+ */
+export type RuleHold = {
+  readonly level: "blocker" | "warn" | "off";
+  readonly more: string | null;
+  readonly now: boolean;
+  readonly says: string;
+  readonly why_not: string | null;
+};
+
+/** One place that may break the rule. ``says`` is for how much of it, until when and by whom. */
+export type RulePass = {
+  readonly path: string;
+  readonly says: string;
+};
+
+/** A :class:`Planned` with the rule's name, a new one's too, and ``lines``, the exact lines that are signed. It asks for the passkey wherever it can be done at all, and ``was`` and ``becomes`` say everything that is signed, in words. */
+export type RulePlanned = {
+  readonly becomes: string | null;
+  readonly lines: ReadonlyArray<string>;
+  readonly locked: boolean;
+  readonly refused: string | null;
+  readonly says: string | null;
+  readonly signing: SigningOffer | null;
+  readonly steps: ReadonlyArray<PlannedStep>;
+  readonly title: string;
+  readonly turn: string | null;
+  readonly warning: string | null;
+  readonly was: string;
+  readonly where: string;
+};
+
+/**
+ * What is wanted of a house rule, or a new one.
+ *
+ * ``rule`` is null for ``add`` alone. Each act reads its own fields, and the others are null: ``pass`` a ``path`` and, for one line, its ``mark``; ``hold`` a ``level``; ``words`` what it ``asks`` and its ``places``, each null where it stays; ``add`` a ``title``, what it ``asks``, ``places`` and a ``level``. ``places`` is the whole list, with commas between them. ``reason`` is why, and is always asked for.
+ */
+export type RulePlanning = {
+  readonly act: "pass" | "hold" | "words" | "remove" | "add";
+  readonly asks: string | null;
+  readonly level: "blocker" | "warn" | "off" | null;
+  readonly mark: string | null;
+  readonly path: string | null;
+  readonly places: string | null;
+  readonly project: string;
+  readonly reason: string;
+  readonly rule: string | null;
+  readonly title: string | null;
+};
+
+/** One house rule in a list. ``says`` is what the user changed about it, or how it holds. */
+export type RuleRow = {
+  readonly id: string;
+  readonly says: string;
+  readonly title: string;
+};
+
+/** The rules of one topic, in the order they are written. ``says`` is how they hold, "Every one stops the work." or "1 only warns.". */
+export type RuleTopic = {
+  readonly id: string;
+  readonly rules: ReadonlyArray<RuleRow>;
+  readonly says: string;
+  readonly title: string;
+};
+
+/**
+ * One project's house rules and the buttons of all projects.
+ *
+ * ``asked`` is the first sentence of the screen. Where the rules cannot be read, or there are none, ``unread`` says so in its place: one of the two is null. With ``unread`` there are no topics and no ``adding``. A project's button says whether its rules can be read. ``changed`` are the rules the user gave a pass, made looser or gave other words, the newest change first.
+ */
+export type Rulebook = {
+  readonly adding: RuleAdding | null;
+  readonly asked: string | null;
+  readonly changed: ReadonlyArray<RuleRow>;
+  readonly project: string | null;
+  readonly projects: ReadonlyArray<SettingsProject>;
+  readonly technical: ReadonlyArray<Detail>;
+  readonly topics: ReadonlyArray<RuleTopic>;
+  readonly unread: string | null;
 };
 
 /**
@@ -188,7 +398,7 @@ export type SettingsGroup = {
   readonly title: string;
 };
 
-/** One project's button. ``tint`` is its colour's number and ``unread`` why its settings cannot be read, or null. */
+/** One project's button. ``tint`` is its colour's number and ``unread`` why its settings, or its house rules, cannot be read, or null. */
 export type SettingsProject = {
   readonly key: string;
   readonly name: string;
@@ -201,6 +411,70 @@ export type SigningOffer = {
   readonly can: boolean;
   readonly line: string;
   readonly why_not: string | null;
+};
+
+/** One line that was always allowed from a device. ``line`` is exact, ``project`` the project's name, and ``says`` where, from which device and when. */
+export type StandingPermission = {
+  readonly id: string;
+  readonly line: string;
+  readonly project: string;
+  readonly says: string;
+};
+
+/** What the browser gave for its alerts, the last two as base64url text. */
+export type Subscription = {
+  readonly auth: string;
+  readonly endpoint: string;
+  readonly p256dh: string;
+};
+
+/**
+ * What one waiting task works with, and what it may work with instead.
+ *
+ * ``stop`` is the key its stop has on the line. ``joined`` are the titles of the tasks that were joined into it, every one, since a change and its signature are for them too, and ``more`` says how many, or null for none. ``says`` is the sentence that says what the lists are for. Each list begins with the choice whose ``value`` is null, "As the project has it: Opus", and goes on from the smallest. The project's own value is not in it a second time, and a model that is never used is not in it at all. ``fixed`` stands in the place of ``says`` where nothing can be changed any more, and says why: one of the two is null, and with ``fixed`` both lists are empty.
+ */
+export type TaskModel = {
+  readonly efforts: ReadonlyArray<WorkChoice>;
+  readonly fixed: string | null;
+  readonly joined: ReadonlyArray<string>;
+  readonly models: ReadonlyArray<WorkChoice>;
+  readonly more: string | null;
+  readonly name: string;
+  readonly project: string;
+  readonly says: string | null;
+  readonly stop: string;
+  readonly technical: ReadonlyArray<Detail>;
+  readonly tint: number;
+  readonly title: string;
+};
+
+/** What a waiting task is to work with. Both are always sent, and null is as the project has it. */
+export type TaskModelPlanning = {
+  readonly effort: string | null;
+  readonly model: string | null;
+  readonly stop: string;
+};
+
+/** One device that may open Oracle. ``here`` says that it is the one that asks, and ``says`` when it was last here and since when it is trusted. ``leaves`` is what of it stays when it is removed, "The 1 permission it gave stays. You can remove it in the list.", or null. */
+export type TrustedDevice = {
+  readonly here: boolean;
+  readonly id: string;
+  readonly leaves: string | null;
+  readonly name: string;
+  readonly says: string;
+};
+
+/**
+ * One model, or one effort, that a task can work with.
+ *
+ * ``value`` is what is sent for it, and null for "As the project has it: Opus". ``more`` is what it means, "Smaller and faster.", or null. ``now`` says that it holds today, and ``locked`` that picking it would ask for the passkey.
+ */
+export type WorkChoice = {
+  readonly locked: boolean;
+  readonly more: string | null;
+  readonly now: boolean;
+  readonly says: string;
+  readonly value: string | null;
 };
 
 export const getSettings: Route<null, Settings> = { method: "GET", path: "/api/v1/settings" };
@@ -216,3 +490,35 @@ export const getSettingsChange: Route<null, Change> = { method: "GET", path: "/a
 export const postSettingsSign: Route<SettingSignature, Change> = { method: "POST", path: "/api/v1/settings/sign" };
 
 export const postSettingsDecline: Route<Declining, Change> = { method: "POST", path: "/api/v1/settings/decline" };
+
+export const getSettingsTask: Route<null, TaskModel> = { method: "GET", path: "/api/v1/settings/task" };
+
+export const postSettingsTaskPlan: Route<TaskModelPlanning, Planned> = { method: "POST", path: "/api/v1/settings/task/plan" };
+
+export const getAlerts: Route<null, Alerts> = { method: "GET", path: "/api/v1/alerts" };
+
+export const postAlerts: Route<Subscription, Alerts> = { method: "POST", path: "/api/v1/alerts" };
+
+export const postAlertsOff: Route<AlertsOff, Alerts> = { method: "POST", path: "/api/v1/alerts/off" };
+
+export const postAlertsTest: Route<null, Alerts> = { method: "POST", path: "/api/v1/alerts/test" };
+
+export const getRulebook: Route<null, Rulebook> = { method: "GET", path: "/api/v1/rulebook" };
+
+export const getRulebookRule: Route<null, Rule> = { method: "GET", path: "/api/v1/rulebook/rule" };
+
+export const getRulebookLines: Route<null, FoundLines> = { method: "GET", path: "/api/v1/rulebook/lines" };
+
+export const postRulebookPlan: Route<RulePlanning, RulePlanned> = { method: "POST", path: "/api/v1/rulebook/plan" };
+
+export const getDevices: Route<null, Devices> = { method: "GET", path: "/api/v1/devices" };
+
+export const postDevicesPlan: Route<DevicePlanning, Planned> = { method: "POST", path: "/api/v1/devices/plan" };
+
+export const getDevicesCode: Route<null, DeviceCode> = { method: "GET", path: "/api/v1/devices/code" };
+
+export const postDevicesCodeStop: Route<CodeStopping, DeviceCode> = { method: "POST", path: "/api/v1/devices/code/stop" };
+
+export const getDevicesPermission: Route<null, PermissionAsked> = { method: "GET", path: "/api/v1/devices/permission" };
+
+export const postDevicesPermissionRemove: Route<PermissionBack, Devices> = { method: "POST", path: "/api/v1/devices/permission/remove" };

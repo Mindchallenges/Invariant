@@ -31,3 +31,4 @@ One page per module of ``domains/``, or per family of modules that change togeth
    looks
    questions
    settings
+   checkoutwrite

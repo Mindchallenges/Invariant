@@ -101,10 +101,11 @@ HALTS: tuple[Halt, ...] = (
                                             else "nothing more starts here by itself.")), "warn", calls="not_started", beside=True),
     Halt(lambda p, u: u.hold == "over", _word("Waiting for the week’s budget"),
          "once the week’s budget has room",
-         _word("The budget you set for the week is used up. Work starts by itself again once "
-               "there is room."),
-         _word("No calls for you. The tasks on the line wait until the week’s budget has room, "
-               "then start by themselves."), everywhere=True),
+         _word("The budget you set for the week is used up. Nothing starts by itself until less of "
+               "it is used, and once it cannot be read any more, Oracle asks you."),
+         _word("No calls for you. The budget you set for the week is used up, so nothing here "
+               "starts by itself until less of it is used. Once it cannot be read any more, Oracle "
+               "asks you."), everywhere=True),
     Halt(lambda p, u: p.idle is not None and p.idle.window, lambda p: f"Held by {windows_said(p)}",
          "once that conversation is closed",
          _word("Nothing starts by itself while another conversation is open here."),

@@ -100,18 +100,19 @@ class TestTheOrder:
 
 
 class TestTheRank:
-    def test_tier_then_priority_then_natural_id(self):
+    def test_priority_then_tier_then_natural_id(self):
+        """The priority comes first since ADR-045 ruling 46, and a bug after its ideas."""
         items = [
             Ready("IDEA_10", "", "proposed", tier=1, priority="low"),
             Ready("IDEA_9", "", "proposed", tier=1, priority="low"),
-            Ready("BUG_2", "", "reproduced", tier=1, priority="high"),
+            Ready("BUG_2", "", "reproduced", priority="high", bug=True),
             Ready("IDEA_1", "", "proposed", tier=None, priority="high"),
             Ready("IDEA_5", "", "proposed", tier=2, priority="medium"),
             Ready("IDEA_6", "", "proposed", tier=1, priority="urgent"),
             Ready("IDEA_7", "", "proposed", tier="x", priority="high"),
         ]
         assert [i.id for i in chain.rank(items)] == [
-            "BUG_2", "IDEA_9", "IDEA_10", "IDEA_6", "IDEA_5", "IDEA_1", "IDEA_7",
+            "IDEA_1", "IDEA_7", "BUG_2", "IDEA_5", "IDEA_9", "IDEA_10", "IDEA_6",
         ]
 
     def test_a_numeric_string_tier_is_a_number(self):
@@ -278,7 +279,7 @@ class TestTheVerdictDocument:
             "triage_of": None, "retry_of": None, "reproduce": False, "residue": None,
             "blind": 0, "resumes": None, "note": None,
             # a start in a batch, and one that does joined entries too (ADR-046)
-            "looks": False, "place": None, "joined": (),
+            "looks": False, "place": None, "joined": (), "words": False,
         }
         assert (doc["limit"], doc["proposals"]) == (None, [])
         assert doc["reasons"]

@@ -15,3 +15,7 @@ export const browserSteps: Steps = {
 export const browserFront: Front = {
   is: () => document.visibilityState === "visible",
 };
+
+/** A name nobody else has. Not `randomUUID`, which a page has over HTTPS alone. */
+export const browserName = (): string =>
+  [...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, "0")).join("");

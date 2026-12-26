@@ -1,5 +1,5 @@
-"""The two screens of the feature ``oracle-queues``, and the feature itself as the
-host is handed it (ADR-045 I5): the entry of its half in the engine.
+"""The two screens of lines of the feature ``oracle-queues``, and the feature itself as
+the host is handed it (ADR-045 I5): the entry of its half in the engine.
 
 The first screen is every project's line with what waits above it; one
 project's screen is its line drawn further, and whether anything is asked
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from . import slots
+from . import budget, slots
 from .contract.lines import Line, Lines, Project
 from .contract.shared import Action, Card
 from .linecards import cards, counts
@@ -26,8 +26,8 @@ from .stopsheet import steps
 
 #: The feature's id, in the app and here.
 FEATURE = "oracle-queues"
-#: Its screens there: the front, and one project's.
-SCREENS = ("", "project")
+#: Its screens there: the front, one project's, and the week's budget.
+SCREENS = ("", "project", budget.SCREEN)
 #: The screen of one task, which another feature has, or nobody.
 TASK = "task"
 

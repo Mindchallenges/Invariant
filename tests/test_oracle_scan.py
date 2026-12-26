@@ -52,6 +52,7 @@ from invariant.oracle.scan import (
     STAGE_REVIEWED,
     STAGE_WORKING,
     ScanCache,
+    conversation_row,
     pid_exists,
     scan_all,
     scan_project,
@@ -374,6 +375,58 @@ class TestTheMachine:
         assert body["project"]["name"] == "alpha"
         assert body["scanned_at"] == NOW
         assert {r["kind"] for r in body["rows"]} == {ROW_SESSION}
+
+
+class TestTheRowOfAConversation:
+    """ADR-045 I26D: the key it has before its agent begins a task finds it afterwards too."""
+
+    KEY = "/k|host:h1"
+
+    def document(self, *rows, key="/k"):
+        return {"projects": [{"project": {"key": key}, "rows": list(rows)}]}
+
+    def row(self, *hosts, kind=ROW_SESSION, session="s1", project="/k", **more):
+        return {"kind": kind, "project": project, "hosts": list(hosts), "path": None,
+                "session_id": session if kind == ROW_SESSION else None, **more}
+
+    def host(self, called="h1", current=True, alive=True):
+        return {"host_session_id": called, "current": current, "alive": alive}
+
+    def test_before_it_has_a_task_and_after(self):
+        alone = self.row(self.host(), kind=ROW_HOST)
+        assert conversation_row(self.document(alone), self.KEY) is alone
+        task = self.row(self.host(), self.host("h0", current=False, alive=False))
+        assert conversation_row(self.document(self.row(self.host("h2"), session="s2"), task),
+                                self.KEY) is task
+        assert conversation_row(self.document(task), "/k|s1") is task
+
+    def test_its_own_row_comes_first(self):
+        alone, task = self.row(self.host(), kind=ROW_HOST), self.row(self.host())
+        assert conversation_row(self.document(task, alone), self.KEY) is alone
+
+    @pytest.mark.parametrize("hosts", [
+        [("h1", True, False)], [("h1", True, None)], [("h2", True, True)], [],
+        [("h2", True, True), ("h1", False, True)]],
+        ids=["closed", "nobody can tell", "another", "none", "an earlier one"])
+    def test_no_other_conversation_of_the_task(self, hosts):
+        task = self.row(*(self.host(*one) for one in hosts))
+        assert conversation_row(self.document(task), self.KEY) is None
+
+    def test_not_another_projects(self):
+        task = self.row(self.host(), project="/other")
+        assert conversation_row(self.document(task, key="/other"), self.KEY) is None
+
+    def test_neither_a_folder_nor_what_cannot_be_read(self):
+        rows = [self.row(self.host(), kind=kind) for kind in (ROW_WORKTREE, ROW_ERROR)]
+        assert conversation_row(self.document(*rows), self.KEY) is None
+
+    def test_one_of_two_nobody_can_tell_apart_is_none(self):
+        twice = [self.row(self.host(), session=one) for one in ("s1", "s2")]
+        assert conversation_row(self.document(*twice), self.KEY) is None
+        assert conversation_row(self.document(twice[0], twice[0]), "/k|s1") is None
+
+    def test_an_empty_read(self):
+        assert conversation_row({}, self.KEY) is None
 
 
 # -- failure isolation ---------------------------------------------------------

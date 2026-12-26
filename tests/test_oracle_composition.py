@@ -14,6 +14,7 @@ import json
 import os
 import re
 import subprocess
+import time
 from dataclasses import replace
 from itertools import pairwise
 from pathlib import Path
@@ -129,6 +130,21 @@ def test_the_first_screens_answer_over_a_real_project(page, billing):
     assert page.read("/conversation?of=" + f"{key}|s-1".replace("|", "%7C"))["title"]
 
 
+def test_a_waiting_tasks_model_and_the_alerts_answer_over_a_real_project(page, billing):
+    """What the settings' feature asks of the host beside the settings is lent to it (I18B)."""
+    assert main(["queue", "add", "round-the-sums", "--brief", "Round the sums.",
+                 "--priority", "low"]) == 0
+    key = f"{billing.state_root}|stop:Q1".replace("|", "%7C")
+    task = page.read(f"/settings/task?stop={key}")
+    assert (task["name"], task["fixed"]) == ("Billing", None)
+    assert task["models"][0]["now"] and task["efforts"][0]["now"]
+    alerts = page.read("/alerts")
+    assert (alerts["on"], alerts["can"], alerts["key"]) == (False, False, None)
+    sheet = page.read(f"/stop?key={key}")
+    assert [a["opens"] for a in sheet["actions"] if a["id"] == "model"] == [
+        {"kind": "screen", "to": "model", "query": {"stop": f"{billing.state_root}|stop:Q1"}}]
+
+
 def test_each_feature_names_the_screens_its_half_in_the_app_has(
         billing, oracle_web, monkeypatch):
     """So an action that opens one is drawn where the feature is, and only there."""
@@ -145,7 +161,25 @@ def test_each_feature_names_the_screens_its_half_in_the_app_has(
 
 def test_the_features_stand_in_the_order_of_a_tasks_one_card():
     assert list(cli_main._ORACLE_FEATURES)[:5] == [
-        "oracle-questions", "oracle-queues", "oracle-sessions", "host", "today"]
+        "oracle-questions", "oracle-queues", "oracle-sessions", "host", "oracle-reviews"]
+
+
+def test_no_feature_leads_to_todays_page_any_more():
+    """The contract keeps the choice until the swap (I27), and nobody sends it (I26B)."""
+    oracle = Path(cli_main.__file__).parents[1] / "oracle"
+    sends = [path.name for path in sorted(oracle.rglob("*.py")) for node in ast.walk(
+        ast.parse(path.read_text(encoding="utf-8")))
+             if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "Opens"
+             and node.args and getattr(node.args[0], "value", None) == "today"]
+    assert sends == [] and not (oracle / "todaycards.py").exists()
+
+
+def test_the_counts_under_the_lines_each_open_a_screen(page, billing):
+    """The week's figure is not there: nothing was ever read of it here."""
+    put_session(billing, id="s-9", name="print-the-letters", state="torn_down",
+                history=[{"from": "reviewed", "to": "merged"}], heartbeat=time.time())
+    counts = {one["id"]: one["opens"] for one in page.read("/lines")["counts"]}
+    assert counts == {"landings": {"kind": "screen", "to": "inspections", "query": {}}}
 
 
 @pytest.mark.parametrize("gone", [*cli_main._ORACLE_FEATURES, "all of them"])

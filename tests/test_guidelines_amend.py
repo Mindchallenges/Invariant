@@ -253,6 +253,97 @@ class TestAmendRules:
         assert COUNTED in caught.value.entry and SRP in caught.value.entry
 
 
+OWN = f"""\
+own_words: true
+rules:
+  - id: {COUNTED}
+{NEW_WORDS}\
+    places: [app/web/**, app/page.py]
+"""
+
+
+def placed(places: str, rule: str = COUNTED, head: str = "own_words: true") -> str:
+    return f"{head}\nrules:\n  - id: {rule}\n    places: {places}\n"
+
+
+class TestTheWholeListOfPlaces:
+    """``places`` is where a rule holds from now on, and nowhere else (DEC_ADR_045_I19B)."""
+
+    BLOCK = PAGED.replace(
+        "    applies_to:\n      - app/page.py\n",
+        "    applies_to:\n      # what it draws\n      - app/page.py\n      - 'app/old/**'  # going\n"
+        "      - \"app/web/**\"\n", 1)
+
+    def test_what_is_not_in_it_goes_and_what_stays_keeps_its_line(self):
+        edit = amend(placed("[app/new.py, 'app/web/**', app/page.py]"), self.BLOCK)
+        assert rules_of(edit.text)[COUNTED]["applies_to"] == [
+            "app/page.py", "app/web/**", "app/new.py"]
+        assert "      # what it draws\n      - app/page.py\n      - \"app/web/**\"\n" in edit.text
+        gone = set(self.BLOCK.splitlines()) - set(edit.text.splitlines())
+        assert "      - 'app/old/**'  # going" in gone and "      - app/page.py" not in gone
+
+    @pytest.mark.parametrize("was, places, now", [
+        ("[a.py, b.py, c.py]", "[b.py]", "[b.py]"),
+        ("[a.py, b.py, c.py]", "[a.py]", "[a.py]"),
+        ("[a.py, b.py]", "[c.py]", "[c.py]"),
+        ('["a.py", "b.py"]', "[b.py, c.py]", '["b.py", "c.py"]'),
+    ])
+    def test_a_list_on_one_line_stays_on_one(self, was, places, now):
+        text = PAGED.replace("    applies_to:\n      - app/page.py\n", f"    applies_to: {was}\n", 1)
+        assert f"    applies_to: {now}\n" in amend(placed(places), text).text
+
+    def test_every_place_may_go_for_others(self):
+        edit = amend(placed("[docs/**]"))
+        assert rules_of(edit.text)[COUNTED]["applies_to"] == ["docs/**"]
+
+    def test_it_is_ruled_on_and_written_down(self):
+        now = parse(amend(placed("[docs/**]")).text).any_rule(COUNTED)
+        assert now.ruled == guidelines.Ruling(**RULED)
+        assert now.amended == (guidelines.Amendment(on="2026-12-10", note=WHY),)
+
+    def test_the_request_says_what_goes_and_what_comes(self):
+        entry = amend(placed("[docs/**, app/web/**]")).entry
+        assert '# It does not hold there any more:\n    #   "app/page.py"\n' in entry
+        assert '# It holds there from now on:\n    #   "docs/**"\n    #   "app/web/**"\n' in entry
+        assert yaml.safe_load(entry)["rules"][0]["places"] == ["docs/**", "app/web/**"]
+        one = amend(placed("[app/page.py, docs/**]")).entry
+        assert "any more" not in one
+
+    def test_the_users_own_words_name_no_decision(self):
+        edit = amend(OWN)
+        now = parse(edit.text).any_rule(COUNTED)
+        assert now.applies_to == ("app/page.py", "app/web/**") and "one by one" in now.statement
+        assert now.amended == (guidelines.Amendment(on="2026-12-10", note=WHY),)
+        assert now.ruled == guidelines.Ruling(**RULED) and "adr:" not in edit.entry
+
+    def test_a_decision_is_named_with_places_too(self):
+        now = parse(amend(placed("[docs/**]", head=f"decision: {DECISION}")).text)
+        assert now.any_rule(COUNTED).amended[-1].adr == DECISION
+
+    @pytest.mark.parametrize("amendments, why", [
+        (placed("[docs/**]", head=""), "gets new places.*own_words: true"),
+        (placed("[docs/**]", head="own_words: false"), "own_words is true"),
+        (placed("[docs/**]", head="own_words: true\ndecision: D"), "one or the other"),
+        (placed("[app/page.py]"), "has already"),
+        (placed("[]"), "one or more"),
+        (placed("docs/**"), "whole list"),
+        (placed("[' ']"), "whole list"),
+        (placed("[docs/**]\n    applies_to: [a.py]"), "names places and applies_to"),
+    ])
+    def test_it_refuses(self, amendments, why):
+        with pytest.raises(guidelines.RulesetError, match=why):
+            amend(amendments)
+
+    def test_a_list_two_rules_share_comes_back_to_change_by_hand(self):
+        shared = PAGED.replace(
+            "    applies_to: [\"**/*.py\"]\n", "    applies_to: &all [\"**/*.py\"]\n", 1
+        ).replace("    applies_to: [\"**/*.py\"]\n", "    applies_to: *all\n", 1)
+        for rule in (SRP, OCP):
+            with pytest.raises(guidelines.EditUnwritable) as caught:
+                amend(placed("[docs/**]", rule=rule), shared)
+            assert rule in caught.value.entry
+
+
 class TestWhatIsAskedAgain:
     """A verdict answers a rule's words over the files it looks at, so a rule
     reworded or widened is another obligation (DEC_ADR_037_D16)."""
@@ -311,6 +402,27 @@ class TestPlanAmend:
     def test_a_rule_derived_from_the_map_is_refused_naming_the_map(self, paged):
         with pytest.raises(EditRefused, match="change the map"):
             self.plan(paged, f"rules:\n  - id: {LAYER_RULE}\n    applies_to: [a]\n")
+
+    def test_a_whole_list_always_asks_and_says_what_goes(self, paged):
+        edit = self.plan(paged, placed("[docs/**]"))
+        assert edit.asks and edit.what == f"amend: other places for 1 rule ({COUNTED})"
+        assert edit.shows == "what changes; the places of a rule are its whole list"
+        assert edit.about == {
+            "new_words": [], "more_places": [], "own_words": True, "other_places": [{
+                "rule": COUNTED, "title": "Counted", "gone": ["app/page.py"], "come": ["docs/**"]}]}
+        with pytest.raises(EditRefused, match="--by and --reason"):
+            self.plan(paged, placed("[docs/**]"), reason=" ")
+
+    def test_the_older_form_keeps_no_ruling_so_it_takes_none(self, paged):
+        old = (
+            "version: 1\nsections: [{id: solid, title: S}]\nrules:\n  - id: a.b\n"
+            "    section: solid\n    title: T\n    statement: Old.\n    severity: warn\n"
+            "    phases: [review]\n    applies_to: [a.py]\n"
+            "    check: {kind: judgement, evidence: citation, scope: diff}\n")
+        (paged / RULESET_REL).write_text(old)
+        with pytest.raises(EditRefused, match="needs version 2"):
+            self.plan(paged, placed("[b.py]", rule="a.b"))
+        assert not self.plan(paged, "rules:\n  - id: a.b\n    applies_to: [b.py]\n").asks
 
     def test_a_result_that_does_not_validate_is_refused(self, paged, monkeypatch):
         entry = amend().entry

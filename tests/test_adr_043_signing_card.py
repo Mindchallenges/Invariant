@@ -116,6 +116,16 @@ class TestTheCard:
         assert title.startswith("Sign ") and not title.endswith((".", "?"))
         assert does.endswith(".") and command not in does
 
+    @pytest.mark.parametrize("command", ["queue add", "queue model", "session next"])
+    def test_what_an_entry_runs_on_is_named_whole(self, command):
+        """A plan may hold a model, an effort or both (ADR-045 I18B)."""
+        title, does = panel._RULINGS[command]
+        assert title.endswith(" runs on") and "the model, the effort or both" in does
+
+    @pytest.mark.parametrize("command", ["queue add", "queue model"])
+    def test_that_joined_entries_go_with_it_is_said(self, command):
+        assert "with every one joined into it" in panel._RULINGS[command][1]
+
     def test_over_plain_http_it_says_why_and_offers_decline_alone(self):
         read = _read(_request(plain=True), available=False)
         (card,) = _needs(panel.view(_doc(), signing=read))

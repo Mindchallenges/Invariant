@@ -1,15 +1,17 @@
-"""The app's tasks put together (ADR-045 I14), beside ``cli/main.py``, which hands over the
-feature's own module: only the composition root may import it.
+"""What the app's tasks and their conversations are lent of the host (ADR-045 I14), beside
+``cli/main.py``, which hands over the feature's entry: only the composition root may import it.
 """
 
 from __future__ import annotations
 
+import time
 from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
+from ..core import git
 from ..core.errors import InvariantError
 from ..oracle import actionroutes, deedwords, gates, stepwords, talkreads
-from ..oracle.conversations import ConversationPage
 from ..oracle.waywords import WayWords
 
 
@@ -21,22 +23,39 @@ def way_words() -> WayWords:
 def task_page(tasks: Any, *, document: Callable[[], Mapping[str, Any]],
               last: Callable[[], Mapping[str, Any]], reads: Callable[[], Any], talk: Any,
               sender: Any, remote: Any,
-              features: Callable[[], Sequence[Any]]) -> Any:
-    """The feature ``oracle-sessions`` as the host is handed it. ``tasks`` is its module,
-    ``oracle/tasks``; ``document`` scans anew, as a sending needs it, and ``last`` is the
-    scan the reads were made of. The conversation's page and the feature need each other:
-    the one asks what a choice says and what waits beside a conversation, the other what was
-    said last."""
-    talks = ConversationPage(
-        document, reads, talk, sender,
-        about=lambda window, about: None if about.rule is None else page.sentence(
-            window.project, window.session, about.rule, about.way),
-        outside=lambda session, seen: page.outside(session, seen))
-    page = tasks.TaskPage(reads, features, tasks.taskscreen.Lent(
-        heard=lambda key: talks.heard(last(), key), step=stepwords.of,
+              features: Callable[[], Sequence[Any]], opening: Any,
+              unlanded: Callable[[str], int | None] | None = None) -> Any:
+    """The feature ``oracle-sessions`` as the host is handed it. ``tasks`` is its entry,
+    ``oracle/tasks``, which puts its two pages together; ``document`` scans anew, as a sending
+    needs it, and ``last`` is the scan the reads were made of. ``opening`` is what a new conversation
+    is lent (``cli/talk_wiring``), handed on as it is. ``unlanded`` says how much in a folder
+    never landed; without one git does (:func:`never_landed`)."""
+    return tasks.contribution(
+        reads, features, talk, sender, document=document, last=last, step=stepwords.of,
         ran=lambda device, key: actionroutes.ran(remote, device, key),
-        declared=gates.declared, ways=way_words()))
-    return page.contribution(talks.endpoints())
+        declared=gates.declared, ways=way_words(), unlanded=unlanded or never_landed(),
+        opening=opening)
+
+
+#: For how long what git said of a folder is not asked again: a screen asks every few seconds.
+LANDED_SECONDS = 60.0
+
+
+def never_landed(clock: Callable[[], float] = time.monotonic) -> Callable[[str], int | None]:
+    """How much in the folder at a path never landed on the branch its project's main copy is
+    on (``git.unlanded``), kept for :data:`LANDED_SECONDS`."""
+    kept: dict[str, tuple[float, int | None]] = {}
+
+    def asked(path: str) -> int | None:
+        now = clock()
+        found = kept.get(path)
+        if found is None or now - found[0] >= LANDED_SECONDS:
+            main = git.main_checkout(Path(path))
+            base = git.current_branch(main) if main is not None else None
+            found = kept[path] = (now, git.unlanded(Path(path), base) if base else None)
+        return found[1]
+
+    return asked
 
 
 def reads_more(talk: Any, sender: Any, signing: Any) -> dict[str, Callable[..., Any]]:

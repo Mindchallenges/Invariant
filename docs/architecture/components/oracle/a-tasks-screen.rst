@@ -1,7 +1,8 @@
 A task's screen, its cards and its notices
 ==========================================
 
-The engine's half of the plug-in ``oracle-sessions``: one task whole, what waits on it, and the choice of a way
+The engine's half of the plug-in ``oracle-sessions``, but for the conversation, which has a page of its own
+(:doc:`conversations`): one task whole, what waits on it, and the choice of a way
 past what stops it (:need:`DEC_ADR_045_I14`, :need:`DEC_ADR_045_I14B`, :need:`DEC_ADR_044_I5`). What the screen
 shows is :doc:`/architecture/interfaces/oracle-app/task`; how a choice reaches the agent,
 :doc:`/architecture/functions/oracle-app/the-agent-is-told-which-way-to-take`.
@@ -9,10 +10,11 @@ shows is :doc:`/architecture/interfaces/oracle-app/task`; how a choice reaches t
 .. comp:: ``oracle/tasks``
    :id: COMP_ORACLE_TASKS
    :part_of: SUB_ORACLE
-   :uses: COMP_ORACLE_TASKSCREEN, COMP_ORACLE_TASKCARDS, COMP_ORACLE_CONTRACT, COMP_ORACLE_ROUTES, COMP_ORACLE_SLOTS, COMP_ORACLE_READS
+   :uses: COMP_ORACLE_TASKSCREEN, COMP_ORACLE_TASKCARDS, COMP_ORACLE_LEFTOVERS, COMP_ORACLE_NEWTALK, COMP_ORACLE_CONVERSATIONS, COMP_ORACLE_TALK, COMP_ORACLE_CONTRACT, COMP_ORACLE_ROUTES, COMP_ORACLE_SLOTS, COMP_ORACLE_READS, COMP_ORACLE_TASKWORDS
 
-   **Owns:** the feature's entry: the route ``/task``, its two screens' names (``task``, ``conversation``), its cards, and the one route group it
-   serves together with the conversation's routes, which it is handed. ``sentence`` words a choice the app names by a
+   **Owns:** the feature's entry, ``contribution``: from what the host lends it makes the task's page and the conversation's, each with
+   what it needs of the other, and hands in the routes ``/task`` and ``/leftovers``, the conversation's and those of a new one (:doc:`newtalk`) in one group, the names of the three screens (``task``,
+   ``conversation``, ``leftovers``), the cards and the count of what is left over (:doc:`leftovers`). ``sentence`` words a choice the app names by a
    rule and a way, and answers ``None`` where the rule does not stop the task any more, has no such way, or has it at
    the Mac only. ``outside`` names what waits for the user outside of a conversation, a sign-off first, then a question it filed, then what
    the task itself calls with, each with the way there (:need:`DEC_ADR_045_I15B`).
@@ -28,7 +30,8 @@ shows is :doc:`/architecture/interfaces/oracle-app/task`; how a choice reaches t
    the step that is due, the last words, how far it is, what more can be done, what happened, and its facts. How it stands is worked out
    once (``Now``) for the screen, the card and what the conversation says of it. Of what
    stops it: a refusal it met is held against what the checkpoints answer now (``stopping``). ``Lent`` is what the
-   feature needs of the host, an Adapters' port (``patterns.rst#gof.adapter``) that ``cli/task_wiring`` fills.
+   screen needs of others, an Adapters' port (``patterns.rst#gof.adapter``): ``cli/task_wiring`` fills what is the host's, the
+   feature's entry what was said last (``heard``).
 
    **Never does:** ask for something without the way to it, or say that an agent waits whose conversation is not open.
 
@@ -49,7 +52,7 @@ shows is :doc:`/architecture/interfaces/oracle-app/task`; how a choice reaches t
 
    **Owns:** the cards ``permission``, ``input``, ``stuck``, ``finished``, ``docs`` and ``problem`` of a task, or of a
    conversation that belongs to none, each with "Stopped by “…”." where something stops it. What is answered in the
-   conversation opens it (``slots.conversation``).
+   conversation opens it (``slots.conversation``). One no task belongs to that cannot be read says where to look: it has no other screen.
 
    **Never does:** draw what another feature draws: a filed question, a conversation that closed, a sign-off.
 
@@ -62,7 +65,7 @@ What the host keeps beside it
    :uses: COMP_ORACLE_SCAN, COMP_ORACLE_SIGNALS, COMP_ORACLE_SESSIONREADS
 
    **Owns:** what calls for the user. ``calling`` says it of one row, from the scan's signals, how its conversation is and
-   whether its agent is at work, with what is said first at the beginning (:need:`DEC_ADR_045_I15B`). A stop, a card, a task's screen
+   whether its agent is at work, with what is said first at the beginning (:need:`DEC_ADR_045_I15B`); ``asked``, ``silent`` and ``untold`` say of one sign what it speaks of. A stop, a card, a task's screen
    and a conversation all take it from there, through ``reads``. ``Call`` is a row that calls, with its causes and whether its
    conversation can be opened; ``reads`` hands them out as ``Reads.calls``.
 
@@ -71,10 +74,10 @@ What the host keeps beside it
 .. comp:: ``oracle/hostcards``
    :id: COMP_ORACLE_HOSTCARDS
    :part_of: SUB_ORACLE
-   :uses: COMP_ORACLE_READS, COMP_ORACLE_SLOTS, COMP_ORACLE_CONTRACT
+   :uses: COMP_ORACLE_READS, COMP_ORACLE_CALLREADS, COMP_ORACLE_SLOTS, COMP_ORACLE_CONTRACT, COMP_ORACLE_BUILD
 
    **Owns:** the cards of what is the Mac's or a project's and no task's: Oracle is older than what is installed, a
-   project or a task's record cannot be read.
+   project or a task's record cannot be read. None has a button, since nothing of it is put right from here: each says what happens by itself, or what is to be done at the Mac.
 
    **Never does:** speak of a task that can be read.
 
@@ -95,7 +98,7 @@ What the host keeps beside it
    :part_of: SUB_ORACLE
    :uses: COMP_ORACLE_PANEL, COMP_ORACLE_WEBACTIONS
 
-   **Owns:** the app's words for each step the engine recommends, by the command it runs: its title, what it does, its
+   **Owns:** the app's words for each step the engine recommends, and for sending a finding back, by the command it runs: its title, what it does, its
    sheet, what is said once it is done and where it failed. ``WORDING`` is the app's entry of ``webactions.Wording``.
 
    **Never does:** offer a step.
@@ -119,10 +122,14 @@ How it works
        APP["plugins/sessions"]:::component -- "/api/v1/task" --> T["oracle/tasks"]:::component
        T --> S["oracle/taskscreen"]:::component
        T --> C["oracle/taskcards"]:::component
+       T --> LO["oracle/leftovers"]:::component
+       LO --> R
+       APP -- "/api/v1/conversation" --> T
+       T -- "makes, and serves its routes" --> CONV["oracle/conversations"]:::component
        C --> S
        S --> W["oracle/taskwords"]:::component
        C --> W
        S --> R["oracle/reads"]:::component
        R --> CR["oracle/callreads"]:::component
        CLI["cli/main, cli/task_wiring"]:::component -. "fills Lent" .-> T
-       CLI -. "from" .-> LENT["conversations, stepwords, waywords, gates, webactions, signing"]:::component
+       CLI -. "from" .-> LENT["talk, stepwords, waywords, gates, actionroutes"]:::component

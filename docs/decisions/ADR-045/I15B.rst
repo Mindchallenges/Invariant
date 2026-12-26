@@ -166,7 +166,7 @@ ADR-045: I15, the engine's half
    - Each yes also says what is not seen: a long line may be cut, and of a file only its name stands there,
      not what is written into it.
    - **Where it is kept and taken back** is named as that place is called, in one constant (``talkwords.STANDING``): today's page, "Phone rules".
-     The app has no such place before increment 26, which changes that constant.
+     The app had no such place before increment 19, which changed that constant to its own: Settings, "Trusted devices" (:need:`DEC_ADR_045_I19B`).
    - On the choice itself ``more`` says that a rule is added, and quotes it.
    - **A stop** stops what the agent does now. It says so while it is held, and afterwards that this has stopped; not that the
      agent waits, since the next message in the queue may start it again.
@@ -208,7 +208,8 @@ ADR-045: I15, the engine's half
 
    *Real answers* of these states are recorded for the app's own tests by ``tests/tasks_recorded``, beside the tasks'.
 
-   ``talk`` and ``talkreads`` are still not on the surface, so these modules stay the host's (:need:`DEC_ADR_045_I14B`).
+   ``conversations`` and ``talkwords`` are modules of ``oracle-sessions`` since :ref:`ruling 42 <adr-045-ruling-42>` put ``talk`` and
+   ``talkreads`` on the surface; those two stay the host's (:need:`DEC_ADR_045_I14B`).
 
    **Patterns.** Two tables of declared rows, and values (``patterns.rst#domain.value-object``). ``slots.conversation``
    names none: it asks one question and answers one value.

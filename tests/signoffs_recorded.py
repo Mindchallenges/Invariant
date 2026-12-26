@@ -61,10 +61,14 @@ def _requests(desk: Desk) -> Mapping[str, contract.Signoff]:
                         given=ways("warn", shape="a layer's rule"))
     pattern = desk.files("guidelines except", {"about": {**ON_RULE, "path": "src/letters/**", "covers": "pattern"}},
                          given=ways(None))
+    route = desk.files("queue add", {
+        "ref": "Send the invoice again", "brief": "Send the invoice again.\nThe one of May.",
+        "words": True, "methodology": "none", "place": "next", "model": None})
     ended = desk.files("queue model", {"model": "large"})
     desk.now += 12 * 60
     found = {"open": desk.look(one), "model": desk.look(model), "unknown": desk.look(unknown),
-             "layers": desk.look(layers), "pattern": desk.look(pattern)}
+             "layers": desk.look(layers), "pattern": desk.look(pattern),
+             "route": desk.look(route)}
     desk.rp_id, name = None, desk.rp_id
     found["plain"] = desk.look(one)
     desk.rp_id = name

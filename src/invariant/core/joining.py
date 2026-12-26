@@ -75,6 +75,8 @@ def why_apart(entry: Entry, unproven: Container[str] = ()) -> str | None:
         ("is a proposal, which only you start", entry.mode == PROPOSE),
         ("continues a session", bool(entry.resumes)),
         ("has a model of its own", bool(entry.model)),
+        ("has an effort of its own", bool(entry.effort)),
+        ("has a route of its own", bool(entry.methodology)),
         ("is a bug that is proven first, in a session of its own", entry.ref in unproven),
     ) if holds), None)
 

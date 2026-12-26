@@ -53,7 +53,7 @@ afterEach(() => {
 /** The first screen over a Mac whose answers a test can change. */
 async function front(first = lines(), more: Record<string, unknown> = {}, query: Record<string, string> = {}, screens = ["", "project"]) {
   const recorded: Record<string, never> = { [LINES]: good(first), ...more } as never;
-  const host = { ...aHost(recorded), installed: { screens, documentBlocks: [] } };
+  const host = { ...aHost(recorded), installed: { screens, documentBlocks: [], projectSheets: [] } };
   await showScreen(queues, "", { host, query });
   return {
     host,
@@ -84,7 +84,7 @@ it("says since when a card waits, as the stops do", async () => {
   const ago = (hours: number) => ({ since: noon - hours * 3600 });
   const host = aHost({ [LINES]: good(lines({ waits: [card("A", ago(3)), card("B", ago(24)), card("C", ago(96)), card("D", ago(24 * 365)), card("E")] })) } as never);
   vi.spyOn(host.clock, "now").mockReturnValue(noon * 1000);
-  await showScreen(queues, "", { host: { ...host, installed: { screens: ["", "project"], documentBlocks: [] } } });
+  await showScreen(queues, "", { host: { ...host, installed: { screens: ["", "project"], documentBlocks: [], projectSheets: [] } } });
   const calls = within(screen.getByRole("region", { name: "Your calls" })).getAllByRole("listitem");
   expect(calls.map((one) => /Since .*?(?=Choose)/.exec(one.textContent ?? "")?.[0])).toEqual([
     "Since this morning", "Since yesterday", "Since 12 Dec", "Since 16 Dec 2025", undefined,
@@ -92,9 +92,9 @@ it("says since when a card waits, as the stops do", async () => {
 });
 
 describe("the first screen", () => {
-  it("has a tab of its own, and one project's screen is on it too", () => {
+  it("has a tab of its own, and one project and the budget are on it too", () => {
     expect(queues.tabs).toEqual([{ title: "Lines", screen: "" }]);
-    expect(queues.screens.map(({ path, tab }) => [path, tab])).toEqual([["", undefined], ["project", ""]]);
+    expect(queues.screens.map(({ path, tab }) => [path, tab])).toEqual([["", undefined], ["project", ""], ["budget", ""]]);
   });
   it("says that nothing is asked, and draws a line for each project", async () => {
     await front(lines({ lines: [line(), line({ project: WEBSITE, name: "Website", tint: 1, says: "Your call", tone: "warn" })] }));
@@ -520,7 +520,7 @@ describe("a stop's sheet", () => {
 describe("one project", () => {
   const one = async (first = project(), more: Record<string, unknown> = {}, screens = ["", "project", "settings"]) => {
     const recorded = { [PROJECT]: good(first), ...more } as never;
-    const host = { ...aHost(recorded), installed: { screens, documentBlocks: [] } };
+    const host = { ...aHost(recorded), installed: { screens, documentBlocks: [], projectSheets: [] } };
     await showScreen(queues, "project", { host, query: { project: BILLING } });
     return host;
   };
@@ -538,7 +538,9 @@ describe("one project", () => {
     const ask = vi.spyOn(host.actions, "ask");
     fireEvent.click(screen.getByRole("button", { name: "Pause" }));
     expect(ask).toHaveBeenCalledWith("do:pause");
-    for (const later of ["Add a task", "New conversation", "Parallel tracks"]) expect(screen.queryByText(later)).toBeNull();
+    const buttons = screen.getAllByRole("button").map((one) => one.textContent);
+    expect(buttons.slice(0, 3)).toEqual(["Add a task", "Pause", "Settings"]);
+    for (const later of ["New conversation", "Parallel tracks"]) expect(screen.queryByText(later)).toBeNull();
   });
   it("has no way to settings that are not there", async () => {
     await one(project(), {}, [""]);
@@ -595,7 +597,7 @@ describe("one project", () => {
   });
   it("gives the keyboard on when what was done has changed its buttons", async () => {
     const recorded: Record<string, unknown> = { [PROJECT]: good(project({ actions: [pause], waits: [card("b", { action: { ...pause, id: "renew", words: "Try to reopen it" } })] })) };
-    const host = { ...aHost(recorded as never), installed: { screens: ["", "project"], documentBlocks: [] } };
+    const host = { ...aHost(recorded as never), installed: { screens: ["", "project"], documentBlocks: [], projectSheets: [] } };
     await showScreen(queues, "project", { host, query: { project: BILLING } });
     act(() => screen.getByRole("button", { name: "Pause" }).focus());
     await act(() => host.actions.ask("do:pause"));
@@ -611,6 +613,61 @@ describe("one project", () => {
     act(() => host.actions.dismiss());
     expect(document.activeElement?.contains(screen.getByRole("link", { name: "All lines" }))).toBe(true);
     expect(document.activeElement).not.toBe(document.body);
+  });
+});
+
+describe("a sheet of another feature on a project's screen", () => {
+  const View = ({ project, onClose }: { project: string; onClose: () => void }) => (
+    <div role="dialog" aria-label={`A sheet for ${project}`}>
+      <button onClick={onClose}>Close it</button>
+    </div>
+  );
+  const lent = [{ id: "a-sheet", words: "Open the sheet", View }];
+  const show = async (first = project(), projectSheets: typeof lent = lent, query: Record<string, string> = {}) => {
+    const recorded: Record<string, unknown> = { [PROJECT]: good(first) };
+    const host = { ...aHost(recorded as never), installed: { screens: ["", "project", "settings"], documentBlocks: [], projectSheets } };
+    await showScreen(queues, "project", { host, query: { project: BILLING, ...query } });
+    return host;
+  };
+  const open = () => screen.queryByRole("dialog", { name: `A sheet for ${BILLING}` }) !== null;
+  const words = () => screen.getAllByRole("button").map((one) => one.textContent);
+  const asked = () => Object.fromEntries(new URLSearchParams(location.search));
+
+  it("has its button right after the one that adds a task", async () => {
+    await show();
+    expect(words().slice(0, 3)).toEqual(["Add a task", "Open the sheet", "Settings"]);
+    expect(open()).toBe(false);
+  });
+  it("has it too where the line cannot be read", async () => {
+    await show(project({ line: line({ unread: "It cannot be read on the Mac now.", past: [], now: [], next: [] }) }));
+    expect(words().slice(0, 2)).toEqual(["Open the sheet", "Settings"]);
+    await tap("Open the sheet");
+    expect(open()).toBe(true);
+  });
+  it("has none in an app without such a feature, whatever the address says", async () => {
+    await show(project(), [], { sheet: "a-sheet" });
+    expect(words().slice(0, 2)).toEqual(["Add a task", "Settings"]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+  it("stands in the address, and Back closes it and leaves the project", async () => {
+    const host = await show();
+    await tap("Open the sheet");
+    expect(open()).toBe(true);
+    expect(asked()).toEqual({ project: BILLING, sheet: "a-sheet" });
+    const read = vi.spyOn(host.reader, "read");
+    act(() => window.history.back());
+    await waitFor(() => expect(open()).toBe(false));
+    expect(read.mock.calls.map(([route]) => route.path)).toEqual(["/api/v1/line"]);
+    expect(asked()).toEqual({ project: BILLING });
+    expect(screen.getByRole("heading", { level: 2, name: "Billing" })).toBeTruthy();
+  });
+  it("opens from an address, and once closed the line is looked at anew", async () => {
+    const host = await show(project(), lent, { sheet: "a-sheet" });
+    const read = vi.spyOn(host.reader, "read");
+    await tap("Close it");
+    expect(open()).toBe(false);
+    expect(asked()).toEqual({ project: BILLING });
+    expect(read.mock.calls.map(([route]) => route.path)).toEqual(["/api/v1/line"]);
   });
 });
 

@@ -26,6 +26,7 @@ from signoffs_page import (
     ways,
 )
 from test_adr_044_routes import TITLE
+from test_idea_087_signed_model_entries import project  # noqa: F401 - a fixture
 from test_oracle_api_v1 import make, post, request
 from test_oracle_reads import BILLING, NOW, Machine, billing, entry, row, state
 from webauthn_fake import RP_ID, Authenticator, b64url
@@ -168,6 +169,8 @@ RULING = {
     "line": ("guidelines except", {"about": {**FILE["about"], "fingerprint": "0a1b2c3d4e5f"}}),
     "warn": ("guidelines loosen", {"about": {**ON_RULE, "level": "warn"}}),
     "retire": ("guidelines retire", {"about": ON_RULE}),
+    "hold": ("guidelines tighten", {"about": {**ON_RULE, "was": "warn", "level": "blocker"}}),
+    "hold-warn": ("guidelines tighten", {"about": {**ON_RULE, "was": "off", "level": "warn"}}),
     None: ("guidelines loosen", {"about": {**ON_RULE, "level": "off"}}),
 }
 RULES = [{"rule": "a.b", "title": "Letters are kept"}, {"rule": "a.c", "title": "Sums are round"}]
@@ -178,6 +181,24 @@ COMMANDS = {
     "guidelines amend": ({"about": {"new_words": RULES, "more_places": RULES[:1]}},
                          {"New words": "“Letters are kept” and “Sums are round”",
                           "More to look at": "“Letters are kept”"}),
+    "guidelines amend, in the user's own words": (
+        {"about": {"new_words": RULES[:1], "more_places": [], "own_words": True}},
+        {"New words": "“Letters are kept”", "Whose words": "your own"}),
+    "guidelines amend, other places": (
+        {"about": {"new_words": [], "more_places": [], "own_words": True, "other_places": [
+            {**RULES[0], "gone": ["docs/old/**", "old/**"], "come": ["src/new/**"]}]}},
+        {"Other places": "“Letters are kept”", "Not there any more": "docs/old/**, old/**",
+         "There from now on": "src/new/**"}),
+    "guidelines amend, words and places of several": (
+        {"about": {"new_words": RULES[:1], "more_places": RULES[1:], "other_places": [
+            {**RULES[0], "gone": [], "come": ["a/**"]}, {**RULES[1], "gone": ["b/**"], "come": ["c"]}]}},
+        {"New words": "“Letters are kept”", "Not there any more": "“Sums are round”: b/**",
+         "There from now on": "“Letters are kept”: a/**; “Sums are round”: c",
+         "More to look at": "“Sums are round”"}),
+    "oracle web pair": ({"name": None, "ttl": 300}, {
+        "Device": "the one that uses the code", "The code works": "once, for 5 minutes"}),
+    "oracle web pair, by its name": ({"name": "Ada's iPad", "ttl": 60},
+                                     {"Device": "Ada's iPad"}),
     "guidelines adopt": ({"added": {"rules": ["a", "b", "c"]}, "asked": {}}, {"House rules": "3 new"}),
     "guidelines adopt, its layers filled": (
         {"added": {"rules": ["a"], "layers": True},
@@ -198,9 +219,17 @@ COMMANDS = {
     "oracle chain parallel": ({"project": "Billing", "entries": ["Q1", "Q2"], "limit": 2},
                               {"Tasks": "“Import the invoices” and “Send the reminders”",
                                "At the same time": "2 at most"}),
+    "oracle start-session": (
+        {"name": "billing-look-at-the-slow-report", "model": "fable", "effort": "high"},
+        {"Conversation": "Billing look at the slow report", "Model": "Fable", "Effort": "High"}),
     "guidelines signer revoke": ({"name": "Ada", "added": ADDED, "key_id": "k1"},
                                  {"Passkey": "Ada’s, added on 2 December 2026"}),
 }
+
+
+#: A task in the user's own words, as its plan holds it beside what is asked for.
+NEW = {"ref": "Send the invoice again", "brief": "Send the invoice again.\nThe one of May.",
+       "words": True}
 
 
 class TestEachCommand:
@@ -220,6 +249,179 @@ class TestEachCommand:
         assert plain(found.title) and plain(found.does)
         (card,) = desk.cards()
         assert plain(card.says) and signoffwords.ANY.card not in card.says
+
+    @pytest.mark.parametrize("command, named, title, does", [
+        ("queue model", {"entry": "Q1"}, "Let “Import the invoices” work with {}?",
+         "Gives one task {} of its own."),
+        ("queue add", {"retry_of": "Q1"}, "Put “Import the invoices” on the line, to work with {}?",
+         "Puts one more task on the line, with {} of its own."),
+        ("session next", {"resumes": "s1"}, "Go on with “Round the sums”, with {}?",
+         "The line goes on with this work, with {} of its own."),
+    ])
+    @pytest.mark.parametrize("own, said, kind, called", [
+        ({"model": "large"}, "Large", "a model", "model"),
+        ({"model": None, "effort": "xhigh"}, "extra high effort", "an effort", "effort"),
+        ({"model": "large", "effort": "high"}, "Large, high effort", "a model and an effort",
+         "model and the effort"),
+    ])
+    def test_what_a_task_works_with_is_said_whole(
+        self, desk, command, named, title, does, own, said, kind, called
+    ):
+        """The model, the effort, or both: whatever is signed, and nothing that is not."""
+        desk.machine = billing(entries=[entry("Q1", "BUG_1")], rows=[row("s1")])
+        found = desk.look(desk.files(command, {**named, **own}))
+        assert (found.title, found.does) == (title.format(said), does.format(kind))
+        told = rows(found.signs)
+        assert {name: told.get(name) for name in ("Model", "Effort")} == {
+            "Model": "Large" if own["model"] else None,
+            "Effort": {"xhigh": "Extra high", "high": "High", None: None}[own.get("effort")]}
+        (card,) = desk.cards()
+        assert f"sign-off: the {called} for “" in card.says
+
+    @pytest.mark.parametrize("own, said, kind, called", [
+        ({}, "the route “No steps at all”", "a route", "the route"),
+        ({"effort": "high"}, "high effort and the route “No steps at all”",
+         "a route and an effort", "the route and the effort"),
+        ({"model": "large", "effort": "high"}, "Large, high effort and the route “No steps at all”",
+         "a route, a model and an effort", "the route, the model and the effort"),
+    ])
+    def test_a_route_is_something_of_its_own(self, desk, own, said, kind, called):
+        """A route alone is a thing that is signed, so it is named and never shown as unknown."""
+        found = desk.look(desk.files("queue add", {
+            **NEW, "methodology": "none", "model": None, **own}))
+        assert found.title == f"Put “Send the invoice again” on the line, to work with {said}?"
+        assert found.does == f"Puts one more task on the line, with {kind} of its own."
+        assert list(rows(found.signs)) == [
+            "Task", "Route", *(["Model"] if "model" in own else []),
+            *(["Effort"] if own else []), "Project", "Signed by"]
+        assert rows(found.signs)["Route"] == "No steps at all"
+        (card,) = desk.cards()
+        assert f"sign-off: {called} for “Send the invoice again”" in card.says
+        assert plain(found.title) and plain(card.says)
+
+    @pytest.mark.parametrize("place, says", [
+        ("next", "Next on the line"), ("end", "At the end of the line"),
+        ("after Q1", "Behind “Import the invoices”")])
+    def test_where_it_is_to_stand_is_signed_too(self, desk, place, says):
+        desk.machine = billing(entries=[entry("Q1", "BUG_1")])
+        found = desk.look(desk.files("queue add", {**NEW, "model": "large", "place": place}))
+        assert [(one.name, one.value) for one in found.signs][:3] == [
+            ("Task", "Send the invoice again"), ("Place", says), ("Model", "Large")]
+
+    @pytest.mark.parametrize("place", ["after Q9", "somewhere"])
+    def test_a_place_nobody_can_name_leaves_the_lines(self, desk, place):
+        """All that a signature covers is shown, so no table leaves a part of it out."""
+        found = desk.look(desk.files("queue add", {**NEW, "model": "large", "place": place}))
+        assert found.signs == () and found.lines == SHOWN and found.title.endswith("?")
+
+    @pytest.mark.parametrize("label, brief", [
+        ("Send the invoice again", "Send the invoice again\nThe one of May, to Acme."),
+        ("Send the invoice again 2", "Send the invoice again."),
+        ("Send the invoice again, and again…", "Send the invoice again, " + "and again " * 12),
+        ("A task of your own", "Look at src/letters.py")])
+    def test_a_task_in_the_users_words_goes_by_its_name_on_the_line(self, desk, label, brief):
+        """What is signed and what then stands on the line have one name, its number with it."""
+        found = desk.look(desk.files("queue add", {
+            "ref": label, "brief": brief, "words": True, "model": "large"}))
+        assert rows(found.signs)["Task"] == label and f"“{label}”" in found.title
+        (card,) = desk.cards()
+        assert f"“{label}”" in card.says
+
+    def test_an_id_is_no_name_even_with_the_users_words(self, desk):
+        found = desk.look(desk.files("queue add", {
+            "ref": "BUG_404", "brief": "Round the sums", "words": True, "model": "large"}))
+        assert rows(found.signs)["Task"] == "Round the sums"
+
+    def test_what_was_signed_before_reads_as_it_did(self, desk):
+        """Without a word of a route, a place or the user's own words, as every plan was."""
+        found = desk.look(desk.files("queue add", {
+            "ref": "Tidy up", "brief": "x" * 200, "model": "large"}))
+        assert found.signs == () and found.title == "Put a new task on the line, to work with Large?"
+        found = desk.look(desk.files("queue add", {
+            "ref": "Tidy up", "brief": "Round the sums", "model": "large", "effort": "high"}))
+        assert [(one.name, one.value) for one in found.signs] == [
+            ("Task", "Round the sums"), ("Model", "Large"), ("Effort", "High"),
+            ("Project", "Billing"), ("Signed by", "Ada")]
+
+    def test_every_task_done_with_it_is_named(self, desk):
+        """One signature is for all of them, so no word here speaks of one alone."""
+        desk.machine = billing(entries=[entry(f"Q{n}", ref) for n, ref in enumerate(
+            ("BUG_1", "IDEA_2", "BUG_9"), 1)])
+        joined = [{"entry": "Q2", "ref": "IDEA_2"}, {"entry": "Q3", "ref": "BUG_9"},
+                  {"entry": "Q8", "ref": "BUG_8", "brief": "Print the labels. By name."}]
+        plan = {"entry": "Q1", "model": "large", "effort": "high", "joined": joined}
+        found = desk.look(desk.files("queue model", plan))
+        assert found.title == (
+            "Let “Import the invoices” and 3 more tasks work with Large, high effort?")
+        assert found.does == "Gives 4 tasks, done as one, a model and an effort of their own."
+        told = rows(found.signs)
+        assert told["Tasks"] == ("“Import the invoices”, “Send the reminders”, “Round the sums” "
+                                 "and “Print the labels”")
+        assert "Task" not in told
+        (card,) = desk.cards()
+        assert "for “Import the invoices” and 3 more tasks." in card.says
+
+    def test_one_of_them_without_a_name_leaves_the_lines(self, desk):
+        desk.machine = billing(entries=[entry("Q1", "BUG_1")])
+        joined = [{"entry": "Q8", "ref": "BUG_8"}]
+        found = desk.look(desk.files("queue model", {
+            "entry": "Q1", "model": "large", "joined": joined}))
+        assert found.signs == () and found.lines == SHOWN
+        assert found.title == "Let 2 tasks work with Large?"
+
+    def test_every_ruling_the_engine_knows_has_its_words(self):
+        assert set(routes.DEEDS) == set(signoffwords.RULINGS)
+
+    @pytest.mark.parametrize("level, title, row", [
+        ("blocker", "stop the work", "they stop the work"),
+        ("warn", "warn again", "they warn again and stop nothing")])
+    def test_the_layers_that_hold_again(self, desk, level, title, row):
+        found = desk.look(desk.files("guidelines tighten", {
+            "about": {"map": "layers", "was": "off", "level": level}}))
+        assert found.title == f"Make all the rules about which layer may use which {title}?"
+        assert rows(found.signs)["From now on"] == row
+
+    def test_one_more_device_says_what_it_can_do_and_holds_no_code(self, desk):
+        found = desk.look(desk.files("oracle web pair", {"name": None, "ttl": 300}, project=""))
+        assert (found.title, found.does) == ("Trust one more device?", (
+            "Makes a link and a code, which work once, for 5 minutes. The device that uses them "
+            "can then read every project and talk to its agents."))
+        assert found.signing.line == "invariant oracle web pair"
+
+    @pytest.mark.parametrize(("words", "does"), [
+        (None, "Its agent does nothing before you write to it."),
+        ("Look at it.\n\nThen say why.", "Its agent begins with the message below.")])
+    def test_a_new_conversation_goes_by_its_name_and_shows_its_first_message(
+            self, desk, words, does):
+        """ADR-045 I26D: whole, since all of it is signed."""
+        found = desk.look(desk.files("oracle start-session", {
+            "name": "billing-look-at-the-slow-report", "model": "fable", "effort": "high",
+            **({"words": words} if words else {})}))
+        assert found.title == "Open “Billing look at the slow report” with Fable, high effort?"
+        assert found.does == f"Opens it on the Mac, in the project’s main folder. {does}"
+        assert rows(found.signs).get("First message") == words
+        assert [one.name for one in found.signs] == [
+            "Conversation", "Model", "Effort", *(["First message"] if words else []), "Project",
+            "Signed by"]
+        (card,) = desk.cards()
+        assert card.says == ("Billing asks for your sign-off: a new conversation, “Billing look "
+                             "at the slow report”, with Fable, high effort.")
+        assert old_words([found.title, found.does, card.says, *rows(found.signs)]) == []
+
+    @pytest.mark.parametrize("name", [None, "", "BUG_12/x.py"])
+    def test_one_without_a_name_to_say_shows_its_lines(self, desk, name):
+        found = desk.look(desk.files("oracle start-session", {
+            "name": name, "model": "fable", "effort": "high"}))
+        assert found.signs == () and found.lines == SHOWN
+        assert found.title == "Open a new conversation?"
+
+    def test_without_a_passkey_it_is_opened_at_the_mac(self, desk):
+        desk.rp_id = None
+        found = desk.look(desk.files("oracle start-session",
+                                     COMMANDS["oracle start-session"][0]))
+        assert found.signing.why_not.endswith(
+            "Without a passkey a conversation is opened at the Mac.")
+        assert found.signing.line == signoffwords.NO_LINE
 
     def test_every_command_todays_page_words_is_known_here(self):
         assert set(panel._RULINGS) <= set(signoffwords.COMMANDS)
@@ -245,7 +447,8 @@ class TestEachCommand:
 
     @pytest.mark.parametrize("command", ["guidelines add", "guidelines amend", "config set",
                                          "guidelines signer revoke", "queue join",
-                                         "oracle chain parallel", "queue model"])
+                                         "oracle chain parallel", "queue model",
+                                         "oracle web pair", "oracle start-session"])
     def test_a_plan_that_does_not_hold_its_target_shows_its_lines(self, desk, command):
         payload = {"entry": "Q9", "entries": ["Q9"]}
         found = desk.look(desk.files(command, payload))
@@ -260,10 +463,15 @@ class TestEachCommand:
          ("From now on", "it warns and stops nothing")),
         ("retire", f"Remove “{TITLE}”?",
          ("From now on", "it is no house rule any more")),
+        ("hold", f"Make “{TITLE}” stop the work?", ("From now on", "it stops the work")),
+        ("hold-warn", f"Make “{TITLE}” warn again?",
+         ("From now on", "it warns again and stops nothing")),
     ])
     def test_each_way_has_its_title_and_what_is_signed(self, desk, way, title, row):
-        found = desk.look(desk.files(*RULING[way], given=ways(way)))
-        assert found.title == title
+        # What makes a rule hold again is no way past a block, so none stands beside it.
+        given = None if way.startswith("hold") else ways(way)
+        found = desk.look(desk.files(*RULING[way], given=given))
+        assert found.title == title and plain(found.does)
         assert rows(found.signs)["Rule"] == TITLE and rows(found.signs)[row[0]] == row[1]
 
     def test_a_rule_that_is_switched_off_is_not_said_to_warn(self, desk):
@@ -291,6 +499,43 @@ class TestEachCommand:
         assert said["Where"] == "Billing and Website" and "Project" not in said
         assert of("this Mac")["Where"] == "this Mac"
         assert of("a", "b", "c", "d", "e")["Where"] == "a, b, c and 2 more"
+
+
+class TestTheRealCommand:
+    """``queue add --sign`` as it is typed, up to the task's launch, over one signing home."""
+
+    def test_what_it_files_is_what_the_card_shows_and_what_then_holds(
+            self, desk, project, tmp_path, monkeypatch, capsys):  # noqa: F811
+        monkeypatch.setattr(cli, "_signing_clock", lambda: desk.now)
+        monkeypatch.setattr(cli, "_signing_sleep", lambda seconds: setattr(
+            desk, "now", desk.now + seconds))
+        words = tmp_path / "words.txt"
+        words.write_text("Send the invoice again.\nThe one of May.")
+
+        def adds() -> dict:
+            capsys.readouterr()
+            cli.main(["--json", "queue", "add", "--brief-file", str(words), "--next",
+                      "--methodology", "none", "--sign", "--by", "Ada"])
+            return json.loads(capsys.readouterr().out)
+
+        cli.main(["queue", "add", "Send the invoice again"])
+        filed = adds()
+        assert filed["refused"] == "not signed yet"
+        found = desk.look(filed["request"])
+        assert found.warning == "Nothing checks the work before it lands."
+        assert found.title == ("Put “Send the invoice again 2” on the line, to work with the route "
+                               "“No steps at all”?")
+        said = rows(found.signs)
+        assert (said["Task"], said["Place"], said["Route"]) == (
+            "Send the invoice again 2", "Next on the line", "No steps at all")
+        # The words themselves are signed whole.
+        assert [line.strip().removeprefix("brief: ") for line in found.lines][1:3] == [
+            "Send the invoice again.", "The one of May."]
+        assert desk.sign(filed["request"]).state == "signed"
+        written = adds()
+        assert written["written"] and written["entry"]["ref"] == said["Task"]
+        chosen = cli._queue_at(project).launch_model(written["entry"]["id"])
+        assert (chosen.route, chosen.note) == ("none", None)
 
 
 # -- the other ways through ---------------------------------------------------------------------
@@ -512,11 +757,19 @@ class TestWhereItCannotBeSigned:
         assert desk.look(desk.files(command, payload)).signing.line == line
 
     @pytest.mark.parametrize("command", ["queue add", "queue model", "session next"])
-    def test_a_strong_model_is_signed_with_a_passkey_wherever_it_is(self, desk, command):
+    def test_what_a_task_works_with_is_signed_with_a_passkey_wherever_it_is(self, desk, command):
         desk.rp_id = None
         found = desk.look(desk.files(command, {"model": "large"}))
-        assert found.signing.why_not.endswith("A strong model is allowed with a passkey alone.")
+        assert found.signing.why_not.endswith("What a task works with is allowed with a passkey alone.")
         assert found.signing.line == "invariant oracle status"
+
+    @pytest.mark.parametrize("own, alone", [({}, False), ({"model": "large"}, True)])
+    def test_a_route_takes_a_typed_yes_too_so_that_is_not_denied(self, desk, own, alone):
+        desk.rp_id = None
+        why = desk.look(desk.files("queue add", {**NEW, "methodology": "none", **own})
+                        ).signing.why_not
+        assert ("with a passkey alone" in why) is alone
+        assert alone or why.endswith("so no line at the Mac does the same.")
 
 
 # -- the cards ------------------------------------------------------------------------------------------

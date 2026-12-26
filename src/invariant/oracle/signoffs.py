@@ -86,6 +86,10 @@ class Signoffs:
     wording: words.WayMaker
     #: How a command is told a project, by the identity a plan has of it.
     named: Callable[[str], str | None]
+    #: What one of the host's effort levels is called.
+    effort_words: Callable[[str], str]
+    #: What a route is called.
+    route_words: Callable[[str], str]
 
     def contribution(self) -> slots.Contribution:
         """The feature as the host is handed it."""
@@ -215,7 +219,8 @@ class Signoffs:
             str(plan.get("command") or ""), plan.get("payload") or {}, request.who, way,
             tuple(one for part in parts if (one := words.project_name(part))), task,
             lambda: tuple(map(self.named, parts or [str(plan.get("project") or "")])),
-            for_task=self.wording.for_task)
+            for_task=self.wording.for_task, effort_words=self.effort_words,
+            route_words=self.route_words)
 
     # -- the answers ----------------------------------------------------------------------
 
@@ -300,6 +305,9 @@ def _known(reads: Reads, name: str | None) -> Project | None:
 def feature(desk: SignDesk, book: KeyBook, runs: SignedRuns,
             refuse: Callable[[str, Any], bool], command: Sequence[str],
             reads: Callable[[], Reads], wording: words.WayMaker,
-            named: Callable[[str], str | None]) -> Signoffs:
+            named: Callable[[str], str | None],
+            effort_words: Callable[[str], str],
+            route_words: Callable[[str], str]) -> Signoffs:
     """The feature put together from what the composition root lends it."""
-    return Signoffs(desk, SignerKeys(desk, book, runs, refuse, command), reads, wording, named)
+    return Signoffs(desk, SignerKeys(desk, book, runs, refuse, command), reads, wording, named,
+                    effort_words, route_words)

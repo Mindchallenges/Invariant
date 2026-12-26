@@ -52,5 +52,8 @@
    at the right place: a session, its conversation, the chain, a landing, a
    sign-off, the reviews, the leftovers or its settings (:need:`DEC_ADR_045_I7`, :need:`DEC_ADR_045_D17`)
 
+   What a device that is not trusted sees, one page with the field for the code and how to get one, is in the words of the app's board
+   (:need:`DEC_ADR_045_I19B`); the swap moves it out of here
+
    **Never does:** Load anything from another origin; turn a row's text, or a
    session's, into markup; ask, fetch or wait before a tap's credential call

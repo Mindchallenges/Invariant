@@ -1,0 +1,162 @@
+/* What the screens of the house rules, their sheets and the trusted devices share. */
+
+/* On a Mac the list scrolls by itself, so that what is tapped in it stands beside it. */
+.whole {
+  align-items: flex-start;
+  display: flex;
+  gap: var(--margin-side);
+}
+
+.beside {
+  flex: 0 1 calc(var(--page-width) / 1.7);
+  max-height: 100dvh;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Room for the ground of the open one, and for the outline of what has the keyboard. */
+  padding-inline: var(--gap);
+  position: sticky;
+  top: 0;
+}
+
+.alone {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* A line to copy that stands on the page itself has the ground of a block. */
+.screen {
+  --sheet-inset: var(--color-panel);
+
+  display: grid;
+  gap: var(--gap-wide);
+  grid-template-columns: minmax(0, 1fr);
+  max-width: var(--page-width);
+}
+
+.rows,
+.inner {
+  list-style: none;
+}
+
+/* The rules of a topic, under its name. */
+.inner {
+  padding-inline-start: var(--gap-wide);
+}
+
+.line {
+  border-top: thin solid var(--color-rule);
+}
+
+/* The one that is open beside the list. */
+.open {
+  background: var(--color-panel);
+  margin-inline: calc(var(--gap) * -1);
+  padding-inline: var(--gap);
+}
+
+.over {
+  font-weight: var(--weight-700);
+}
+
+.own {
+  font-size: var(--type-reading);
+  line-height: var(--type-reading-line);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.facts {
+  border-collapse: collapse;
+  font-size: var(--type-row-least);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  width: 100%;
+}
+
+.facts th {
+  color: var(--color-dim);
+  font-weight: var(--weight-400);
+  padding: var(--gap-tight) var(--gap) var(--gap-tight) 0;
+  text-align: start;
+  vertical-align: baseline;
+  width: 30%;
+}
+
+.facts td {
+  font-weight: var(--weight-700);
+  padding: var(--gap-tight) 0;
+  vertical-align: baseline;
+}
+
+.facts tr + tr {
+  border-top: thin solid var(--color-rule);
+}
+
+/* As high as a row that acts, for what cannot be tapped. */
+.item {
+  align-items: center;
+  border-top: thin solid var(--color-rule);
+  display: flex;
+  font-size: var(--type-row-most);
+  gap: var(--gap);
+  justify-content: space-between;
+  line-height: 1.375;
+  min-height: calc(var(--target-min) * 1.25);
+  padding: var(--gap-tight) 0;
+}
+
+.names {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  font-weight: var(--weight-700);
+}
+
+.dim {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+  line-height: 1.45;
+}
+
+.exact {
+  background: var(--sheet-inset);
+  border-radius: var(--radius-card);
+  font-size: var(--type-second-line-most);
+  overflow-wrap: anywhere;
+  padding: var(--gap);
+  white-space: pre-wrap;
+}
+
+.was {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.step {
+  display: grid;
+  gap: var(--gap-wide);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* A way that is not open stands past the rings of those that are. */
+.closed {
+  border-top: thin solid var(--color-rule);
+  display: grid;
+  overflow-wrap: anywhere;
+  padding: var(--gap-tight) 0;
+  padding-inline-start: calc(var(--target-min) * 0.55 + var(--gap));
+}
+
+/* The code for a new device, to be read across a room. */
+.code {
+  font-size: var(--type-page-title);
+  font-weight: var(--weight-800);
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  text-align: center;
+}

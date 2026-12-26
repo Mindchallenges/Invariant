@@ -4,7 +4,7 @@ The app's screens
 .. ui:: The app's screens
    :id: UI_APP_SCREENS
    :uses: COMP_APP_QUEUES, COMP_APP_DOCUMENTS, COMP_APP_SETTINGS
-   :decided_by: DEC_ADR_045, DEC_ADR_045_D3, DEC_ADR_045_D5, DEC_ADR_045_D10
+   :decided_by: DEC_ADR_045, DEC_ADR_045_D3, DEC_ADR_045_D5, DEC_ADR_045_D10, DEC_ADR_045_I18B, DEC_ADR_045_I19B
 
    The lines, a stop's sheet, the settings and the library: boards 1 to 13 of the approved canvas,
    as they are built.
@@ -29,15 +29,30 @@ own projects; this page uses made-up ones ("Billing", "Website"). What a project
        Project --> Settings: Settings
        Stop --> Question: Open the question
        Stop --> Conversation: Open the conversation
+       Stop --> TaskModel: Change model or effort
+       TaskModel --> Passkey: Sign and save (bigger)
+       TaskModel --> Project: Save (smaller), or back
        Task --> Conversation: Open the conversation
        Conversation --> Task: back
-       Stop --> Today: See what changed
+       Stop --> Landing: See what changed
+       Stop --> Leftovers: Show the conversations
+       Lines --> Inspections: the count of landings
+       Inspections --> Landing: a card, or a row
+       Lines --> Leftovers: the count of leftovers
+       Lines --> Budget: the week's figure
+       Budget --> Settings: The lines may use
        Lines --> Library: the header
        Library --> Page: a hit, a book, or something new
        Page --> Draft: Show the draft
        Draft --> Page: Show what has landed
        Lines --> Settings: the header
        Settings --> Setting: tap a row
+       Settings --> HouseRules: a row of House rules
+       HouseRules --> HouseRule: tap a rule
+       HouseRule --> Passkey: Sign and allow, save or remove
+       Settings --> Devices: Trusted devices
+       Devices --> Passkey: Trust another device
+       Devices --> Signers: Who can sign
        Setting --> Saved: Save (free, or safer)
        Setting --> Passkey: Sign and save (looser)
        Passkey --> Saved: Use my passkey
@@ -91,6 +106,8 @@ Top to bottom:
      while tasks are under way too: which one, from
      what to what, "Nothing starts by itself until you put it back, or sign it at the Mac. The tasks on every line wait."
      and "Look at it", which opens Settings at that setting.
+   - *The week's budget cannot be read,* one card for the Mac: "This is your call. This week's budget cannot be read, so nothing
+     starts by itself until it can, or until you say go ahead." and "Go ahead", which asks first (:doc:`budget`).
    - *Tasks did not start,* one a project: "**Billing:** 2 tasks did not start, so nothing more starts by itself
      until you start one. The tasks on the line wait." and "Start the next task", which asks first. Where tasks run
      side by side: "2 tasks did not start, so nothing more starts by itself until you resume." and "Resume".
@@ -100,8 +117,9 @@ Top to bottom:
    right "Now". What the line under it draws is on :doc:`a page of its own <line>`. Projects stand in the
    order they were registered, so none jumps when its state changes; past three that have nothing to do,
    those fold behind "<n> projects have nothing to do".
-3. **The counts,** in ``dim``: "118 landings in 14 days, 4 worth a look" and "15 % of this week's budget
-   used".
+3. **The counts,** in ``dim``: "15 % of this week's budget used", "7 leftovers, nothing is asked" and "118 landings in 14 days, 4 worth a
+   look". Each opens its screen (:doc:`budget`, :doc:`leftovers`, :doc:`inspections`), is there only where there is something to count, and is
+   not there in an app without that screen.
 
 Without a call the screen begins "No calls for you.", said only as far as it is known: "No calls for you in
 what can be read." where a project cannot be. Where a line says "Your call" and no card does, it is "Your
@@ -115,8 +133,8 @@ A stop that has a conversation opens its task's screen instead (:doc:`task`). Wh
 open, the sheet offers "Open the task" as its main button (*design reading*).
 
 A sheet: the project in its colour, the title (24 px), Close; how it stands in bold; what that means and what
-happens if the user does nothing; then its actions, the first as the main button; its model and who signed it,
-where it has one; Technical details. The sentences and the actions, first to last:
+happens if the user does nothing; then its actions, the first as the main button; its route, its model, its effort and who signed
+them, where it has its own; Technical details. The sentences and the actions, first to last:
 
 .. list-table::
    :header-rows: 1
@@ -154,17 +172,17 @@ where it has one; Technical details. The sentences and the actions, first to las
    * - Next to depart, ready to depart
      - "Nothing holds it. It starts when its turn comes."; with a task under way, "It waits for its turn. It starts when
        its turn comes."; else "It waits for its turn." and what holds it, such as the service hours
-     - Start it now; Make it next; Move it up; Move it down; It is done already; Take it off
+     - Start it now; Make it next; Change model or effort; Move it up; Move it down; It is done already; Take it off
    * - Waits
      - "It waits for “Tax table”. It starts by itself once it has landed and its turn comes."
-     - Stop waiting; Move it up; Move it down; It is done already; Take it off
+     - Stop waiting; Change model or effort; Move it up; Move it down; It is done already; Take it off
    * - Cut off
      - "It waits for “Tax table”, which failed. It waits for ever unless you decide."
      - Try the failed task again; Start without it; It is done already; Take it off
    * - Held
      - "2 conversations are open in Website, and only one task may be under way at a time. Once they are
        closed, this task starts by itself after ten minutes."
-     - Show the conversations; Close the conversation
+     - Show the conversations; Close the conversation; Change model or effort
    * - A suggestion
      - "It was suggested, not decided. It never starts unless you take it."
      - Put it on the line; Start it now; Dismiss
@@ -178,8 +196,10 @@ details. "It is done already" asks why, in one sentence kept with the task. Afte
 Mac. You can close this, it goes on by itself.", then what became of it, a sentence for each action ("It is off the
 line."), or why not.
 
-What has no screen in the app yet opens today's page at the right place: the open conversations, a landing. An
-app built without a task's screen opens the sheet for every stop.
+"Change model or effort" opens :ref:`a screen of its own <oracle-app-task-model>`; a fold and a suggestion do not have it.
+
+"See what changed" and "See why it failed" open the landing (:doc:`inspections`), "Show the conversations" the task that conversation is of, else the leftovers
+(:doc:`leftovers`). None of them is drawn in an app without that screen; one built without a task's screen opens the sheet for every stop.
 
 Board 5 · Settings
 ------------------
@@ -204,10 +224,28 @@ passkey." Then seven groups, in one column on a phone and two on a Mac:
 
 A row is 54 px or more: the name, under it "The other projects: <value>" where all of them share another value,
 the value in bold at the right, and the lock where the setting has one. The rest of a group stands behind one row,
-"<n> more". A setting of this Mac says so. Six rows stand on no setting. The three of house rules, the trusted
-devices and the passkeys open a sheet that says what they are, how many where that is known, that it is done at
-the Mac, and the lines to run, each with "Copy". Where the browser has no clipboard, "Copy" marks the line and says
-so. "Alerts on this device" opens today's page at its Settings.
+"<n> more". A setting of this Mac says so. Six rows stand on no setting. The three of house rules lead to
+:doc:`the project's house rules <house-rules>`, where all three are done, "Trusted devices" to :doc:`trusted-devices`, "Passkeys that can sign" to
+:doc:`who can sign <sign-off>`; the first and the devices say how many there are, or "Cannot be read", and the two others
+of the house rules nothing beside their name. In an app built without a screen its row
+opens a sheet instead that says what it is, that it is done at the Mac, and the lines to run, each with "Copy". Where the browser has no
+clipboard, "Copy" marks the line and says so. "Alerts on this device" is a row like the others and says "On" or "Off", as the Mac has it for the device in hand alone, or "Cannot be read", and opens a
+sheet of its own.
+
+**The sheet of the alerts:** "On this device", "Alerts on this device", "Your calls, and what the lines report. Never for an
+inspection."; how they stand, "They are on.", "They are off.", "They are on, but the last one did not arrive.", "They were lost: this
+device was dropped by the service that brings them." or, where the Mac sends them and this browser has none any more, "This browser has
+let go of them, so none arrive here."; "Turn them on" (main) or "Turn them off"; and, while they are on, "Send a test alert", after which it says
+"Sent. It should be here in a moment." or why it did not go. Where it did not, how they stand is read again at once: a device that was
+dropped has "Turn them on" again, and its row says "Off". No passkey, and no other device changes. The browser itself
+asks once whether alerts may come, in the tap. What went wrong stands above the button: "They were not allowed, so nothing is changed.",
+"This browser could not turn them on. Try again.", "The Mac did not answer. Try again.", or the Mac's own reason. Where they cannot be
+had, the sheet says why in the button's place, and what to do: "This page has no secure connection, so alerts cannot be turned on from
+here."; a part they need is missing on the Mac; "This browser knows no alerts. Open Oracle in another browser to have them."; they were
+refused in the device's settings; on a phone, that Oracle has to be on the home screen first and is opened from there. Where they are on and
+the Mac lacks that part, it says "They are on, but this Mac can send none now.", and the reason stands in the place of the test. What cannot
+be read is not shown as it was before: the sheet says that it cannot (*design readings*, but for what board 29 says of it,
+:doc:`trusted-devices`).
 
 Boards 6, 7 and 8 · Changing a setting
 --------------------------------------
@@ -227,6 +265,53 @@ A dangerous change has its warning on both steps (:doc:`be-careful`). Where sign
 passkey registered) board 7 says why in place of its button and gives the line for the Mac (*design reading*, as
 :need:`DEC_ADR_043_D4` has it for a request). A value that cannot be changed from here says why in place of the
 choices.
+
+.. _oracle-app-task-model:
+
+A task's model and effort
+-------------------------
+
+Drawn and approved on 2026-12-26 (ADR-045 :ref:`ruling 43 <adr-045-ruling-43>`), built as drawn by :need:`DEC_ADR_045_I18B`. It is the
+screen ``model`` of the settings' feature, opened by "Change model or effort" on a stop. From the top, in one column:
+
+1. "Billing", back to the line. The task's title in large letters, and in ``dim`` "What this task works with once its turn
+   comes.", while it can be changed.
+2. **Model.** One panel with a row for each choice, 48 px or more, a thin line between them, a ring at the left that is filled where it is picked:
+
+   - "As the project has it: Opus", at the right in ``dim`` "now" while the task has no model of its own;
+   - "Sonnet", under it "Smaller and faster.";
+   - "Fable", under it "Bigger. It spends more of the week's budget.", at the right the lock.
+
+3. **Effort.** The same, with no second line in a row: "As the project has it: High", "now"; "Low"; "Medium"; "Extra high", with the lock;
+   "Highest", with the lock.
+4. Where what is picked is bigger: the lock and, in its colour, "It is bigger than the project’s own, so it needs your passkey."
+5. One main button for both, "Sign and save", or "Save" where no passkey is needed.
+
+The line under the title says that nothing is asked: what stands there holds once the turn comes, if nothing is picked. Where nothing
+can be changed any more, that would be untrue, so the reason stands there in its place, once, and nothing below it.
+The project's own value stands in the first row alone and is not drawn again below it. "now" is beside what holds today, and a tap picks
+one in each list. After "Sign and save" comes the passkey's step as board 8 has it: "In Billing", "Opus, high effort" struck through,
+"Fable, high effort" large, "Your signature is kept with the task. Without it nothing is changed: the task keeps the model and the effort
+it has.", "Use my passkey", "Go back". After it "Changed to Fable, high effort.", "In Billing, when its turn
+comes.", "Done", which leads back to the line. Below it all, Technical details: the entry and the work it stands for.
+
+**Tasks that are done as one** (*design reading*). Where others were joined into the task, what is picked holds for all of them, and so
+does the signature. So one sentence under the title says it, before anything is picked and as long as the screen is open: "and 2 more tasks,
+done as one: “Print the letters” and “Sort the letters by day”." Every title is in it, uncut (one with no title is "A task with no title", and
+the entry of each is under Technical details); then "What these tasks work with once their turn comes." The passkey's step says "In Billing, for
+all 3 tasks", or "for both tasks", and that the signature is kept with the tasks; the end says "Changed to Fable, high effort, for all 3
+tasks.", "In Billing, when their turn comes."
+The words are the sign-off's for the same signature (:doc:`sign-off`).
+
+*Where the drawing says nothing* (*design readings*): before anything else is picked there is no button. A model for which the
+user's signature is always asked says "This model always needs your passkey." in the place of 4. Where the task's own route is signed, every other
+model and effort, a smaller one too, says there "Your signature for this task covers its route too, so this needs your passkey again." (:need:`DEC_ADR_045_I26C`). Where the passkey cannot be asked, the
+reason and the line for the Mac stand in the button's place, as on board 7. The reasons that stand under the title in the place of its
+line, with no lists: "It is under way, so it goes on with what it has."; "It is over, so nothing about it can be changed."; "It does not
+wait for its turn any more, so nothing can be changed."; "This task is not on the line any more."; "What this task works with cannot be read.
+Look at it on the Mac.", for as long as that is so. Where a change was just refused for another reason, that stands below. Where the
+screen was opened on one that is gone already, "To the lines". In an app without the lines there is no way back at the top, and "Done" leads to the
+settings. On a Mac it is the same column.
 
 Boards 9 and 10 · The library, and search
 -----------------------------------------
@@ -255,10 +340,11 @@ its boxes in its layer's colour. Under it "The nine parts this decision changes.
 ``pick``, dims the rest, and says "<Part>. 9 of the 18 points in this decision touch it." with "Open its page". The
 same parts stand as a list under it, "As a list of 29".
 
-**Approved, not built** (:need:`DEC_ADR_045_I24`): a column at the right with **Tasks behind this page**, each with "Show it
+**Beside the text** (:need:`DEC_ADR_045_I24B`): a column at the right with **Tasks behind this page**, each with "Show it
 on the line", and **Your notes**; "Leave a note" at each heading; and board 12, a note on one section: "On: <the
 section>", the sentence it is about, quoted, "What is wrong or missing?", "It becomes an item in Billing's backlog, with a
-link back to this section.", "Add to the backlog" (main) and "Send to the agent".
+link back to this section.", "Add to the backlog" (main) and "Send to the agent". What each says in each state is on
+:doc:`notes`.
 
 Board 13 · The draft, changes marked
 ------------------------------------
@@ -281,6 +367,8 @@ Where the build does not follow a board to the letter:
   - *Held:* "No calls for you. While that conversation stays open, the tasks on the line wait."
   - *Waiting for a limit,* its service hours, its starts for today or the Mac's: "No calls for you. The tasks on the line wait
     for the service hours, then start by themselves.", and so for the others.
+  - *The week's budget used up:* "No calls for you. The budget you set for the week is used up, so nothing here starts by itself
+    until less of it is used. Once it cannot be read any more, Oracle asks you." (:doc:`budget`)
   - *Reopening:* "No calls for you. The conversation reopens by itself."
   - *Stuck, or tasks that did not start:* "One call for you here.", over the card that says which.
   - *A loosened setting,* whose card is the Mac's and stands on the first screen: "Your call: one of your settings on this Mac was loosened, and nobody allowed it. Put it back, or
@@ -293,8 +381,8 @@ Where the build does not follow a board to the letter:
 - **Several tasks at once:** "Only this task stands still until you answer. The other tasks go on." Where tasks
   run side by side and one is under way alone: "Tasks that need none of its files do not wait for it."
 - **How old the page is** stands in the header of every screen (:need:`DEC_ADR_008_D6`); the boards leave it out.
-- **The counts are links** where a screen for them exists: the landings and the leftovers open today's page until the app has
-  theirs. The week's budget opens nothing until its screen is built (:doc:`budget`).
+- **What is wrong with the Mac itself** has a card with no button, since nothing of it is put right from here. "Oracle is older than what is installed on this Mac." says "It starts anew by itself, within a minute as a rule. If this stays, start it
+  anew on the Mac.", or, where it does not do so by itself, "Start it anew on the Mac."
 - **"All five projects"** says the number there is.
 - **"Week's budget"** belongs to the Mac and is the same for every project, so it says "On this Mac" and has no box to change it in
   all.
@@ -303,13 +391,11 @@ Where the build does not follow a board to the letter:
   to reopen a closed conversation are no setting (:need:`DEC_ADR_038_D19`).
 - **No amounts of tokens or money,** though a sheet has room for them: the records are not complete.
 - **Ids, commands and paths** are under Technical details (guideline 5).
-- **"Change model or effort"** is not on a stop yet: a task's sheet says which model it runs on
-  (:need:`DEC_ADR_045_I18`).
 
 The second round
 ----------------
 
 Boards 19 to 31 were drawn and approved after these (ADR-045 :ref:`ruling 36 <adr-045-ruling-36>`), each on a page of its own:
-:doc:`sign-off`, :doc:`task` and :doc:`conversation`, which are built, :doc:`inspections`, :doc:`leftovers`, :doc:`new-task`, :doc:`budget`,
-:doc:`parallel-tracks`, :doc:`trusted-devices`, :doc:`house-rules` and :doc:`be-careful`. "Add a task", "New conversation" and
-"Parallel tracks" on a project's screen are drawn once what they open is built.
+:doc:`sign-off`, :doc:`task`, :doc:`conversation`, :doc:`trusted-devices`, :doc:`house-rules`, :doc:`be-careful`,
+:doc:`inspections`, :doc:`leftovers`, :doc:`budget` and :doc:`new-task`, which are built, and :doc:`parallel-tracks`. "Parallel tracks" on a project's screen is drawn once what it
+opens is built.

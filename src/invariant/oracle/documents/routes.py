@@ -30,25 +30,30 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import TypeVar
 
+from ...core import git
 from ...core import needs as needs_reader
 from ...core.errors import InvariantError
 from ...core.manifest import Manifest
 from ...core.needs import NeedType
 from ..contract import documents as contract
 from ..exchange import log_failure
+from ..reads import CLOSED, DELIVERED
 from ..routes import Answer, Call, Data, Endpoint, Refused, RouteGroup, Sent
-from ..slots import Contribution
+from ..slots import Background, Contribution
 from . import index, said, sources
 from .builds import Builds, LiveTask, Project, Standing, Tasks
 from .compare import Change, compare
 from .kept import Gone
 from .looked import Looked, News
+from .notebook import Notebook, Sorter
+from .notes import NOTE_CAP, Lent, NotePages
 from .reading import Reading
 from .said import SENTENCES
 from .search import FoundRow, NotPossible, find
+from .tasks import TaskPages
 from .why import DRAFT_SENTENCES
 
-__all__ = ["SENTENCES", "Gone", "Library", "Registered"]
+__all__ = ["SENTENCES", "Gone", "Library", "Registered", "Together"]
 
 #: The feature's id, in the app and here, and its screens there: the Library and a page.
 FEATURE = "oracle-documents"
@@ -80,6 +85,32 @@ class Registered:
     @property
     def project(self) -> Project:
         return Project(self.key, self.root)
+
+
+class Together:
+    """Several backgrounds as one: begun in their order, ended in the other, each whatever
+    becomes of the rest. A Composite (``patterns.rst#gof.composite``)."""
+
+    def __init__(self, *parts: Background) -> None:
+        self._parts = parts
+
+    def start(self) -> None:
+        self._each([part.start for part in self._parts])
+
+    def close(self) -> None:
+        self._each([part.close for part in reversed(self._parts)])
+
+    @staticmethod
+    def _each(calls: Iterable[Callable[[], None]]) -> None:
+        """Make every call; the first failure is raised when all were made."""
+        failed: Exception | None = None
+        for call in calls:
+            try:
+                call()
+            except Exception as exc:  # noqa: BLE001 - raised below, once the others had their turn
+                failed = failed or exc
+        if failed is not None:
+            raise failed
 
 
 class _Refusal(Exception):
@@ -120,23 +151,41 @@ class Library:
     """The documents of every registered project, as the app asks for them.
 
     ``registered`` gives the projects in the order of their lines, and ``tasks``
-    those under way in one.
+    those under way in one. ``sorter`` and ``lent`` are what the user's notes on a page and
+    the tasks behind it need of the host; without them the library has its documents alone.
     """
 
     def __init__(self, home: Path, builds: Builds, registered: Callable[[], Iterable[Registered]],
-                 tasks: Tasks) -> None:
+                 tasks: Tasks, sorter: Sorter | None = None, lent: Lent | None = None) -> None:
         self._home = home
         self._builds = builds
         self._registered = registered
         self._tasks = tasks
+        #: The user's notes with their routes, and the tasks behind a page.
+        self._notebook: Notebook | None = None
+        self._notes: NotePages | None = None
+        self._behind: TaskPages | None = None
+        if lent is not None:
+            self._notebook = Notebook(home, sorter, over=self._over(lent),
+                                  clock=lambda: self._builds.clock())
+            self._notes = NotePages(self._notebook, lent, registered, self.landed, self._changing)
+            self._behind = TaskPages(lent.reads, self.landed, git.commit_paths)
         self._readings = _Kept(KEPT_READINGS)
         self._answers = _Kept(KEPT_READINGS * 4)
 
     def contribution(self) -> Contribution:
-        """The feature as the host is handed it: the builds go on while the page is served."""
-        return Contribution(FEATURE, routes=self.group(), background=self._builds, screens=SCREENS)
+        """The feature as the host is handed it: the builds go on while the page is served, and
+        beside them the notes are handed over."""
+        if self._notebook is None or self._notes is None or self._behind is None:
+            return Contribution(FEATURE, routes=self.group(), background=self._builds,
+                                screens=SCREENS)
+        return Contribution(FEATURE, routes=self.group(), cards=self._notes.cards,
+                            actions=self._behind.actions, steps=self._behind.steps,
+                            background=Together(self._builds, self._notebook), screens=SCREENS)
 
     def group(self) -> RouteGroup:
+        notes = self._notes.endpoints() if self._notes is not None else ()
+        tasks = ((contract.GET_TASKS, self._behind.behind),) if self._behind is not None else ()
         return RouteGroup(contract.FEATURE.id, tuple(
             # A library's text holds no secret; a picture is compressed already.
             Endpoint(route, self._answering(answer), packs=route.answer is not bytes)
@@ -144,7 +193,11 @@ class Library:
                 (contract.GET_BOOKS, self._books), (contract.GET_BOOK, self._book),
                 (contract.GET_PAGE, self._page), (contract.GET_PART, self._part),
                 (contract.GET_PICTURE, self._picture), (contract.GET_SEARCH, self._search),
-                (contract.GET_VIEW, self._view), (contract.POST_LOOKED, self._looked))))
+                (contract.GET_VIEW, self._view), (contract.POST_LOOKED, self._looked), *tasks)
+        ) + tuple(
+            # They hold what the user wrote, so they are not packed.
+            Endpoint(route, self._answering(answer), cap=NOTE_CAP)
+            for route, answer in notes))
 
     def _answering(self, answer: Callable[[Call], Answer]) -> Callable[[Call], Answer]:
         def answered(call: Call) -> Answer:
@@ -186,6 +239,31 @@ class Library:
                       else HTTPStatus.NOT_FOUND)
             raise _Refusal(status, standing.sentence or said.NO_PAGE)
         return reading, standing
+
+    def landed(self, key: str) -> tuple[Registered, Reading] | None:
+        """The landed documents of the project with this key, ``None`` where there are none to
+        read, for what else asks which pages there are."""
+        project = next((one for one in self._registered() if one.key == key), None)
+        if project is None:
+            return None
+        reading = self._reading(project, self._builds.standing(project.project))
+        return (project, reading) if reading is not None else None
+
+    @staticmethod
+    def _over(lent: Lent) -> Callable[[str, str], bool | None]:
+        """Whether the work of an item is over, for the notes that became one."""
+        def over(project: str, item: str) -> bool | None:
+            machine = lent.reads().project(project)
+            found = machine.items.get(item) if machine is not None else None
+            return found.stands in (DELIVERED, CLOSED) if found is not None else None
+        return over
+
+    def _changing(self, project: Registered, page: str) -> frozenset[str]:
+        """The tasks under way that have touched the file of a page."""
+        landed = self.landed(project.key)
+        leaf = landed[1].leaves.get(page) if landed is not None else None
+        return frozenset(live.session for live in self._live(project)
+                         if leaf is not None and leaf.source in self._touched(project, live))
 
     def _live(self, project: Registered) -> tuple[LiveTask, ...]:
         """The tasks under way; none where they cannot be read, since a page is
@@ -286,12 +364,17 @@ class Library:
             over=f"{project.name}, {leaf.part[0].lower()}{leaf.part[1:]}" if leaf.part
             else project.name,
             title=page.title, line=reading.line(name, call.clock()),
-            asked=said.DRAFT_ASKED if shows else said.PAGE_ASKED, edition=reading.made_of,
+            asked=said.DRAFT_ASKED if shows else self._first_line(project, name),
+            edition=reading.made_of,
             contents=reading.contents(page), before=reading.leaf(page.before),
             after=reading.leaf(page.after), parts=len(page.parts),
             shown=reading.part(page, number, changes, landed), older=None if shows else older,
             missing=reading.missing(page), view=view,
             draft=self._banner(project, session, task, standing, name, landed, reading, changes)))
+
+    def _first_line(self, project: Registered, name: str) -> str:
+        return self._notes.first_line(project, name) if self._notes is not None \
+            else said.PAGE_ASKED
 
     @staticmethod
     def _named(call: Call, *readings: Reading | None) -> str:

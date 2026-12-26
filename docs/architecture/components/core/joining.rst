@@ -16,4 +16,5 @@
 - **What a join does:** the upper entry gets the parts and the waits of all and a line for each other one in ``joined``, its reference
   and its brief. The others are done, their rest carried by it, as a session leaves work to another entry
   (``core/queue.carried_reason``), so a wait on one of them follows to it.
+- **Never joined:** an entry with a model, an effort or a route of its own, since each runs its session as it was given.
 - ``Offer`` is a *Value Object* (``patterns.rst#domain.value-object``).

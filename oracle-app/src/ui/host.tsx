@@ -8,7 +8,7 @@ import type { Busy } from "../use-cases/busy";
 import type { Places } from "../use-cases/places";
 import { type Poll, createPoll } from "../use-cases/poll";
 import type { Address, Cancel, Clock, Files, Here, Navigation, Passkey, Reader, Sender } from "../use-cases/ports";
-import type { DocumentBlock } from "../sdk/plugin";
+import type { DocumentBlock, ProjectSheet } from "../sdk/plugin";
 
 /** What the host lends a screen that reads. */
 export interface HostPorts {
@@ -24,6 +24,7 @@ export interface Installed {
   /** The paths of their screens. */
   readonly screens: readonly string[];
   readonly documentBlocks: readonly DocumentBlock[];
+  readonly projectSheets: readonly ProjectSheet[];
 }
 
 /** All of it. The composition root fills it in; a screen gets each by its own hook. */

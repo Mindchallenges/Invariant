@@ -69,6 +69,13 @@ changed since you last looked. The search goes through all projects; words in
 quotation marks are looked for as they stand. While a task changes a page, "Show the
 draft" shows how it will be, with the changes marked.
 
+**Leave a note** stands at every heading. Say what is wrong or missing; an agent makes an
+item of the backlog of it and gives it its place on the line by how important it is,
+high before medium before low. "Your notes" says what became of each. Private text is
+refused, with the words marked. To tell an agent that is at work right now, send it the
+note instead. "Tasks behind this page" leads to the tasks a page is the design of, and
+"Read its design" on a task leads back.
+
 A project's documents appear once they are built, which the Mac does by itself,
 one project at a time, some minutes after a landing. A project says in one sentence
 why it has none: often its documents' tools are not set up (`invariant docs venv` in
@@ -91,6 +98,7 @@ when you tap.
 
 All of it on this Mac, in `~/.invariant/`, for you alone: the questions with your
 answers (deleted 30 days after they are over, `oracle.questions.keep_days`), the
-built documents, and when you last looked at a page. The app itself keeps nothing
+built documents, your notes on them (deleted 90 days after they are over), and when you
+last looked at a page. The app itself keeps nothing
 on your phone but where you were in a document and what you have typed and not
 sent.

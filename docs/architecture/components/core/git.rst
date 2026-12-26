@@ -37,7 +37,9 @@
    whether one commit is in another's history (``is_ancestor``, ``None`` when
    either names no commit), which checks a landing record against the store,
    and the commits of a range on given paths (``commit_lines``), which name
-   what a forced abandon leaves landed. For a store's privacy screen
+   what a forced abandon leaves landed. For a folder no task uses, how much in it never landed
+   (``unlanded``, :need:`DEC_ADR_045_I26B`): the commits another branch has neither as they are nor as the same
+   change, and the files nobody committed. For a store's privacy screen
    (ADR-014 D8, increment 6): ``push``, the one write that publishes, with no
    prompt and the time limit, called only after the screen passed; the
    commits a push of a tip publishes (``commits_to_publish``, what the

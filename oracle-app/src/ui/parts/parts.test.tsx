@@ -14,6 +14,7 @@ import { Choice, Choices } from "./Choice";
 import { DocumentBlocks } from "./DocumentBlocks";
 import { Field } from "./Field";
 import { Heard } from "./Heard";
+import { OpenProjectSheet, ProjectSheetButtons } from "./ProjectSheets";
 import { ScreenLink } from "./ScreenLink";
 import { Select } from "./Select";
 import { Technical } from "./Technical";
@@ -48,6 +49,21 @@ describe("a field", () => {
     fireEvent.change(field, { target: { value: "a".repeat(19) } });
     expect(screen.getByRole("status").textContent?.trim()).toBe("1 letter left");
   });
+  it("cuts nothing where all of it counts, and says how many letters are too many", () => {
+    const Whole = () => {
+      const [value, setValue] = useState("");
+      return <Field whole long most={20} label="Your own words" value={value} onChange={setValue} />;
+    };
+    within(aHost(), <Whole />);
+    const field = screen.getByRole("textbox") as HTMLTextAreaElement;
+    expect(field.hasAttribute("maxlength")).toBe(false);
+    fireEvent.change(field, { target: { value: "a".repeat(20) } });
+    expect(screen.getByRole("status").textContent?.trim()).toBe("0 letters left");
+    fireEvent.change(field, { target: { value: "a".repeat(21) } });
+    expect(screen.getByRole("status").textContent?.trim()).toBe("1 letter too many");
+    fireEvent.change(field, { target: { value: "a".repeat(32) } });
+    expect([field.value.length, screen.getByRole("status").textContent?.trim()]).toEqual([32, "12 letters too many"]);
+  });
   it("may be one line high", () => {
     within(aHost(), <Field label="Name" value="" onChange={() => undefined} />);
     expect(screen.getByRole("textbox").tagName).toBe("INPUT");
@@ -59,6 +75,26 @@ describe("a field", () => {
     expect([field.getAttribute("inputmode"), field.getAttribute("type")]).toEqual(["numeric", "text"]);
     ref.current?.focus();
     expect(document.activeElement).toBe(field);
+  });
+  it("marks each place of the words that were refused, and names them for who cannot see it", () => {
+    const Refused = ({ marks }: { marks: readonly string[] }) => (
+      <Field label="Your own words" hint="If you like." long value="Ask Ada, and Ada alone." onChange={() => undefined} marks={marks} />
+    );
+    const { container, rerender } = within(aHost(), <Refused marks={["Ada"]} />);
+    const field = screen.getByRole("textbox", { description: "If you like. Marked: “Ada”." });
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    const marked = [...container.querySelectorAll("mark")];
+    expect(marked.map((one) => one.textContent)).toEqual(["Ada", "Ada"]);
+    // Drawn behind what is typed, and never heard a second time.
+    expect(marked[0]?.closest("[aria-hidden]")?.textContent?.replace("\u200b", "")).toBe("Ask Ada, and Ada alone.");
+    rerender(<HostProvider value={aHost()}><Refused marks={[]} /></HostProvider>);
+    expect(container.querySelector("mark")).toBeNull();
+    expect(screen.getByRole("textbox", { description: "If you like." }).getAttribute("aria-invalid")).toBeNull();
+  });
+  it("marks nothing that was changed since", () => {
+    const { container } = within(aHost(), <Field label="Words" long value="Ask Bo." onChange={() => undefined} marks={["Ada"]} />);
+    expect(container.querySelector("mark")).toBeNull();
+    expect(screen.getByRole("textbox").getAttribute("aria-invalid")).toBeNull();
   });
 });
 
@@ -162,8 +198,36 @@ describe("a link to a screen", () => {
 it("draws what others put beside a document, with the document", () => {
   const View = ({ project, page }: { project: string; page: string }) => <p>{`${project}, ${page}`}</p>;
   const documentBlocks = ["notes", "marks"].map((id) => ({ id, View }));
-  within({ ...aHost(), installed: { screens: [], documentBlocks } }, <DocumentBlocks project="billing" page="bill" />);
+  within({ ...aHost(), installed: { screens: [], documentBlocks, projectSheets: [] } }, <DocumentBlocks project="billing" page="bill" />);
   expect(screen.getAllByText("billing, bill")).toHaveLength(2);
+});
+
+describe("what others open on a project's screen", () => {
+  const View = ({ project, onClose }: { project: string; onClose: () => void }) => <button onClick={onClose}>{`Close ${project}`}</button>;
+  const projectSheets = [{ id: "talk", words: "New conversation", View }, { id: "tracks", words: "Parallel tracks", View }];
+  const among = (sheets: typeof projectSheets) => ({ ...aHost(), installed: { screens: [], documentBlocks: [], projectSheets: sheets } });
+
+  it("has a button each, in their order, and says which was tapped", () => {
+    const onOpen = vi.fn();
+    within(among(projectSheets), <ProjectSheetButtons onOpen={onOpen} />);
+    expect(screen.getAllByRole("button").map(({ textContent }) => textContent)).toEqual(["New conversation", "Parallel tracks"]);
+    fireEvent.click(screen.getByText("Parallel tracks"));
+    expect(onOpen.mock.calls).toEqual([["tracks"]]);
+  });
+
+  it("has no button in an app that was built without them", () => {
+    const { container } = within(among([]), <ProjectSheetButtons onOpen={vi.fn()} />);
+    expect(container.innerHTML).toBe("");
+  });
+
+  it("is one sheet, told whose screen it lies over, and nothing where no feature has it", () => {
+    const onClose = vi.fn();
+    within(among(projectSheets), <OpenProjectSheet id="talk" project="billing" onClose={onClose} />);
+    fireEvent.click(screen.getByText("Close billing"));
+    expect(onClose).toHaveBeenCalledOnce();
+    // An address somebody kept may name one that was left out.
+    expect(within(among([]), <OpenProjectSheet id="talk" project="billing" onClose={onClose} />).container.innerHTML).toBe("");
+  });
 });
 
 it("says how long ago, and keeps it true", async () => {

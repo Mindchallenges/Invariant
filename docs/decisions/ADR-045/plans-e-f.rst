@@ -248,6 +248,24 @@ session after the other. The waves above hold inside each of them.
      - waves 4 and 5: increment 27. The user's yes is given (:ref:`ruling 38 <adr-045-ruling-38>`);
        the list of fifteen is still shown to them, and what only a phone proves waits for their look
 
+.. _adr-045-second-session:
+
+**What of the second session has landed,** each increment by itself, so that nobody builds it twice:
+
+- two more shared parts for all features (:ref:`ruling 42 <adr-045-ruling-42>`);
+- increment 18: a waiting task's model and effort, and the alerts of the device in hand (:need:`DEC_ADR_045_I18B`);
+- increment 19: the house rules and the trusted devices (:need:`DEC_ADR_045_I19B`);
+- increment 24: the notes on a document, and from a task to its design and back (:need:`DEC_ADR_045_I24B`);
+- increment 26, its first part: inspections, leftovers and the week's budget, and no feature leads to today's page
+  any more (:need:`DEC_ADR_045_I26B`);
+- its second part: a task is added to a line, words first, with a route, a model and an effort of its own
+  (:need:`DEC_ADR_045_I26C`);
+- its last part: a conversation is opened from a project's screen (:need:`DEC_ADR_045_I26D`).
+
+**Nothing of the second session is left.** What comes next is the third, the comparison and the swap (increment 27).
+Increment 28, parallel tracks switched on from the app, belongs to none of the three and has an entry of its own on the
+line; the swap does not wait for it.
+
 **The map, first of all.** The engine that lands a change is the one on the main branch, so what
 the app's own features need of the ruleset comes after this first landing: ``registry.ts`` among the
 presence registries, the app's composition root and SDK surface, its kit tests, and the features

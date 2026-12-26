@@ -42,6 +42,7 @@ What the use cases call, each arrow with what it carries:
            QUESTD["questions (ADR-045 I8): the steps, Witness, AnswerChannel"]
            SETD["settings (ADR-045 I17): plan, apply, the Approval port"]
            SETPLACED["settingplaces: ProjectPlace, MacPlace"]
+           CHECKWD["checkoutwrite (ADR-045 I19): files written and committed in a main checkout"]
            SETSIGNED["settingsigned: BySignature"]
            SETREADD["settingread: Standing"]
            MACSETD["macsettings: accepted.json"]
@@ -188,8 +189,9 @@ What the use cases call, each arrow with what it carries:
        SETPLACED -- "parse_user_config" --> CHOME
        SETPLACED -- "own_level, setting_log; the user's word beside a value" --> CRULINGS
        SETPLACED -- "Unaccepted: what stands unasked" --> CACCEPTED
-       SETPLACED -- "under_way, dirty paths" --> GIT
-       SETPLACED -- "the commit in the main checkout" --> RECCOMMIT
+       SETPLACED -- "whether it can be written, the commit" --> CHECKWD
+       CHECKWD -- "under_way, dirty paths" --> GIT
+       CHECKWD -- "the commit in the main checkout" --> RECCOMMIT
        SETSIGNED -- "Approval, by the passkey" --> SETD
        SETSIGNED -- "RulingSigning, Held" --> SIGNDOM
        SETREADD -- "in_words, value_of, signed_for, confirmed_for" --> CSET
@@ -253,7 +255,7 @@ What the use cases call, each arrow with what it carries:
        GDOM -- plan_render, plan_baseline, ruleset_or_refuse, touched_paths, policy_relpath --> RULES
        GDOM -- plan_verdicts, read_standings --> RULES
        GDOM -- record_verdicts --> PIPELINE
-       GDOM -- "add_exception, lower_severity, replace_default, fill_defaults, default_standings: except, loosen and adopt (ADR-032 inc 2)" --> CGUIDE
+       GDOM -- "add_exception, set_severity, replace_default, fill_defaults, default_standings: except, loosen, tighten and adopt (ADR-032 inc 2, ADR-045 I19)" --> CGUIDE
        DOCSD -- "fresh_defaults: the starter's ruleset and catalogue, the adopt writer's (ADR-032 D1, inc 2)" --> GDOM
        DOCSD -- "srcdir_of, docs_store_root, tree_digest, BuildRecord, read_record: the record it writes" --> CNEEDS
        DOCSD -- "diagnostics: one reading of a Sphinx run; conf_facts: a conf.py's extensions and needs_types directives" --> SPHINX

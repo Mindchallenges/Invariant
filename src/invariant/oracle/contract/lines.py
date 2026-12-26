@@ -2,7 +2,8 @@
 
 A project's key is a folder's path, so it is always in the query, never a part
 of an address: ``/line?project=``, ``/stops?project=&side=&from=`` with
-``side`` one of ``past`` and ``next``, and ``/stop?key=``.
+``side`` one of ``past`` and ``next``, and ``/stop?key=``. The week's budget is
+the same feature's (``budget``).
 """
 
 from __future__ import annotations
@@ -10,6 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from . import adding
+from .budget import GET_BUDGET
 from .core import Feature, Route
 from .shared import Action, Card, Count, Detail
 
@@ -133,4 +136,5 @@ GET_LINE = Route("GET", "/line", answer=Project)
 GET_STOPS = Route("GET", "/stops", answer=Stops)
 GET_STOP = Route("GET", "/stop", answer=StopSheet)
 
-FEATURE = Feature("lines", "oracle-queues", (GET_LINES, GET_LINE, GET_STOPS, GET_STOP))
+FEATURE = Feature("lines", "oracle-queues", (
+    GET_LINES, GET_LINE, GET_STOPS, GET_STOP, GET_BUDGET, *adding.ROUTES))

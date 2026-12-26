@@ -18,7 +18,7 @@ to a commit is :doc:`/architecture/functions/oracle-app/a-setting-is-changed`.
    stands), takes every place's lock in one order, plans once
    more, and only then uses the user's word up. A busy project is left out and named, and
    the others are written. The log of signed changes is written and committed before the
-   file that rests on it; a refused commit puts both back as they were. ``parts_of`` and
+   file that rests on it; a refused commit puts both back as they were, with nothing left staged that would hold up the next change. ``parts_of`` and
    ``confirmation`` make what the passkey signs: the setting, both values, the warning and a
    fingerprint for each project, and no project's name; and how the same change is typed: the
    value as the command takes it, the level that was named, and whether the folder it was run
@@ -33,7 +33,7 @@ to a commit is :doc:`/architecture/functions/oracle-app/a-setting-is-changed`.
 .. comp:: ``domains/settingplaces``
    :id: COMP_DOMAINS_SETTINGPLACES
    :part_of: SUB_USE_CASES
-   :uses: COMP_CORE_SETTINGS_WALK, COMP_CORE_ACCEPTED, COMP_CORE_RULINGS, COMP_CORE_MANIFEST, COMP_CORE_HOME, COMP_CORE_TEXTFILE, COMP_CORE_GIT, COMP_DOMAINS_RECORDCOMMIT
+   :uses: COMP_CORE_SETTINGS_WALK, COMP_CORE_ACCEPTED, COMP_CORE_RULINGS, COMP_CORE_MANIFEST, COMP_CORE_HOME, COMP_CORE_TEXTFILE, COMP_DOMAINS_CHECKOUTWRITE, COMP_DOMAINS_RECORDCOMMIT
 
    **Owns:** one file a setting is written in, with the way to one level of it: ``Place``,
    an Adapter's port (``patterns.rst#gof.adapter``) filled by ``ProjectPlace`` (a
@@ -45,7 +45,8 @@ to a commit is :doc:`/architecture/functions/oracle-app/a-setting-is-changed`.
      was named, and ``here`` says that the folder of the command named it;
    - ``read`` and ``write`` take and give the exact text; the user's file stays theirs alone;
    - ``held`` is what a text makes of the settings (``Held``), ``busy`` why it cannot be
-     written now (an unsaved change, a merge or a rebase under way, no answer from git);
+     written now (an unsaved change, a merge or a rebase under way, no answer from git), which
+     :need:`COMP_DOMAINS_CHECKOUTWRITE` finds and the place words;
    - ``owed`` is what stands there that the user never allowed. A project owes nothing here,
      since its landing asks; the user's file asks its ``Watch``;
    - ``with_word`` writes the user's ``Word`` beside the value where the place keeps it there
@@ -77,7 +78,8 @@ to a commit is :doc:`/architecture/functions/oracle-app/a-setting-is-changed`.
    whose word it rests on ("Signed by", "Confirmed at the Mac by", "Changed by hand"). One
    project is resolved once for all its rows (``Standing``). A row the catalogue has no words
    for has a name in plain ones too (``Reading.title``): a step of the project's own goes by
-   its summary, a command by the language it is for. Its id is never its name.
+   its summary, a command by the language it is for. Its id is never its name. ``day_words`` is how a day is said, "12 December",
+   for the settings, the house rules and the trusted devices alike (:need:`DEC_ADR_045_I19B`).
 
    **Never does:** write anything.
 

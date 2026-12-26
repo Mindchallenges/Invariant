@@ -38,6 +38,10 @@
    body cap counts for a paired device only. A read of a conversation is
    ``oracle/talkreads``', the same for both pages (:need:`DEC_ADR_045_I15`).
 
+   Once a device's token held, the store is told that it is here, and what the browser says it is goes with the code
+   it uses, for its name. A device that is not trusted gets one page with the field for the code, in the words of
+   :doc:`/architecture/interfaces/oracle-app/trusted-devices` (:need:`DEC_ADR_045_I19B`).
+
    **Never does:** Bind the wildcard; answer an unpaired device with anything
    but "not paired"; decide what may run; offer push over plain HTTP; read a
    transcript before the token verifies, or put its text in the document

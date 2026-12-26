@@ -1,0 +1,26 @@
+/* The same column on a Mac as on a phone, and a ground for the passkey's step
+   that shows on a page: a sheet's own would be the page's in the dark. */
+.screen {
+  --sheet-inset: var(--color-panel);
+
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  max-width: var(--sheet-width);
+}
+
+.dim {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+  line-height: 1.375;
+}
+
+.joined {
+  overflow-wrap: anywhere;
+}
+
+.pick {
+  display: grid;
+  gap: var(--gap-wide);
+  grid-template-columns: minmax(0, 1fr);
+}

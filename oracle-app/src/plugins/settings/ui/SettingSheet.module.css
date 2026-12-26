@@ -7,31 +7,7 @@
   line-height: 1.5;
 }
 
-.plan {
-  display: grid;
-  gap: var(--gap-tight);
-  overflow-wrap: anywhere;
-}
-
-.plan:empty {
-  display: none;
-}
-
-.bad {
-  color: var(--color-bad);
-}
-
-.reason {
-  color: var(--color-warn);
-  font-size: var(--type-second-line-most);
-}
-
 .origin {
   color: var(--color-dim);
   font-size: var(--type-second-line-most);
-}
-
-.said {
-  font-size: var(--type-line-name);
-  font-weight: var(--weight-700);
 }

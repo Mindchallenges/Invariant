@@ -1,0 +1,974 @@
+{
+ "lists": {
+  "many": {
+   "clear": [
+    {
+     "landings": [
+      {
+       "at": 1797400800.0,
+       "landing": "/k/Website|s5",
+       "name": "Website",
+       "project": "/k/Website",
+       "says": "1 pass, 1 not applicable",
+       "tint": 1,
+       "title": "A menu for the shop"
+      }
+     ],
+     "says": "1 landing, a pass",
+     "title": "Today"
+    },
+    {
+     "landings": [
+      {
+       "at": 1797336000.0,
+       "landing": "/k/Website|s6",
+       "name": "Website",
+       "project": "/k/Website",
+       "says": "No house rule applied to it.",
+       "tint": 1,
+       "title": "Tidy the shelves"
+      },
+      {
+       "at": 1797332400.0,
+       "landing": "/k/Billing|s7",
+       "name": "Billing",
+       "project": "/k/Billing",
+       "says": "1 pass",
+       "tint": 0,
+       "title": "Draw the shelves"
+      }
+     ],
+     "says": "2 landings, 1 with no rule to judge",
+     "title": "Yesterday"
+    },
+    {
+     "landings": [
+      {
+       "at": 1796644800.0,
+       "landing": "/k/Letters|s8",
+       "name": "Letters",
+       "project": "/k/Letters",
+       "says": "1 pass",
+       "tint": 2,
+       "title": "A new head"
+      }
+     ],
+     "says": "1 landing, a pass",
+     "title": "Last week"
+    }
+   ],
+   "kept": "Landings are kept here for 14 to 30 days, as each project has it.",
+   "more": "1 more",
+   "notes": [
+    "1 of these landings had no rule to judge.",
+    "1 of these landings does not say which change it is.",
+    "The house rules of Letters cannot be read, so its findings go without their names.",
+    "Gone cannot be read now, so its landings are missing here."
+   ],
+   "says": "No calls for you here, and you sign none of it. It is what the agents found on work that has already landed. If a finding looks wrong, send it back: a follow-up then goes first on its line.",
+   "shown": 3,
+   "technical": [
+    {
+     "name": "Why, of Letters",
+     "value": "line 3 is no rule"
+    },
+    {
+     "name": "Why, of Gone",
+     "value": "/work/Gone/config.yaml is torn"
+    }
+   ],
+   "worth": [
+    {
+     "at": 1797415200.0,
+     "landing": "/k/Billing|s1",
+     "more": "“A new test fails first” was not met. You gave “Each screen says what is asked” a one-time pass.",
+     "name": "Billing",
+     "project": "/k/Billing",
+     "tint": 0,
+     "title": "Round the sums",
+     "why": "Landed with 1 fail"
+    },
+    {
+     "at": 1797411600.0,
+     "landing": "/k/Billing|s2",
+     "more": "2 house rules were not met.",
+     "name": "Billing",
+     "project": "/k/Billing",
+     "tint": 0,
+     "title": "Print the letters",
+     "why": "Landed with 2 fails"
+    },
+    {
+     "at": 1797408000.0,
+     "landing": "/k/Billing|s3",
+     "more": "Its follow-up is not done yet.",
+     "name": "Billing",
+     "project": "/k/Billing",
+     "tint": 0,
+     "title": "Bill by date",
+     "why": "You sent 1 finding back"
+    },
+    {
+     "at": 1797404400.0,
+     "landing": "/k/Billing|s4",
+     "more": "You let it go past a checkpoint.",
+     "name": "Billing",
+     "project": "/k/Billing",
+     "tint": 0,
+     "title": "Send reminders",
+     "why": "Landed under your pass"
+    }
+   ]
+  },
+  "none": {
+   "clear": [],
+   "kept": "Landings are kept here for 14 days.",
+   "more": null,
+   "notes": [],
+   "says": "No calls for you here. Nothing has landed in the last 14 days.",
+   "shown": 3,
+   "technical": [],
+   "worth": []
+  },
+  "quiet": {
+   "clear": [
+    {
+     "landings": [
+      {
+       "at": 1797415200.0,
+       "landing": "/k/Billing|s1",
+       "name": "Billing",
+       "project": "/k/Billing",
+       "says": "1 pass",
+       "tint": 0,
+       "title": "Round the sums"
+      }
+     ],
+     "says": "1 landing, a pass",
+     "title": "Today"
+    }
+   ],
+   "kept": "Landings are kept here for 14 days.",
+   "more": null,
+   "notes": [],
+   "says": "No calls for you here, and you sign none of it. It is what the agents found on work that has already landed. If a finding looks wrong, send it back: a follow-up then goes first on its line.",
+   "shown": 3,
+   "technical": [],
+   "worth": []
+  },
+  "unread": {
+   "clear": [],
+   "kept": null,
+   "more": null,
+   "notes": [],
+   "says": "What the agents found cannot be read now. Oracle asks again by itself, and nothing is lost.",
+   "shown": 3,
+   "technical": [
+    {
+     "name": "Why, of Billing",
+     "value": "/work/Billing/config.yaml is torn"
+    }
+   ],
+   "worth": []
+  }
+ },
+ "landings": {
+  "whole": {
+   "at": 1797415200.0,
+   "counts": [
+    "1 fail",
+    "5 pass",
+    "1 not applicable"
+   ],
+   "groups": [
+    {
+     "findings": [
+      {
+       "back": null,
+       "before": null,
+       "by": "An agent inspected it.",
+       "found": "Found: “The test came after the code.”",
+       "rule": "tests.first",
+       "says": null,
+       "stands": "fail",
+       "technical": [
+        {
+         "name": "house rule",
+         "value": "tests.first"
+        },
+        {
+         "name": "inspected by",
+         "value": "guideline-judge on model-x"
+        },
+        {
+         "name": "what was written",
+         "value": "The test came after the code."
+        }
+       ],
+       "title": "A new test fails first",
+       "why_not": "A fail cannot be sent back: it already stands against the work."
+      }
+     ],
+     "id": "fail",
+     "more": null,
+     "shown": 1,
+     "title": "Did not pass, 1"
+    },
+    {
+     "findings": [
+      {
+       "back": "/k/Billing|review:overturn:s1:parts.one-job",
+       "before": null,
+       "by": "An agent inspected it.",
+       "found": "Found: “Each screen has one job.”",
+       "rule": "parts.one-job",
+       "says": null,
+       "stands": "pass",
+       "technical": [
+        {
+         "name": "house rule",
+         "value": "parts.one-job"
+        },
+        {
+         "name": "inspected by",
+         "value": "guideline-judge on model-x"
+        },
+        {
+         "name": "what was written",
+         "value": "Each screen has one job."
+        }
+       ],
+       "title": "Each part has one job",
+       "why_not": null
+      },
+      {
+       "back": "/k/Billing|review:overturn:s1:money.no-float",
+       "before": "It was inspected once more since: fail before.",
+       "by": "An agent inspected it.",
+       "found": "What was found is in technical words. It stands under Technical details.",
+       "rule": "money.no-float",
+       "says": null,
+       "stands": "pass",
+       "technical": [
+        {
+         "name": "house rule",
+         "value": "money.no-float"
+        },
+        {
+         "name": "inspected by",
+         "value": "guideline-judge on model-x"
+        },
+        {
+         "name": "what it cites",
+         "value": "src/rates.py 12-40\ntest tests/test_rates.py::test_reads"
+        },
+        {
+         "name": "what was written",
+         "value": "src/rates.py 12 reads them, and tests/test_rates.py holds it."
+        },
+        {
+         "name": "before, fail",
+         "value": "One sum is still a float."
+        }
+       ],
+       "title": "No sum is a float",
+       "why_not": null
+      },
+      {
+       "back": "/k/Billing|review:overturn:s1:code.names",
+       "before": null,
+       "by": "It is not known who inspected it.",
+       "found": "The agent wrote nothing about it.",
+       "rule": "code.names",
+       "says": null,
+       "stands": "pass",
+       "technical": [
+        {
+         "name": "house rule",
+         "value": "code.names"
+        }
+       ],
+       "title": "Names are whole words",
+       "why_not": null
+      },
+      {
+       "back": "/k/Billing|review:overturn:s1:code.small",
+       "before": null,
+       "by": "An agent inspected it.",
+       "found": "What was found is in technical words. It stands under Technical details.",
+       "rule": "code.small",
+       "says": null,
+       "stands": "pass",
+       "technical": [
+        {
+         "name": "house rule",
+         "value": "code.small"
+        },
+        {
+         "name": "inspected by",
+         "value": "guideline-judge on model-x"
+        },
+        {
+         "name": "what it cites",
+         "value": "src/rates.py 12-40\ntest tests/test_rates.py::test_reads"
+        },
+        {
+         "name": "what was written",
+         "value": "src/rates.py 12 reads them, and tests/test_rates.py holds it."
+        }
+       ],
+       "title": "Files stay small",
+       "why_not": null
+      },
+      {
+       "back": "/k/Billing|review:overturn:s1:docs.before-code",
+       "before": null,
+       "by": "An agent inspected it.",
+       "found": "Found: “Each screen has one job.”",
+       "rule": "docs.before-code",
+       "says": null,
+       "stands": "pass",
+       "technical": [
+        {
+         "name": "house rule",
+         "value": "docs.before-code"
+        },
+        {
+         "name": "inspected by",
+         "value": "guideline-judge on model-x"
+        },
+        {
+         "name": "what was written",
+         "value": "Each screen has one job."
+        }
+       ],
+       "title": "The documents come first",
+       "why_not": null
+      }
+     ],
+     "id": "pass",
+     "more": "2 more",
+     "shown": 3,
+     "title": "Passed, 5"
+    },
+    {
+     "findings": [
+      {
+       "back": "/k/Billing|review:overturn:s1:ui.mockup",
+       "before": null,
+       "by": "An agent inspected it.",
+       "found": "Found: “No screen is new.”",
+       "rule": "ui.mockup",
+       "says": "It does not apply here: no new screen.",
+       "stands": "na",
+       "technical": [
+        {
+         "name": "house rule",
+         "value": "ui.mockup"
+        },
+        {
+         "name": "inspected by",
+         "value": "guideline-judge on model-x"
+        },
+        {
+         "name": "why it does not apply",
+         "value": "no_new_screen"
+        },
+        {
+         "name": "what was written",
+         "value": "No screen is new."
+        }
+       ],
+       "title": "A new screen is drawn first",
+       "why_not": null
+      }
+     ],
+     "id": "na",
+     "more": null,
+     "shown": 3,
+     "title": "Not applicable, 1"
+    }
+   ],
+   "landing": "/k/Billing|s1",
+   "most": 280,
+   "name": "Billing",
+   "notes": [],
+   "passes": [
+    "You gave “Each screen says what is asked” a one-time pass."
+   ],
+   "project": "/k/Billing",
+   "says": "No calls for you here. The work has landed, and nothing changes if you do nothing.",
+   "sends": "Sending it back files a follow-up with your note and puts it first on Billing’s line. The work that landed stays as it is.",
+   "technical": [
+    {
+     "name": "Commit",
+     "value": "4f0c1a7be2d94c60a1b5d3e8f7a6c5b4d3e2f1a0"
+    },
+    {
+     "name": "Task",
+     "value": "s1"
+    }
+   ],
+   "tint": 0,
+   "title": "Round the sums"
+  },
+  "bare": {
+   "at": 1797415200.0,
+   "counts": [],
+   "groups": [],
+   "landing": "/k/Billing|s1",
+   "most": 280,
+   "name": "Billing",
+   "notes": [],
+   "passes": [],
+   "project": "/k/Billing",
+   "says": "No calls for you here. The work has landed, and no house rule applied to it.",
+   "sends": "Sending it back files a follow-up with your note and puts it first on Billing’s line. The work that landed stays as it is.",
+   "technical": [
+    {
+     "name": "Commit",
+     "value": "4f0c1a7be2d94c60a1b5d3e8f7a6c5b4d3e2f1a0"
+    },
+    {
+     "name": "Task",
+     "value": "s1"
+    }
+   ],
+   "tint": 0,
+   "title": "Round the sums"
+  },
+  "back": {
+   "at": 1797415200.0,
+   "counts": [
+    "1 fail",
+    "5 pass",
+    "1 not applicable"
+   ],
+   "groups": [
+    {
+     "findings": [
+      {
+       "back": null,
+       "before": null,
+       "by": "An agent inspected it.",
+       "found": "Found: “The test came after the code.”",
+       "rule": "tests.first",
+       "says": null,
+       "stands": "fail",
+       "technical": [
+        {
+         "name": "house rule",
+         "value": "tests.first"
+        },
+        {
+         "name": "inspected by",
+         "value": "guideline-judge on model-x"
+        },
+        {
+         "name": "what was written",
+         "value": "The test came after the code."
+        }
+       ],
+       "title": "A new test fails first",
+       "why_not": "A fail cannot be sent back: it already stands against the work."
+      }
+     ],
+     "id": "fail",
+     "more": null,
+     "shown": 1,
+     "title": "Did not pass, 1"
+    },
+    {
+     "findings": [
+      {
+       "back": null,
+       "before": null,
+       "by": "An agent inspected it.",
+       "found": "Found: “Each screen has one job.”",
+       "rule": "parts.one-job",
+       "says": null,
+       "stands": "back",
+       "technical": [
+        {
+         "name": "house rule",
+         "value": "parts.one-job"
+        },
+        {
+         "name": "inspected by",
+         "value": "guideline-judge on model-x"
+        },
+        {
+         "name": "what was written",
+         "value": "Each screen has one job."
+        }
+       ],
+       "title": "Each part has one job",
+       "why_not": "You sent it back. Its follow-up is not done yet."
+      },
+      {
+       "back": "/k/Billing|review:overturn:s1:money.no-float",
+       "before": "It was inspected once more since: fail before.",
+       "by": "An agent inspected it.",
+       "found": "What was found is in technical words. It stands under Technical details.",
+       "rule": "money.no-float",
+       "says": null,
+       "stands": "pass",
+       "technical": [
+        {
+         "name": "house rule",
+         "value": "money.no-float"
+        },
+        {
+         "name": "inspected by",
+         "value": "guideline-judge on model-x"
+        },
+        {
+         "name": "what it cites",
+         "value": "src/rates.py 12-40\ntest tests/test_rates.py::test_reads"
+        },
+        {
+         "name": "what was written",
+         "value": "src/rates.py 12 reads them, and tests/test_rates.py holds it."
+        },
+        {
+         "name": "before, fail",
+         "value": "One sum is still a float."
+        }
+       ],
+       "title": "No sum is a float",
+       "why_not": null
+      },
+      {
+       "back": "/k/Billing|review:overturn:s1:code.names",
+       "before": null,
+       "by": "It is not known who inspected it.",
+       "found": "The agent wrote nothing about it.",
+       "rule": "code.names",
+       "says": null,
+       "stands": "pass",
+       "technical": [
+        {
+         "name": "house rule",
+         "value": "code.names"
+        }
+       ],
+       "title": "Names are whole words",
+       "why_not": null
+      },
+      {
+       "back": "/k/Billing|review:overturn:s1:code.small",
+       "before": null,
+       "by": "An agent inspected it.",
+       "found": "What was found is in technical words. It stands under Technical details.",
+       "rule": "code.small",
+       "says": null,
+       "stands": "pass",
+       "technical": [
+        {
+         "name": "house rule",
+         "value": "code.small"
+        },
+        {
+         "name": "inspected by",
+         "value": "guideline-judge on model-x"
+        },
+        {
+         "name": "what it cites",
+         "value": "src/rates.py 12-40\ntest tests/test_rates.py::test_reads"
+        },
+        {
+         "name": "what was written",
+         "value": "src/rates.py 12 reads them, and tests/test_rates.py holds it."
+        }
+       ],
+       "title": "Files stay small",
+       "why_not": null
+      },
+      {
+       "back": "/k/Billing|review:overturn:s1:docs.before-code",
+       "before": null,
+       "by": "An agent inspected it.",
+       "found": "Found: “Each screen has one job.”",
+       "rule": "docs.before-code",
+       "says": null,
+       "stands": "pass",
+       "technical": [
+        {
+         "name": "house rule",
+         "value": "docs.before-code"
+        },
+        {
+         "name": "inspected by",
+         "value": "guideline-judge on model-x"
+        },
+        {
+         "name": "what was written",
+         "value": "Each screen has one job."
+        }
+       ],
+       "title": "The documents come first",
+       "why_not": null
+      }
+     ],
+     "id": "pass",
+     "more": "2 more",
+     "shown": 3,
+     "title": "Passed, 5"
+    },
+    {
+     "findings": [
+      {
+       "back": "/k/Billing|review:overturn:s1:ui.mockup",
+       "before": null,
+       "by": "An agent inspected it.",
+       "found": "Found: “No screen is new.”",
+       "rule": "ui.mockup",
+       "says": "It does not apply here: no new screen.",
+       "stands": "na",
+       "technical": [
+        {
+         "name": "house rule",
+         "value": "ui.mockup"
+        },
+        {
+         "name": "inspected by",
+         "value": "guideline-judge on model-x"
+        },
+        {
+         "name": "why it does not apply",
+         "value": "no_new_screen"
+        },
+        {
+         "name": "what was written",
+         "value": "No screen is new."
+        }
+       ],
+       "title": "A new screen is drawn first",
+       "why_not": null
+      }
+     ],
+     "id": "na",
+     "more": null,
+     "shown": 3,
+     "title": "Not applicable, 1"
+    }
+   ],
+   "landing": "/k/Billing|s1",
+   "most": 280,
+   "name": "Billing",
+   "notes": [],
+   "passes": [
+    "You sent 1 finding back. Its follow-up is not done yet.",
+    "You gave “Each screen says what is asked” a one-time pass."
+   ],
+   "project": "/k/Billing",
+   "says": "No calls for you here. The work has landed and stays, and a follow-up for what you sent back is on the line.",
+   "sends": "Sending it back files a follow-up with your note and puts it first on Billing’s line. The work that landed stays as it is.",
+   "technical": [
+    {
+     "name": "Commit",
+     "value": "4f0c1a7be2d94c60a1b5d3e8f7a6c5b4d3e2f1a0"
+    },
+    {
+     "name": "Task",
+     "value": "s1"
+    }
+   ],
+   "tint": 0,
+   "title": "Round the sums"
+  },
+  "no_backlog": {
+   "at": 1797415200.0,
+   "counts": [
+    "1 fail",
+    "5 pass",
+    "1 not applicable"
+   ],
+   "groups": [
+    {
+     "findings": [
+      {
+       "back": null,
+       "before": null,
+       "by": "An agent inspected it.",
+       "found": "Found: “The test came after the code.”",
+       "rule": "tests.first",
+       "says": null,
+       "stands": "fail",
+       "technical": [
+        {
+         "name": "house rule",
+         "value": "tests.first"
+        },
+        {
+         "name": "inspected by",
+         "value": "guideline-judge on model-x"
+        },
+        {
+         "name": "what was written",
+         "value": "The test came after the code."
+        }
+       ],
+       "title": "A new test fails first",
+       "why_not": "A fail cannot be sent back: it already stands against the work."
+      }
+     ],
+     "id": "fail",
+     "more": null,
+     "shown": 1,
+     "title": "Did not pass, 1"
+    },
+    {
+     "findings": [
+      {
+       "back": null,
+       "before": null,
+       "by": "An agent inspected it.",
+       "found": "Found: “Each screen has one job.”",
+       "rule": "parts.one-job",
+       "says": null,
+       "stands": "pass",
+       "technical": [
+        {
+         "name": "house rule",
+         "value": "parts.one-job"
+        },
+        {
+         "name": "inspected by",
+         "value": "guideline-judge on model-x"
+        },
+        {
+         "name": "what was written",
+         "value": "Each screen has one job."
+        }
+       ],
+       "title": "Each part has one job",
+       "why_not": "Billing keeps no backlog, so nothing can be sent back from here."
+      },
+      {
+       "back": null,
+       "before": "It was inspected once more since: fail before.",
+       "by": "An agent inspected it.",
+       "found": "What was found is in technical words. It stands under Technical details.",
+       "rule": "money.no-float",
+       "says": null,
+       "stands": "pass",
+       "technical": [
+        {
+         "name": "house rule",
+         "value": "money.no-float"
+        },
+        {
+         "name": "inspected by",
+         "value": "guideline-judge on model-x"
+        },
+        {
+         "name": "what it cites",
+         "value": "src/rates.py 12-40\ntest tests/test_rates.py::test_reads"
+        },
+        {
+         "name": "what was written",
+         "value": "src/rates.py 12 reads them, and tests/test_rates.py holds it."
+        },
+        {
+         "name": "before, fail",
+         "value": "One sum is still a float."
+        }
+       ],
+       "title": "No sum is a float",
+       "why_not": "Billing keeps no backlog, so nothing can be sent back from here."
+      },
+      {
+       "back": null,
+       "before": null,
+       "by": "It is not known who inspected it.",
+       "found": "The agent wrote nothing about it.",
+       "rule": "code.names",
+       "says": null,
+       "stands": "pass",
+       "technical": [
+        {
+         "name": "house rule",
+         "value": "code.names"
+        }
+       ],
+       "title": "Names are whole words",
+       "why_not": "Billing keeps no backlog, so nothing can be sent back from here."
+      },
+      {
+       "back": null,
+       "before": null,
+       "by": "An agent inspected it.",
+       "found": "What was found is in technical words. It stands under Technical details.",
+       "rule": "code.small",
+       "says": null,
+       "stands": "pass",
+       "technical": [
+        {
+         "name": "house rule",
+         "value": "code.small"
+        },
+        {
+         "name": "inspected by",
+         "value": "guideline-judge on model-x"
+        },
+        {
+         "name": "what it cites",
+         "value": "src/rates.py 12-40\ntest tests/test_rates.py::test_reads"
+        },
+        {
+         "name": "what was written",
+         "value": "src/rates.py 12 reads them, and tests/test_rates.py holds it."
+        }
+       ],
+       "title": "Files stay small",
+       "why_not": "Billing keeps no backlog, so nothing can be sent back from here."
+      },
+      {
+       "back": null,
+       "before": null,
+       "by": "An agent inspected it.",
+       "found": "Found: “Each screen has one job.”",
+       "rule": "docs.before-code",
+       "says": null,
+       "stands": "pass",
+       "technical": [
+        {
+         "name": "house rule",
+         "value": "docs.before-code"
+        },
+        {
+         "name": "inspected by",
+         "value": "guideline-judge on model-x"
+        },
+        {
+         "name": "what was written",
+         "value": "Each screen has one job."
+        }
+       ],
+       "title": "The documents come first",
+       "why_not": "Billing keeps no backlog, so nothing can be sent back from here."
+      }
+     ],
+     "id": "pass",
+     "more": "2 more",
+     "shown": 3,
+     "title": "Passed, 5"
+    },
+    {
+     "findings": [
+      {
+       "back": null,
+       "before": null,
+       "by": "An agent inspected it.",
+       "found": "Found: “No screen is new.”",
+       "rule": "ui.mockup",
+       "says": "It does not apply here: no new screen.",
+       "stands": "na",
+       "technical": [
+        {
+         "name": "house rule",
+         "value": "ui.mockup"
+        },
+        {
+         "name": "inspected by",
+         "value": "guideline-judge on model-x"
+        },
+        {
+         "name": "why it does not apply",
+         "value": "no_new_screen"
+        },
+        {
+         "name": "what was written",
+         "value": "No screen is new."
+        }
+       ],
+       "title": "A new screen is drawn first",
+       "why_not": "Billing keeps no backlog, so nothing can be sent back from here."
+      }
+     ],
+     "id": "na",
+     "more": null,
+     "shown": 3,
+     "title": "Not applicable, 1"
+    }
+   ],
+   "landing": "/k/Billing|s1",
+   "most": 280,
+   "name": "Billing",
+   "notes": [],
+   "passes": [
+    "You gave “Each screen says what is asked” a one-time pass."
+   ],
+   "project": "/k/Billing",
+   "says": "No calls for you here. The work has landed, and nothing changes if you do nothing.",
+   "sends": "Sending it back files a follow-up with your note and puts it first on Billing’s line. The work that landed stays as it is.",
+   "technical": [
+    {
+     "name": "Commit",
+     "value": "4f0c1a7be2d94c60a1b5d3e8f7a6c5b4d3e2f1a0"
+    },
+    {
+     "name": "Task",
+     "value": "s1"
+    }
+   ],
+   "tint": 0,
+   "title": "Round the sums"
+  }
+ },
+ "sheet": {
+  "asks": {
+   "ends": [],
+   "expires": 1797422520.0,
+   "key": "/k/Billing|review:overturn:s1:parts.one-job",
+   "nonce": "t1",
+   "place": "In Billing",
+   "refused": null,
+   "run": "Send it back",
+   "sentence": "A follow-up with your note goes first on Billing’s line. The work that landed stays as it is. It makes things stricter, so it needs no passkey.",
+   "technical": [
+    {
+     "name": "Command",
+     "value": "invariant guidelines verdicts overturn s1 parts.one-job --note 'It has two.'"
+    },
+    {
+     "name": "Folder",
+     "value": "/work/Billing"
+    }
+   ],
+   "title": "Send “Each part has one job” back?"
+  },
+  "private": {
+   "ends": [],
+   "expires": null,
+   "key": "/k/Billing|review:overturn:s1:parts.one-job",
+   "nonce": null,
+   "place": "",
+   "refused": "Something private is in your note. Write it without.",
+   "run": null,
+   "sentence": "Nothing was done.",
+   "technical": [
+    {
+     "name": "Why",
+     "value": "something private is in the note; nothing is offered"
+    }
+   ],
+   "title": "This cannot be done now"
+  },
+  "done": {
+   "headline": "Sent back",
+   "id": "t1",
+   "line": "Its follow-up stands first on the project’s line, with your note.",
+   "ok": true,
+   "output": "filed\n",
+   "over": "Billing",
+   "state": "done",
+   "why": null
+  }
+ },
+ "refused": {
+  "gone": "This landing is not kept any more. No calls for you here.",
+  "unread": "What was found on it cannot be read now. Oracle asks again by itself."
+ }
+}

@@ -65,13 +65,6 @@ describe("the list", () => {
     await act(async () => fireEvent.click(within(line).getByRole("button", { name: "Show fewer" })));
     expect(within(line).getAllByRole("listitem")).toHaveLength(9);
   });
-  it("leads to today's page where a screen is not there yet", async () => {
-    await show();
-    const links = screen.getAllByRole("link");
-    expect(links.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
-      ["Alerts on this deviceOn today’s page, under Settings", "/?open=settings"],
-    ]);
-  });
   it("leads to another feature's screen where the app has it, and opens the row's sheet where not", async () => {
     const { groups } = LISTS.billing;
     const opens = { kind: "screen" as const, to: "signers", query: {} };
@@ -84,7 +77,7 @@ describe("the list", () => {
     const base = aHost();
     const other = aMacWith(base, SETTINGS.cap);
     other.mac.list = answered(leading);
-    const installed = { screens: ["settings", "signers"], documentBlocks: [] };
+    const installed = { screens: ["settings", "signers"], documentBlocks: [], projectSheets: [] };
     await showScreen(settings, "settings", { host: { ...base, installed, reader: other.reader } });
     expect(screen.getByRole("link", { name: /^Passkeys that can sign/ }).getAttribute("href")).toBe("/signers");
   });

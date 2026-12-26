@@ -203,6 +203,90 @@
       ],
       "type": "object"
     },
+    "Change": {
+      "additionalProperties": false,
+      "description": "A change that was begun, and how it stands.\n\n``working`` until its request is filed or it is over, ``asks`` with ``ask`` while the passkey is waited for, ``done`` once at least one project was changed, ``not_done`` where none was: it was declined, too late, or could not be written, and ``says`` why. ``says`` is one sentence in every state, \"Changed to 85 %.\" when done. ``holds`` is \"In Billing, from the next task on.\" when done, else null. ``steps`` are there once it is over.",
+      "properties": {
+        "ask": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SettingAsk"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "holds": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "says": {
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "working",
+            "asks",
+            "done",
+            "not_done"
+          ],
+          "type": "string"
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/ChangedStep"
+          },
+          "type": "array"
+        },
+        "turn": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "turn",
+        "state",
+        "ask",
+        "says",
+        "holds",
+        "steps"
+      ],
+      "type": "object"
+    },
+    "ChangedStep": {
+      "additionalProperties": false,
+      "description": "What became of one project's part. ``why`` is the reason where it was not changed, else null.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "why": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "ok",
+        "why"
+      ],
+      "type": "object"
+    },
     "Choice": {
       "additionalProperties": false,
       "description": "One way to answer. ``more`` is what it leads to or, on a permission, what it allows beyond this once, or null.",
@@ -577,6 +661,187 @@
       ],
       "type": "object"
     },
+    "LeftConversation": {
+      "additionalProperties": false,
+      "description": "A conversation without a task. ``says`` is how it stands and ``last`` the sentence of what its agent said last, or null. ``opens`` shows it while it is open, else null. ``action`` is what can be done with it, null where ``says`` has why not.",
+      "properties": {
+        "action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Action"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "key": {
+          "type": "string"
+        },
+        "last": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "opens": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Opens"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        },
+        "tint": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "project",
+        "name",
+        "tint",
+        "title",
+        "says",
+        "last",
+        "opens",
+        "action"
+      ],
+      "type": "object"
+    },
+    "LeftFolder": {
+      "additionalProperties": false,
+      "description": "A folder no task uses, and whether everything in it has landed.",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        },
+        "tint": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "project",
+        "name",
+        "tint",
+        "title",
+        "says"
+      ],
+      "type": "object"
+    },
+    "Leftovers": {
+      "additionalProperties": false,
+      "description": "All of them. ``says`` is the first line, whatever could be read, and ``unread`` which projects could not be, or null. ``shown`` of each list are drawn and the rest stand behind its ``more``, which is null where there is no rest. ``how`` is how each kind goes, or null where nothing is left.",
+      "properties": {
+        "conversations": {
+          "items": {
+            "$ref": "#/$defs/LeftConversation"
+          },
+          "type": "array"
+        },
+        "folders": {
+          "items": {
+            "$ref": "#/$defs/LeftFolder"
+          },
+          "type": "array"
+        },
+        "how": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "more_conversations": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "more_folders": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "says": {
+          "type": "string"
+        },
+        "shown": {
+          "type": "integer"
+        },
+        "technical": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
+        "unread": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "says",
+        "unread",
+        "shown",
+        "conversations",
+        "more_conversations",
+        "folders",
+        "more_folders",
+        "how",
+        "technical"
+      ],
+      "type": "object"
+    },
     "May": {
       "additionalProperties": false,
       "description": "What can be done from here now. ``why_not`` says why nothing can be written, or why what is asked cannot be answered here, else null. ``hint`` are the words of the empty field.",
@@ -610,6 +875,261 @@
         "answer",
         "why_not",
         "hint"
+      ],
+      "type": "object"
+    },
+    "NewTalk": {
+      "additionalProperties": false,
+      "description": "What a new conversation can be in one project.\n\n``says`` is the sheet's first line. ``unread`` says why none can be opened there from here, or is null; with it ``models`` is empty. ``model_says`` stands above the list of ``models``, of which the project's own is first and there once. ``most`` is the letters of a first message, and ``most_name`` those of a name.",
+      "properties": {
+        "model_says": {
+          "type": "string"
+        },
+        "models": {
+          "items": {
+            "$ref": "#/$defs/WorkChoice"
+          },
+          "type": "array"
+        },
+        "most": {
+          "type": "integer"
+        },
+        "most_name": {
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "project": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        },
+        "tint": {
+          "type": "integer"
+        },
+        "unread": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "says",
+        "project",
+        "name",
+        "tint",
+        "unread",
+        "model_says",
+        "models",
+        "most",
+        "most_name"
+      ],
+      "type": "object"
+    },
+    "Opened": {
+      "additionalProperties": false,
+      "description": "How it stands. ``conversation`` is its key once it is there, else null, and ``waits`` says that it was opened and is still looked for.",
+      "properties": {
+        "change": {
+          "$ref": "#/$defs/Change"
+        },
+        "conversation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "waits": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "change",
+        "conversation",
+        "waits"
+      ],
+      "type": "object"
+    },
+    "Opening": {
+      "additionalProperties": false,
+      "description": "A conversation as it is wanted. ``name``, ``words`` (its first message) and ``model`` are null where nothing was typed or picked.",
+      "properties": {
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "project": {
+          "type": "string"
+        },
+        "words": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "project",
+        "name",
+        "words",
+        "model"
+      ],
+      "type": "object"
+    },
+    "OpeningPlan": {
+      "additionalProperties": false,
+      "description": "A :class:`Planned` for a new conversation. ``was`` is what the project's own work with and ``becomes`` what this one would, \"Fable, high effort\". ``steps`` is empty and ``warning`` null.\n\n``name`` is what it will go by, null where it is refused. ``checked`` is what was looked at just now, a sentence each. ``marks`` are the words that caused a refusal, as they were typed, and ``technical`` the exact command and its folder.",
+      "properties": {
+        "becomes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "checked": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "locked": {
+          "type": "boolean"
+        },
+        "marks": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "refused": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "says": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SigningOffer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "steps": {
+          "items": {
+            "$ref": "#/$defs/PlannedStep"
+          },
+          "type": "array"
+        },
+        "technical": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
+        "turn": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "warning": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "was": {
+          "type": "string"
+        },
+        "where": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "turn",
+        "refused",
+        "where",
+        "was",
+        "becomes",
+        "locked",
+        "says",
+        "warning",
+        "steps",
+        "signing",
+        "name",
+        "checked",
+        "marks",
+        "technical"
       ],
       "type": "object"
     },
@@ -667,6 +1187,30 @@
         "title",
         "says",
         "here"
+      ],
+      "type": "object"
+    },
+    "PlannedStep": {
+      "additionalProperties": false,
+      "description": "One project's part, by its name. ``refused`` says why it is left out, or null.",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "refused": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "refused"
       ],
       "type": "object"
     },
@@ -744,6 +1288,48 @@
       "required": [
         "choices",
         "other"
+      ],
+      "type": "object"
+    },
+    "RunSignature": {
+      "additionalProperties": false,
+      "description": "What the passkey gave, and the request it is for.",
+      "properties": {
+        "authenticator_data": {
+          "type": "string"
+        },
+        "client_data_json": {
+          "type": "string"
+        },
+        "key_id": {
+          "type": "string"
+        },
+        "request": {
+          "type": "string"
+        },
+        "signature": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "request",
+        "key_id",
+        "authenticator_data",
+        "client_data_json",
+        "signature"
+      ],
+      "type": "object"
+    },
+    "RunTurn": {
+      "additionalProperties": false,
+      "description": "A turn alone: the yes to a plan, or \"Go back\" from the passkey.",
+      "properties": {
+        "turn": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "turn"
       ],
       "type": "object"
     },
@@ -893,6 +1479,62 @@
         "until",
         "back",
         "again"
+      ],
+      "type": "object"
+    },
+    "SettingAsk": {
+      "additionalProperties": false,
+      "description": "What the passkey is asked, all but ``rp_id`` as base64url text.\n\n``request`` is the request that is signed and ``keys`` the keys that may sign it. It stays the same for as long as its change asks, so one that was read a while ago is still good.",
+      "properties": {
+        "challenge": {
+          "type": "string"
+        },
+        "keys": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "request": {
+          "type": "string"
+        },
+        "rp_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "request",
+        "challenge",
+        "keys",
+        "rp_id"
+      ],
+      "type": "object"
+    },
+    "SigningOffer": {
+      "additionalProperties": false,
+      "description": "Whether the change can be signed on this page now, and why not, or null. ``line`` is the command that makes the same change at the Mac.",
+      "properties": {
+        "can": {
+          "type": "boolean"
+        },
+        "line": {
+          "type": "string"
+        },
+        "why_not": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "can",
+        "why_not",
+        "line"
       ],
       "type": "object"
     },
@@ -1376,6 +2018,49 @@
         "why"
       ],
       "type": "object"
+    },
+    "WorkChoice": {
+      "additionalProperties": false,
+      "description": "One model, or one effort, that a task can work with.\n\n``value`` is what is sent for it, and null for \"As the project has it: Opus\". ``more`` is what it means, \"Smaller and faster.\", or null. ``now`` says that it holds today, and ``locked`` that picking it would ask for the passkey.",
+      "properties": {
+        "locked": {
+          "type": "boolean"
+        },
+        "more": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "now": {
+          "type": "boolean"
+        },
+        "says": {
+          "type": "string"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "value",
+        "says",
+        "more",
+        "now",
+        "locked"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -1461,6 +2146,70 @@
       "path": "/api/v1/conversation/undo",
       "request": {
         "$ref": "#/$defs/Undoing"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Leftovers"
+      },
+      "method": "GET",
+      "path": "/api/v1/leftovers",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/NewTalk"
+      },
+      "method": "GET",
+      "path": "/api/v1/conversation/new",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/OpeningPlan"
+      },
+      "method": "POST",
+      "path": "/api/v1/conversation/new/plan",
+      "request": {
+        "$ref": "#/$defs/Opening"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Opened"
+      },
+      "method": "POST",
+      "path": "/api/v1/conversation/new/open",
+      "request": {
+        "$ref": "#/$defs/RunTurn"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Opened"
+      },
+      "method": "GET",
+      "path": "/api/v1/conversation/new/opened",
+      "request": null
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Opened"
+      },
+      "method": "POST",
+      "path": "/api/v1/conversation/new/sign",
+      "request": {
+        "$ref": "#/$defs/RunSignature"
+      }
+    },
+    {
+      "answer": {
+        "$ref": "#/$defs/Opened"
+      },
+      "method": "POST",
+      "path": "/api/v1/conversation/new/decline",
+      "request": {
+        "$ref": "#/$defs/RunTurn"
       }
     }
   ]

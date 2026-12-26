@@ -139,6 +139,9 @@ LEFT_OPEN = ("The conversation is closed. Its empty terminal tab is still open o
 OUTCOMES: dict[str, str] = dict.fromkeys(
     ("closed_tab", "closed_window", "no_tab", "not_running", "self_closing"), CLOSED)
 
+_OTHER = "Another conversation is in its place now, so it was left alone. Nothing was done."
+_BACK = "It was sent back already, and its follow-up is not done yet. Nothing was done."
+_PRIVATE = "Something private is in your note. Write it without. Nothing was done."
 #: Words a command says when it does nothing, and the app's sentence for them; the
 #: first that is found holds.
 WHYS: tuple[tuple[str, str], ...] = (
@@ -152,6 +155,23 @@ WHYS: tuple[tuple[str, str], ...] = (
     ("would be opened again", "A task is under way in it. Nothing was done."),
     ("did work, so it is not yielded", "Work on it has begun. Nothing was done."),
     ("did not exit within", "The agent did not end in time, so the conversation is still open."),
+    ("uses this Claude window now", "A task uses it now, so it was left open. Nothing was done."),
+    ("now belongs to another", _OTHER),
+    ("is a newer process than", _OTHER),
+    ("has already exited", "It had ended by itself before that. Nothing was done."),
+    ("is overturned already", _BACK),
+    ("the note carries", _PRIVATE),
+)
+#: And words an action is refused with before anything runs, for what the user can do
+#: something about, or is to know. Any other is said by one sentence that holds for all.
+_CHANGED = "It is not as it was when you looked, so it was left alone. Nothing was done."
+REFUSALS: tuple[tuple[str, str], ...] = (
+    ("an info step has no action", _CHANGED),
+    ("the recommended step changed", _CHANGED),
+    ("nothing is recommended for this row any more", _CHANGED),
+    ("that row is not there any more", "It is not there any more. Nothing was done."),
+    ("something private is in the note", _PRIVATE),
+    ("is overturned already", _BACK),
 )
 #: What is said of any other failure. The output beside it says more.
 NOT_DONE = "It could not be done. The output says why."
@@ -193,6 +213,12 @@ def outcome(line: str | None) -> str | None:
     """What a finished close did, from the line the command wrote last."""
     code = outcome_word(line)
     return OUTCOMES.get(code, LEFT_OPEN) if code is not None else None
+
+
+def refused(said: str) -> str | None:
+    """What is said of an action that was refused with the words ``said``; ``None`` for one
+    that has no sentence of its own."""
+    return next((sentence for words, sentence in REFUSALS if words in said), None)
 
 
 def why(said: str) -> str:

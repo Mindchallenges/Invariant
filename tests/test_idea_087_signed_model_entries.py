@@ -5,8 +5,9 @@ line (``core/modelline``), the signing block's ``minimum_model`` and
 ``model_ladder`` (``core/home``), the host's defaults (``hosts/claude_code``),
 an entry's ``model`` and ``signed`` (``core/queue``), the gate in the queue's
 writes and its launch question (``domains/queue``), the CLI's adapter over the
-signed route (``cli/signed_entries``), ``queue add --model`` and ``queue
-model`` (``cli/main``), and the entry carried to every launch
+signed route (``cli/signed_entries``), ``queue add --model`` (``cli/main``) and
+``queue model`` (``cli/commands/queue``; the effort beside it is in
+``test_adr_045_entry_effort``), and the entry carried to every launch
 (``oracle/chainstep``, ``cli/session_next``). The phone is ``webauthn_fake``'s
 passkey, signing from the sleep seam, as in the ruling tests.
 """
@@ -16,6 +17,7 @@ from __future__ import annotations
 import json
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
@@ -44,6 +46,7 @@ from invariant.core.store import JsonStore
 from invariant.domains.queue import QueueDomain
 
 LADDER = ("haiku", "sonnet", "opus", "fable")
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
 NOW = 1_764_500_000.0
 
 
@@ -504,8 +507,9 @@ class TestQueueModel:
     def test_a_model_and_clear_together_are_refused(self, project, signer, capsys):
         assert main(["queue", "add", "work"]) == 0
         assert main(["queue", "model", "Q1", "opus", "--clear"]) == 2
+        assert "not both" in capsys.readouterr().err
         assert main(["queue", "model", "Q1"]) == 2
-        assert capsys.readouterr().err.count("not both") == 2
+        assert "name the model or the effort" in capsys.readouterr().err
 
 
 # -- the domain: the gate, the continuation and the launch (D25, D26, D28) ------------------
@@ -522,9 +526,15 @@ class FakeModels:
         self._project = project
         self.signed: list = []
         self.verified: list = []
+        #: The host's effort levels, and what the last signature asked before it is spent.
+        self.levels: tuple = EFFORTS
+        self.ready = None
 
     def line(self):
         return self._line
+
+    def efforts(self):
+        return self.levels
 
     def forbidden(self):
         return ("haiku",)
@@ -532,8 +542,9 @@ class FakeModels:
     def project(self):
         return self._project
 
-    def sign(self, confirmation, by):
+    def sign(self, confirmation, by, ready=None):
         self.signed.append((confirmation, by))
+        self.ready = ready
         if self.refuse is not None:
             raise self.refuse
         return self.record(confirmation)
@@ -716,6 +727,11 @@ class TestTheDomain:
 # -- every launch carries the entry (D26) --------------------------------------------------
 
 
+def _known(root: Path) -> SimpleNamespace:
+    """The project at ``root`` as the oracle's index has it."""
+    return SimpleNamespace(key="k1", name="Demo", root=str(root))
+
+
 class TestTheLaunch:
     def test_the_cli_resolves_a_verified_entry_model(self, project, auth, signer,
                                                      monkeypatch, capsys):
@@ -723,10 +739,10 @@ class TestTheLaunch:
         _run(capsys, "queue", "add", "work", "--model", "fable")
         _run(capsys, "queue", "add", "plain", "--model", "opus")
         _run(capsys, "queue", "add", "none")
-        assert cli_main._entry_model(project, "Q1") == "fable"
-        assert cli_main._entry_model(project, "Q2") == "opus"
-        assert cli_main._entry_model(project, "Q3") is None
-        assert cli_main._entry_model(project, None) is None
+        assert cli_main._entry_runs_on(_known(project), "Q1").model == "fable"
+        assert cli_main._entry_runs_on(_known(project), "Q2").model == "opus"
+        assert cli_main._entry_runs_on(_known(project), "Q3").model is None
+        assert cli_main._entry_runs_on(_known(project), None).model is None
 
     def test_a_forged_entry_runs_on_the_default_and_the_user_is_told(
             self, project, signer, _no_real_notifier, capsys):
@@ -735,9 +751,12 @@ class TestTheLaunch:
         with queue_record.editing(lambda: queue_record.queue_path(manifest),
                                   JsonStore(manifest.state_root)) as q:
             q.find("Q1").model = "fable"
-        assert cli_main._entry_model(project, "Q1") is None
+        assert cli_main._entry_runs_on(_known(project), "Q1").model is None
         (sent,) = _no_real_notifier.sent
-        assert "Q1" in sent.message and "default model" in sent.message
+        assert sent.message == (
+            "“work” works with the project’s own model and effort, and not with what was picked "
+            "for it: it needs your passkey for that, and you gave none.")
+        assert "Q1" in capsys.readouterr().err
 
     def test_a_chained_start_and_a_crash_resume_launch_on_the_entrys_model(
             self, project, auth, signer, monkeypatch, capsys, _no_real_terminal_launch,
@@ -762,7 +781,7 @@ class TestTheLaunch:
             q.find("Q1").model = "fable"
         _no_real_notifier.fail = True
         capsys.readouterr()
-        assert cli_main._entry_model(project, "Q1") is None
+        assert cli_main._entry_runs_on(_known(project), "Q1").model is None
         assert "the notice was not sent" in capsys.readouterr().err
 
     def test_a_queue_that_cannot_be_read_runs_on_the_default(self, project, signer,
@@ -771,8 +790,10 @@ class TestTheLaunch:
         path = queue_record.queue_path(manifest)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("not json")
-        assert cli_main._entry_model(project, "Q1") is None
-        assert "could not be read" in _no_real_notifier.sent[-1].message
+        assert cli_main._entry_runs_on(_known(project), "Q1").model is None
+        assert _no_real_notifier.sent[-1].message == (
+            "A task works with the project’s own model and effort, and not with what was picked "
+            "for it: that could not be read.")
 
     def test_a_users_chain_start_passes_its_entry_to_the_start(self, tmp_path):
         from invariant.oracle.chain import Candidate, ChainSettings

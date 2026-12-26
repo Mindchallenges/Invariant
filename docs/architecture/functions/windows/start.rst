@@ -187,7 +187,7 @@ nor ``hosts/``.
 |                                 | ``session_name``, and a first message that starts     |
 |                                 | with ``-`` by ``plan_launch``. A blank label takes    |
 |                                 | the time, a blank message is none. A first message    |
-|                                 | over 4000 characters (``webactions.MAX_PROMPT``) is   |
+|                                 | over 4000 characters (``startsession.MAX_PROMPT``) is |
 |                                 | refused before anything is asked, because it travels  |
 |                                 | in the confirm's query string                         |
 +---------------------------------+-------------------------------------------------------+
@@ -230,6 +230,64 @@ nor ``hosts/``.
 The seams are the command's: ``_oracle_names_in_use``, ``_oracle_cache``,
 ``_handoff_launcher`` and ``_handoff_successor``. The suite replaces all four, so
 no test opens a window, reads the process table or reads ``~/.claude``.
+
+.. _start-from-the-app:
+
+From the app
+------------
+
+"New conversation" on a project's screen (:need:`DEC_ADR_045_I26D`) begins the command itself, as every change of the app is
+made (:need:`COMP_ORACLE_SIGNEDRUNS`), and not the page's two steps: a bigger model than the project's own waits for the
+passkey, for longer than an action of the page may last. What the sheet says in each state is
+:doc:`/architecture/interfaces/oracle-app/new-task`.
+
+.. mermaid::
+
+   sequenceDiagram
+       actor U as You
+       participant P as The app
+       participant N as oracle/newtalk
+       participant R as oracle/signedruns
+       participant C as oracle start-session
+       participant M as The Mac
+       U->>P: New conversation
+       P->>N: GET /conversation/new: the first line, the models
+       loop at once, each pause in typing, each pick
+           P->>N: POST /conversation/new/plan: the name, the message, the model
+           N->>N: private? too long? a command? bigger than the project's own?
+           N->>M: prepare: the name it would get, others that are open, the main folder
+           N-->>P: why not, with the words to mark, or a turn with what was looked at
+       end
+       U->>P: Open the conversation
+       P->>N: POST /conversation/new/open: the turn
+       N->>M: prepare again, with the name that was shown
+       Note over N: the name is taken by now, or it asks for more than was shown: nothing is begun
+       N->>R: begin: the message goes into a private file
+       R->>C: the project, --name, --if-named, --prompt-file, --model, --sign
+       C->>C: read the file, look through it for private text
+       opt a bigger model
+           C->>R: a request, with this run's number
+           U->>P: Use my passkey
+           P->>R: POST /conversation/new/sign
+           C->>C: is the name still free? keep the record in the Mac's log
+       end
+       C->>C: take the run's number out of its environment
+       C->>M: open the window, watch until its program is alive
+       C-->>R: written, and the name
+       loop until it is there
+           P->>N: GET /conversation/new/opened
+           N->>M: is there an open conversation of this name?
+           N-->>P: its key, or that it is looked for, or after a minute that it is not to be seen
+       end
+
+- **The name is one thing from the plan to the last list.** The command makes it (``session_name``), ``--if-named`` holds the command to it, and what the app calls
+  the conversation, before it is there and after, is ``sessionreads.spelled`` of it, until it has a task and goes by that one's title. The time in a name nobody typed is taken once, with the plan.
+- **The run's number does not reach the conversation.** A command that is begun from the app finds it in its environment and puts it on its request, which then is not announced. An agent
+  that inherited it would ask for signatures nobody is told of. So the command takes it out before it opens anything.
+- **Where the first message is.** In the app's memory, and in its tab once the Mac found nothing private in it; in the web agent's memory with its plan; in a file of the user's alone under ``~/.invariant/web/handed/`` while the command runs, until somebody asks how it went, this device begins
+  its next change or Oracle starts anew; in the launch file until the program has begun; and, with a passkey, in the request and in the Mac's log of what was signed. The command's JSON answer has it too (``prompt``, ``argv`` and ``by_hand``), which the web agent keeps in a temporary file without a name and in its memory for as long as it remembers the run. A fingerprint of it, without its words, stays in ``oracle/typed.json``, as of every first message (:need:`DEC_ADR_045_I8`). It is in no argument of ``invariant`` and in no line of the audit. **It is an argument of the agent's program,** as every first message is, so the Mac's list
+  of programs has it while the conversation is open. That is why private text is refused here and not in a message sent later.
+- **With the app closed** the command goes on, and so does the conversation. With Oracle started anew too: only what became of the turn is forgotten. A request that still waits has a card then.
 
 From the dashboard (increment 3)
 --------------------------------

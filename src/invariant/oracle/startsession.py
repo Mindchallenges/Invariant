@@ -47,6 +47,11 @@ from .scan import ROW_HOST, ROW_SESSION
 #: for, in local time, so ``heap-1026-0930`` reads as "this morning's".
 LABEL_FORMAT = "%m%d-%H%M"
 
+#: The longest first message a start takes, in characters, for today's page, the app and
+#: ``--prompt-file`` alike. The page's travels in a query string, so it is bounded well under a
+#: request line's cap.
+MAX_PROMPT = 4000
+
 #: A job that starts a new Claude window: the kind beside ``run`` and
 #: ``terminal`` that the page's actions and the panel's words key on.
 START = "start"

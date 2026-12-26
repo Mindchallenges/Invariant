@@ -228,7 +228,7 @@ class TestServingIt:
     def test_an_unpaired_device_learns_nothing(self, app, path):
         answers = [get(app, path), get(app, path, token="wrong"), get(app, "/elsewhere")]
         assert {(a.status, a.body) for a in answers} == {(401, answers[0].body)}
-        assert b"not paired" in answers[0].body
+        assert b"not trusted yet" in answers[0].body
 
     def test_another_host_gets_nothing(self, app, token):
         assert get(app, "/app/", token, host="evil.example").status == 421

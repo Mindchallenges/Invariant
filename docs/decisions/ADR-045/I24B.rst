@@ -1,0 +1,154 @@
+ADR-045: I24, as finished
+=========================
+
+.. dec:: ADR-045 increment 24 as finished: a note is kept, an agent sorts it, and its item gets the place on the line that its priority gives it; from a task to its design and back
+   :id: DEC_ADR_045_I24B
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_045_I24, DEC_ADR_045_D12, DEC_ADR_045_I15, DEC_ADR_027_D12, DEC_ADR_027_D47
+   :affects: COMP_ORACLE_DOCUMENTS_NOTES, COMP_ORACLE_DOCUMENTS_NOTEBOOK, COMP_ORACLE_DOCUMENTS_TASKS, COMP_ORACLE_DOCUMENTS_ROUTES, COMP_ORACLE_DOCUMENTS_FEATURE, COMP_ORACLE_CONTRACT, COMP_ORACLE_READS, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_CHAIN, COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE, COMP_CORE_MANIFEST, COMP_CLI_NOTE_WIRING, COMP_CLI_ORACLE_NOTES, COMP_CLI_MAIN, COMP_APP_DOCUMENTS, COMP_APP_SDK
+
+   What :need:`DEC_ADR_045_I24` designed, after the user's rulings on it: an agent sorts the notes (:ref:`ruling 45 <adr-045-ruling-45>`), and on the
+   line the priority comes first, then the tier (:ref:`ruling 46 <adr-045-ruling-46>`). Every other point is a *design reading*. What each screen says
+   in each state is on :doc:`/architecture/interfaces/oracle-app/notes`, what is kept of a note on :doc:`/architecture/domains/note`, each route on :doc:`/architecture/interfaces/oracle-app/api`, the
+   two commands on :doc:`/architecture/interfaces/commands/oracle-notes`, and the way a note takes on
+   :doc:`/architecture/functions/oracle-app/a-note-finds-its-way`.
+
+   .. mermaid::
+
+      stateDiagram-v2
+          [*] --> Refused: private text in it
+          Refused --> [*]: nothing was kept
+          [*] --> Kept: Add to the backlog
+          Kept --> Waits: "Sort your notes" is on the line
+          Kept --> Kept: the line cannot be written now, tried each minute
+          Kept --> [*]: taken back
+          Waits --> [*]: taken back
+          Waits --> Sorting: its turn has come
+          Waits --> Stopped: that task was taken off the line, or did not start
+          Sorting --> Placed: filed, and placed by its rank
+          Sorting --> Placed: an item that was there covers it
+          Sorting --> Nothing: no item came of it, and why
+          Sorting --> Waits: ended with this note unsorted, once more
+          Sorting --> Stopped: did not finish, or a second time unsorted
+          Stopped --> Waits: Try again, other words, or the next note of the project
+          Stopped --> [*]: taken back
+          Nothing --> Waits: the words were changed
+          Nothing --> [*]: taken back
+          Placed --> UnderWay: its task is under way
+          UnderWay --> Landed: the work has landed
+          Placed --> Dropped: given up
+
+   *Proven first,* since all of it rests on it: a task that changes no file ends the ordinary way. A worktree nobody wrote in, the
+   route ``none``, its brief accounted for, reviewed, merged, torn down; its entry is done and the next one is chosen
+   (``tests/test_note_sorting_lands.py``). It needs its plan marked done, as every task does, which the first prompt therefore says.
+
+   *A note.*
+
+   - **Kept in the note's file** (``<oracle home>/web/notes.json``, the owner's alone, written whole): ``id`` (12 hex), ``once``, ``project``,
+     ``page``, ``need``, ``place``, ``heading``, ``quote``, ``words``, ``at``, ``device``; then ``asked``, the entry of the line that sorts it, ``rounds``, how
+     many such entries ended without it, ``held``, since when the line could not be written, ``stopped`` (``failed``, ``twice`` or ``off``), ``item``,
+     ``covered`` (the item was there before), ``nothing`` (why none came of it), ``ended`` and ``left_out``, private text of the section that was not kept with it. **Read, never kept:** whether it waits, is
+     being sorted, is on the line, is worked on, has landed or was dropped. That comes from the line and from the item, so the two cannot contradict each other.
+   - **Two programs write it,** the web agent and the command the agent runs, so its lock is a file lock, the one ``core/store`` has. It is never held
+     while the line is written.
+   - **The route does not wait for the line.** ``POST /notes`` keeps the note and answers. The notebook's own thread hands it over at once and looks again each
+     minute; the documents' thread may build for half an hour, so it is not that one. ``documents/feature.Together`` begins and ends both.
+   - **One task sorts all notes of a project,** however many come meanwhile: the notebook asks for the open entry "Sort your notes" or a new one.
+     When that ended and a note is still unsorted, it is asked for once more, and then the note is stopped. One the user took off the line
+     is not put back.
+   - **Its words can be changed as long as no agent sorts it and it has no item,** a stopped one's too, whose words may be why nobody could sort it. It is asked for anew then.
+   - **A note is let go** 90 days after its item's work has landed or was dropped, after no item came of it, or after it was stopped.
+   - **Privacy** is asked before anything is kept, by the project's own patterns, and the words that caused it come back as they were typed. The
+     mark that lets a line pass the scan is refused with them. What the agent files goes by the rules it files everything by. The app keeps what is typed over a reload, in its own tab, but
+     never a word that was refused: it stays in the field alone. Private text in the section itself is the document's, and nobody could change it on the sheet: the note is kept without the
+     sentence, the heading, the title, the address or the need's id that has it, and says so until it is sorted. An address is made of its heading in other letters, which the patterns may not
+     find, so it goes with a private heading.
+
+   *Its sorting.*
+
+   - **The entry** is the oracle's (``added_by: oracle``), with ``parts: ["thing:notes"]``, so on parallel tracks it needs no first look and keeps up nobody. It stands before the
+     first *queued* entry, never before what is under way. It passes tasks the user placed and moves none of them: it takes minutes, and only
+     then can an item go before what it outranks.
+   - **At the next gap, never beside.** Where a line runs one task at a time it waits for its turn; an item could not start before that either. One that is added while a batch runs on
+     parallel tracks waits for the end of that batch, as all later work does (:need:`DEC_ADR_046`); the note says at the latest when its turn comes.
+     Every hold holds it like any other task: the pause, the week's budget, the service hours. "Send to the agent" is there for what cannot wait.
+   - **Its first prompt** is a template in ``core/manifest``, the one place that may name an agent (:need:`DEC_ADR_027_D19`). It runs on the project's own model. Where the
+     project has no curator, its agent does that work by the same rules.
+   - **Nobody is interviewed for a note.** What it leaves open is written into the item, and the task that builds it asks. Only a note nobody
+     can understand is asked about, once for all, when the others are sorted.
+   - **"Oracle note <id>"** is the last line of the item. ``oracle notes list`` says which item has it already, so a note is not filed twice where a
+     run ended between filing and saying so.
+
+   *Its place.*
+
+   - **The agent says how important it is, the engine finds the place.** ``oracle notes sorted`` runs the mirror as it is, in the same command; the agent never names a
+     position. A mirror that fails there is said, and the next quiet minute of the oracle makes up for it.
+   - **The order** (``core/queue.rank_key``): the priority, high before medium before low; where two are equal the tier; then the number. An idea with no tier comes
+     after those with one, and **a bug after every idea of its priority**, those with no tier too: by its number alone it would stand before them.
+   - **"critical" is read as high.** The curator may give a bug that priority, and a word the order does not know ranks last: the worst bug would have stood at the
+     very end. It gets no place before the high ideas, since the user did not choose "Bad bugs first".
+   - **"T2" is read as 2.** Some items here have their tier with the letter, which until now counted as none.
+   - **An entry the user moved up is never passed** (``placed: hand``): a new item goes behind the last such one that is queued, however important it is. One moved down has no such mark, or
+     everything new would go behind what the user put last. Moves made before this have none either: a known limit. A continuation and a retry move by the engine's hand and get none.
+   - **Entries on the line keep their places.** Only what is new is placed by the new order.
+
+   *On the screens.*
+
+   - **What becomes of a note is said before it is left,** and the sentence is the project's own: whether an agent sorts it by itself, whether its item goes on the line, whether it starts
+     there by itself (``Course``, read from the project's settings). It is put together of two: whether the sorting starts by itself, and what becomes of the item.
+   - **"Your notes"** has first what the user may have to do something about, then what is open, then what is over, the newest first in each. Three stand, the rest behind "<n> more" in place.
+   - **A stop that needs the user while it sorts** (its agent asks, or its conversation is lost) is said on the note in one sentence, and opens that task: what is asked is answered there.
+   - **Who starts it is asked of the task.** What the backlog put on the line starts by ``oracle.chain.backlog``, any other by ``oracle.chain.queue``, as ``oracle/chain.decide`` has it; so a note never says that its item starts by itself where
+     the backlog waits for the user, nor the other way round. For that a ``Task`` says whether the backlog put it there and whether the line goes past it.
+   - **"The next one" is said only where it is so.** The note says that its sorting comes next where nothing else is before it, else how many are; of the item that it stands first on the line, not that it departs next, since something may hold the line.
+   - **The page's first line follows its notes.** "No calls for you here." is not so above a note nobody sorts any more, nor above one whose sorting needs the user, so it says that and what
+     comes of doing nothing. ``Notes`` brings the line, so it is as new as the notes are, and the page itself begins with the same.
+   - **A card** stands only where a sorting did not finish or left the note twice, one for a project: "A note for Billing is not sorted yet". One that waits, and one the user stopped, is no call.
+   - **Not on a draft.** Its places may never land. The buttons, the notes and the tasks are not drawn while one is shown.
+   - **To the agent** is one ordinary message by :need:`DEC_ADR_029_D5` with its Undo, to a task under way in that project; where several are, the sheet asks which, the one that changes this page first. The task that
+     sorts the notes is none of them: it works on no document. It is none of the
+     backlog's and has no note's id, so ``About.note`` of the conversation's contract stays refused. What was sent is kept by nobody but the talker.
+
+   *From a task to its design and back* (``documents/tasks``).
+
+   - **One table read both ways.** The pages a task's work is designed on come from the first of three that names any: the need of its increment
+     (``DEC_X#24`` is ``DEC_X_I24`` where the documents have it, else ``DEC_X``), the needs its item says decide it, the pages its landing changed. A page the landed documents do not have is none.
+     Of what a landing changed, a page that only leads to others is none (pages stand under it and it describes no need of its own), nor one that holds items of the backlog: nearly every
+     landing changes such pages, and none of them says how its work is built.
+     "Read its design" opens the first; a task stands behind each of them, so the two can never disagree.
+   - **On a stop's sheet and on a task's screen.** The kinds of stops have had its place since :need:`DEC_ADR_045_I5`; a task with a conversation opens its own screen, which gets the row.
+   - **"Tasks behind this page"** has what is open first, then the newest. Three, then "<n> more" in place. Where there is none the part is not drawn.
+
+   **What it changed of** :need:`DEC_ADR_045_I24` **and** :need:`DEC_ADR_045_D12`\ **.** *Gone:* the port ``Filer``; ``item new --body-file``, ``--commit`` and ``--once``; ``why_busy``; the growing times
+   between two tries; the card after a day; "Not in the backlog yet: the project is busy." The plain command is not needed, since the agent files as it files everything. *Other than there:*
+   a note may become a bug, and may be covered by an item that is there; it is placed by its rank and starts by itself where the project's backlog does; ``session`` in ``Notes`` is a list, ``agents``; three
+   tasks behind a page and not five. *As it was:* kept first; the scan before it is kept; the mark, found again by its place, else its heading, else on top; 300 letters of the sentence and 2000 of the words;
+   the way from a task to its design.
+
+   *On the map* nothing changes: ``oracle-documents`` holds the folder ``documents/`` whole, and ``oracle`` holds ``cli/commands/oracle/``. **Nothing joins the surface.** ``HomeStore`` moved from ``oracle/index`` to ``oracle/home``, which is part of it, since the notes are a file
+   of that home; how a task stands, and whether it ``sorts_notes``, the feature has from ``oracle/reads``. What the feature would otherwise import is lent to it by
+   ``cli/note_wiring``: the line, the scan for private text, a project's course. The command reaches the notebook through the feature's own row of ``_ORACLE_FEATURES``, as ``doctor`` does, so without
+   the Library it says "This Oracle keeps no notes.". The app's SDK is 0.8.0: a ``Field`` shows which of its words were refused, and ``useRoomBeside`` can be asked for a wider window, since a page has
+   its chapters at the left and its notes at the right of the text.
+
+   **By name.**
+
+   - *Repository* (``patterns.rst#enterprise.repository``): ``Notebook``, the notes in their file.
+   - *Port,* an Adapter's (``patterns.rst#gof.adapter``): ``Sorter``, who has a project's notes sorted, filled by ``cli/note_wiring.LineSorter`` over the queue's use case.
+   - *Composite* (``patterns.rst#gof.composite``): ``Together`` of ``documents/routes``, several backgrounds as one, which ``documents/feature`` hands on.
+   - *Value objects* (``patterns.rst#domain.value-object``): ``KeptNote``, a note as its file has it; ``Course``, what becomes of notes in a project; ``reads.Item``, a work item with how it stands; ``Lent``, what the notes'
+     routes are given; ``_Moment``, ``_Case`` and ``_Told`` of ``documents/notes``, a project as a note of it is read, a note with its task and its item, and a message with the page it was sent from; and the contract's types (``Note``, ``NoteItem``, ``NoteAgent``, ``Told``, ``Notes``, ``NoteSent``, ``NoteChanged``, ``NoteKept``, ``NoteTold``, ``NoteUntold``, ``TaskBehind``, ``TasksBehind``), values as every type there.
+   - *Dependency injection* (``patterns.rst#enterprise.dependency-injection``): ``Ports`` of ``cli/commands/oracle/notes``, what the composition root hands the two commands.
+   - *None named:* ``NotePages`` and ``TaskPages`` are each the routes of one subject; the states of a note and the sentences of ``Course`` are tables, the first with a row type for its own module's use (``_State``), the second of plain pairs;
+     ``BeingSorted`` and ``HasItem`` of ``documents/notebook`` and ``_NotKept`` of ``documents/notes`` are refusals, raised where they are found out and answered in one place; ``sort_notes`` is one more edit of the
+     queue; ``HAND``, ``SORTING``, what the task that sorts notes is called, and the ranks are values of ``core/queue``; ``Stopped`` is three words; ``course`` and ``private`` of ``cli/note_wiring`` are functions.
+   - *In the app* ``createNotes``, ``createBehind`` and ``createNoting`` make the use cases ``NotesHere``, ``Behind`` and ``Noting``, which name none, as every use case of a plug-in there; ``Section``, ``Draft``,
+     ``Sending`` and ``Keeping``, where a note can stand, what is typed, what was sent and what of it outlives a reload, are value objects, and so is ``Worded``, a run of a text and whether it is marked;
+     ``browserName``, a name nobody else has, is a function. ``Look``, something beside the page that is looked at again and again, and ``Pinned``, what a page lends its headings, name none.
+
+   **SOLID.** *Single responsibility:* ``notebook`` keeps and hands over, ``notes`` says how each stands, ``tasks`` links tasks and pages, the curator judges, the queue places. *Open/closed:* a state of a note, a course and a way to a
+   design are each a row of a table. *Liskov:* a test's ``Sorter`` answers as ``LineSorter`` does, both held to the same cases (``test_note_wiring``). *Interface segregation:* ``Sorter`` has the two questions the notebook asks; the command is
+   handed its own ports and not the notebook. *Dependency inversion:* no feature names the queue's use case, the scanner or a project's settings.
+
+   **Left out on purpose:** a note on a draft; a note moved to another section; a note's own priority, which the agent judges; an agent asked at once, beside the line; the marks on the moves made before this.

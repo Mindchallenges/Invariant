@@ -74,6 +74,7 @@
   font-weight: var(--weight-700);
   padding: var(--gap-tight) 0;
   vertical-align: baseline;
+  white-space: pre-wrap;
 }
 
 .facts tr + tr {

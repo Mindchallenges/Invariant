@@ -7,7 +7,9 @@
 
    **Owns:** Where the user-level state lives: ``$INVARIANT_HOME``, else
    ``~/.invariant``; ``private_dir``, ``append_private`` and ``write_private``,
-   which create a directory or file owner-only from the start
+   which create a directory or file owner-only from the start; and ``HomeStore``, a JSON
+   store over that home, whose one folder of its own is the locks', for the index and
+   for a feature that keeps something of the user's (:need:`DEC_ADR_045_I24B`)
 
    Since ADR-031 increment 7 (:need:`DEC_ADR_031_D17`): ``record_brief``,
    the session's account of its brief (``met``, or ``left`` with its

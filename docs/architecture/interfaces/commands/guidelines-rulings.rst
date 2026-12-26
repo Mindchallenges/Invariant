@@ -1,6 +1,45 @@
 Rulings, defaults and signers
 =============================
 
+What the six commands that rule on a rule share (:need:`DEC_ADR_045_I19B`), each for itself and in any mix:
+
+::
+
+   invariant guidelines except|loosen|tighten|retire|amend|add ... [--project <p>] [--dry-run] [--commit] [--if-plan <digest>]
+       --project names the project by the name or the folder it is
+       registered under; without it, the one the command is run in. No such
+       project, or more than one of that name: exit 2.
+       --dry-run prints the plan with its `digest`, asks nobody and writes
+       nothing; it can be run anywhere. --json has `file`, `entry`, `about`
+       (what it is on, as data) and `digest`. A plan that can go wrong shows
+       it as its last line, "WARNING: ...", which the request has as `warning`.
+       --if-plan refuses any other plan than the one of that digest, exit 1,
+       nothing written: "Something changed since this was shown." The digest
+       is over the rules as they were, the entry with its ruling, and the
+       act; so another day, another name or another rule is another plan.
+       --commit writes the log, the ruleset and every page `render` makes,
+       and commits them as one change in the project's main checkout (two,
+       where the rules are in a store: the store's first). The
+       record is in hand until then, so a commit git refuses puts every file
+       back and leaves none of it; what the store had taken is taken back by
+       a commit of its own, "Taken back: ...". --json has `committed: true`
+       beside `written`. Refused, exit 1, before anybody is asked,
+       and once more when the signature is there and before it is spent: in a
+       session's worktree; where one of these files has changes nobody has
+       kept; while a merge or a rebase is under way, or git's lock is held;
+       where the project's documents are held by a task; where a page made
+       from the rules was edited by hand; where the pages cannot be made of the
+       rules as they would be, which is found with nothing written; where a
+       text has something private in it. --json has `blocked` then: worktree,
+       unsaved, under-way, unanswered, held, pages, unmade or private. Where
+       the entry cannot be written in place it is refused too, with no
+       `blocked`, naming the file to add it to by hand. A project named by
+       --project, and any --commit, is ruled on from outside of a task: the
+       request then names no task and carries no other ways. Without --commit nothing is
+       committed, so an agent's ruling lands with its task.
+       With INVARIANT_SETTING_RUN set, the request carries that run and is not
+       announced: whoever began the run is looking at it (ADR-045 I18).
+
 ::
 
    invariant guidelines except <rule-id> <path> [--fingerprint <fp>] (--by <who> | --to <signer>) --reason <why>
@@ -51,12 +90,23 @@ Rulings, defaults and signers
        signing route"; no --level at all is refused, exit 2, "--level is
        required: warn, or off to pause the rule".
 
+   invariant guidelines tighten <rule-id | layers> --level warn|blocker (--by <who> | --to <signer>) --reason <why>
+       Built (ADR-045 increment 19; DEC_ADR_045_I19B). Make a rule hold
+       again, or harder: a rule that is off warns or stops the work, one that
+       warns stops it. `severity` and `ruled: {by, date: today, reason}` are
+       written as `loosen` writes them, and what was found before stays found
+       in the baseline. `layers` is the layer map, as for `loosen`. The same
+       confirmation ("Record this ruling?"), in-place write and refusals.
+       Refused too, exit 2: a rule that holds like that or harder already; a
+       rule that follows from a map, naming the map; a version-1 ruleset.
+
    invariant guidelines retire <rule-id> (--by <who> | --to <signer>) --reason <why>
        Built (ADR-032 ruling 13, increment 2). Take a declared rule out of the
        ruleset for good: its lines are removed and `{id, ruled: {by, date:
        today, reason}}` is appended to the version-2 top-level `retired`
        list, the ruling guidelines.user_rules_ruled reads for the removal;
-       `guidelines adopt` never adds a retired id back. The same terminal
+       `guidelines adopt` never adds a retired id back. The lines shown end
+       with "WARNING: No work is held to this rule any more." The same terminal
        confirmation, in-place write and refusals as `except`; a derived
        rule's id is refused naming `loosen layers --level off`.
 
@@ -93,8 +143,13 @@ Rulings, defaults and signers
        and wider places in one request. <file> is YAML: `decision`, the need
        that decided it, asked for where a statement changes, and `rules`, each
        an `id` with one or more of `statement` (the whole new text),
-       `applies_to` and `links` (what is added). Nothing in it takes a path
-       out: that narrows, and is `except`'s or `retire`'s. A rule whose words
+       `applies_to` and `links` (what is added). These take no path out.
+       `places` is a rule's whole list of places (DEC_ADR_045_I19B): it takes
+       the place of `applies_to`, so what is not in it does not hold there any
+       more. The entry names what goes and what comes, and it always asks.
+       `own_words: true` stands in for `decision` where the words are the
+       user's own: the reason is the note, and `adr` is left out.
+       A rule whose words or whose whole list
        change gets `ruled` with today's date and one more `amended` entry; a
        rule that only gains paths gets neither, and a file that changes no
        words asks for nothing and is written at once. Every other byte of the
@@ -106,8 +161,10 @@ Rulings, defaults and signers
        is to judge.
 
        Refused, exit 2, nothing written, naming the fix: no such rule; one
-       derived from a map; an id twice; another key; no `decision` where a
-       statement changes; a file that changes nothing. A path the rule holds
+       derived from a map; an id twice; another key; neither `decision` nor
+       `own_words` where a statement or `places` changes, or both of them;
+       `places` beside `applies_to`, empty, or as they are; a file that changes
+       nothing. A path the rule holds
        already is named and skipped.
 
    invariant guidelines add <file> (--by <who> | --to <signer>) --reason <why> [--dry-run]
@@ -200,7 +257,7 @@ Adopt the defaults
 
    The signed route (ADR-037 D1, increment 1)
        Every command above that confirms at a terminal (except, loosen,
-       retire, plugins essential, plugins approve, add, adopt) and `override`
+       tighten, retire, plugins essential, plugins approve, add, adopt) and `override`
        naming an owner: user guideline share one helper. At a terminal, and
        not under --json, it asks exactly as described. With no terminal, or
        under --json, and no signer in the user config, it refuses exactly as

@@ -33,7 +33,8 @@ DEC_ADR_045_I4B), and no command of its own:
 - In the engine its modules cannot be imported and its line in
   ``_ORACLE_FEATURES`` is gone. ``oracle web`` and ``oracle web --wait`` then
   run as they are, up to the socket and back, today's page is asked and so is
-  the router for each route, and ``doctor``'s web rows are read. Only what lies
+  the router for each route, what leads to a conversation is asked where it
+  leads, and ``doctor``'s web rows are read. Only what lies
   outside the process is stood in for, by the package's own recorders.
 - In the app ``run.mjs without <id>`` copies it without the feature's folder,
   type-checks the copy and builds it; ``empty`` leaves out all of them and
@@ -97,6 +98,7 @@ for name in modules:
     importlib.import_module(name)
 import threading
 from invariant.cli import main as cli
+from invariant.oracle import slots
 from invariant.oracle.contract import FEATURES
 from invariant.oracle.devices import COOKIE_NAME, DeviceStore
 from invariant.oracle.home import oracle_home
@@ -137,13 +139,20 @@ for wait in (False, True):
         port=7341, wait=wait, allow_loopback=False)) == 0, wait
     app = web.servers[-1].app
     router = app.front._routes
+
+    def answers(r):
+        return bool(router.find(r.method, r.path.replace("<", "").replace(">", "")))
+
     served.append({
         "features": [feature.id for feature in made[-1]],
         "today": app.handle(Request("GET", "/", {
             "host": "100.64.0.4:7341", "cookie": f"{COOKIE_NAME}={token}"}, b"")).status,
-        "answering": sorted(feature.owner for feature in FEATURES if feature.owner and all(
-            router.find(r.method, r.path.replace("<", "").replace(">", ""))
-            for r in feature.routes)),
+        "answering": sorted(feature.owner for feature in FEATURES
+                            if feature.owner and all(map(answers, feature.routes))),
+        "left over": [r.path for feature in FEATURES if feature.owner in gone
+                      for r in feature.routes if answers(r)],
+        "a conversation": [slots.leads(made[-1], slots.conversation("k")),
+                           cli._app_addresses().conversation("k")],
         "at work": [t.name for t in threading.enumerate() if t is not threading.main_thread()]})
 assert cli.cmd_oracle_install(argparse.Namespace(
     web=True, port=None, interval=None, dry_run=False)) == 0
@@ -241,10 +250,13 @@ def app_without(gone: set[str], *, whole: bool = False) -> list[str]:
 
 def served_with(left: list[str]) -> dict:
     """What a run of ``oracle web`` comes to with the features ``left``: made,
-    today's page answering, every route of theirs and none of another's, and
-    nobody at work any more once it is over."""
-    return {"features": left, "today": 200, "at work": [], "answering": sorted(
-        f.owner for f in FEATURES if f.owner in left)}
+    today's page answering, every route of theirs and none of another's, a card
+    and a notice leading to a conversation's own screen where it is there, and else
+    no card doing so and a notice to the front, and nobody at work any more once it is over."""
+    own = "oracle-sessions" in left
+    return {"features": left, "today": 200, "at work": [], "left over": [],
+            "a conversation": ([True, "/app/conversation/?of=k"] if own else [False, "/"]),
+            "answering": sorted(f.owner for f in FEATURES if f.owner in left)}
 
 
 def doctor_with(left: list[str]) -> list[list]:
@@ -349,15 +361,30 @@ def test_the_sign_offs_are_proven_absent_and_locked():
         "invariant.oracle.signoffwords"]
 
 
-def test_the_tasks_are_proven_absent_and_locked():
-    """Everything of them hangs on their one line, the conversation's routes too: a build
-    without it answers for neither (DEC_ADR_045_I14B)."""
+def test_the_tasks_and_their_conversations_are_proven_absent_and_locked():
+    """A build without the feature has no module of either, answers for neither, and leads
+    to a conversation as today's page has it (DEC_ADR_045_I14B, ruling 42)."""
     keys = {run.key for run in guidelines.removal_matrix(the_map())}
     assert {"absent:oracle-sessions", "locked:oracle-sessions"} <= keys
     assert the_map().dependants_of(["oracle-sessions"]) == ()
     assert modules_of(the_map(), {"oracle-sessions"}) == [
+        "invariant.oracle.conversations", "invariant.oracle.talkwords",
         "invariant.oracle.taskcards", "invariant.oracle.tasks", "invariant.oracle.taskscreen",
         "invariant.oracle.taskwords"]
+    (contract,) = [f for f in FEATURES if f.owner == "oracle-sessions"]
+    assert {"/task", "/conversation"} <= {route.path for route in contract.routes}
+
+
+def test_the_settings_are_proven_absent_and_locked_with_all_their_subjects():
+    """A waiting task's model and a device's alerts go with the settings: a build without
+    them has no module of either and answers for neither (DEC_ADR_045_I18B)."""
+    keys = {run.key for run in guidelines.removal_matrix(the_map())}
+    assert {"absent:oracle-settings", "locked:oracle-settings"} <= keys
+    assert modules_of(the_map(), {"oracle-settings"}) == [
+        "invariant.oracle.ownalerts", "invariant.oracle.settings",
+        "invariant.oracle.settingturns", "invariant.oracle.taskmodel"]
+    (contract,) = [f for f in FEATURES if f.owner == "oracle-settings"]
+    assert {"/settings/task", "/alerts"} <= {route.path for route in contract.routes}
 
 
 def test_a_removed_module_cannot_be_imported():

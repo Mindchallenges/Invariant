@@ -17,7 +17,11 @@ def test_its_routes_belong_to_the_feature_of_tasks_and_conversations():
         ("GET", "/task"), ("GET", "/conversation"), ("GET", "/conversation/earlier"),
         ("POST", "/conversation/send"), ("POST", "/conversation/stop"),
         ("POST", "/conversation/answer"), ("GET", "/conversation/choice"),
-        ("POST", "/conversation/choice"), ("POST", "/conversation/undo")]
+        ("POST", "/conversation/choice"), ("POST", "/conversation/undo"),
+        ("GET", "/leftovers"), ("GET", "/conversation/new"),
+        ("POST", "/conversation/new/plan"), ("POST", "/conversation/new/open"),
+        ("GET", "/conversation/new/opened"), ("POST", "/conversation/new/sign"),
+        ("POST", "/conversation/new/decline")]
 
 
 @pytest.mark.parametrize("about", [

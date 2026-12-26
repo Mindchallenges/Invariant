@@ -999,8 +999,8 @@ class TestAPermission:
                     "asking you, in every conversation that works in the same folder of Billing. "
                     + SHOWN,
             "line": "npm install date-tools", "adds": "python3 *",
-            "kept": "It is kept on the Mac, in the settings of that folder. You find it on today’s "
-                    "page under “Phone rules”, and can remove it there.",
+            "kept": "It is kept on the Mac, in the settings of that folder. You find it in Settings, "
+                    "under “Trusted devices”, and can remove it there.",
             "run": "Always allow", "expires": asks.wall + 120.0}
 
     @pytest.mark.parametrize("number, title, says, run", [

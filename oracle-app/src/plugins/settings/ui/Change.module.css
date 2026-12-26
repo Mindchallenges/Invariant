@@ -1,0 +1,38 @@
+.plan {
+  display: grid;
+  gap: var(--gap-tight);
+  overflow-wrap: anywhere;
+}
+
+.plan:empty {
+  display: none;
+}
+
+.bad {
+  color: var(--color-bad);
+}
+
+.reason {
+  align-items: baseline;
+  color: var(--color-warn);
+  display: flex;
+  font-size: var(--type-second-line-most);
+  gap: var(--gap-tight);
+}
+
+.said {
+  font-size: var(--type-line-name);
+  font-weight: var(--weight-700);
+}
+
+/* The words of a rule keep their lines. */
+.signature {
+  display: grid;
+  gap: var(--gap-wide);
+  grid-template-columns: minmax(0, 1fr);
+  white-space: pre-line;
+}
+
+.how:empty {
+  display: none;
+}

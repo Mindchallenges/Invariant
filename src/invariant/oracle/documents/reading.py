@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from functools import cached_property
+from itertools import pairwise
 
 from ...core.needs import NeedType
 from ...core.needviews import PART_OF, View, Where, ask
@@ -59,6 +60,14 @@ class Reading:
     @cached_property
     def described(self) -> tuple[DescribedNeed, ...]:
         return self.edition.described()
+
+    @cached_property
+    def lists(self) -> frozenset[str]:
+        """The pages that only lead to others: some stand under each, and it describes no need."""
+        pages, describing = self.book.pages, set(self.pages_of_needs.values())
+        return frozenset(page.name for page, after in pairwise(pages)
+                         if after.depth > page.depth and not after.loose
+                         and page.name not in describing)
 
     # -- the book --------------------------------------------------------------
 

@@ -1,0 +1,105 @@
+ADR-045: I26, its first part as finished
+========================================
+
+.. dec:: ADR-045 increment 26, its first part as finished: inspections, leftovers and the week's budget have their screens, and no feature leads to today's page any more
+   :id: DEC_ADR_045_I26B
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_045_I26, DEC_ADR_045_I14B, DEC_ADR_045_I15B, DEC_ADR_040_D9
+   :affects: COMP_ORACLE_INSPECTIONS, COMP_ORACLE_LEFTOVERS, COMP_ORACLE_BUDGET, COMP_ORACLE_CONTRACT, COMP_ORACLE_READS, COMP_ORACLE_SESSIONREADS, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_SLOTS, COMP_ORACLE_HOSTCARDS, COMP_ORACLE_TASKS, COMP_ORACLE_TASKCARDS, COMP_ORACLE_STOPSHEET, COMP_ORACLE_LINECARDS, COMP_ORACLE_LINEHALTS, COMP_ORACLE_LINEWORDS, COMP_ORACLE_LINEROUTES, COMP_ORACLE_LINESCREENS, COMP_ORACLE_REVIEWS, COMP_ORACLE_REVIEWACTIONS, COMP_ORACLE_WEBACTIONS, COMP_ORACLE_STEPWORDS, COMP_ORACLE_ACTIONROUTES, COMP_ORACLE_DEEDWORDS, COMP_ORACLE_CLOSEHOST, COMP_CLI_REVIEW_WIRING, COMP_CLI_TASK_WIRING, COMP_CLI_MAIN, COMP_CORE_GIT, COMP_APP_REVIEWS, COMP_APP_SESSIONS, COMP_APP_QUEUES
+
+   Boards 24, 25 and 27 of :need:`DEC_ADR_045_I26`, built as drawn. A new conversation and a task added words first are its second part. Every point is a
+   *design reading*. What each screen says in each state is on :doc:`/architecture/interfaces/oracle-app/inspections`,
+   :doc:`/architecture/interfaces/oracle-app/leftovers` and :doc:`/architecture/interfaces/oracle-app/budget`; the routes are on
+   :doc:`/architecture/interfaces/oracle-app/api`.
+
+   .. mermaid::
+
+      flowchart LR
+          L["the lines: the counts"] -- "118 landings, 4 worth a look" --> I["inspections"]
+          L -- "7 leftovers" --> LO["leftovers"]
+          L -- "62 % of this week's budget" --> B["budget"]
+          S["a stop: See what changed"] --> LA["landing"]
+          I --> LA
+          LA -- "Send it back" --> C["the host's sheet: confirm, run, how it went"]
+          LO -- "Close it" --> C
+          B -- "Go ahead without it" --> C
+          S -- "Show the conversations" --> LO
+          B -- "The lines may use" --> SE["settings, at the week's budget"]
+
+   *What the boards promised, and what is so.* Each sentence was held against what the engine does; where the two differed, the sentence gave way.
+
+   - **"Then the lines go on by themselves"** (the budget, once it is reached) is not so. The week that starts anew changes no reading, and a reading comes only while
+     a conversation is used on the Mac; after half an hour without one it counts for nothing, and Oracle asks (:need:`DEC_ADR_027_D25`). So the screen says until which share nothing starts,
+     that Oracle asks once it cannot be read any more, when the week starts anew, and how long the reading counts. The lines that wait for it promised the same start and say this instead.
+   - **"The tasks of every line wait for you"** (it cannot be read) is untrue where no line has a task, and "wait for you" is an old word (:ref:`ruling 37 <adr-045-ruling-37>`). The screen and the card on the first one say "This is your call."
+   - **"What it looked at"** has no line. A finding cites files and tests, which are technical, and what an agent read beside them is on no record.
+   - **"The lines go on by themselves until 80 % is used"** promises for lines that are paused, or held by something else, and for a share that is known. The screen speaks for the budget alone, and as long as it can be read:
+     "Nothing waits for this budget while it can be read and less than 80 % is used. Once it cannot be read, Oracle asks you."
+   - **"Left alone, they stay as they are"** hides that an open conversation keeps the next task of its project from starting (:need:`DEC_ADR_027_D5`). Where one does so now, the first line of the leftovers says it and names the project.
+   - **"The work opens again"** (a finding sent back) is not so: the work that landed stays, and a follow-up is done for it.
+   - **"A follow-up is on its way"** (a landing with a finding sent back) is not so of one that failed. It is on the line until it is done, and that is said.
+   - **"It can be closed once it has been quiet for an hour"** (a conversation in use) is not so of one the engine would keep open then too: it is looked at then.
+   - **"It starts by itself when the task under way is done"** (after it was sent back) holds in no paused project, and not where the line starts nothing by itself. What is always so is said: the follow-up stands first on the line.
+   - **"Someone wrote in it a moment ago"** (a conversation that was not closed) is one of several reasons. What is known is said: it is not as it was when you looked, so it was left alone.
+   - **"1 change in it never landed"** is counted from git: the commits of the folder's branch that the main branch has neither as they are nor as the same change, and the files nobody committed. Where git cannot answer, that is said.
+   - **A one-time pass** is named with its rule where the record of the landing has it. A checkpoint somebody forced has none.
+
+   *Inspections* (``oracle/inspections``, the feature ``oracle-reviews``).
+
+   - **It is a feature of its own,** since what the agents found on landed work belongs to no line and to no task. Its half here is one module; it is lent the three reads it needs
+     (``cli/review_wiring``), since the port ``Reviews`` is the host's.
+   - **A finding with a follow-up that has not landed is not sent back a second time.** The command refuses that, so the page knows it before it is asked (``followed`` of a verdict), says "Sent back" and offers nothing. Today's page offers
+     it no more either.
+   - **What can make it fail is known before the yes.** The note is read for private text by the project's own patterns when the sheet opens, not only by the command, so nothing private reaches the audit. A project without a backlog has nowhere to file a
+     follow-up, and its findings say so.
+   - **The note lives in the page's memory alone.** It survives a refusal and "Go back", keeps the app from loading itself again while it is there, and is in no store.
+   - **What an inspector wrote is a quotation** where it is plain words. Most of it names files and lines; then the row says so and it stands under Technical details, whole.
+   - **Who inspected it** is an agent's name and a model, which are technical. The row says that an agent did, that you did, or that it is not known.
+   - **Not applicable** has the same field as a pass: the engine takes both back, and today's page offers both.
+
+   *Leftovers* (``oracle/leftovers``, part of ``oracle-sessions``).
+
+   - ``Reads.left`` are the rows no task has and that call for nobody: what calls has its card. They are values of ``sessionreads``, which ``reads`` hands on, with the step the engine recommends (``Due``).
+   - **The button is the recommended step's.** Where the engine recommends closing it is "Close it"; where the conversation could be the one that the only task without one is missing, it is "Give the conversation its task", in the words that step has everywhere
+     (``stepwords``). Every other row says why there is none, by the engine's own reason.
+   - **"Last said"** is the start of what the agent said last, where that is plain and a sentence, not a block of code, a table or a rule; the conversation itself opens from the row's name while it is open.
+   - **How a close went is said by the close itself:** where its terminal tab stayed open, that is said here too (``deedwords.outcome``). The engine's word for it is found again in a line that was cut for its length (``closehost.outcome_word``).
+   - **"Nothing was done." stands once** on the host's sheet of an action that was refused: the sheet says it, and the reason beside it leaves it out.
+   - **What is in a folder is asked of git once a minute at most,** and only while the screen is open.
+
+   *The week's budget* (``oracle/budget``, part of ``oracle-queues``).
+
+   - ``reads.Usage`` gains what ``oracle/usage`` read and was left out: the five-hour share, when both start anew, when it was read, the limit, and ``ahead``: the user said go ahead and no reading came since.
+   - **Four cases and not three:** after "Go ahead" nothing is held although nothing can be read, and the screen must not ask again.
+   - **A Mac that never read it** is told apart from one whose reading is old: there it stays unread until the status line is set up once, and the line to run stands to be copied.
+   - **A share is cut and never rounded up,** so that nobody reads "80 %" while less than that is used; the first screen counts the same way. Beside a limit with a decimal it shows its own.
+   - **The figure on the first screen opens it.** Where nothing was ever read there is no figure, and the card "Go ahead" is the way.
+   - **The bar is a drawing of two numbers,** with no style on an element, and both are read out as numbers.
+
+   *The end of ways to today's page.*
+
+   - ``oracle/todaycards`` is gone. ``landings`` is a count of ``oracle-reviews`` and ``leftovers`` one of ``oracle-sessions``; without such a feature its count is not there, as its cards are not.
+   - ``slots.conversation`` always names the conversation's own screen, and ``slots.leads`` says whether a screen is there. What opens one nobody has is not drawn; a card keeps its place and says where to act.
+   - "Oracle is older than what is installed" and a conversation that asks something and cannot be read have no button any more: they say what is to be done, and where.
+   - ``Opens.kind`` keeps ``today``, and the app follows it, until the swap (:need:`DEC_ADR_045_I27`): nothing sends it any more, which a test holds.
+
+   *On the map* there is one plug-in more, ``oracle-reviews`` (:need:`BUG_213`: by hand). It holds ``oracle/inspections``; ``oracle-queues`` gains ``budget`` and ``oracle-sessions`` ``leftovers``. **Nothing joins the surface.**
+
+   **By name.**
+
+   - *Dependency injection* (``patterns.rst#enterprise.dependency-injection``): ``Lent`` of ``oracle/inspections``, the reads of the landings and how many letters a note may have, and ``Lent`` of ``oracle/leftovers``, a step's words, what was said last and what in a folder never landed. Each is filled by the composition root.
+   - *Strategy* (``patterns.rst#gof.strategy``), which was there: ``Wording`` gains ``sent_back``, one entry more for each page.
+   - *Value objects* (``patterns.rst#domain.value-object``): ``Left`` of ``sessionreads``, something that outlived its task; ``Usage`` as it is widened; and the contract's types, as every type there: ``WorthALook``, ``LandingRow``, ``ClearDays``, ``Inspections``, ``Finding``, ``Findings``, ``Landing``,
+     ``LeftConversation``, ``LeftFolder``, ``Leftovers``, ``Hours``, ``Goes``, ``Budget``.
+   - *None named:* ``InspectionPage`` is the routes of one subject. The states of a landing, of a conversation without a task and of the budget are tables: ``Standing``, ``Stay`` and ``Case`` are the row types of ``inspections``, ``leftovers`` and ``budget`` for their own use. ``CASES`` of ``budget``, ``STAYS`` and ``WHY`` of ``leftovers``, and ``WORTH``, ``PASSES``, ``STATUSES`` and ``WHY_NOT`` of ``inspections`` are those tables, as ``REFUSALS`` of ``deedwords`` is one, what is said of an action refused before it ran.
+     ``left_of``, ``leads``, ``called``, ``unlanded`` of ``core/git``, ``never_landed`` of ``cli/task_wiring``, ``lent`` of ``cli/review_wiring``, ``passes_of`` (once ``rulings_of``), ``followed_up`` (once ``overturns``) and ``title_of`` of ``reviews``, ``job_project`` of ``reviewactions``, ``days_of`` of ``inspections``, ``count``
+     of ``leftovers``, ``counted`` and ``share`` of ``budget`` and ``coming`` of ``linewords`` are functions, and ``Private`` of ``reviewactions`` is the shape of one. ``CONFLICT`` of ``sessionreads``, ``QUEUE`` of ``reviews``, the part of a read that failed, ``COUNTS_FOR`` of ``budget``, how long a reading counts, which a test holds to
+     ``usage.STALE_SECONDS``, and ``LANDED_SECONDS`` of ``cli/task_wiring`` are values.
+   - *In the app* ``createInspections``, ``createLanding``, ``createLeftovers`` and ``createBudget`` make the use cases ``Inspecting``, ``LandingRead``, ``LeftBehind`` and ``Budgeting``, which name none, as every use case of a plug-in there. ``Disagreeing``, what is typed about which finding, is a value object; ``LandingState``, a landing as it is read with that beside it, is the type of a state and names none. ``useLeftBehind`` puts the ports of the leftovers together, as the hooks beside it do.
+     ``Meter``, the drawing of the budget, ``FindingRow`` and ``Folded`` are parts of their screens and name none.
+
+   **SOLID.** *Single responsibility:* ``inspections`` words what ``reviews`` read, ``leftovers`` what nobody has, ``budget`` what ``usage`` worked out; none of the three decides. *Open/closed:* a reason for a look, a reason a conversation stays, a case of the budget are each a row of a table.
+   *Liskov:* the inspections' tests stand on the real read over recorded files (``test_review_wiring``), so no stand-in can part from it. *Interface segregation:* the inspections are lent three questions and not the port that has them. *Dependency inversion:* no feature names ``reviews``, ``scan``, ``recommend`` or ``usage``.
+
+   **Left out on purpose:** removing a folder from the app; who inspected by name; closing several at once; the terminal app that has to be started anew (:need:`IDEA_035`), which is the Mac's and said there.

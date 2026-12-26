@@ -28,5 +28,11 @@
    read, or it shows a prompt no open call of the window's own asks for, as a subagent's
    (:need:`DEC_ADR_029_D49`, :need:`DEC_ADR_045_I15B`). Numbered choices between two rules are a menu and no input box
 
+   ``input_box`` finds Claude Code's input line and says whether it is empty, in a window with a name
+   too; ``as_known`` is the one translation of what such a window draws, and ``claude_code_line`` uses
+   both. A line across the whole window above the box is a dialog's edge, so there is no box.
+   ``as_typed`` turns a tab captured with its styles into the text of a plain capture, without a faint
+   suggestion in that line, which nobody typed. Whatever is in doubt stays (:need:`DEC_ADR_029_B248`)
+
    **Never does:** import the oracle; write anything; read a shape it does
    not know as anything but ``Unreadable``; say that nothing is asked where it did not look.

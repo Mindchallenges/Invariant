@@ -3747,18 +3747,33 @@ def vet_line(
     under the project's own patterns, redacted in the refusal. ``noun`` names
     the line in the messages; ``one_line`` is the line-break refusal;
     ``refused`` and ``again`` say what was not done and what to do instead.
+    All but the line break is :func:`vet_text`'s.
     """
+    value = (text or "").strip()
+    if "\n" in value or "\r" in value:
+        raise UsageError(one_line)
+    return vet_text(manifest, value, noun=noun, refused=refused, again=again, bound=bound)
+
+
+def vet_text(
+    manifest,
+    text: str | None,
+    *,
+    noun: str,
+    refused: str,
+    again: str,
+    bound: int = HANDOFF_NOTE_MAX,
+) -> str:
+    """``text`` stripped, its line breaks kept, or a refusal saying why it cannot be
+    written down: what :func:`vet_line` asks, of a text of several lines (ADR-045 I26C)."""
     from ..core.privacy import EXEMPTION_MARKER, PrivacyScanner
 
     value = (text or "").strip()
     if not value:
         raise UsageError(f"a {noun} cannot be empty")
-    if "\n" in value or "\r" in value:
-        raise UsageError(one_line)
     if len(value) > bound:
         raise UsageError(
-            f"a {noun} is a keyword line, not a document: "
-            f"{len(value)} characters against a bound of {bound}"
+            f"a {noun} is not a document: {len(value)} characters against a bound of {bound}"
         )
     if EXEMPTION_MARKER in value:
         raise GateFailure(

@@ -339,6 +339,8 @@ Decisions made building increment 1
      (:need:`DEC_ADR_027_D47`); a ``mirror`` role beside ``ready`` marks what
      goes on the queue (:need:`DEC_ADR_027_D45`), and a ``reproduce`` role what
      is reproduced first (:need:`DEC_ADR_027_D50`).
+   - **Amended by** :ref:`ADR-045 ruling 46 <adr-045-ruling-46>` (:need:`DEC_ADR_045_I24B`): priority
+     first, then tier ("T2" is 2), a bug after the ideas of its priority.
 
 Decisions made building increment 2
 -----------------------------------

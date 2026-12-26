@@ -1,0 +1,108 @@
+ADR-045: I26, adding a task
+===========================
+
+.. dec:: ADR-045 increment 26, adding a task: words first, one sentence to change the rest, one command that writes it, and a route of its own that the task is held to
+   :id: DEC_ADR_045_I26C
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_045_I26, DEC_ADR_045_I18, DEC_ADR_045_I18B, DEC_ADR_045_I19B, DEC_ADR_027_D10, DEC_ADR_027_D62
+   :affects: COMP_ORACLE_ADDING, COMP_ORACLE_LINEROUTES, COMP_ORACLE_SIGNEDRUNS, COMP_ORACLE_SETTINGTURNS, COMP_ORACLE_SETTINGS, COMP_ORACLE_TASKMODEL, COMP_ORACLE_RULEBOOK, COMP_ORACLE_PHONES, COMP_ORACLE_SIGNOFFWORDS, COMP_ORACLE_CONTRACT, COMP_ORACLE_READS, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_CHAIN, COMP_ORACLE_STOPSHEET, COMP_ORACLE_TASKSCREEN, COMP_CORE_QUEUE, COMP_CORE_JOINING, COMP_DOMAINS_QUEUE, COMP_DOMAINS_SESSION, COMP_CLI_RUN_WIRING, COMP_CLI_ADDING_WIRING, COMP_CLI_SETTING_WIRING, COMP_CLI_SIGNOFF_WIRING, COMP_CLI_RULE_WIRING, COMP_CLI_SIGNED_ENTRIES, COMP_CLI_MODEL_CHOICES, COMP_CLI_MAIN, COMP_CMD_QUEUE, COMP_CMD_PIPELINE, COMP_APP_QUEUES
+
+   Board 26 B of :need:`DEC_ADR_045_I26`, built as drawn. A new conversation, on the same board, comes after it. Every point is a *design
+   reading*. What the sheet says in each state is on :doc:`/architecture/interfaces/oracle-app/new-task`, the way a task takes on
+   :doc:`/architecture/functions/oracle-app/a-task-is-added`, each route on :doc:`/architecture/interfaces/oracle-app/api`, the command on
+   :doc:`/architecture/interfaces/commands/queue`, and what an entry keeps on :doc:`/architecture/domains/queue`.
+
+   .. mermaid::
+
+      flowchart LR
+          APP["the sheet"] -- "/adding" --> LR["oracle/lineroutes"]
+          LR --> A["oracle/adding: what a new task can be, its plan, how it ended"]
+          A --> T["oracle/signedruns: the turn, the run, the passkey"]
+          T -. "queue add --brief-file …" .-> Q["domains/queue"]
+          AW["cli/adding_wiring"] -. "fills TaskDesk" .-> A
+          RW["cli/run_wiring"] -. "the runs, the private file" .-> T
+          Q --> E["the entry: words, route, model, effort, and whose yes"]
+          E --> L["the launch: does the yes still hold?"]
+          E --> P["pipeline start: held to its route"]
+
+   *Where the plan of I26 gave way,* since the code of increments 18, 19 and 24 or what the engine does says otherwise.
+
+   - **A task from the app must be told to begin as a task.** A brief is sent as written and the engine adds no step to it
+     (:need:`DEC_ADR_027_D62`), so a conversation that got only "Send the invoice again." would never start a session of the engine's: its task would
+     never count as under way, and would fail once the conversation closed. So an entry whose brief is the user's own words says so (``words``), and its
+     first prompt is the project's ``oracle.chain.prompt`` with those words after it, as they were typed. They come last, after the route and any note of the chain, so nothing is read into them.
+   - **No digest of the line guards it.** ``--if-unchanged`` would refuse a harmless task whenever anything moved while the user typed or signed. The place is
+     asked for in words, ``--next``, ``--after`` or the end, and found under the line's lock. Only a task that was to stand behind one that has ended
+     is refused. So ``reads.Project`` needs no digest.
+   - **The label is the command's to make,** and not the page's: the audit keeps every argument of a run, and it is to hold none of the user's words. With ``--brief-file`` the ``REF`` may be left out; it is then the first sentence,
+     cut to 80 letters, with a number where an open entry has it already. Words that name a file, a command or an id do not go into a label, since a line names tasks in plain words:
+     it is "A task of your own" then.
+   - **The very same words twice are refused,** where an open entry has them. A run is remembered in the web agent's memory alone, so after a restart the app cannot tell whether its yes arrived, and a second tap would
+     be a second task.
+   - **Turns are not the settings' any more.** I18B's ``Turns`` follow any change of any feature, and one plug-in may not import another's. They, ``Offered``, ``Told`` and ``turn_of`` stand in ``oracle/signedruns``, which is on the surface already; a feature brings
+     its own four routes as ``Followed``. The planned ``Desk`` would have been a second one of them. ``oracle/settingturns`` keeps the settings' routes and the two sentences its subjects share.
+   - **The private file of a run's words is one mechanism.** I19B made one for a rule's new words with ``before`` and ``after`` of an ``Offered``. ``cli/run_wiring.HandedFiles`` is that, for both. A mark in the arguments that is
+     replaced by a path, as was planned, is not needed.
+   - **No clock time in an entry.** A typed yes at the Mac is kept as ``confirmed: {"by": <name>}``. The line is a committed record and holds no time (:need:`DEC_ADR_027_D2`); git has it.
+   - **No field** ``from``. ``marks`` are the words themselves, and the field marks every place they stand (``Field.marks``, :need:`DEC_ADR_045_I24B`).
+   - **A change is found by its turn,** ``/adding/added?turn=``, and the passkey has two routes of its own, ``/adding/sign`` and ``/adding/decline``, as every change has (:need:`DEC_ADR_045_I18B`).
+   - **"Nothing is written yet" is said of the plan, not of the words.** The plan is asked for at each pause in typing, so private text is marked before the tap. The board's "Not added: … add it again" speaks of a tap that need not have been: the sentence says that
+     such words cannot go on the line.
+   - **"It starts by itself when its turn comes"** is not so on a paused line, on one that something holds until the user acts, and where the project starts nothing by itself. The sheet asks
+     ``linehalts.comes``, as every place that promises a start, and the project's own setting.
+
+   *The words.*
+
+   - **At most 2000 letters,** what a first prompt may have, line breaks kept. ``domains/session.vet_text`` is ``vet_line`` without the refusal of line breaks: the same bound, the same mark that is refused, the same scan. Every list shows their first line.
+   - **Private text is known before the tap,** by the project's own patterns, and again by the command. Nothing of it is in a file, a log, an answer's error or a store of the browser: the app keeps what is typed over a reload only once the Mac has found nothing in it.
+
+   - **Nothing that is pasted is cut.** The host's ``Field`` stopped at its most letters, so the end of a long text would have been gone with no more than "0 letters left". It gains ``whole``, a flag and no abstraction:
+     it takes what comes and says how many letters are too many, and the Mac refuses the words. ``SDK_VERSION`` becomes 0.9.0.
+
+   *The place.*
+
+   - **"Next"** is before the first entry that is queued, so behind what is under way. **"At the end"** is the end. **"After one"** is right behind it, and waits on it. The task picked may be under way or to come; one that can never land, or that is only a suggestion, is not offered.
+   - **It keeps its place** as every entry of the user's does: a new item of the backlog is ranked against the backlog's own entries and never moves it.
+
+   *A route of its own.*
+
+   - **An entry has** ``methodology`` beside its model and effort, left out while unset. It must be one the project can load.
+   - **Fewer checkpoints than the project's own route** is what ``core/settings`` calls looser of "Usual route" (:ref:`ruling 34 <adr-045-ruling-34>`). It asks for the passkey from the app, and at the Mac for a typed yes or ``--sign``. An agent types there too, so
+     without either the command refuses; nobody at a terminal is nobody who says yes.
+   - **One signature for everything that is asked:** the words, the place, the route, the model and the effort. ``core/queue.signature_problem`` holds the entry to the route its record names, none where it names none.
+   - **A retry and a continuation keep the route,** as they keep the effort: the yes was for this work. ``queue add --retry-of`` with other words is other work, so its route is asked about anew. Where the route needs one, ``confirmed`` names the entry whose yes it is, ``{"by", "of"}``, and holds as long as that one's does.
+   - **Another model or effort for a task whose route is signed** needs the passkey again, a smaller one too: one signature covers them all, and the route still needs its yes. The sheet says so before the tap: ``QueueDomain.signed_for_its_route`` is the one rule, for the command and for the screen.
+   - **At the launch** a route that holds is named in the first prompt. One that does not is not named, the task takes the project's own, and the notice of I18B says why, for a person.
+   - **At** ``pipeline start`` ``QueueDomain.lane_for`` is asked: named none, it is the entry's; named one with no fewer checkpoints, that one, and it is said; named one with fewer, refused. An entry without a route, or one whose yes does not hold, changes nothing of today.
+   - **A bug that is proven first keeps its own route** for that; the entry's is for the fix.
+   - **An entry with a route of its own is not joined** with others, as one with a model is not.
+   - **The stop's sheet and the task's screen name it,** beside "Runs on" and "Effort", and the card of a sign-off says it with all else that is signed.
+
+   - **A route has one name,** the settings' (``cli/setting_facts.route_words``): what the user saw when they picked it. The task's screen had names of its own.
+   - **What can go wrong is part of what is signed:** the plan has ``warning`` where the route has fewer checkpoints, so the card of the sign-off shows it as the sheet does (:ref:`ruling 34 <adr-045-ruling-34>`).
+
+   *The run.*
+
+   - **One command, signed or not:** ``invariant queue add --brief-file <file> [--next | --after Q<n>] [--methodology …] [--model …] [--effort …] [--sign --by <signer>] --project <root>``. In the audit it is ``task-added-begun`` and ``task-added-over``.
+   - **What the page looks at has no card.** Each feature's runs say so beside the others': the settings said it instead of the others, which held only while they were made first (``cli/run_wiring.signed_runs``).
+   - **Once it is over the reads are made anew,** so the answer has the stop and "Take it off again" at once. That is the chain's own action, by its key.
+
+   *On the map* ``oracle/adding`` joins ``oracle-queues``. **Nothing joins the surface.**
+
+   **By name.**
+
+   - *Adapter* (``patterns.rst#gof.adapter``): ``TaskDesk``, the port of ``oracle/adding`` for what it asks of a project, filled by ``cli/adding_wiring.ProjectTasks``.
+   - *Dependency injection* (``patterns.rst#enterprise.dependency-injection``): ``Lent`` of ``oracle/adding``, what the composition root hands it: the port, the runs with who may sign, how the command is started, and how what was read is dropped.
+   - *Command* (``patterns.rst#gof.command``): a planned task, begun as a signed run, as every change there.
+   - *Value objects* (``patterns.rst#domain.value-object``): ``Choice``, ``Weighed`` and ``Words`` of ``oracle/adding``, one route, model or effort as it is judged, what all three together would need, and where the command reads the words, which the port hands over and names by what is read of them; ``Followed`` of ``oracle/signedruns``, the four routes a feature's turns go by with what they answer;
+     ``Handed`` of ``cli/run_wiring``, a private file with what puts it there and takes it away; ``LaneChoice`` of ``domains/queue``, a route and what is said of it, and ``OwnRoute`` there, the project's own route with what others are measured by; and the contract's types, as every type there: ``AfterTask``, ``TaskPick``, ``TaskPicks``, ``Adding``, ``NewTask``, ``AddingPlan``, ``Added``, ``ProjectName``, ``RunTurn``, ``RunSignature``. ``Offered`` and ``Told`` stay what they were.
+     ``LaunchModel`` gains the route.
+   - *None named:* ``called`` of ``QueueDomain`` is the one place where a task gets its name; the plan asks it through ``TaskDesk``, so that what is signed and what stands on the line cannot differ. ``Turns`` is one table of seals, as before. ``AddingTasks`` is the routes of one subject. ``HandedFiles`` makes the private files of one kind of run and clears what a run before left. ``signed_runs`` and ``signs`` of ``cli/run_wiring``, ``vet_text``, ``lane_for``, ``route_problem`` of ``core/queue``, ``routed`` of ``oracle/chain``, ``own_route`` of ``cli/signed_entries``, ``lent`` of ``cli/adding_wiring``, ``routes`` and ``weigh_all`` of ``cli/model_choices`` and ``route_words`` of ``cli/setting_facts`` are functions. ``Yes`` of ``domains/queue``, what asks at a terminal and answers who said yes, is a function type. ``OWN_WORDS`` and ``ROUTE_LINE`` of ``oracle/chain``, what stands before the user's words and what names the route, are values, as are ``OWN_TASK``, ``NO_ROUTE``, ``YES_NOT_HELD`` and ``PIPELINE`` of ``domains/queue``. ``REASONS`` of ``oracle/adding``, why a passkey is asked, and ``PLACES`` there, how each place is told to the command and said at the end, are
+     tables; a new reason or place is a new entry (``_Place``, a value object). ``REASONS`` of ``oracle/taskmodel`` is the same table there. ``_LISTS`` there, how each of the three lists is said, is a table of ``_List``. ``_Judged``, a task as it is judged now, is a value object, and ``_Put`` an ``Offered`` that knows its project.
+   - *In the app* ``createAdding`` makes the use case ``AddingOne``, which names none, as every use case of a plug-in there; ``Wanted``, what is typed and picked, is a value object, and so are ``Picked``, a picked value with its words, so that it can be named once it is gone from the list, ``KeptTask``, what outlives a reload, ``Press``, what stands in the button's place, and ``AddingState``; ``CHOOSERS``, a sheet of choices for each underlined word, and ``TITLES``, a title for each step, are tables. ``ChooserProps`` is what every entry of ``CHOOSERS`` takes, ``useOver`` a hook, ``Lock`` the drawing the plug-in's sheets share, and ``AddingParts`` what ``createAdding`` is handed. ``_OWN`` and ``_STANDS`` of ``oracle/signoffwords``, what a task has of its own and how its place is said, are tables.
+
+   **SOLID.** *Single responsibility:* ``adding`` knows what a new task can be and says it, ``signedruns`` how a change goes on, ``domains/queue`` what an entry may be and whose yes it needs, ``core/settings`` which route has fewer checkpoints. *Open/closed:* a place, a reason and a chooser are entries of tables; a feature's change is one more ``Offered`` over its own ``Followed``.
+   *Liskov:* ``TaskDesk`` has its real filling and the tests' one, held to the same cases; an ``AddingPlan`` is a ``Planned`` wherever one is taken, which is why the host's passkey step draws it as it is. *Interface segregation:* the queue asks for the project's route as one value and not through a wider ``EntryModels``. *Dependency inversion:* the feature names neither the queue, nor the scan, nor the settings' feature.
+
+   **Left out on purpose:** an idea in the backlog instead of a task on the line; a picture with the words; changing the route of a task that is on the line already; adding to several lines at once.

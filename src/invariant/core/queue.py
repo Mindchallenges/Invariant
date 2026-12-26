@@ -94,6 +94,15 @@ ADR-045 increment 7 (I7) adds what the actions of a task on its line need:
 :meth:`Queue.expect_unchanged`, the guard that names the whole queue an edit
 was asked about by its digest; :meth:`Queue.unwait`, one wait of an entry
 dropped, or all; and :func:`retry_place`, where a retry of failed work stands.
+
+ADR-045 increment 18 (I18B) adds an entry's ``effort`` beside its ``model``, one
+of the host's own levels. One signature is for both, so :func:`signature_problem`
+holds an entry to the effort its record names, and to the entries joined into it
+where it names those.
+
+ADR-045 increment 24 (I24B, ruling 46) orders by the priority first, then the tier, a bug
+after the ideas of its priority (:func:`rank_key`), and marks an entry the user moved up
+(:data:`HAND`), which no new item is put before.
 """
 
 from __future__ import annotations
@@ -142,6 +151,11 @@ USER = "user"
 #: An entry's ``placed`` when a session's ``queue add`` placed it by rank
 #: (ADR-031 D10): the mirror ranks its own inserts around such an entry.
 RANK = "rank"
+#: An entry's ``placed`` once the user moved it up (ADR-045 I24B): no new item is put before it. A
+#: continuation and a requeue, which the engine moves, have none.
+HAND = "hand"
+#: The ``ref`` of the one open entry that sorts a project's notes (ADR-045 I24B).
+SORTING = "Sort your notes"
 
 #: What a reproduce-first session's end says of its bug (ruling 20), read from
 #: the item by the oracle and routed by :meth:`Queue.after_reproduce`:
@@ -158,6 +172,10 @@ BLIND_RUNS = 2
 
 #: Priorities in rank order; any other comes after them (D12).
 PRIORITIES = ("high", "medium", "low")
+#: Words that count as one of them: a bug may be more than high (ADR-045 I24B).
+_COUNTS_AS = {"critical": "high"}
+#: A tier as an item has it: a number, or the letter and a number ("T2").
+_TIER = re.compile(r"[Tt]?(-?\d+(?:\.\d+)?)")
 
 #: How one dependency of an entry stands (ADR-027 ruling 22, D63): finished,
 #: not yet, or never, so the waiting entry is offered instead (D65).
@@ -188,8 +206,8 @@ class Wait:
 #: ``mode``, ``triage_of`` and ``retry_of`` came with increment 2; an older
 #: build keeps them as unknown keys (BUG_061), so it writes them back intact.
 _OPTIONAL = ("brief", "session", "reason", "mode", "triage_of", "retry_of", "serves",
-             "blind", "rank", "placed", "increment", "waits_on", "resumes", "model", "signed",
-             "parts", "looked", "joined")
+             "blind", "rank", "placed", "increment", "waits_on", "resumes", "model", "effort",
+             "signed", "parts", "looked", "joined", "methodology", "words", "confirmed")
 #: An increment reference (ADR-031 D20): a decision record's need id, ``#``,
 #: then the increment's id as its row names it (``DEC_ADR_035#2``).
 INCREMENT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*#[^#\s][^#]*$")
@@ -231,7 +249,8 @@ class Entry(PreservesUnknownKeys):
     blind: int | None = None
     #: ``{"tier", "priority"}`` a session's entry was ranked by (ADR-031 D10).
     rank: Any = None
-    #: :data:`RANK` when a session's ``queue add`` placed it by rank.
+    #: :data:`RANK` when a session's ``queue add`` placed it by rank, :data:`HAND`
+    #: once the user moved it up.
     placed: str | None = None
     #: The decision record's increment this entry carries,
     #: ``<record id>#<increment>`` (ADR-031 D20).
@@ -246,7 +265,10 @@ class Entry(PreservesUnknownKeys):
     #: The model the entry's window runs on, the host's own text (ADR-037
     #: D23); ``None`` runs on ``host.window_model``.
     model: str | None = None
-    #: The user's signature on ``model`` where the model line asks one
+    #: How long the entry's agent thinks before it acts, one of the host's own
+    #: levels as text (ADR-045 I18B); ``None`` runs at ``host.window_effort``.
+    effort: str | None = None
+    #: The user's signature on ``model`` and ``effort`` where one was asked
     #: (ADR-037 D23): ``{by, request, record}``, read as written and judged at
     #: the launch (:func:`signature_problem`).
     signed: Any = None
@@ -258,6 +280,15 @@ class Entry(PreservesUnknownKeys):
     #: The entries whose work this one's session does too, each ``{"entry", "ref"[,
     #: "brief"]}`` (ADR-046 D23); ``core/joining`` writes it.
     joined: list[dict[str, Any]] | None = None
+    #: The route the entry's pipeline runs on (ADR-045 I26C); ``None`` is the project's own.
+    methodology: str | None = None
+    #: Whether ``brief`` is the user's own words, line breaks and all: its first prompt is then
+    #: the project's own with them after it.
+    words: bool | None = None
+    #: The user's yes to a route with fewer checkpoints that no signature is for: ``{by}``, typed
+    #: at the Mac, or ``{by, of}``, the yes of entry ``of``, whose work this is again. Read as
+    #: written and judged at the launch (:func:`route_problem`).
+    confirmed: Any = None
     _extra: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
@@ -349,9 +380,13 @@ class Queue:
         waits_on: list[str] | None = None,
         resumes: str | None = None,
         model: str | None = None,
+        effort: str | None = None,
         signed: Any = None,
         parts: list[str] | None = None,
         looked: str | None = None,
+        methodology: str | None = None,
+        words: bool | None = None,
+        confirmed: Any = None,
     ) -> Entry:
         """Mint an entry for ``ref`` and place it, at the end or at ``at``."""
         if mode is not None and mode not in MODES:
@@ -362,8 +397,9 @@ class Queue:
         entry = Entry(id=f"Q{self.next}", ref=ref, added_by=added_by, brief=brief, mode=mode,
                       state=state, triage_of=triage_of, retry_of=retry_of, serves=serves,
                       increment=increment, waits_on=list(waits_on) if waits_on else None,
-                      resumes=resumes, model=model, signed=signed,
-                      parts=list(parts) if parts else None, looked=looked)
+                      resumes=resumes, model=model, effort=effort, signed=signed,
+                      parts=list(parts) if parts else None, looked=looked,
+                      methodology=methodology, words=words, confirmed=confirmed)
         self.next += 1
         self.entries.insert(index, entry)
         return entry
@@ -534,7 +570,7 @@ def serving_session(queue: Queue, session_id: str | None) -> Entry | None:
 def session_entry(queue: Queue, session_id: str | None) -> Entry | None:
     """The newest entry that started session ``session_id`` or continued it
     (``session`` or ``resumes`` naming it): the one a continuation takes its
-    model from (ADR-037 D25)."""
+    model and its effort from (ADR-037 D25, ADR-045 I18B)."""
     if not session_id:
         return None
     named = [e for e in queue.entries if session_id in (e.session, e.resumes)]
@@ -570,13 +606,16 @@ ENTRY_COMMANDS = ("queue add", "queue model", "session next")
 
 def signature_problem(entry: Entry, queue: Queue, project: str,
                       verify: Callable[[SignedRecord], Any]) -> str | None:
-    """Why ``entry``'s signed record does not hold its model, or ``None`` (ADR-037 D26).
+    """Why ``entry``'s signed record does not hold its model, effort and route, or ``None``
+    (ADR-037 D26, ADR-045 I18B, I26C).
 
     The record must read; no other entry of ``queue`` may carry it, since one
     signature covers one entry; its plan must name ``project``, a command of
-    :data:`ENTRY_COMMANDS`, and the entry's own ref, brief and model (its id
-    for a switch, the session it resumes for a continuation); and ``verify``
-    (the machine's signers' check, handed in) must not refuse it.
+    :data:`ENTRY_COMMANDS`, and the entry's own ref, brief, model, effort and route (its
+    id for a switch, the session it resumes for a continuation, the entries
+    joined into it where it names those); and ``verify`` (the machine's signers'
+    check, handed in) must not refuse it. A plan that names no effort or no route
+    holds an entry that has none.
     """
     record, problem = _signed_record(entry)
     if record is None:
@@ -591,18 +630,51 @@ def signature_problem(entry: Entry, queue: Queue, project: str,
         return f"its signature {record.id} is for another project"
     if plan.get("command") not in ENTRY_COMMANDS:
         return f"its signature {record.id} signs {plan.get('command')!r}, not an entry"
-    for key, value in (("ref", entry.ref), ("brief", entry.brief), ("model", entry.model)):
+    for key, value in (("ref", entry.ref), ("brief", entry.brief), ("model", entry.model),
+                       ("effort", entry.effort), ("methodology", entry.methodology)):
         if payload.get(key) != value:
             return f"its signature {record.id} is for another {key}"
     if "entry" in payload and payload["entry"] != entry.id:
         return f"its signature {record.id} is for another entry"
     if "resumes" in payload and payload["resumes"] != entry.resumes:
         return f"its signature {record.id} is for another session"
+    if "joined" in payload and payload["joined"] != entry.joined:
+        return f"its signature {record.id} is for other joined entries"
     try:
         verify(record)
     except SigningRefused as exc:
         return f"its signature {record.id} does not verify ({exc})"
     return None
+
+
+def route_problem(entry: Entry, queue: Queue, project: str,
+                  verify: Callable[[SignedRecord], Any]) -> str | None:
+    """Why the user's yes to ``entry``'s route does not hold, or ``None`` (ADR-045 I26C).
+
+    A signed entry is held to its record (:func:`signature_problem`). Another names in
+    ``confirmed`` who said yes; with ``of``, that is the yes of the entry whose work this is
+    again, which must be on ``queue`` with the same route and hold by itself. One that leads
+    back to itself holds nothing.
+    """
+    asked, seen = entry, {entry.id}
+    while True:
+        if asked.signed is not None:
+            return signature_problem(asked, queue, project, verify)
+        yes = asked.confirmed
+        who = yes.get("by") if isinstance(yes, Mapping) else None
+        if not isinstance(who, str) or not who.strip():
+            return f"nobody's yes to that route is on {asked.id}"
+        if "of" not in yes:
+            return None
+        found = next((e for e in queue.entries if e.id == yes["of"]), None)
+        if found is None:
+            return f"the yes it goes by is {yes['of']}'s, which is not on the queue"
+        if found.id in seen:
+            return f"the yes it goes by is {found.id}'s, which leads back to itself"
+        if found.methodology != entry.methodology:
+            return f"the yes it goes by is {found.id}'s, which is for another route"
+        seen.add(found.id)
+        asked = found
 
 
 def _signed_record(entry: Entry) -> tuple[SignedRecord | None, str]:
@@ -1093,40 +1165,37 @@ def natural(text: str) -> list[tuple[int, Any]]:
             for part in re.split(r"(\d+)", text)]
 
 
-def rank_key(item_id: str, tier: Any, priority: Any) -> tuple:
-    """The backlog's rank (ADR-027 D12): tier ascending (a missing or non-numeric
-    tier last), then priority ``high``, ``medium``, ``low`` (any other last),
-    then the id in natural order. What the oracle's fallback ranks by and where
-    the mirror inserts a newly filed item (ruling 18)."""
-    if isinstance(tier, bool):
-        tier_key: tuple[int, float] = (1, 0.0)
-    else:
-        try:
-            tier_key = (0, float(tier))
-        except (TypeError, ValueError):
-            tier_key = (1, 0.0)
-    text = str(priority).strip().lower() if priority is not None else ""
+def rank_key(item_id: str, tier: Any, priority: Any, bug: bool = False) -> tuple:
+    """Where an item stands among others (ADR-045 ruling 46): the priority ``high``, ``medium``,
+    ``low`` (any other last), then the lower tier, then none, then a ``bug``, which has no tier,
+    then the id in natural order. What the oracle's fallback ranks by and where the mirror
+    inserts a newly filed item (ADR-027 ruling 18)."""
+    text = str(priority or "").strip().lower()
+    text = _COUNTS_AS.get(text, text)
     priority_key = PRIORITIES.index(text) if text in PRIORITIES else len(PRIORITIES)
-    return (tier_key, priority_key, natural(item_id))
+    tiered = _TIER.fullmatch(str(tier).strip())
+    within = (0, float(tiered[1])) if tiered else (1, 0.0)
+    if bug:
+        within = (2, 0.0)
+    return (priority_key, within, natural(item_id))
 
 
 def label_key(tier: Any, priority: Any) -> tuple:
-    """A free label's rank (ADR-031 D10): an item's of that tier and priority,
-    with no id, so :func:`ranks_after` compares it by tier and priority only."""
-    tier_key, priority_key, _ = rank_key("", tier, priority)
-    return (tier_key, priority_key, None)
+    """A free label's rank (ADR-031 D10): an idea's of that priority and tier,
+    with no id, so :func:`ranks_after` compares it by those two only."""
+    return (*rank_key("", tier, priority)[:2], None)
 
 
 #: The rank after every other: an entry whose item is not found and that
 #: carries no rank of its own. It ties with itself.
-LAST: tuple = ((2, 0.0), len(PRIORITIES) + 1, None)
+LAST: tuple = (len(PRIORITIES) + 1, (0, 0.0), None)
 
 
 def ranks_after(other: tuple, key: tuple) -> bool:
     """Whether rank ``other`` comes strictly after rank ``key``.
 
     Two items compare whole, the id last. A label (or :data:`LAST`) has no
-    id, so wherever either side is one only tier and priority are compared:
+    id, so wherever either side is one only priority and tier are compared:
     a tie is never "after", and a newcomer goes behind the entries of its own
     rank (ADR-031 D10).
     """
@@ -1188,11 +1257,17 @@ def _entry(row: Any, where: str) -> Entry:
             f"{where}: entry {row['id']} has waits_on {waits_on!r}; it is a list of entry "
             f"and work item ids"
         )
-    model = row.get("model")
-    if model is not None and (not isinstance(model, str) or len(model.split()) != 1):
+    for key in ("model", "effort", "methodology"):
+        value = row.get(key)
+        if value is not None and (not isinstance(value, str) or len(value.split()) != 1):
+            raise StateError(
+                f"{where}: entry {row['id']} has {key} {value!r}; an entry's {key} is one "
+                f"word of text (ADR-037 D23)"
+            )
+    if row.get("words") is not None and not isinstance(row["words"], bool):
         raise StateError(
-            f"{where}: entry {row['id']} has model {model!r}; an entry's model is one word "
-            f"of text (ADR-037 D23)"
+            f"{where}: entry {row['id']} has words {row['words']!r}; it is true where its brief "
+            f"is the user's own words"
         )
     parts = row.get("parts")
     if parts is not None and (
@@ -1502,12 +1577,14 @@ def _queue_table(queue: Queue, needs: Container[str], is_item: Callable[[str], b
 
 
 def _status(entry: Entry) -> str:
-    """The status cell: the state, a proposal, and the model with whether it
-    is signed (ADR-037 D23)."""
+    """The status cell: the state, a proposal, and the route, the model and the effort with
+    whether they are signed (ADR-037 D23, ADR-045 I18B, I26C)."""
     status = entry.state + (", proposed" if entry.mode == PROPOSE else "")
-    if entry.model:
-        status += f", model {_plain(entry.model)}" + (", signed" if entry.signed else "")
-    return status
+    own = [f", {key} {_plain(value)}"
+           for key, value in (("route", entry.methodology), ("model", entry.model),
+                              ("effort", entry.effort)) if value]
+    yes = ", signed" if entry.signed else ", confirmed" if entry.confirmed else ""
+    return status + "".join(own) + (yes if own else "")
 
 
 def _kind(entry: Entry, is_item: Callable[[str], bool]) -> str:

@@ -83,10 +83,11 @@ unknown phase, ``touched`` with no session and a named file outside the
 project are each ``SelectionRefused``.
 
 And it writes the user's rulings and the adopted defaults (ADR-032 D7, D8,
-increment 2; DEC_ADR_032_I2): ``plan_except`` and ``plan_loosen`` plan a ruled
-exception or lowering through ``core/guidelines``' line edits, as
-``plan_amend`` plans new words and wider places for several rules at once
-(DEC_ADR_045_I1) and ``plan_essential`` and ``plan_approve`` the user's two rulings on a plugins
+increment 2; DEC_ADR_032_I2): ``plan_except``, ``plan_loosen`` and
+``plan_tighten`` plan a ruled exception, lowering or raising through
+``core/guidelines``' line edits, as ``plan_amend`` plans new words and other
+places for several rules at once (DEC_ADR_045_I1, DEC_ADR_045_I19B) and
+``plan_essential`` and ``plan_approve`` the user's two rulings on a plugins
 map entry (ADR-033 D21, D23; DEC_ADR_033_I5), and ``write_edit`` writes one once the CLI has the user's confirmation at a
 terminal; ``plan_adopt`` and ``write_adoption`` are ``guidelines adopt``'s, and
 ``fresh_defaults`` is the default set's files as a project with no ruleset
@@ -96,6 +97,8 @@ one writer.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import posixpath
 import re
 import secrets
@@ -275,8 +278,8 @@ class EditRefused(InvariantError):
 
 @dataclass(frozen=True)
 class RulingEdit:
-    """One planned edit of the ruleset that records the user's ruling
-    (``guidelines except``, ``guidelines loosen``; ADR-032 D7)."""
+    """One planned edit of the ruleset that records the user's ruling (each
+    ruling command of ``invariant guidelines``; ADR-032 D7)."""
 
     #: What the command does, for its first line.
     what: str
@@ -299,6 +302,16 @@ class RulingEdit:
     #: What the ruling is on, as data the signature covers (ADR-044 I4): the rule
     #: with its title, the layer map, the plug-in, the path, the level.
     about: Mapping[str, Any] = field(default_factory=dict)
+    #: What can go wrong, in a sentence shown before anybody says yes; ``None``
+    #: where nothing can (ADR-045 ruling 34).
+    warning: str | None = None
+
+    def digest(self) -> str:
+        """What a plan is known again by (``--if-plan``, DEC_ADR_045_I19B): the
+        ruleset as it was, what is done, and the entry with its ruling. So
+        another day, another name or another rule is another plan."""
+        told = json.dumps([self.before, self.what, self.entry], ensure_ascii=False)
+        return hashlib.sha256(told.encode("utf-8")).hexdigest()
 
 
 def _adding(additions: str) -> dict[str, Any]:
@@ -407,6 +420,16 @@ def _refused(refusal: Refusal | None) -> None:
     in the text the command prints (ADR-044 I1)."""
     if refusal is not None:
         raise EditRefused(refusal.text, refusal.fix)
+
+
+def _moved(
+    ruleset: guidelines.Ruleset, rule_id: str, places: Sequence[str]
+) -> dict[str, list[str]]:
+    """Where a rule holds no more (``gone``) and where it does from now on
+    (``come``), with ``places`` for its whole list."""
+    held = ruleset.any_rule(rule_id).applies_to
+    return {"gone": [one for one in held if one not in places],
+            "come": [one for one in places if one not in held]}
 
 
 def _parts_of(kind: PagesPlan) -> list[PartRendered]:
@@ -778,17 +801,43 @@ class GuidelinesDomain:
         if level not in ("warn", guidelines.OFF):
             raise EditRefused(f"--level {level} is not a level a guideline is lowered to",
                               "--level warn, or --level off to pause it")
+        return self._plan_level(
+            "loosen", guidelines.lowering_refusal, target, level=level, by=by,
+            reason=reason, today=today, signed=signed)
+
+    def plan_tighten(
+        self, target: str, *, level: str, by: str, reason: str, today: date,
+        signed: str | None = None,
+    ) -> RulingEdit:
+        """The ruling ``guidelines tighten`` writes (DEC_ADR_045_I19B): a
+        declared rule, or ``layers`` for the map, that holds again or harder, at
+        ``level``, ``warn`` or ``blocker``, with its ``ruled``. The baseline is
+        left as it is, so what was found before stays found. Every refusal is
+        :class:`EditRefused`."""
+        if level not in ("warn", "blocker"):
+            raise EditRefused(f"--level {level} is not a level a guideline is raised to",
+                              "--level warn, or --level blocker to let it stop the work")
+        return self._plan_level(
+            "tighten", guidelines.raising_refusal, target, level=level, by=by,
+            reason=reason, today=today, signed=signed)
+
+    def _plan_level(
+        self, act: str, refusal: Callable[[guidelines.Ruleset, str, str], Refusal | None],
+        target: str, *, level: str, by: str, reason: str, today: date, signed: str | None,
+    ) -> RulingEdit:
+        """``target`` at ``level`` with its ruling, for whichever ``act`` asks,
+        where its ``refusal`` has none."""
         ruleset, text, rel, path = self._ruled_source()
         _need_words(by, reason)
-        _refused(guidelines.lowering_refusal(ruleset, target, level))
+        _refused(refusal(ruleset, target, level))
         severity = guidelines.severity_of(ruleset, target)
         rule = None if target == guidelines.LAYERS_KEY else target
         ruled = self._ruled(by, reason, today, signed)
         about = {**({"map": target} if rule is None else self._named(ruleset, target)),
                  "was": severity, "level": level}
-        what = f"loosen {target} from {severity} to {level}"
+        what = f"{act} {target} from {severity} to {level}"
         try:
-            edit = guidelines.lower_severity(text, ruled, rule=rule, to=level)
+            edit = guidelines.set_severity(text, ruled, rule=rule, to=level)
         except guidelines.EditUnwritable as exc:
             return RulingEdit(
                 what=what, relpath=rel, path=path, before=text, after=None,
@@ -806,8 +855,9 @@ class GuidelinesDomain:
         self, rule_id: str, *, by: str, reason: str, today: date, signed: str | None = None
     ) -> RulingEdit:
         """The rule ``guidelines retire`` takes out for good (ADR-032 ruling
-        13): its lines removed and ``{id, ruled}`` appended to ``retired``. A
-        derived rule's id is refused naming the map's route. Every refusal is
+        13): its lines removed and ``{id, ruled}`` appended to ``retired``, with
+        the ``warning`` a removal has. A derived rule's id is refused naming the
+        map's route. Every refusal is
         :class:`EditRefused`."""
         ruleset, text, rel, path = self._ruled_source()
         _need_words(by, reason)
@@ -827,13 +877,14 @@ class GuidelinesDomain:
             return RulingEdit(
                 what=what, relpath=rel, path=path, before=text, after=None,
                 entry=exc.entry, why="; ".join(exc.problems), about=about,
+                warning=guidelines.REMOVING,
             )
         except guidelines.RulesetError as exc:
             raise EditRefused("; ".join(exc.problems), f"edit {rel} by hand") from exc
         self._validate(edit.text, rel)
         return RulingEdit(
             what=what, relpath=rel, path=path, before=text, after=edit.text, entry=edit.entry,
-            about=about,
+            about=about, warning=guidelines.REMOVING,
         )
 
     def plan_add(
@@ -877,12 +928,13 @@ class GuidelinesDomain:
     def plan_amend(
         self, amendments: str, *, by: str, reason: str, today: date, signed: str | None = None
     ) -> RulingEdit:
-        """The new words and wider places ``guidelines amend`` writes
-        (DEC_ADR_045_D4, DEC_ADR_045_I1): ``amendments``, the text of the file
-        the CLI read, through :func:`core.guidelines.amend_rules`, one plan for
-        every rule it names. Only new words are ruled on, so only they need
-        ``by`` and ``reason``, and :attr:`RulingEdit.asks` says whether there
-        are any. Every refusal is :class:`EditRefused`."""
+        """The new words and other places ``guidelines amend`` writes
+        (DEC_ADR_045_D4, DEC_ADR_045_I1, DEC_ADR_045_I19B): ``amendments``, the
+        text of the file the CLI read, through
+        :func:`core.guidelines.amend_rules`, one plan for every rule it names.
+        Only new words and a whole new list of places are ruled on, so only
+        they need ``by`` and ``reason``, and :attr:`RulingEdit.asks` says
+        whether there are any. Every refusal is :class:`EditRefused`."""
         ruleset, text, rel, path = self._ruled_source()
         derived = [r.id for r in (*ruleset.rules, *ruleset.paused)
                    if r.layer is not None or r.plugin_rule is not None]
@@ -899,9 +951,12 @@ class GuidelinesDomain:
             ) from exc
         changed = yaml.safe_load(entry)["rules"]
         reworded = [r["id"] for r in changed if "statement" in r]
+        placed = {r["id"]: r["places"] for r in changed if "places" in r}
         widened = [r["id"] for r in changed if "applies_to" in r or "links" in r]
-        if reworded:
+        if reworded or placed:
             _need_words(by, reason)
+        for rule_id in dict.fromkeys((*reworded, *placed)):
+            _refused(guidelines.amending_refusal(ruleset, ruleset.any_rule(rule_id)))
         if after is not None:
             self._validate(after, rel)
 
@@ -909,13 +964,21 @@ class GuidelinesDomain:
             return f"{len(ids)} rule{'' if len(ids) == 1 else 's'}"
 
         parts = [f"new words for {rules(reworded)} ({', '.join(reworded)})"] if reworded else []
+        parts += [f"other places for {rules(list(placed))} ({', '.join(placed)})"] if placed else []
         parts += [f"more places for {rules(widened)}"] if widened else []
+        about = {"new_words": [self._named(ruleset, one) for one in reworded],
+                 "more_places": [self._named(ruleset, one) for one in widened]}
+        if placed:
+            about["other_places"] = [{**self._named(ruleset, one), **_moved(ruleset, one, places)}
+                                     for one, places in placed.items()]
+        if (reworded or placed) and yaml.safe_load(amendments).get("own_words"):
+            about["own_words"] = True
         return RulingEdit(
             what=f"amend: {', '.join(parts)}", relpath=rel, path=path, before=text,
-            after=after, entry=entry, why=why, asks=bool(reworded),
-            shows="what changes; places are added, and none is taken out",
-            about={"new_words": [self._named(ruleset, one) for one in reworded],
-                   "more_places": [self._named(ruleset, one) for one in widened]},
+            after=after, entry=entry, why=why, asks=bool(reworded or placed),
+            shows=("what changes; the places of a rule are its whole list" if placed
+                   else "what changes; places are added, and none is taken out"),
+            about=about,
         )
 
     # -- the user's rulings on the plugins map (ADR-033 D21, D23, increment 5) ----------

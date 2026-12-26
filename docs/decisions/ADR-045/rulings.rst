@@ -1,7 +1,7 @@
 ADR-045: Rulings
 ================
 
-All 41 are the user's, of 2026-12-22 to 2026-12-25. Rulings 16 to 25 answer the user's
+All 42 here are the user's, of 2026-12-22 to 2026-12-25; :doc:`the later ones <ruling-43>` have a page of their own. Rulings 16 to 25 answer the user's
 last ask of that day: an agent that can ask a question in its window can be set
 to file it to the oracle, with everything needed to decide, so that the user is
 never forced to go to the Mac or to look into the agent's window.
@@ -462,6 +462,17 @@ stands still, also with work that does not depend on your answer." It changes
 :ref:`ruling 16 <adr-045-ruling-16>` and :ref:`ruling 18 <adr-045-ruling-18>`. Not chosen: only
 Oracle, with a button that opens it; only the dialog in the conversation. How it is built is
 :need:`DEC_ADR_045_B236B`.
+
+.. _adr-045-ruling-42:
+
+**Ruling 42 — two more shared parts: how a conversation is read and written to** (2026-12-25).
+:ref:`Ruling 40 <adr-045-ruling-40>` asks for each further part. Asked by dialog whether
+``oracle/talk`` and ``oracle/talkreads`` join the one list for all features, the user answered "Yes,
+add both". The list grows from 34 entries to 36. So the conversation's routes, its page and its words
+move from the host into the feature ``oracle-sessions``, and a build without that feature has none of
+them; the two parts stay the host's, since today's page reads and sends through them too. The command
+groups may use them from now on as they may the other 34, until IDEA_069 decides on their own list. The
+other choices of that question are not on record. How it is built is :need:`DEC_ADR_045_I14B`.
 
 .. invariant: allow-privacy
 

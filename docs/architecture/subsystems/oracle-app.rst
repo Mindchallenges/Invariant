@@ -15,8 +15,8 @@ The oracle's app
 
 **Built, and served beside today's page.** The app is at ``/app/``, behind a button, "New
 app", in today's page's header, and its interface at ``/api/v1``. It has the lines, a task's
-sheet and its screen, its conversation, questions, sign-offs with who can sign, the library and the settings. Everything else opens today's page at the
-right place, until the list in :need:`DEC_ADR_045_D17` is true; then the app takes ``/`` and
+sheet and its screen, its conversation, a new one, questions, sign-offs with who can sign, the library with the user's notes, the settings, the house rules, the trusted devices, what the agents found on landed work, what is left over and the week's budget. Nothing of it
+leads to today's page but the button in its header, until the list in :need:`DEC_ADR_045_D17` is true; then the app takes ``/`` and
 today's page goes.
 
 What calls what
@@ -34,7 +34,7 @@ the ones the words say otherwise of:
            AAD["adapters: the one client, the browser"]
            AEN["entities: values, the contract's types"]
            ASDK["sdk: what a plug-in is lent"]
-           APL["plugins: queues, questions, documents, settings, signing, sessions"]
+           APL["plugins: queues, questions, documents, settings, signing, sessions, reviews"]
        end
        subgraph drv["oracle/: the web agent and the features' halves"]
            WEB["web: the listener, the Host, the token"]
@@ -44,16 +44,20 @@ the ones the words say otherwise of:
            CONTRACT["contract: /api/v1, declared once"]
            SLOTS["slots: Contribution, the order of the cards"]
            READS["reads: the machine as values"]
-           LINES["lineroutes, linescreens, lines, stopkinds, stopsheet"]
+           LINES["lineroutes, linescreens, lines, stopkinds, stopsheet, budget, adding"]
            OQ["questions, speech"]
-           DOCS["documents: builds, kept, index, routes"]
-           OSET["settings, signedruns"]
+           DOCS["documents: builds, kept, index, routes, notes, notebook, tasks"]
+           OSET["settings, settingturns, taskmodel, ownalerts, rulebook, rulewords, phones"]
+           SRUN["signedruns: a change, from its turn to its end"]
            OSO["signoffs, signoffwords, signerkeys"]
-           CONV["conversations, talkreads, talkwords"]
-           TASKS["tasks, taskscreen, taskwords, taskcards"]
+           TASKS["tasks, taskscreen, taskwords, taskcards, leftovers, newtalk"]
+           INSP["inspections"]
+           CONV["conversations, talkwords"]
+           TREADS["talkreads: one read of a conversation"]
            AR["actionroutes, deedwords, stepwords"]
-           TODAY["callreads, hostcards, todaycards"]
+           CALLS["callreads, hostcards"]
            WACT["webactions: confirm, run, record"]
+           REV["reviews, reviewactions: the landings, and sending a finding back"]
            CV["chainview, deeds: what may be done"]
            TALK["talk: Talker, the SessionTalk seam"]
            PANEL["panel: today's page's words"]
@@ -98,7 +102,7 @@ the ones the words say otherwise of:
        CONTRACT -- "writes the schemas the app's types are made from" --> AEN
        WEB -- "today's page" --> PANEL
        WEB --> WACT
-       WEB --> CONV
+       WEB --> TREADS
        SLOTS --> READS
        READS --> SCAN
        READS --> HIST
@@ -114,35 +118,57 @@ the ones the words say otherwise of:
        DQ --> CQ
        DOCS --> DDOCS
        DOCS --> CVIEW
+       DOCS --> READS
+       DOCS -- "a note to an agent" --> TREADS
+       DOCS -- "and sends it" --> TALK
        DOCS --> ROUTES
        DOCS -- "runs it, by the project's own Python" --> READER
        CVIEW --> CNEEDS
        OSET --> DSET
        OSET --> CSET
+       OSET --> READS
+       OSET --> SLOTS
+       OSET --> ROUTES
        DSET --> CSET
        DSET --> DSIGN
-       OSO --> OSET
+       OSO --> SRUN
+       OSET --> SRUN
+       SRUN --> ROUTES
+       LINES -- "adding" --> SRUN
+       TASKS -- "newtalk" --> SRUN
        OSO --> SLOTS
        OSO --> READS
        OSO --> ROUTES
        TASKS --> READS
        TASKS --> SLOTS
        TASKS --> ROUTES
+       TASKS --> CONV
+       CONV --> TREADS
        CONV --> TALK
        CONV --> READS
+       CONV --> ROUTES
+       TREADS --> TALK
+       TREADS --> SCAN
+       TREADS -- "callreads" --> CALLS
        AR --> WACT
        AR --> CV
+       AR --> REV
+       WACT --> REV
        WACT --> CV
        CV --> CQUEUE
-       TODAY --> PANEL
-       TODAY --> SLOTS
+       CALLS --> SLOTS
+       INSP --> READS
+       INSP --> SLOTS
+       INSP --> ROUTES
        CLI -. "hands over the route groups and the built files" .-> WEB
        CLI -. "one table, _ORACLE_FEATURES" .-> SLOTS
-       CLI -. "the conversation, the steps, the ways, lent" .-> TASKS
+       CLI -. "the talker, the steps, the ways, the models and what the Mac would open, lent" .-> TASKS
+       CLI -. "the reads of the landings, lent" .-> INSP
+       CLI -. "the line, a scan, a project's course, lent" .-> DOCS
        CLI -. "a signature, checked by the page's own desk" .-> SIGNP
 
 One part of the app's half still asks today's page (``oracle/panel``): ``stepwords``, what a step's sheet holds beside
-its words. What of a task calls for the user is said in ``callreads``, for the app alone. ``todaycards`` counts what only today's page shows. What each asks moves when that page goes.
+its words. What of a task calls for the user is said in ``callreads``, for the app alone. What it asks moves when that page goes.
 
 How a feature is handed in
 --------------------------
@@ -150,7 +176,7 @@ How a feature is handed in
 ``cli/main.py`` holds one table, ``_ORACLE_FEATURES``, from an id to the function that makes
 that feature's ``Contribution``: its routes and, where it has them, its cards, its counts,
 its actions on a stop and its steps on a task's screen. In order: ``oracle-questions``, ``oracle-queues``,
-``oracle-sessions``, ``host``, ``today``, ``oracle-documents``, ``oracle-settings``, ``oracle-signing``. A row also
+``oracle-sessions``, ``host``, ``oracle-reviews``, ``oracle-documents``, ``oracle-settings``, ``oracle-signing``. A row also
 names the screens a notice may open (:need:`DEC_ADR_045_I14B`). The order decides which
 feature has a task's one card where two speak of it. A feature that cannot be made is said in
 the web agent's log and left out; today's page and the others are served all the same. What a
@@ -193,18 +219,9 @@ What waits
 
    * - What
      - Until then
-   * - Inspections, leftovers, adding a task, a new
-       conversation, the week's budget, trusted devices, house rules (approved boards:
-       :doc:`/architecture/interfaces/oracle-app/index`)
-     - today's page
-   * - Parallel tracks started from the app (board 28)
-     - a line splits where several tasks are under way; none is started beside another
+   * - Parallel tracks started from the app (board 28, increment 28 of :need:`DEC_ADR_045`)
+     - a line splits where several tasks are under way; a batch is started at the Mac
        (:need:`DEC_ADR_046`)
-   * - Notes on a page, and from a task to its design (:need:`DEC_ADR_045_I24`)
-     - a page can be read, searched and compared
-   * - "Change model or effort" for one task, and the alerts as a row of the settings
-       (:need:`DEC_ADR_045_I18`)
-     - at the Mac, and on today's page
    * - The app's folders in this project's own map of layers
      - ESLint holds the layers of the app
    * - The swap (:need:`DEC_ADR_045_I27`)

@@ -307,6 +307,8 @@ ADR-032: D1 to D10
    1, not built): the three routes past a finding stay as they are, and
    every surface words them, with what each records and costs, from one
    description.
+   *Amended 2026-12-26 by* :need:`DEC_ADR_045_I19B`: ``guidelines tighten`` makes a rule hold
+   again, and the user's words come from the app too, each by the same commands.
 
    Ruling :ref:`10 <adr-032-ruling-10>`. The ruling's record has the shape
    ADR-021 D6 already gives a loosening (``by``, ``date``, ``reason``),

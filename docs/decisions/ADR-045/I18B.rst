@@ -1,0 +1,139 @@
+ADR-045: I18, finished
+======================
+
+.. dec:: ADR-045 increment 18 as finished: a waiting task's model and effort on one screen, one turn for every kind of change, and the alerts of the device in hand
+   :id: DEC_ADR_045_I18B
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_045_I18, DEC_ADR_037_D23, DEC_ADR_037_D24, DEC_ADR_037_D26
+   :affects: COMP_ORACLE_SIGNOFFWORDS, COMP_ORACLE_SIGNOFFS, COMP_CLI_SIGNOFF_WIRING, COMP_ORACLE_PANEL, COMP_ORACLE_SETTINGS, COMP_ORACLE_SETTINGTURNS, COMP_ORACLE_TASKMODEL, COMP_ORACLE_OWNALERTS, COMP_ORACLE_SIGNEDRUNS, COMP_ORACLE_CONTRACT, COMP_ORACLE_READS, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_STOPKINDS, COMP_ORACLE_STOPSHEET, COMP_ORACLE_TASKSCREEN, COMP_CORE_QUEUE, COMP_CORE_JOINING, COMP_DOMAINS_QUEUE, COMP_CMD_QUEUE, COMP_CLI_SIGNED_ENTRIES, COMP_CLI_MODEL_CHOICES, COMP_CLI_ALERTS_WIRING, COMP_CLI_MAIN, COMP_APP_SETTINGS
+
+   What :need:`DEC_ADR_045_I18` left: a waiting task's model and effort, and the alerts of the device that asks.
+   The screen is the user's (:ref:`ruling 43 <adr-045-ruling-43>`); every other point is a *design reading*.
+   What each screen shows is on :ref:`the page of the screens <oracle-app-task-model>`, each route on
+   :doc:`/architecture/interfaces/oracle-app/api`.
+
+   .. mermaid::
+
+      flowchart LR
+          APP["the app"] --> S["settings: the entry"]
+          S --> M["taskmodel: one waiting task"]
+          S --> A["ownalerts: this device's alerts"]
+          S --> T["settingturns: what a turn stands for"]
+          M --> T
+          T --> R["signedruns: one command, to its end"]
+          R -. "config set, queue model" .-> E["invariant"]
+          CM["cli/model_choices"] -. "fills EntryDesk" .-> M
+          CA["cli/alerts_wiring"] -. "fills AlertDesk" .-> A
+
+   *One turn for every kind of change.*
+
+   - **A plan of any kind gives a turn, and four routes serve them all:** ``/settings/apply``,
+     ``/settings/change``, ``/settings/sign`` and ``/settings/decline``. So a new kind of change is one route that
+     plans it, and the app follows each the same way. ``oracle/settingturns`` has the turns; how a setting is
+     planned and worded stays in ``oracle/settings``, and how a task's model is, in ``oracle/taskmodel``.
+   - A plan hands in what its turn stands for as a value, ``Offered``: the command to run, whether it is
+     locked, what its runs are called in the audit, why it is not what was shown any more, and what is said once it
+     is done and where it was not. What became of each project is told in both cases.
+   - **Two plans are one turn only where their digests are equal.** A setting's digest is the one ``config set`` is
+     given; every other kind of plan puts its own name into its digest, so no two kinds can meet.
+   - **A run says what it is.** The audit has ``setting-begun`` and ``task-model-begun``. One run at a time for a
+     device stays, whatever it is about.
+   - ``Planning`` keeps its shape. Every field of a contract's type is required, so a task's model has a type and a
+     route of its own, ``TaskModelPlanning`` and ``POST /settings/task/plan``.
+   - **One schema file a feature.** Two features with one owner would write the app's types into one file, the second over
+     the first. So ``contract/taskmodel`` and ``contract/alerts`` have types and routes and no ``FEATURE`` of their
+     own; ``contract/settings`` joins them.
+
+   *A task's model and effort.*
+
+   - **An action on a stop opens the screen** ``model``. A sheet of one feature cannot be drawn over another's, so
+     it is a screen with the way back to the task's line. The action is this feature's contribution to a
+     stop (``slots``), so without the feature it is not there. It stands on a task that is ready or waits, and on
+     one that is held, which is a ready one behind an open conversation; not on a suggestion, on a task that is cut
+     off or waits in a circle, or on a fold.
+   - **The two lists.** Each begins with "As the project has it: Opus", which is nothing set for the task. The
+     project's own value is in that row and not a second time in the list, as the drawing has it. The others follow from
+     the smallest; a model that is never used is not among them. A value the task has now is always there, though
+     it is the project's own or no list names it. What each model means stands under its name, "Smaller and faster." or
+     "Bigger. It spends more of the week's budget."; an effort needs no such line.
+   - **When it asks for the passkey:** where the model or the effort is bigger than the project's own, whatever the
+     task had before, or where the model is at or above the line the user's signature starts at. "It is bigger than the
+     project's own, so it needs your passkey.", or, for the line alone, "This model always needs your passkey." It
+     never says "looser", which is said of settings. Both changes take one signature.
+   - **What is judged is what would hold then,** not what is changed: a task that keeps a signed model and gets a
+     smaller effort is signed anew, since a signature is for both.
+   - **After it:** "Changed to Fable, high effort." and "In Billing, when its turn comes."
+   - **A task that has started, or is not on the line any more,** says why nothing can be changed, under its title in the place of
+     the sentence that says what the lists are for, which would be untrue then. It is said once, and there are no lists.
+   - **A task that others were joined into is changed with all of them,** since one signature is for all (above all where the model
+     asks for it). The entry hands on what is joined, and the screen names each by its title, before anything is picked, at the
+     passkey and at the end. The titles are the line's own: a joined entry stays there as done. One that is gone goes by its own
+     words, else by "A task with no title".
+   - **The passkey's step has words of its own.** A setting's new value "is refused" without the signature; a task keeps what it has.
+
+   *The queue.*
+
+   - **An entry has** ``effort`` beside ``model``, one of the host's own levels. Left out while unset.
+   - **The command is** ``queue model``, now the ``queue`` plug-in's. It gains ``--effort``, ``--clear-effort``,
+     ``--sign``, ``--if-unchanged`` and ``--project``. What is not named stays as it is. ``--project`` is needed
+     because the oracle's runs begin outside of every project. ``queue add`` gains ``--effort`` and ``--sign``.
+   - ``--sign`` asks for the signature where the model line would not. The oracle passes it for what is bigger than the
+     project's own. At the Mac nothing changes without it (:ref:`ruling 27 <adr-045-ruling-27>`).
+   - **What is signed** names the entry, its item, its words, the model, the effort and the tasks joined into it; the last two only
+     where there are any, so what was signed before, and what is asked already, stays as it is. Once the signature is there, and
+     before it is spent, the entry must still be what was signed; the rest of the line may have changed.
+   - **At the launch** an entry that carries a signature is held to it, also below the line: its model and its effort
+     must be the signed ones. An entry with none is refused only where the line asks. If it does not hold, or the host does not
+     know the effort, model **and** effort are the project's, one notice says why for each window that is opened, and the window
+     opens. A record from before has no effort, and holds an entry that has none.
+   - **That notice is for a person:** "“Send the invoice again” works with the project’s own model and effort, and not with what was picked for
+     it: your signature for that does not hold any more.", and a tap opens the project's line, since the conversation is only being opened.
+     ``LaunchModel`` has the reason twice, ``why`` in plain words for the notice, and ``note`` with every id for the terminal and the log, where it is
+     always written.
+   - **A retry and a continuation keep the effort** beside the model. They ask where the model line asks, and not for the
+     effort: the user's yes was for this work. A declined continuation runs on the project's own model and effort. An entry with an effort of its own is not joined with others, as one with
+     a model is not.
+   - **The run of the page:** the request that ``queue model`` files carries the run it belongs to, and is not announced: its user
+     looks at it. The answer says ``written``.
+   - **The card of such a request says all that is signed:** the model, the effort or both, and every task that is done with
+     it, each by its title, else the exact lines stand open (:need:`DEC_ADR_045_I13B`). It says "of its own", since what
+     is signed need not be a strong model any more.
+
+   *Alerts on this device.*
+
+   - **They are the feature's, not the host's.** Only its screens draw them, and as the host's they would need new parts in
+     the SDK. What the browser does for it is a port of the plug-in with an adapter, as the questions' microphone is.
+   - **Its row says "On" or "Off" and opens a sheet of its own,** with "Turn them on" or "Turn them off" and "Send a test
+     alert". Today's page keeps its row until the swap; both write the same book.
+   - **What the Mac knows and what the browser knows are apart.** ``GET /alerts`` says whether the Mac sends to this device and
+     whether it could. That the browser refuses them, cannot have them, or wants the page on the home screen first, only the browser
+     knows, and the app says it.
+   - **The test goes to this device alone,** by the notifier that sends the others. Where it did not go, the Mac is looked at again at once, and
+     whatever shows how they stand follows: a device may have been dropped by that very test.
+   - **The wiring gives facts, the feature says them:** whether this Mac can send, whether a test went. Each sentence is once in ``oracle/ownalerts``.
+   - The push service is given ``https://<the page's name>`` as the contact, without the port. It is a contact, and nothing is
+     sent there.
+
+   *On the map* the feature has three more modules, ``settingturns``, ``taskmodel`` and ``ownalerts``, all in the engine. Its entry stays
+   ``settings``. **Nothing joins the surface:** what the modules want of the host beyond it comes through their ports, which name
+   no type of the host.
+
+   **By name.** ``EntryDesk`` and ``AlertDesk``, and the app's port for the browser's alerts, are Adapters' ports
+   (``patterns.rst#gof.adapter``). ``Offered`` and ``Told`` are value objects (``patterns.rst#domain.value-object``); the run an
+   ``Offered`` begins is the Command it was (``patterns.rst#gof.command``). ``Turns`` names no pattern: one table of seals, each
+   with what it stands for. ``WorkChoice`` and ``Pick``, one row of a list as it is sent and as it is judged, are value objects, and so are
+   ``Waiting``, an entry as it was read, and ``Weighed``, what a change would do: the port ``EntryDesk`` hands them over, and names what is
+   read of them and not their type. ``LaunchModel`` and ``Unheld``, what a window runs on and why an entry's own does not hold, are value
+   objects too. ``_Only`` in ``cli/alerts_wiring`` is a Decorator (``patterns.rst#gof.decorator``) over the paired devices: the notifier asks it as it asks
+   them, and it gives the one device in hand of what they give.
+
+   **SOLID.** *Single responsibility:* ``settingturns`` follows a change, ``taskmodel`` knows one waiting task and ``ownalerts``
+   one device's alerts; which model is bigger is ``core/settings``' alone. *Open/closed:* a new kind of change is one more
+   ``Offered``, and the action comes through the slot; no kind is asked for by name. *Liskov:* each port has its real filling and
+   the tests' one, held to the same cases. *Interface segregation:* two small desks, each with what the one module asks.
+   *Dependency inversion:* the feature names no module of the host that is not on the surface, and the queue's use case asks for
+   the host's levels through its own port.
+
+   **Left out on purpose:** a model or an effort for a task that is under way; amounts of tokens or money
+   (:doc:`/architecture/interfaces/oracle-app/screens`); a change for several tasks at once.

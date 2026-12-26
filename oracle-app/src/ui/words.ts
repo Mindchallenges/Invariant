@@ -29,7 +29,9 @@ export const WORDS = {
   note: { label: "Say why", hint: "One sentence." },
   goOn: "Go on",
   calling: { says: "Something else asks for you", open: "Look at it", notNow: "Not now" },
+  marked: (words: readonly string[]) => `Marked: ${words.map((word) => `“${word}”`).join(", ")}.`,
   lettersLeft: (count: number) => (count === 1 ? "1 letter left" : `${count} letters left`),
+  lettersOver: (count: number) => (count === 1 ? "1 letter too many" : `${count} letters too many`),
   action: {
     title: "One moment",
     asking: "Asking the Mac what this would do.",
@@ -96,7 +98,7 @@ export function wordsOfAge(freshness: Freshness): string {
 export function wordsOfProblem(problem: Problem, failures = 1): string {
   switch (problem.kind) {
     case "unpaired":
-      return "This device is not trusted any more. Trust it again from the Mac.";
+      return "This device is not trusted any more. Trust it again from another one or the Mac.";
     case "moved":
       return "The page moved to HTTPS. Opening it there.";
     case "other-version":

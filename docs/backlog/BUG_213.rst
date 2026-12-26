@@ -277,7 +277,7 @@ Bugs from BUG_213
 
    **Fix sketch / next step:** Reproduce with a fixed id that begins with ``-``. Whether the usual ``--`` separator already passes it was not checked.
 
-   **Found:** 2026-12-24, in session 1b193e93 while building ADR-046 increment 8 (commit 34ee8e6).
+   **Found:** 2026-12-24, in session 1b193e93 while building ADR-046 increment 8.
 
 .. bug:: A session that waits for the user's answer keeps the landing turn
    :id: BUG_227
@@ -299,7 +299,7 @@ Bugs from BUG_213
 
    **Fix sketch / next step:** Reproduce with a test where the holder has an open filed question and a working window; the next in line should get the turn.
 
-   **Found:** 2026-12-24, in session 1b193e93 while building ADR-046 increment 8 (commit 34ee8e6).
+   **Found:** 2026-12-24, in session 1b193e93 while building ADR-046 increment 8.
 
 .. bug:: A lifted limit is still named as holding the batch for up to a minute
    :id: BUG_228
@@ -319,7 +319,7 @@ Bugs from BUG_213
 
    **Affected:** :need:`COMP_ORACLE_BATCHSTEP`, :need:`COMP_ORACLE_BATCHVIEW`.
 
-   **Found:** 2026-12-24, in session 1b193e93 while building ADR-046 increment 8 (commit 34ee8e6).
+   **Found:** 2026-12-24, in session 1b193e93 while building ADR-046 increment 8.
 
 .. bug:: plugins.removal_proven does not count a plug-in whose folder is untracked
    :id: BUG_229
@@ -344,7 +344,7 @@ Bugs from BUG_213
 
    **Related:** BUG_105 holds the same blindness for ``guidelines.mechanical_clean``, which weighs more than this entry. It was met again in this session: 24 new files were passed over, with nothing said, until ``git add -N``. BUG_152 is the case of ``coverage.meets_floor``.
 
-   **Found:** 2026-12-24, in session 1b193e93 while building ADR-046 increment 8 (commit 34ee8e6).
+   **Found:** 2026-12-24, in session 1b193e93 while building ADR-046 increment 8.
 
 .. bug:: The notice that a batch gave up starting says what runs goes on where nothing runs
    :id: BUG_230
@@ -364,14 +364,14 @@ Bugs from BUG_213
 
    **Affected:** :need:`COMP_ORACLE_BATCHSTEP`.
 
-   **Found:** 2026-12-24, in session 1b193e93 while building ADR-046 increment 8 (commit 34ee8e6).
+   **Found:** 2026-12-24, in session 1b193e93 while building ADR-046 increment 8.
 
 .. bug:: Sweep: 49 tests went red in one run
    :id: BUG_231
    :status: filed
    :sweep_key: suite:red
    :sweep_range: 80b2ac863b05..b4ab839da060
-   :residue: Findings to carry into the diagnosis (added 2026-12-24, from the sweep of b4ab839da060). (1) 48 of the 49 reds are in tests/test_plugin_removal.py\; the 49th is a real defect with its own item, BUG_233. (2) The same sweep's removal matrix ran the removal tests one at a time, later the same evening in the same launchd environment: 68 passed, 0 red, 2 unfilled. (3) test_locked_config, test_absent_session and test_locked_pipeline also passed in a session worktree at ae65c0c: the first two alone under the shell's and a launchd-like environment, and all three with --cov and with -n 3. (4) The failing removal tests are consecutive in the matrix's order, nearly everything from test_locked_config onwards, while the earlier plug-ins passed\; that suggests something changed part way through the run, which is a guess. (5) The cause is unknown: the sweep record keeps test names only, not failure messages, so the message is lost.; Cause found and proven (2026-12-24): tests/test_oracle_composition.py::test_without_its_line_doctor_says_nothing_of_the_library took a line out of cli_main._ORACLE_FEATURES with monkeypatch.delitem, whose undo puts it back at the end\; the order then differs from a fresh interpreter's, so every removal test later in the same xdist worker fails (one worker's block of 48). Red with that test and tests/test_plugin_removal.py::test_locked_config in one process (-p no:xdist). The fix, a dict of its own in that test, lands with session eeb83b31\; no product code is at fault. The 49th red is BUG_233.; The fix landed on main with 6ad6aad (2026-12-25). Owed: a nightly sweep with the removal tests green, then the transition.
+   :residue: Findings to carry into the diagnosis (added 2026-12-24, from the third sweep). (1) 48 of the 49 reds are in tests/test_plugin_removal.py\; the 49th is a real defect with its own item, BUG_233. (2) The same sweep's removal matrix ran the removal tests one at a time, later the same evening in the same launchd environment: 68 passed, 0 red, 2 unfilled. (3) test_locked_config, test_absent_session and test_locked_pipeline also passed in a session worktree on that commit: the first two alone under the shell's and a launchd-like environment, and all three with --cov and with -n 3. (4) The failing removal tests are consecutive in the matrix's order, nearly everything from test_locked_config onwards, while the earlier plug-ins passed\; that suggests something changed part way through the run, which is a guess. (5) The cause is unknown: the sweep record keeps test names only, not failure messages, so the message is lost.; Cause found and proven (2026-12-24): tests/test_oracle_composition.py::test_without_its_line_doctor_says_nothing_of_the_library took a line out of cli_main._ORACLE_FEATURES with monkeypatch.delitem, whose undo puts it back at the end\; the order then differs from a fresh interpreter's, so every removal test later in the same xdist worker fails (one worker's block of 48). Red with that test and tests/test_plugin_removal.py::test_locked_config in one process (-p no:xdist). The fix, a dict of its own in that test, lands with session eeb83b31\; no product code is at fault. The 49th red is BUG_233.; The fix landed on main on 2026-12-25. Owed: a nightly sweep with the removal tests green, then the transition.
    :affects: COMP_CORE_GUIDELINES
 
    The 2026-12-24 sweep ran `commands.coverage`: 28298 executed, 49 failing. 49 tests failed that were not red at the last sweep, more than the 20 the sweep re-runs one by one, so this one item stands for all of them: the run looks systemic (a broken build, a fixture, an environment leak) rather than many independent defects.
@@ -413,7 +413,7 @@ Bugs from BUG_213
    :area: cli,tests
    :affects: COMP_CMD_QUEUE,COMP_CMD_ORACLE
 
-   **Symptom:** ``tests/test_idea_042_session_id_arg.py::TestTheParserWalk::test_every_session_resolving_command_takes_the_shared_id`` fails on main at b4ab839 with "these commands resolve a session and lack the shared --id: queue join, oracle chain parallel".
+   **Symptom:** ``tests/test_idea_042_session_id_arg.py::TestTheParserWalk::test_every_session_resolving_command_takes_the_shared_id`` fails on main with "these commands resolve a session and lack the shared --id: queue join, oracle chain parallel".
 
    **Expected:** Every command that resolves a session takes the shared ``--id``, as :need:`IDEA_042` requires, and the walk passes.
 
@@ -437,7 +437,7 @@ Bugs from BUG_213
 
    **Expected:** What a sweep files passes the project's own traceability check, or does not hold up other sessions.
 
-   **Repro:** Observed with sweep 3 (commit ae65c0c): it filed :need:`BUG_231` with no ``affects``, and ``docs.needs_traceable`` then reported "BUG_231: links to no element need (require_links: bug -> element)". By the record it happened before: sweep 2 filed :need:`BUG_178`, :need:`BUG_179`, :need:`BUG_180` and :need:`BUG_181`, and each one's history shows ``affects`` set afterwards with ``item set``, for this gate.
+   **Repro:** Observed with sweep 3: it filed :need:`BUG_231` with no ``affects``, and ``docs.needs_traceable`` then reported "BUG_231: links to no element need (require_links: bug -> element)". By the record it happened before: sweep 2 filed :need:`BUG_178`, :need:`BUG_179`, :need:`BUG_180` and :need:`BUG_181`, and each one's history shows ``affects`` set afterwards with ``item set``, for this gate.
 
    **Suspected cause:** ``SweepDomain._file`` in ``src/invariant/domains/sweep.py`` files each bug with the fields ``sweep_key`` and ``sweep_range`` only.
 

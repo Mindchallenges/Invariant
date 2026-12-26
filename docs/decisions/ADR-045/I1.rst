@@ -10,6 +10,8 @@ ADR-045: I1 to I4
 
    Designed before the code, within :need:`DEC_ADR_045_D4` and :need:`DEC_ADR_045_D15`.
    Each point is a *design reading*; the user sees every word in the request they sign.
+   *Amended 2026-12-26 by* :need:`DEC_ADR_045_I19B`: ``places``, a rule's whole list, can take a place
+   out, and ``own_words`` stands in for ``decision``; both are the user's own word and always ask.
 
    - **The verb.** ``invariant guidelines amend <file> (--by <who> | --to <signer>)
      --reason <why> [--dry-run]``. D4 wrote ``amend <rule> --file``; one request must hold
@@ -401,8 +403,9 @@ ADR-045: I1 to I4
    - **What stays the host's,** though one feature uses it most: ``speech`` (``invariant oracle
      speech`` installs it), ``questionstep`` (the watcher's), ``signedruns`` (the passkey is the
      host's, I18), ``reads``, ``sessionreads``, ``slots``, ``deeds`` and ``deedwords``, and
-     ``todaycards``, which goes with today's page. ``conversations``, ``talkreads`` and
-     ``talkwords`` are the host's until ``oracle-sessions`` is on the map.
+     ``todaycards``, which goes with today's page. ``talk`` and ``talkreads`` stay the host's
+     too, and ``conversations`` and ``talkwords`` are ``oracle-sessions``'
+     (:need:`DEC_ADR_045_I14B`).
    - **The surface is written out,** a file a line and no folder of the engine's inner layers.
      In the app ``src/sdk/**`` and three files that a plug-in's tests stand on (``tests/a-host.ts``,
      ``a-screen.tsx``, ``hand-clock.ts``); ESLint still keeps them out of what is built. In the
@@ -410,6 +413,7 @@ ADR-045: I1 to I4
      ``exchange`` and ``home``. Of ``core`` and ``domains`` what D14 and the features' own pages
      draw an arrow to, no more: 34 entries, which the user took as they stand
      (:ref:`ruling 40 <adr-045-ruling-40>`). *Design reading:* a further entry is asked for again.
+     So were ``talk`` and ``talkreads``, the 35th and 36th (:ref:`ruling 42 <adr-045-ruling-42>`).
    - **The chain is not on it** (``oracle/chain``, I5): the one name the lines took from there,
      ``UNALLOWED``, is handed out by ``reads``, whose ``limit`` it is a value of.
    - **One surface for all plug-ins,** the user's :ref:`ruling 40 <adr-045-ruling-40>`. The map has

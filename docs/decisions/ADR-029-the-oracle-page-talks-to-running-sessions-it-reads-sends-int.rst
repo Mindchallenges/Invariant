@@ -293,6 +293,7 @@ Decisions recorded
    ADR-029/D15
    ADR-029/D35
    ADR-029/D51
+   ADR-029/B248
 
 Increments
 ----------

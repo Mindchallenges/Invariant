@@ -448,7 +448,7 @@ Bugs from BUG_195
         evidence: b8002c3709c8ce6b18cb82a065fc8fd7504e525f
       - from: reproduced
         to: fixed
-        reason: Fixed with ADR-046 increment 8 (DEC_ADR_046_I8). The proof, tests/test_bug_209_repro.py, landed in e2cf96b (written before a rebase as b8002c3) and passes unchanged; every state of a batch is held by tests/test_adr_046_states.py
+        reason: Fixed with ADR-046 increment 8 (DEC_ADR_046_I8). The proof, tests/test_bug_209_repro.py, passes unchanged; every state of a batch is held by tests/test_adr_046_states.py
         forced: false
         evidence: 34ee8e6d8270488a90421e0c72d6aeabe64a5f3e
 
@@ -490,6 +490,6 @@ Bugs from BUG_195
         evidence: 3cc5a72c352d4d0af4d916b86212584c8b4d6a7a
       - from: reproduced
         to: fixed
-        reason: Fixed with ADR-046 increment 8 (DEC_ADR_046_I8). The proof, tests/test_bug_210_repro.py, landed in 796e3e5 (written before a rebase as 3cc5a72) and passes unchanged; points 4 and 5, the document and the test gap, are put right too
+        reason: Fixed with ADR-046 increment 8 (DEC_ADR_046_I8). The proof, tests/test_bug_210_repro.py, passes unchanged; points 4 and 5, the document and the test gap, are put right too
         forced: false
         evidence: 34ee8e6d8270488a90421e0c72d6aeabe64a5f3e

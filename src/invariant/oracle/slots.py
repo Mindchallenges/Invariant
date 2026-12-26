@@ -12,7 +12,8 @@ with it (:class:`Background`), so whoever serves the page begins and ends it
 knowing nobody by name.
 
 **A feature can be left out**, and its screens with it, so each names its own
-and what would open one that nobody has is not drawn (I13).
+and what would open one that nobody has is not drawn (I13). Nothing leads to
+today's page instead (I26B).
 
 A contribution and a slot name no pattern: each is a declared list the
 composition root hands over, as a route group is (ADR-045 D14). Nor does a
@@ -212,21 +213,21 @@ def waiting(features: Sequence[Contribution], reads: Reads,
 
 def counts(features: Sequence[Contribution], reads: Reads) -> tuple[Count, ...]:
     return tuple(count for feature in features if feature.counts is not None
-                 for count in feature.counts(reads) if _leads(count.opens, features))
+                 for count in feature.counts(reads) if leads(features, count.opens))
 
 
 def actions(features: Sequence[Contribution], subject: Subject,
             reads: Reads) -> tuple[Action, ...]:
     """What the features add to the stop of one task or session."""
     return tuple(action for feature in features if feature.actions is not None
-                 for action in feature.actions(subject, reads) if _leads(action.opens, features))
+                 for action in feature.actions(subject, reads) if leads(features, action.opens))
 
 
 def steps(features: Sequence[Contribution], session: Session, reads: Reads) -> tuple[Step, ...]:
     """What the features add to a task's own screen."""
     return tuple(step for feature in features if feature.steps is not None
                  for step in feature.steps(session, reads)
-                 if _leads(step.action.opens, features))
+                 if leads(features, step.action.opens))
 
 
 def there(features: Sequence[Contribution], screen: str) -> bool:
@@ -234,22 +235,21 @@ def there(features: Sequence[Contribution], screen: str) -> bool:
     return any(screen in feature.screens for feature in features)
 
 
-def conversation(features: Sequence[Contribution], key: str) -> Opens:
-    """What opens the conversation ``key`` names: its own screen, or today's page where none
-    of the features has it."""
-    return (Opens("screen", CONVERSATION, {"of": key}) if there(features, CONVERSATION)
-            else Opens("today", CONVERSATION, {"key": key}))
+def conversation(key: str) -> Opens:
+    """What opens the conversation ``key`` names. Where no feature has that screen, whoever
+    draws it finds out by :func:`leads`."""
+    return Opens("screen", CONVERSATION, {"of": key})
 
 
-def _leads(opens: Opens | None, features: Sequence[Contribution]) -> bool:
-    """Whether what a tap opens is there. Only a screen can be missing: a stop and
-    today's page are no feature's."""
+def leads(features: Sequence[Contribution], opens: Opens | None) -> bool:
+    """Whether what a tap opens is there. Only a screen can be missing: a stop is no
+    feature's, nor is today's page, which nobody opens any more."""
     return opens is None or opens.kind != "screen" or there(features, opens.to)
 
 
 def _actable(card: Card, features: Sequence[Contribution]) -> Card:
     """The card without a button that leads nowhere. It is never left out for that:
     the page would say that nothing waits while something does."""
-    if card.action is None or _leads(card.action.opens, features):
+    if card.action is None or leads(features, card.action.opens):
         return card
     return replace(card, action=None, where=card.where or ELSEWHERE)

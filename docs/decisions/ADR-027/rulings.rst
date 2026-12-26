@@ -278,7 +278,8 @@ the oracle home like the device tokens.
 Every open backlog item is mirrored onto the queue automatically: an entry
 when an item is filed; the open items of today added once, in backlog rank;
 shown and reordered on the phone like any entry; removed when the item
-closes. The user's answers of the same day:
+closes. *Changed by* :ref:`ADR-045 ruling 46 <adr-045-ruling-46>`: the priority orders new items first, then the tier.
+The user's answers of the same day:
 
 - **What is mirrored.** A bug in ``fixed`` (non-terminal, awaiting its live
   check) is not. The mirrored states are configurable per project; the

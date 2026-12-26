@@ -62,32 +62,61 @@ function drawnIn(lines: Drawn, key: string | null): { readonly stop: Stop; reado
 }
 
 /**
- * Opens a stop: its task's own screen where it has one, else its sheet. The sheet
- * that is open stands in the address, so that Back closes it.
+ * What lies over the screen stands in its address, so that Back closes it.
+ *
+ * @param below what the address says without it
  */
-export function useOpenStop(query: Query, lines: Drawn) {
+function useOver(below: Query) {
   const here = useHere();
-  const openTask = useOpenTask();
-  const drawn = useRef(lines);
-  drawn.current = lines;
-  const { stop = null, ...rest } = query;
-  const base = useRef<Query>(rest);
-  base.current = rest;
+  const base = useRef(below);
+  base.current = below;
   /** Whether it was opened from here, so that closing it is going back. */
   const pushed = useRef(false);
   const open = useCallback(
-    (key: string) => {
-      if (openTask !== null && drawnIn(drawn.current, key)?.stop.opens === "task") return openTask(key);
-      here.push({ ...base.current, stop: key });
+    (more: Query) => {
+      here.push({ ...base.current, ...more });
       pushed.current = true;
     },
-    [here, openTask],
+    [here],
   );
   const close = useCallback(() => {
     if (pushed.current) here.back();
     else here.replace(base.current);
     pushed.current = false;
   }, [here]);
+  return { open, close };
+}
+
+/** The sheet that adds a task. */
+export function useOpenAdding({ add, ...below }: Query) {
+  const { open, close } = useOver(below);
+  return { isAdding: add !== undefined, openAdding: () => open({ add: "1" }), closeAdding: close };
+}
+
+/** A sheet another feature has on a project's screen, by its id. */
+export function useOpenSheet(query: Query) {
+  const { sheet = null, ...below } = query;
+  const { open, close } = useOver(below);
+  return { sheet, openSheet: (id: string) => open({ sheet: id }), closeSheet: close };
+}
+
+/**
+ * Opens a stop: its task's own screen where it has one, else its sheet, which
+ * stands in the address.
+ */
+export function useOpenStop(query: Query, lines: Drawn) {
+  const openTask = useOpenTask();
+  const drawn = useRef(lines);
+  drawn.current = lines;
+  const { stop = null, ...rest } = query;
+  const { open: over, close } = useOver(rest);
+  const open = useCallback(
+    (key: string) => {
+      if (openTask !== null && drawnIn(drawn.current, key)?.stop.opens === "task") return openTask(key);
+      over({ stop: key });
+    },
+    [over, openTask],
+  );
   return { stop, open, close };
 }
 

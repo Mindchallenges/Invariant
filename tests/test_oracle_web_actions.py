@@ -907,7 +907,7 @@ class TestOverHttp:
         nonce = self._nonce(app, token, "K|s1")
         reads = world.reads
         response = _act(app, None, {"row": "K|s1", "nonce": nonce})
-        assert response.status == 401 and b"not paired" in response.body
+        assert response.status == 401 and b"not trusted yet" in response.body
         assert _act(app, "wrong", {"row": "K|s1", "nonce": nonce}).status == 401
         assert world.reads == reads and world.runner.calls == []
 

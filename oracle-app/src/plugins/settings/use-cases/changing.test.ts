@@ -16,6 +16,7 @@ import {
   refused,
   settled,
 } from "../tests/a-mac";
+import { settingOf } from "./changing";
 
 const aMac = (setting: Setting, kept = createHandKept()) => aMacWith({ ...aHost(), kept }, setting);
 
@@ -123,7 +124,7 @@ describe("what is picked", () => {
     const { at, changing } = await planned();
     at.mac.setting = answered({ ...cap, value: "9", typed: "9" });
     await at.clock.pass(5000);
-    expect(changing.state()).toMatchObject({ setting: { value: "9" }, draft: { value: "4" }, plan: { becomes: "4" } });
+    expect(changing.state()).toMatchObject({ data: { value: "9" }, draft: { value: "4" }, plan: { becomes: "4" } });
   });
   it("survives a reload of the page, and is asked about again", async () => {
     const first = await planned();
@@ -174,7 +175,7 @@ describe("saving", () => {
     at.mac.change = () => answered(CHANGES.saved);
     at.mac.setting = answered({ ...cap, value: "4", typed: "4" });
     await at.clock.pass(1000);
-    expect(changing.state()).toMatchObject({ change: { state: "done" }, draft: null, setting: { value: "4" } });
+    expect(changing.state()).toMatchObject({ change: { state: "done" }, draft: null, data: { value: "4" } });
     expect(onChanged).toHaveBeenCalledTimes(1);
     expect(at.kept.read()).toBeNull();
     const looks = at.looks.filter((look) => look.startsWith("/settings/change")).length;
@@ -297,7 +298,7 @@ describe("the passkey", () => {
   });
   it("is found again after a reload, with what it is for", async () => {
     const first = await asked();
-    expect(keptOf(first.at.kept.read(), route.project, route.key)?.run?.warning).toBe("Nothing checks the work before it lands.");
+    expect(keptOf(first.at.kept.read(), settingOf(route.project, route.key))?.run?.warning).toBe("Nothing checks the work before it lands.");
     first.changing.stop();
     const at = aMac(route, first.at.kept);
     at.mac.change = () => answered(CHANGES.asks);
@@ -310,12 +311,12 @@ it("says so while the setting cannot be read, and tries again", async () => {
   const at = aMac(cap, createHandKept("not of this page"));
   at.mac.setting = UNREACHED;
   const changing = await open(at, cap);
-  expect(changing.state()).toMatchObject({ setting: null, problem: { kind: "unreached" } });
+  expect(changing.state()).toMatchObject({ data: null, problem: { kind: "unreached" } });
   changing.pick("4");
   changing.everywhere(true);
   changing.goBack();
   expect(changing.state().draft).toBeNull();
   at.mac.setting = answered(cap);
   await at.clock.pass(10_000);
-  expect(changing.state()).toMatchObject({ setting: { title: "Tasks started a day" }, problem: null });
+  expect(changing.state()).toMatchObject({ data: { title: "Tasks started a day" }, problem: null });
 });

@@ -1,4 +1,4 @@
-"""ADR-045 increment 5: the lines' four routes, over recorded machines, and the
+"""ADR-045 increment 5: the lines' routes, over recorded machines, and the
 contributions that stand on them."""
 
 from __future__ import annotations
@@ -15,6 +15,10 @@ from invariant.oracle.routes import Call, Data, Refused, Router
 
 OPENS = Action("question", "Answer", None, Opens("screen", "question", {"id": "a"}), None)
 
+#: What adding a task is lent, for tests that add none.
+LENT = lineroutes.Lent(desk=None, runs=None, signers=tuple, sign=None, command=("invariant",),
+                       root_of={}.get, fresh=lambda: None)
+
 
 def _card(reads):
     return [Card(f"{BILLING}|x", "question", BILLING, "Billing", 0, "Billing asks: which?", None,
@@ -25,7 +29,7 @@ def _ask(machine, path, **query):
     features = [slots.Contribution("oracle-questions", cards=_card,
                                    actions=lambda subject, reads: [OPENS],
                                    screens=("question",))]
-    features.append(lineroutes.contribution(machine.read, lambda: features))
+    features.append(lineroutes.contribution(machine.read, lambda: features, LENT))
     router = Router([features[-1].routes])
     endpoint, parts = router.find("GET", path)
     answer = endpoint.answer(Call(None, parts, query, None, b"", lambda: NOW))
@@ -60,6 +64,12 @@ def test_a_stop_with_what_the_other_features_add(machine):
     assert "question" in [action.id for action in sheet.actions]
 
 
+def test_the_weeks_budget(machine):
+    machine.chains["usage"].update(weekly=62.0, cap=80.0, read_at=NOW)
+    found = _ask(machine, "/budget").value
+    assert (found.stands, found.share, found.stops) == ("normal", "62 %", "80 %")
+
+
 @pytest.mark.parametrize(("path", "query", "status"), [
     ("/line", {}, 404), ("/line", {"project": "/gone"}, 404),
     ("/stops", {"project": BILLING, "side": "up", "from": "x"}, 400),
@@ -70,3 +80,14 @@ def test_what_is_not_there_is_one_sentence(machine, path, query, status):
     answer = _ask(machine, path, **query)
     assert isinstance(answer, Refused) and answer.status == status
     assert answer.sentence.endswith(".")
+
+
+def test_every_route_of_the_contract_is_there_and_never_fewer(machine):
+    """What adding a task needs is asked for: a wiring that forgets it does not start."""
+    here = {e.route.path for e in lineroutes.group(machine.read, tuple, LENT).endpoints}
+    assert here == {route.path for route in contract.FEATURE.routes}
+    whole = lineroutes.contribution(machine.read, tuple, LENT)
+    assert {e.route.path for e in whole.routes.endpoints} == here
+    for made in (lineroutes.group, lineroutes.contribution):
+        with pytest.raises(TypeError):
+            made(machine.read, tuple)

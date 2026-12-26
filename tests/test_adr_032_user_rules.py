@@ -883,13 +883,13 @@ class TestTheLineEditor:
             guidelines.add_exception(text, {"path": "a", "reason": "r", "ruled": USER}, layer="inner")
 
     def test_a_layer_map_with_no_severity_gains_one(self):
-        edit = guidelines.lower_severity(RULESET, USER)
+        edit = guidelines.set_severity(RULESET, USER, to="warn")
         data = yaml.safe_load(edit.text)
         assert data["layers"]["severity"] == "warn" and data["layers"]["ruled"]["by"] == "owner"
 
     def test_the_layer_map_severity_line_keeps_its_comment(self):
         text = RULESET.replace("  owner: user\n  map:", "  owner: user\n  severity: blocker  # ours\n  map:", 1)
-        edit = guidelines.lower_severity(text, USER)
+        edit = guidelines.set_severity(text, USER, to="warn")
         assert "  severity: warn  # ours\n" in edit.text
 
     def test_replacing_a_rule_the_defaults_lack_is_refused(self):

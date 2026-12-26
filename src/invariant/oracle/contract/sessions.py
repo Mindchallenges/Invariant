@@ -13,7 +13,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Literal
 
+from . import opening
 from .core import Feature, Route
+from .leftovers import GET_LEFTOVERS
 from .tasks import GET_TASK, Step
 
 #: How a sending stands, as the Mac's own talk path names it.
@@ -270,7 +272,8 @@ GET_CHOICE = Route("GET", "/conversation/choice", answer=Asked)
 POST_CHOICE = Route("POST", "/conversation/choice", answer=Sent, request=Choosing)
 POST_UNDO = Route("POST", "/conversation/undo", answer=Sent, request=Undoing)
 
-#: One schema file a plug-in, so the task's route stands here (``tasks``).
+#: One schema file a plug-in, so the task's route, that of what is left over and those of a
+#: new conversation stand here (``tasks``, ``leftovers``, ``opening``).
 FEATURE = Feature("sessions", "oracle-sessions", (
     GET_TASK, GET_CONVERSATION, GET_EARLIER, POST_SEND, POST_STOP, POST_ANSWER, GET_CHOICE, POST_CHOICE,
-    POST_UNDO))
+    POST_UNDO, GET_LEFTOVERS, *opening.ROUTES))

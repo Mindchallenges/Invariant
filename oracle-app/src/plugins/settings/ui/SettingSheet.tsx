@@ -1,17 +1,13 @@
 "use client";
 
-import { useId, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import {
   Box,
-  Button,
-  Line,
   PasskeyStep,
   Sheet,
   Step,
   Technical,
-  Warning,
   createKept,
-  isDone,
   useBusy,
   useHost,
   usePasskey,
@@ -21,17 +17,17 @@ import {
 } from "../../../sdk";
 import type { Setting } from "../entities/contract";
 import { standingOf } from "../entities/draft";
-import { pressOf } from "../entities/press";
 import { type Changing, type ChangingState, createChanging } from "../use-cases/changing";
+import { After, Plan, stepOf } from "./Change";
 import { Controls } from "./Controls";
 import { Door, isDoor } from "./Door";
 import styles from "./SettingSheet.module.css";
-import { WORDS, wordsOfWhy } from "./words";
+import { WORDS } from "./words";
 
 /** What is picked and not saved outlives a reload of this tab, of one setting at a time. */
 const KEPT = createKept("oracle.setting");
 
-interface SettingSheetProps {
+export interface SettingSheetProps {
   readonly project: string;
   readonly settingKey: string;
   readonly onClose: () => void;
@@ -53,7 +49,7 @@ export function SettingSheet({ project, settingKey, onClose, onChanged }: Settin
     changing.leave();
     onClose();
   };
-  const { setting, problem } = state;
+  const { data: setting, problem } = state;
   if (setting === null) {
     return (
       <Sheet title={WORDS.tab} onClose={close}>
@@ -70,13 +66,6 @@ export function SettingSheet({ project, settingKey, onClose, onChanged }: Settin
   );
 }
 
-type StepName = "pick" | "sign" | "done";
-
-function stepOf({ run, change }: ChangingState): StepName {
-  if (isDone(change)) return "done";
-  return run?.locked === true ? "sign" : "pick";
-}
-
 interface NowProps {
   readonly state: ChangingState;
   readonly setting: Setting;
@@ -85,10 +74,10 @@ interface NowProps {
 }
 
 function Now(props: NowProps) {
-  const { state, changing } = props;
+  const { state, changing, onClose } = props;
   switch (stepOf(state)) {
     case "done":
-      return <After {...props} />;
+      return state.change !== null && <After change={state.change} onDone={onClose} />;
     case "sign":
       return (
         <PasskeyStep state={state} onSign={() => void changing.sign()} onBack={changing.goBack}>
@@ -99,6 +88,9 @@ function Now(props: NowProps) {
       return <Pick {...props} />;
   }
 }
+
+/** What is picked from a list, and not typed. */
+const PICKED: ReadonlySet<Setting["by"]> = new Set(["choices", "several"]);
 
 // -- boards 6 and 7 ------------------------------------------------------------------
 
@@ -132,71 +124,9 @@ function Pick({ state, setting, changing }: NowProps) {
           {setting.everywhere}
         </Box>
       )}
-      <Plan state={state} setting={setting} changing={changing} />
+      <Plan state={state} onSave={() => void changing.save()} isTyped={!PICKED.has(setting.by)} />
       <Origin setting={setting} />
     </form>
-  );
-}
-
-/** What the draft would do, and the one button for it. */
-function Plan({ state, setting, changing }: Omit<NowProps, "onClose">) {
-  const passkey = usePasskey();
-  const [reason, careful] = [useId(), useId()];
-  const { plan, unplanned, why, run, unsure } = state;
-  const press = run === null ? pressOf(plan, state.planning, passkey.can()) : "wait";
-  const isTyped = setting.by !== "choices" && setting.by !== "several";
-  return (
-    <>
-      <div role="status" className={styles.plan}>
-        {why !== null && <p className={styles.bad}>{wordsOfWhy(why)}</p>}
-        {unsure && <p className={styles.bad}>{WORDS.unsure}</p>}
-        {unplanned !== null && <p className={styles.bad}>{wordsOfProblem(unplanned)}</p>}
-        {plan !== null && (
-          <>
-            {plan.refused !== null && <p className={styles.bad}>{plan.refused}</p>}
-            {plan.refused === null && isTyped && plan.becomes !== null && <p>{WORDS.becomes(plan.becomes)}</p>}
-            {plan.steps.map(
-              ({ name, refused }) => refused !== null && <p key={name}>{WORDS.leftOut(name, refused)}</p>,
-            )}
-            {plan.says !== null && (
-              <p id={reason} className={styles.reason}>
-                {plan.says}
-              </p>
-            )}
-          </>
-        )}
-      </div>
-      {plan !== null && plan.warning !== null && <Warning id={careful} says={plan.warning} />}
-      {press === "wait" && (
-        <Button main disabled>
-          {WORDS.wait}
-        </Button>
-      )}
-      {press === "save" && (
-        <Button main submit>
-          {WORDS.save}
-        </Button>
-      )}
-      {press === "sign" && (
-        <Button main aria-describedby={`${careful} ${reason}`} onClick={() => void changing.save()}>
-          {WORDS.sign}
-        </Button>
-      )}
-      {press === "at-the-mac" && plan !== null && plan.signing !== null && (
-        <AtTheMac why={plan.signing.why_not} line={plan.signing.line} />
-      )}
-    </>
-  );
-}
-
-/** In place of the button where no passkey can be asked for. */
-function AtTheMac({ why, line }: { why: string | null; line: string }) {
-  return (
-    <div className={styles.plan}>
-      <p className={styles.bad}>{why ?? WORDS.noPasskeys}</p>
-      <p>{WORDS.atTheMac}</p>
-      <Line line={line} />
-    </div>
   );
 }
 
@@ -208,23 +138,5 @@ function Origin({ setting: { source, allowed, technical } }: { setting: Setting 
       {allowed !== null && <p>{allowed}</p>}
       <Technical details={technical} />
     </div>
-  );
-}
-
-// -- after it --------------------------------------------------------------------------
-
-function After({ state: { change }, onClose }: NowProps) {
-  if (change === null) return null;
-  return (
-    <>
-      <div role="status" className={styles.plan}>
-        <p className={styles.said}>{change.says}</p>
-        {change.holds !== null && <p>{change.holds}</p>}
-        {change.steps.map(({ name, ok, why }) => !ok && <p key={name} className={styles.bad}>{WORDS.notChanged(name, why)}</p>)}
-      </div>
-      <Button main onClick={onClose}>
-        {WORDS.done}
-      </Button>
-    </>
   );
 }

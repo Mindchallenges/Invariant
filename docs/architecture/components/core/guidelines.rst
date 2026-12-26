@@ -73,7 +73,7 @@
    (``plugins``, ``DefaultsMerged.filled``, :need:`DEC_ADR_033_I7`); ADR-032
    increment 2's ruleset edits, each a line edit that keeps every other
    byte and is refused unless it reads back as the ruleset meant
-   (``add_exception`` on a rule or a layer, ``lower_severity`` with its
+   (``add_exception`` on a rule or a layer, ``set_severity`` with its
    ``ruled``, to ``warn`` or ``off``, ``retire_rule`` into ``retired``,
    ``replace_default`` of an updatable copy, ``RulesetEdit``; since
    ADR-043 increment 1, ``add_rules``, a project's own sections and rules
@@ -184,7 +184,11 @@
    decides; ``returns_of(rule)`` reads either, and a kind that declares none stops the module from
    loading. Why the user's rulings on a rule are refused (:need:`DEC_ADR_044_I1`):
    ``exception_refusal``, ``lowering_refusal`` and ``removal_refusal``, each a ``Refusal`` or none,
-   which the commands and ``core/blocked`` ask alike
+   which the commands and ``core/blocked`` ask alike; and beside them ``raising_refusal``, why a rule does not hold harder, and
+   ``amending_refusal``, why its words and places are not changed (:need:`DEC_ADR_045_I19B`)
+
+   ``set_severity``, a rule's or the layer map's severity with the ruling on it, lower or higher, every other byte kept; ``REMOVING``, what can go wrong when a rule is removed; ``YOUR_OWN``, the topic a rule goes into that a person wrote in the app; and in
+   ``amend_rules`` the keys ``places``, a rule's whole list with what goes and what comes named in the entry, and ``own_words`` (:need:`DEC_ADR_045_I19B`)
 
    **Never does:** Import ``core/rules`` (the registered ids are a parameter);
    evaluate a check; write a file (``domains/guidelines`` does), or decide

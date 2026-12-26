@@ -1,0 +1,8 @@
+.lock {
+  fill: none;
+  flex: none;
+  height: var(--type-second-line-most);
+  stroke: var(--color-warn);
+  stroke-width: 1.7;
+  width: var(--type-second-line-most);
+}

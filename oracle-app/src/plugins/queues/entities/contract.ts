@@ -1,6 +1,6 @@
 /*
  * Written by scripts/generate.mjs, never by hand. Made from, each with its SHA-256:
- * oracle-app/contract/lines.schema.json 39bb5c241e841925e0bc05e83a3039c0a979bb4aee57c81440b73a40e11c3eb1
+ * oracle-app/contract/lines.schema.json bcdb65ee140bb45364139b51ece35b878ec0d2f5e1487201823d0eb61edf7b12
  * oracle-app/scripts/lib/schema.mjs 1455ef915bd3c2d00dd95be15cbdfbf9e3dcb3a8cf91e7f4c7c24cd0ee86f8a8
  */
 import type { Route } from "../../../sdk/entities";
@@ -16,6 +16,80 @@ export type Action = {
   readonly note: string | null;
   readonly opens: Opens | null;
   readonly words: string;
+};
+
+/** How it stands. ``stop`` is its key on the line and ``off`` what takes it off again; each is null until that is so. */
+export type Added = {
+  readonly change: Change;
+  readonly off: Action | null;
+  readonly stop: string | null;
+};
+
+/**
+ * What a new task can be in one project.
+ *
+ * ``says`` is the sheet's first line. ``project`` is the one it is about, null where there is none to pick. ``unread`` says why nothing can be put on its line now, or is null; with it the lists are empty and ``then`` is null. ``then`` is what comes of the task once it is on the line. ``next`` names the first place, and ``ahead`` how many tasks stand before the last one. ``after`` are the tasks it may stand behind, and ``most`` is the letters of its words.
+ */
+export type Adding = {
+  readonly after: ReadonlyArray<AfterTask>;
+  readonly ahead: string;
+  readonly effort: TaskPicks;
+  readonly model: TaskPicks;
+  readonly most: number;
+  readonly next: string;
+  readonly project: string | null;
+  readonly projects: ReadonlyArray<ProjectName>;
+  readonly route: TaskPicks;
+  readonly says: string;
+  readonly then: string | null;
+  readonly unread: string | null;
+};
+
+/** A :class:`Planned` for a new task. ``was`` is how the project's own tasks work and ``becomes`` how this one would, "A new feature, Fable, high effort". ``steps`` is empty. ``title`` is what it will go by, null where it is refused, and ``marks`` are the words that caused a refusal, as they were typed. */
+export type AddingPlan = {
+  readonly becomes: string | null;
+  readonly locked: boolean;
+  readonly marks: ReadonlyArray<string>;
+  readonly refused: string | null;
+  readonly says: string | null;
+  readonly signing: SigningOffer | null;
+  readonly steps: ReadonlyArray<PlannedStep>;
+  readonly title: string | null;
+  readonly turn: string | null;
+  readonly warning: string | null;
+  readonly was: string;
+  readonly where: string;
+};
+
+/** A task a new one may stand behind: its stop's key, and what it goes by. */
+export type AfterTask = {
+  readonly key: string;
+  readonly title: string;
+};
+
+/**
+ * How much of the week is used, in percent, and where the lines stop starting tasks.
+ *
+ * ``stands`` is ``ahead`` once the user let the lines go on without it and nothing was read since. ``used`` and its words ``share`` are null in that case and where it is ``unread``: there is nothing to draw then, and ``last`` says what was known and how it is read again. ``limit`` is drawn as the mark, ``stops`` is how it is said. ``begins`` is when the week starts anew, or null, ``goes`` what goes on at the limit, and ``line`` what is to be run at the Mac once where it was never read, else null. ``action`` is "Go ahead without it" or null, and ``then`` for how long that counts, or why there is none. ``read`` is when it was read, by the Mac's clock, null where nothing is drawn, and ``counts`` what the numbers hold. ``setting`` opens the limit, null where nothing here can change it.
+ */
+export type Budget = {
+  readonly action: Action | null;
+  readonly begins: string | null;
+  readonly counts: string;
+  readonly goes: Goes | null;
+  readonly hours: Hours | null;
+  readonly last: string | null;
+  readonly limit: number;
+  readonly line: string | null;
+  readonly read: number | null;
+  readonly reads: string | null;
+  readonly says: string;
+  readonly setting: Opens | null;
+  readonly share: string | null;
+  readonly stands: "normal" | "reached" | "ahead" | "unread";
+  readonly stops: string;
+  readonly then: string | null;
+  readonly used: number | null;
 };
 
 /**
@@ -38,6 +112,27 @@ export type Card = {
   readonly where: string | null;
 };
 
+/**
+ * A change that was begun, and how it stands.
+ *
+ * ``working`` until its request is filed or it is over, ``asks`` with ``ask`` while the passkey is waited for, ``done`` once at least one project was changed, ``not_done`` where none was: it was declined, too late, or could not be written, and ``says`` why. ``says`` is one sentence in every state, "Changed to 85 %." when done. ``holds`` is "In Billing, from the next task on." when done, else null. ``steps`` are there once it is over.
+ */
+export type Change = {
+  readonly ask: SettingAsk | null;
+  readonly holds: string | null;
+  readonly says: string;
+  readonly state: "working" | "asks" | "done" | "not_done";
+  readonly steps: ReadonlyArray<ChangedStep>;
+  readonly turn: string;
+};
+
+/** What became of one project's part. ``why`` is the reason where it was not changed, else null. */
+export type ChangedStep = {
+  readonly name: string;
+  readonly ok: boolean;
+  readonly why: string | null;
+};
+
 /** One figure under the lines, and what it opens, or null. */
 export type Count = {
   readonly id: string;
@@ -56,6 +151,19 @@ export type End = {
   readonly at: string;
   readonly count: number;
   readonly says: string;
+};
+
+/** What goes on although the limit is reached: the first sentence bold, then the rest. */
+export type Goes = {
+  readonly first: string;
+  readonly rest: string;
+};
+
+/** The plan's second limit, over the last five hours. ``share`` is ``used`` in words. */
+export type Hours = {
+  readonly says: string;
+  readonly share: string;
+  readonly used: number;
 };
 
 /**
@@ -92,6 +200,17 @@ export type Lines = {
   readonly waits: ReadonlyArray<Card>;
 };
 
+/** A task as it is wanted. ``after`` is a stop's key for that place and null for the others; ``route``, ``model`` and ``effort`` are null as the project has them. */
+export type NewTask = {
+  readonly after: string | null;
+  readonly effort: string | null;
+  readonly model: string | null;
+  readonly place: "next" | "end" | "after";
+  readonly project: string;
+  readonly route: string | null;
+  readonly words: string;
+};
+
 /**
  * What a tap shows: a screen of the app, a screen of today's page, or a stop.
  *
@@ -103,6 +222,12 @@ export type Opens = {
   readonly to: string;
 };
 
+/** One project's part, by its name. ``refused`` says why it is left out, or null. */
+export type PlannedStep = {
+  readonly name: string;
+  readonly refused: string | null;
+};
+
 /** One project's screen: its line, whether anything is asked there, how far the running task is, or null, what waits, and what may be done. */
 export type Project = {
   readonly actions: ReadonlyArray<Action>;
@@ -110,6 +235,47 @@ export type Project = {
   readonly line: Line;
   readonly parts: string | null;
   readonly waits: ReadonlyArray<Card>;
+};
+
+/** A project to pick for something new. ``tint`` is its colour's number and ``unread`` why it cannot be picked now, or null. */
+export type ProjectName = {
+  readonly key: string;
+  readonly name: string;
+  readonly tint: number;
+  readonly unread: string | null;
+};
+
+/** What the passkey gave, and the request it is for. */
+export type RunSignature = {
+  readonly authenticator_data: string;
+  readonly client_data_json: string;
+  readonly key_id: string;
+  readonly request: string;
+  readonly signature: string;
+};
+
+/** A turn alone: the yes to a plan, or "Go back" from the passkey. */
+export type RunTurn = {
+  readonly turn: string;
+};
+
+/**
+ * What the passkey is asked, all but ``rp_id`` as base64url text.
+ *
+ * ``request`` is the request that is signed and ``keys`` the keys that may sign it. It stays the same for as long as its change asks, so one that was read a while ago is still good.
+ */
+export type SettingAsk = {
+  readonly challenge: string;
+  readonly keys: ReadonlyArray<string>;
+  readonly request: string;
+  readonly rp_id: string;
+};
+
+/** Whether the change can be signed on this page now, and why not, or null. ``line`` is the command that makes the same change at the Mac. */
+export type SigningOffer = {
+  readonly can: boolean;
+  readonly line: string;
+  readonly why_not: string | null;
 };
 
 /**
@@ -152,6 +318,26 @@ export type Stops = {
   readonly stops: ReadonlyArray<Stop>;
 };
 
+/**
+ * One route, one model or one effort a new task can have.
+ *
+ * ``value`` is what is sent for it, and null for "As the project has it: Opus". ``more`` is what it means, "Smaller and faster.", or null. ``short`` is how the sheet's one sentence says it, "a new feature", "high effort". ``locked`` says that it asks for the passkey, and ``warning`` what can go wrong with it, or null.
+ */
+export type TaskPick = {
+  readonly locked: boolean;
+  readonly more: string | null;
+  readonly says: string;
+  readonly short: string;
+  readonly value: string | null;
+  readonly warning: string | null;
+};
+
+/** What can be picked of one kind. ``says`` stands above the list. The project's own is first and there once. */
+export type TaskPicks = {
+  readonly picks: ReadonlyArray<TaskPick>;
+  readonly says: string;
+};
+
 export const getLines: Route<null, Lines> = { method: "GET", path: "/api/v1/lines" };
 
 export const getLine: Route<null, Project> = { method: "GET", path: "/api/v1/line" };
@@ -159,3 +345,17 @@ export const getLine: Route<null, Project> = { method: "GET", path: "/api/v1/lin
 export const getStops: Route<null, Stops> = { method: "GET", path: "/api/v1/stops" };
 
 export const getStop: Route<null, StopSheet> = { method: "GET", path: "/api/v1/stop" };
+
+export const getBudget: Route<null, Budget> = { method: "GET", path: "/api/v1/budget" };
+
+export const getAdding: Route<null, Adding> = { method: "GET", path: "/api/v1/adding" };
+
+export const postAddingPlan: Route<NewTask, AddingPlan> = { method: "POST", path: "/api/v1/adding/plan" };
+
+export const postAddingApply: Route<RunTurn, Added> = { method: "POST", path: "/api/v1/adding/apply" };
+
+export const getAddingAdded: Route<null, Added> = { method: "GET", path: "/api/v1/adding/added" };
+
+export const postAddingSign: Route<RunSignature, Added> = { method: "POST", path: "/api/v1/adding/sign" };
+
+export const postAddingDecline: Route<RunTurn, Added> = { method: "POST", path: "/api/v1/adding/decline" };

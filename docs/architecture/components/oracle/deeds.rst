@@ -27,7 +27,8 @@ what the app's sheets need (:need:`DEC_ADR_045_I7`).
 
    **Owns:** what the app says of an action, by the action it is about: the sheet of each of
    the chain's own (``SHEETS``), where on the Mac it runs (``PLACES``), what is so once it is
-   done, a sentence each (``DONE``), what closing a conversation did (``OUTCOMES``), and why something was not done (``WHYS``). A reason none
+   done, a sentence each (``DONE``), what closing a conversation did (``OUTCOMES``), why something was not done (``WHYS``), and what is said of an action refused before it ran (``REFUSALS``,
+   :need:`DEC_ADR_045_I26B`). Each says whether anything was done; where the sheet says it itself, ``actionroutes`` leaves it out of the reason. A reason none
    of them knows is not shown as it came: the output beside it has it.
 
    **Never does:** word today's page or the terminal.
@@ -35,7 +36,7 @@ what the app's sheets need (:need:`DEC_ADR_045_I7`).
 .. comp:: ``oracle/actionroutes``
    :id: COMP_ORACLE_ACTIONROUTES
    :part_of: SUB_ORACLE
-   :uses: COMP_ORACLE_WEBACTIONS, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_DEEDWORDS, COMP_ORACLE_STEPWORDS, COMP_ORACLE_CONTRACT, COMP_ORACLE_ROUTES
+   :uses: COMP_ORACLE_WEBACTIONS, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_DEEDWORDS, COMP_ORACLE_STEPWORDS, COMP_ORACLE_CONTRACT, COMP_ORACLE_ROUTES, COMP_ORACLE_REVIEWACTIONS, COMP_ORACLE_ATTACH, COMP_ORACLE_DEVICES, COMP_ORACLE_READS, COMP_CORE_PLAINWORDS
 
    **Owns:** ``/confirm``, ``/act`` and ``/job`` over ``RemoteActions``, whose nonce, one
    action at a time and audit lines stay as they are: an Adapter

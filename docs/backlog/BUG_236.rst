@@ -32,6 +32,6 @@ Bugs from BUG_236
         evidence: 1a8b7841e5c4a64d04ad572ac4a26940f7cda8bd
       - from: reproduced
         to: fixed
-        reason: 'Both landings are in: 07816b1 (today''s page opens a filed question, lost alerts are said) and df756a0 (the question stands in its dialog and in Oracle, the first answer counts)'
+        reason: 'Both landings are in: today''s page opens a filed question and lost alerts are said, and the question stands in its dialog and in Oracle, where the first answer counts'
         forced: false
         evidence: df756a0416d9f73e91cfb6814b3bbb9d080eb689
