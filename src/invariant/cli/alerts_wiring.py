@@ -2,8 +2,9 @@
 
 ``oracle/push`` keeps the subscriptions and ``oracle/alerts`` says how a device
 stands with them. What joins them to the paired devices' names and to the audit
-log is here, once, for the notifier, the page, ``oracle web revoke``, doctor and
-the check on an agent's question. Doctor's row on them is here too, with its words.
+log is here, once, for the notifier, the page, the app's first screen, ``oracle web
+revoke``, doctor and the check on an agent's question. Doctor's row on them is here too,
+with its words.
 
 Everything here is Dependency Injection
 (``patterns.rst#enterprise.dependency-injection``), but for :class:`DeviceAlerts`, the
@@ -16,12 +17,14 @@ from __future__ import annotations
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from ..core.errors import InvariantError
 from ..oracle import alerts
 from ..oracle.devices import Device, DeviceStore
+from ..oracle.hostcards import HTTP, PART, Dropped, Unheard
 from ..oracle.notify import Notification, NotifyError
 from ..oracle.push import Post, PushBook, PushNotifier, check_subscription, unavailable
 from ..oracle.webactions import AuditLog
@@ -84,6 +87,36 @@ def reached(home: Path) -> bool:
         return alerts.reaches(standings(home))
     except (InvariantError, OSError):
         return False
+
+
+def unheard(home: Path, secure: bool) -> Unheard:
+    """How the alerts stand while they reach no device: what the first screen says of it
+    (DEC_ADR_045_I27B). ``secure`` is whether the page has a connection they can be turned on
+    over. Nothing where one device gets them, where the user turned them off on each, and
+    where the book cannot be read, which Settings says."""
+    try:
+        found = standings(home)
+    except (InvariantError, OSError):
+        return Unheard()
+    able = unavailable() is None
+    if not found or able and alerts.reaches(found) or all(
+            one.state == alerts.OFF for one in found):
+        return Unheard()
+
+    def of(state: str) -> tuple[str, ...]:
+        return tuple(one.name for one in found if one.state == state)
+
+    on = any(one.state in (alerts.ON, alerts.FAILING) for one in found)
+    dropped = tuple(Dropped(one.name, _when(one.at)) for one in found if one.state == alerts.LOST)
+    return Unheard(dropped, of(alerts.FAILING), on, not on,
+                   PART if not able else None if secure else HTTP)
+
+
+def _when(at: str | None) -> float | None:
+    try:
+        return datetime.fromisoformat(at).timestamp() if at else None
+    except ValueError:
+        return None
 
 
 def paired(home: Path) -> bool:

@@ -46,7 +46,8 @@ def test_one_task_alone_in_a_batch_holds_no_other():
     assert screen(ONE_ASKS).asked.endswith(f"one thing. {MEANWHILE}")
     assert still(ONE_ASKS) == f"Only this task stands still until you answer. {MEANWHILE}"
     asks = batch(RUNS, [start()], [row(signals=[signal("waiting", "input")])]).read()
-    [own] = taskcards.cards(asks, SimpleNamespace(declared=lambda _gate: None), ())
+    [own] = taskcards.cards(asks, SimpleNamespace(declared=lambda _gate: None,
+                                                  step=lambda _argv: None), ())
     assert own.still == MEANWHILE
     [card] = front(batch(RUNS, [start(lost=lost("spent"))], [row(alive=False)],
                          offered=[offer("renew"), offer("pause")])).waits

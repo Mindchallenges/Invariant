@@ -473,6 +473,9 @@ EVENTS = {HELD: "talk-held", QUEUED: "talk-queued", TYPED: "talk-typed",
           DELIVERED: "talk-delivered", NOT_CONFIRMED: "talk-not-confirmed",
           CANCELLED: "talk-cancelled", DROPPED: "talk-dropped", REFUSED: "talk-refused"}
 
+#: What the alert says of a message nothing confirmed: the user may be anywhere by then.
+UNCONFIRMED = "A message you sent from here was not confirmed. Look at its conversation."
+
 #: Why a send was refused, dropped or not confirmed; each is worded by the
 #: panel (``talk_why_<code>``) and logged by its code.
 WHY_TYPING = "typing"

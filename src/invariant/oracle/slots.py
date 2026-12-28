@@ -100,6 +100,9 @@ def while_going(says: str) -> str:
 ANSWERED_THERE = ("You answered its question. If its dialog is still open on the Mac, close it "
                   "there: then it goes on.")
 
+#: Of a task whose bug nobody has proved yet (ADR-027), on its stop and on its own screen alike.
+PROVES_FIRST = "It proves the bug first, before anything is mended."
+
 
 @dataclass(frozen=True)
 class Place:

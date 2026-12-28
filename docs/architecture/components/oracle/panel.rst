@@ -4,6 +4,7 @@
 .. comp:: ``oracle/panel``
    :id: COMP_ORACLE_PANEL
    :part_of: SUB_ORACLE
+   :uses: COMP_ORACLE_SHEETS, COMP_ORACLE_ALERTS, COMP_ORACLE_ATTACH, COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_DEEDS, COMP_ORACLE_RECOMMEND, COMP_ORACLE_SCAN, COMP_ORACLE_SIGNALS, COMP_ORACLE_STARTSESSION, COMP_CORE_QUEUE
 
    **Owns:** the control panel's view model (IDEA_027, ADR-009): the groups by
    attention, the counts and every word the phone shows, decided from

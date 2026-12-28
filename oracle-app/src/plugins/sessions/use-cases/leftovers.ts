@@ -3,7 +3,7 @@ import { type Leftovers, getLeftovers } from "../entities/contract";
 import type { Presence } from "./presence";
 
 /**
- * The conversations and folders that outlived their task, read again and again while
+ * The tasks, conversations and folders that stayed behind, read again and again while
  * somebody looks. What agents said last goes from the page with the rest of it once
  * nobody has looked for a minute (DEC_ADR_029_D24).
  */

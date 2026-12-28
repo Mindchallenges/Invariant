@@ -31,7 +31,7 @@ stop here, 80 %"), and when the week starts anew; a block, where the case has on
      - Below it
    * - *Go ahead was said,* and nothing was read since
      - "No calls for you. You let the lines go ahead without this budget, until it is read again."; where there is no reading, "until it is read."
-     - no figure, no bar. "It was last 62 %, 3 hours ago." and how it is read again; when the week starts anew
+     - no figure, no bar. "You said so 2 hours ago. It was last 62 %, 3 hours ago." and how it is read again; when the week starts anew
    * - *It cannot be read*
      - "This is your call. How much is used cannot be read, so nothing starts by itself until it can, or until you say go ahead."
      - no figure, no bar. How it was last, and how it is read again; when the week starts anew, since whoever decides wants to know how long it still is; "Go ahead without it" (main), "It counts until the next reading."

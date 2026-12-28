@@ -179,7 +179,9 @@ def test_the_counts_under_the_lines_each_open_a_screen(page, billing):
     put_session(billing, id="s-9", name="print-the-letters", state="torn_down",
                 history=[{"from": "reviewed", "to": "merged"}], heartbeat=time.time())
     counts = {one["id"]: one["opens"] for one in page.read("/lines")["counts"]}
-    assert counts == {"landings": {"kind": "screen", "to": "inspections", "query": {}}}
+    # And the one device here never had alerts, which today's page says in a quiet row too.
+    assert counts == {"landings": {"kind": "screen", "to": "inspections", "query": {}},
+                      "alerts": {"kind": "screen", "to": "settings", "query": {}}}
 
 
 @pytest.mark.parametrize("gone", [*cli_main._ORACLE_FEATURES, "all of them"])

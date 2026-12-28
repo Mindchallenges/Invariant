@@ -42,7 +42,7 @@ from web_seams import builds_seam, speech_seam  # noqa: F401
 
 from invariant.cli import main as cli_main
 from invariant.cli.main import main
-from invariant.oracle import panel, push, webpage
+from invariant.oracle import frontdoor, panel, push
 from invariant.oracle.devices import COOKIE_NAME, DeviceStore
 from invariant.oracle.home import oracle_home
 from invariant.oracle.notify import FanOutNotifier, OsascriptNotifier, Outcome
@@ -174,7 +174,7 @@ class TestTheRoutes:
         assert response.header("content-type") == "text/javascript; charset=utf-8"
         assert response.header("content-security-policy") == "default-src 'none'; img-src 'self'"
         assert response.header("cache-control") == "no-store"
-        assert response.body.decode() == webpage.service_worker()
+        assert response.body.decode() == frontdoor.worker()
 
     def test_the_page_may_register_its_own_worker(self, store, book, tmp_path):
         served, _ = _served(tmp_path)
@@ -541,7 +541,7 @@ function event(data) {
 
 
 def _worker(case: str) -> dict:
-    harness = (_WORKER + webpage.service_worker() + "\n(async () => {\n" + case
+    harness = (_WORKER + frontdoor.worker() + "\n(async () => {\n" + case
                + "\n})().catch((err) => say({harness_error: String(err)}));\n")
     out = subprocess.run([*ENGINE, harness], capture_output=True, text=True, timeout=60,
                          check=False)

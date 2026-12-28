@@ -28,6 +28,7 @@ Top to bottom:
 4. **Under each message of the user's** what became of it: "Sending in 4 seconds" with "Undo"; "It is sent when
    the agent is done" with "Take it back"; "Sent, checking that it arrived"; "Delivered"; in ``bad`` "Not
    confirmed. Look at it on the Mac." and "Not sent: someone is typing on the Mac.", the last with "Send it again".
+   Where the conversation has changed since you looked, what changed is said: "Another conversation is in its place now.", "The agent was started anew in it.", "It moved to another place on the Mac.", "The agent has begun a new turn."
 5. New turns below what is read show a button, "New messages".
 6. The foot: the field "Message the agent" and the arrow that sends; while the agent works also a square, which
    stops it. What is typed stays through a refresh.
@@ -87,7 +88,7 @@ its few words in the folded head:
      - Under way
    * - "This conversation is closed.", and where it comes back "It reopens by itself." or "It reopens once you resume its project."
      - Closed
-   * - "It cannot be told whether this conversation is still open.", and "Look on the Mac." where somebody is missed there; "It cannot be told
+   * - "It cannot be told whether this conversation is still open.", and "Look on the Mac." where somebody is missed there, as not of one that has landed or that was opened by hand and wants nothing; "It cannot be told
        yet whether this conversation is still open. If it is closed, it reopens by itself."; in a paused project "It cannot be told whether this
        conversation is still open. If it is closed, it reopens once you resume its project."
      - Not known

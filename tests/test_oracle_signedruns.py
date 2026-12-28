@@ -49,7 +49,8 @@ class Desk:
     def __init__(self, followed=BY):
         self.clock, self.started, self.sent = Clock(), [], []
         self.home = signing_home()
-        self.runs = SignedRuns(self._start, self.home, self.clock, lambda line: None,
+        self.audit = []
+        self.runs = SignedRuns(self._start, self.home, self.clock, self.audit.append,
                                variable="RUN", named="made",
                                sleep=lambda seconds: setattr(self.clock, "now",
                                                              self.clock.now + seconds))
@@ -65,7 +66,7 @@ class Desk:
     def ask(self, path, request=None, **query):
         endpoint = next(e for e in self.turns.endpoints() if e.route.path == path)
         answer = endpoint.answer(SimpleNamespace(
-            device=SimpleNamespace(id="phone"), query=query, request=request, rp_id=HERE))
+            device=SimpleNamespace(id="phone", name="Ada’s iPhone"), query=query, request=request, rp_id=HERE))
         return answer.value if isinstance(answer, Data) else answer
 
     def offers(self, **more):
@@ -94,6 +95,18 @@ def test_what_is_answered_has_what_the_run_brought(desk):
     desk.started[0][2].over(written=True, entry="Q7")
     told = desk.ask("/made/stands", turn=turn)
     assert (told.change.state, told.change.says, told.entry) == ("done", "It is there.", "Q7")
+
+
+@pytest.mark.parametrize("more, row", [({}, None), ({"row": "/k/Billing"}, "/k/Billing")])
+def test_both_its_lines_in_the_audit_name_the_device_and_what_it_is_of(desk, more, row):
+    """The device may be removed before it is over, and is still named then (DEC_ADR_045_I27B)."""
+    turn = desk.offers(**more)
+    desk.ask("/made/begin", RunTurn(turn))
+    desk.started[0][2].over(written=True)
+    desk.ask("/made/stands", turn=turn)
+    assert [line["event"] for line in desk.audit] == ["made-begun", "made-over"]
+    for line in desk.audit:
+        assert (line["device"], line["device_name"], line.get("row")) == ("phone", "Ada’s iPhone", row)
 
 
 def test_a_turn_nobody_knows_is_told_in_the_features_words(desk):

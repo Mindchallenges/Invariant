@@ -24,6 +24,7 @@ from invariant.oracle.appfiles import NOTHING, AppFile, AppFiles
 from invariant.oracle.contract.core import Route
 from invariant.oracle.devices import COOKIE_NAME, DeviceStore
 from invariant.oracle.routes import Data, Endpoint, RouteGroup
+from invariant.oracle.watcher import DEFAULT_INTERVAL
 from invariant.oracle.web import LOOPBACK, Response, WebApp, WebServer
 
 #: The longest any test waits for what should come at once. The Mac may be busy.
@@ -284,7 +285,7 @@ class TestABodyAskedForFirst:
 
 class TestTheIdleTime:
     def test_it_is_longer_than_two_reads_of_the_page(self):
-        assert keepalive.IDLE_TIMEOUT == 15.0 > 2 * web.webpage.DEFAULT_INTERVAL
+        assert keepalive.IDLE_TIMEOUT == 15.0 > 2 * DEFAULT_INTERVAL
         assert WebServer(None, [], 0).idle_timeout == keepalive.IDLE_TIMEOUT
 
     def test_a_silent_connection_is_kept_that_long_and_then_closed(self, serve):

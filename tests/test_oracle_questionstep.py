@@ -11,6 +11,7 @@ from test_questions_steps import DAY, World
 
 from invariant.core.errors import StateError
 from invariant.oracle import questionstep
+from invariant.oracle.appaddress import Addresses, screen
 from invariant.oracle.notify import NobodyToNotify, NotifyError, RecordingNotifier
 from invariant.oracle.questionstep import AGAIN_SECONDS, OVER, QuestionStep
 
@@ -72,6 +73,14 @@ def test_a_new_question_is_told_once_and_opens_itself(tick, asked):
     assert sent.opens == f"/app/question/?id={asked.id}"
     assert asked.question not in f"{sent}"
     assert tick() == [] and len(tick.notifier.sent) == 1 and tick.world.shelf.swept == 2
+
+
+def test_its_addresses_are_the_ones_a_kept_notice_holds(tick, asked):
+    assert questionstep.address("7f3a") == "/app/question/?id=7f3a"
+    assert questionstep.spoken_address("7f3a") == "/app/question/?id=7f3a&speak=1"
+    there = Addresses(lambda: {"question"})
+    assert there.of("question", id="7f3a") == questionstep.address("7f3a")
+    assert screen("question") == "/app/question/"
 
 
 def test_with_no_page_to_open_it_says_where_to_answer(tick, asked):

@@ -6,7 +6,8 @@ may not be built, or built without the feature the screen belongs to, and then t
 address is the front's. Which screens there are is told by the command line, which
 puts the features together; none is known here by its feature.
 
-Two writers and one question before them, so no pattern is named.
+:func:`screen` writes one, for whoever has asked already whether the screen is there.
+Functions and one question before them, so no pattern is named.
 """
 
 from __future__ import annotations
@@ -20,6 +21,12 @@ FRONT = "/"
 _APP = "/app"
 
 
+def screen(name: str, /, **query: str) -> str:
+    """The address of the app's screen ``name``, told ``query``, whether or not it is there."""
+    asked = f"?{urlencode(query)}" if query else ""
+    return f"{_APP}/{name}/{asked}"
+
+
 class Addresses:
     """The addresses of the screens ``screens`` names, asked anew for each, since an
     app may be built while the watcher is at work."""
@@ -27,11 +34,11 @@ class Addresses:
     def __init__(self, screens: Callable[[], Collection[str]]) -> None:
         self._screens = screens
 
-    def of(self, screen: str, **query: str) -> str:
-        """Where ``screen`` is, told ``query``; the front where it is not there."""
-        if screen not in self._screens():
+    def of(self, name: str, /, **query: str) -> str:
+        """Where the screen ``name`` is, told ``query``; the front where it is not there."""
+        if name not in self._screens():
             return FRONT
-        return f"{_APP}/{screen}/?{urlencode(query)}" if query else f"{_APP}/{screen}/"
+        return screen(name, **query)
 
     def task(self, project: str, session: str) -> str:
         """The screen of the task a session is of, whether or not it has an entry."""

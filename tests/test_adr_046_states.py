@@ -81,6 +81,9 @@ def _held(kind: str, **more) -> Batch:
                         "hold": {"kind": kind, "why": "waits for that"}}, **more)
 
 
+#: A task that has landed, with work that goes on in its conversation.
+LANDED = {"landed": [{"id": "C9", "entry": "IDEA_9", "ref": "z", "name": "z", "session": "s9",
+                      "state": "ongoing", "exit": None}]}
 BATCHES = {
     "has a next one": Batch(soon=ON, batch={"next": "Q8", "passed": _passed(batch.NEXT)}),
     "all by hand": Batch(batch={"passed": _passed(batch.BY_HAND)}),
@@ -100,9 +103,17 @@ BATCHES = {
         "passed": _passed(batch.BY_HAND), "hold": {"kind": "failures", "why": "x"}}),
     "paused": Batch(asks=ON, state={"paused": {"reason": "x", "by": "user", "since": "t"}},
                     batch={"next": "Q8", "passed": _passed(batch.NEXT)}),
+    # The conversation of a task that has landed is not over: nothing waits for that in a batch.
+    "a next one, one landed": Batch(soon=ON, state=LANDED, batch={
+        "next": "Q8", "passed": _passed(batch.NEXT)}),
+    "room, one landed": _held("room", soon=ON, state=LANDED),
+    "hours, one landed": _held("hours", state=LANDED),
+    "all by hand, one landed": Batch(state=LANDED, batch={"passed": _passed(batch.BY_HAND)}),
     # With nothing running these two are an end that is tried again.
     "finished": Batch(alone=ON, batch={"winding": "finished", "entries": []}),
     "off": Batch(alone=ON, batch={"winding": "off", "passed": _passed(batch.TAKEN)}),
+    "off, one landed": Batch(alone=ON, state=LANDED, batch={
+        "winding": "off", "passed": _passed(batch.TAKEN)}),
 }
 
 RUNS = [(), *((t,) for t in TASKS), *itertools.combinations_with_replacement(TASKS, 2)]
@@ -205,6 +216,12 @@ def test_what_the_page_and_the_app_say_is_so(home, runs, does):  # noqa: F811
             still_true = (does == "paused" or (state.alone and len(runs) == 1)
                           or does in ("week unknown", "loosened", "week used up"))
             assert still_true, told
+        # and a start that comes by itself is not denied
+        if not runs and state.soon:
+            assert not NOTHING.search(told), told
+    # what is said of one that has landed is so only once one runs at a time again
+    waits = "last task has landed" in said.app
+    assert waits == (not runs and state.alone and "landed" in state.state), said.app
 
     # 3. an ask is said where there is one, and none where there is none
     if task_asks:
@@ -251,6 +268,12 @@ def test_an_end_that_is_tried_again_promises_no_start_and_names_no_running_task(
     for does in ("finished", "off"):
         said = _read(home, (), BATCHES[does])
         assert said.chip["text"] == "Ending" and "one runs at a time again" in said.lead
+
+
+def test_beside_one_that_has_landed_what_holds_the_next_is_said(home):  # noqa: F811
+    assert _read(home, (), BATCHES["hours, one landed"]).line == "Waiting for its service hours"
+    said = _read(home, (), BATCHES["off, one landed"])
+    assert said.line == "Waiting for the last task’s conversation"
 
 
 def test_a_batch_that_gave_up_says_beside_a_running_task_that_a_place_stays_empty(home):  # noqa: F811

@@ -316,7 +316,7 @@ class Mac:
     def ask(self, method, path, request=None, **query):
         endpoint, _ = self.router.find(method, path)
         answer = endpoint.answer(SimpleNamespace(
-            device=SimpleNamespace(id="phone"), query=query, request=request, rp_id=RP_ID))
+            device=SimpleNamespace(id="phone", name="Ada’s iPhone"), query=query, request=request, rp_id=RP_ID))
         return answer.value if isinstance(answer, Data) else answer
 
     def plan(self, name=NAME, words=WORDS, model=None):

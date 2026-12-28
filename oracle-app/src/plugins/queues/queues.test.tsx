@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { aHost } from "../../../tests/a-host";
 import { showScreen } from "../../../tests/a-screen";
@@ -89,6 +89,40 @@ it("says since when a card waits, as the stops do", async () => {
   expect(calls.map((one) => /Since .*?(?=Choose)/.exec(one.textContent ?? "")?.[0])).toEqual([
     "Since this morning", "Since yesterday", "Since 12 Dec", "Since 16 Dec 2025", undefined,
   ]);
+});
+
+describe("the name of the browser's tab", () => {
+  beforeEach(() => {
+    document.title = "Lines · Oracle";
+  });
+  const asked = (...ids: string[]) => lines({ waits: ids.map((id) => card(id)) });
+  it("counts what calls, each that a fold holds too, and is plain once nothing does", async () => {
+    const { answer } = await front(lines({ waits: [card("A"), card("B", { holds: [card("C"), card("D")] })] }));
+    expect(document.title).toBe("(3) Lines · Oracle");
+    await answer(LINES, good(asked("A")));
+    expect(document.title).toBe("(1) Lines · Oracle");
+    await answer(LINES, good(lines()));
+    expect(document.title).toBe("Lines · Oracle");
+  });
+  it("is plain while it is not known what calls", async () => {
+    await showScreen(queues, "", { host: aHost({ [LINES]: refused("It cannot be read now.", 503) } as never) });
+    expect(document.title).toBe("Lines · Oracle");
+  });
+  it("is counted again where the frame has put the plain one back meanwhile", async () => {
+    const { host } = await front(asked("A"));
+    document.title = "Lines · Oracle";
+    await act(() => host.clock.pass(5000));
+    expect(document.title).toBe("(1) Lines · Oracle");
+  });
+  it("is plain again when the lines are left, and another screen's own stays", async () => {
+    await front(asked("A"));
+    cleanup();
+    expect(document.title).toBe("Lines · Oracle");
+    await front(asked("A"));
+    document.title = "Settings · Oracle";
+    cleanup();
+    expect(document.title).toBe("Settings · Oracle");
+  });
 });
 
 describe("the first screen", () => {
@@ -541,6 +575,23 @@ describe("one project", () => {
     const buttons = screen.getAllByRole("button").map((one) => one.textContent);
     expect(buttons.slice(0, 3)).toEqual(["Add a task", "Pause", "Settings"]);
     for (const later of ["New conversation", "Parallel tracks"]) expect(screen.queryByText(later)).toBeNull();
+  });
+  it("has what is technical folded at its foot, and nothing where there is none", async () => {
+    const technical = [{ name: "Paused by", value: "oracle" }, { name: "Paused at", value: "2026-12-28 09:14" }];
+    await one(project({ technical }));
+    const folded = screen.getByText("Technical details").closest("details")!;
+    expect(folded.open).toBe(false);
+    expect([...folded.querySelectorAll("dl > div")].map((each) => each.textContent)).toEqual(["Paused byoracle", "Paused at2026-12-28 09:14"]);
+    expect(folded.nextElementSibling).toBeNull();
+    expect(folded.parentElement?.contains(screen.getByRole("heading", { name: "Billing" }))).toBe(true);
+    cleanup();
+    await one(project());
+    expect(screen.queryByText("Technical details")).toBeNull();
+  });
+  it("has it too where its line cannot be read, or nothing stands on it", async () => {
+    const nothing = { past: [], now: [], next: [], totals: "" };
+    await one(project({ line: line({ ...nothing, unread: "It cannot be read on the Mac now." }), technical: [{ name: "Why", value: "queue.yaml, line 3" }] }));
+    expect(screen.getByText("queue.yaml, line 3").closest("details")?.nextElementSibling).toBeNull();
   });
   it("has no way to settings that are not there", async () => {
     await one(project(), {}, [""]);

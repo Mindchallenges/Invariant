@@ -130,6 +130,18 @@ describe("the sheet", () => {
     for (const { value } of FREE.technical) expect(text()).toContain(value);
     expect(container.querySelector("[style]")).toBeNull();
   });
+  it("copies the exact command, which opens nothing", async () => {
+    const write = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: write } });
+    const sheet = await shown();
+    const { value } = FREE.technical.find((one) => one.name === "Command")!;
+    fireEvent.click(screen.getByText("Exact command and folder"));
+    expect(times(value)).toBe(1);
+    await tap("Copy: Command");
+    expect(write.mock.calls).toEqual([[value]]);
+    expect(text()).toContain("Copied.");
+    expect(sentTo(sheet, "open")).toEqual([]);
+  });
   it("can be opened with nothing typed, and is looked at once by itself", async () => {
     const sheet = await shown({ [PLAN]: answered(PLANS["nothing_typed"]), [OPEN]: answered(CAME["opening"]) });
     expect(plans(sheet)).toEqual([{ project: BILLING, name: null, words: null, model: null }]);

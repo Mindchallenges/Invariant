@@ -11,6 +11,7 @@ import styles from "./Screens.module.css";
 import { StopSheet } from "./StopSheet";
 import { Trouble } from "./Trouble";
 import { Waits } from "./Waits";
+import { callsIn, useCountedTab } from "./counted";
 import { useFront, useKnown, useOpenStop } from "./looking";
 import { block, useHeldPage } from "./scrolling";
 import { WORDS } from "./words";
@@ -24,6 +25,7 @@ export function QueuesScreen() {
   const { stop, open, close } = useOpenStop(useQuery() ?? {}, state.lines);
   const known = useKnown(state.lines, stop);
   const { data } = state;
+  useCountedTab(callsIn(data?.waits ?? []));
   return (
     <>
       {data === null && state.problem === null && <p role="status">{WORDS.reading}</p>}

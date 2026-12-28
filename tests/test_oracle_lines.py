@@ -81,6 +81,9 @@ def ids(actions) -> list[str]:
     return [a.id for a in actions]
 
 
+#: What is said of a task that waits, of what it was put on the line with.
+_WAITING = {"What it is to do", "Put on the line by", "Serves", "Reproduction"}
+
 #: A machine for each row of D3's table: the stop it makes, how it stands.
 RUNS = [entry("Q1", state="started", session="s1")]
 STATES = {
@@ -122,7 +125,7 @@ STATES = {
         billing(RUNS, [start()], [row(alive=False)], paused={"reason": "x"}), "Q1",
         "its conversation closed, it reopens once you resume"),
     "running": (billing(RUNS, [start()], [row()]), "Q1", "under way for 8 days"),
-    "running, its window opens": (billing(RUNS, [start(session=None, starting=True)]), "Q1",
+    "running, its window opens": (billing(RUNS, [start(session=None, starting=True, state="launching")]), "Q1",
                                   "its conversation opens"),
     "running, and still": (
         billing(RUNS, [start()], [row(turn="idle", signals=[STALLED],
@@ -575,6 +578,26 @@ class TestTheSheet:
         assert sheet(machine, "behind:Q2").means[0] == (
             "They wait for each other in a circle, or for one that does.")
 
+    def test_a_circle_names_the_one_that_ends_it(self):
+        """With its button before the one that takes them off (DEC_ADR_045_I27B)."""
+        machine = billing([entry("Q2", unmet=[("Q3", "pending")]), entry("Q3", ref="IDEA_2", unmet=[("Q2", "pending")])],
+                          loops=[{"entries": ["Q2", "Q3"]}],
+                          offered=[offer("unwait", "Q2"), offer("unwait", "Q3"), offer("remove_behind", "Q2")])
+        shown = sheet(machine, "behind:Q2")
+        assert [(a.id, a.words, a.confirm) for a in shown.actions] == [
+            ("unwait", "Start without it", f"{BILLING}|chain:unwait:Q2"),
+            ("remove_behind", "Take these off", f"{BILLING}|chain:remove_behind:Q2")]
+        assert shown.means == (
+            "They wait for each other in a circle.", "They wait for ever unless you decide.",
+            "The circle is gone once “Import the invoices” no longer waits.")
+        # The first that can let go, and nothing is said where none can.
+        for left, named in ((["Q3"], "“Send the reminders”"), ([], None)):
+            state = machine.chains["projects"][BILLING]
+            state["offered"] = [offer("unwait", one) for one in left]
+            shown = sheet(machine, "behind:Q2")
+            assert [a.id for a in shown.actions] == ["unwait"] * len(left)
+            assert (named in shown.means[-1]) if named else len(shown.means) == 2
+
     def test_held_up_says_how_many_and_what_ends_it(self):
         assert sheet(STATES["held"][0], "Q1").means == (
             "2 conversations are open in Billing, and only one task may be under way at a time.",
@@ -706,6 +729,48 @@ class TestTheSheet:
         assert [a.words for a in sheet(machine, "Q2").actions] == ["See why it failed",
                                                                   "Try it again"]
 
+    @pytest.mark.parametrize("given, said", [
+        ({}, {"Put on the line by": "you"}),
+        ({"brief": "Import the invoices."}, {"Put on the line by": "you"}),
+        ({"brief": "Import the invoices, by day.\nThen stop.", "added_by": "oracle"},
+         {"What it is to do": "Import the invoices, by day.\nThen stop.",
+          "Put on the line by": "Oracle"}),
+        ({"added_by": "backlog", "serves": "IDEA_2"},
+         {"Put on the line by": "the backlog", "Serves": "IDEA_2"}),
+        ({"added_by": "s7", "blind": 1},
+         {"Put on the line by": "another task", "Reproduction": "it saw nothing 1 of 2 times"}),
+        ({"added_by": None}, {})])
+    def test_what_a_waiting_task_was_put_on_the_line_with(self, given, said):
+        """Each only where it is known, and its words only where they are more than its title."""
+        for machine in (billing([entry("Q1", **given)]),
+                        billing([entry("Q5", state="failed"),
+                                 entry("Q1", unmet=[("Q5", "never")], **given)])):
+            shown = {d.name: d.value for d in sheet(machine, "Q1").technical}
+            assert {name: shown[name] for name in shown if name in _WAITING} == said
+        started = billing([entry("Q1", state="done", **given)])
+        assert not {d.name for d in sheet(started, "Q1").technical} & _WAITING
+
+    def test_what_a_waiting_task_tries_again_or_looks_into(self):
+        failed = entry("Q5", state="failed")
+        for given, name in (({"retry_of": "Q5"}, "Tried again after"), ({"triage_of": "Q5"}, "Looks into")):
+            shown = {d.name: d.value for d in sheet(billing([failed, entry("Q1", **given)]), "Q1").technical}
+            assert shown[name] == "“Import the invoices”, Q5"
+            # What it names may be off the line by now.
+            gone = {d.name: d.value for d in sheet(billing([entry("Q1", **given)]), "Q1").technical}
+            assert gone[name] == "Q5"
+        plain_one = {d.name for d in sheet(billing([failed, entry("Q1")]), "Q1").technical}
+        assert not plain_one & {"Tried again after", "Looks into"}
+
+    def test_who_suggested_one(self):
+        """It is on no line, so nobody put it there."""
+        backlog = billing(proposals=[{"source": "backlog", "entry": None, "ref": "IDEA_3",
+                                      "title": None, "since": None}])
+        for machine, of, by in ((backlog, "item:IDEA_3", "the backlog"),
+                                (billing([entry("Q1", mode="propose", added_by="s7")]), "Q1",
+                                 "another task")):
+            shown = {d.name: d.value for d in sheet(machine, of).technical}
+            assert shown["Suggested by"] == by and "Put on the line by" not in shown
+
     def test_the_facts_and_what_is_technical(self):
         machine = billing([entry("Q2", effort="Highest"),
                            entry("Q1", ref="BUG_1", state="failed", model="large", session="s1",
@@ -713,7 +778,7 @@ class TestTheSheet:
         shown = sheet(machine, "Q1")
         assert [(d.name, d.value) for d in shown.facts] == [("Runs on", "large"),
                                                             ("Signed by", "Ada")]
-        assert ("Queue entry", "Q1") in [(d.name, d.value) for d in shown.technical]
+        assert {("Queue entry", "Q1"), ("Work", "BUG_1")} <= {(d.name, d.value) for d in shown.technical}
         assert ("Reason", "exit 3") in [(d.name, d.value) for d in shown.technical]
         assert [(d.name, d.value) for d in sheet(machine, "Q2").facts] == [("Effort", "Highest")]
         assert sheet(STATES["ready"][0], "Q1").facts == ()
@@ -1186,6 +1251,31 @@ class TestAProjectsScreen:
         assert self.project(machine).parts == "5 of 7 parts done"
         assert self.project(STATES["running"][0]).parts is None
         assert self.project(STATES["ready"][0]).parts is None
+
+    def technical(self, machine):
+        return [(d.name, d.value) for d in self.project(machine).technical]
+
+    def test_what_is_technical_of_it(self):
+        assert self.technical(billing()) == []
+        assert self.technical(billing(paused={
+            "by": "user", "since": "2026-12-16T10:00:00+00:00", "reason": "lunch"})) == [
+                ("Paused by", "you"), ("Paused since", "2026-12-16T10:00:00+00:00"),
+                ("Why it is paused", "lunch")]
+        assert self.technical(billing(paused={"by": "report", "reason": None, "since": None})) == [
+            ("Paused by", "report")]
+        assert self.technical(billing([entry("Q1")], idle=idle(
+            limit="hours", withheld="outside 8 to 18"))) == [("What holds it", "outside 8 to 18")]
+
+    def test_what_cannot_be_read_of_it_and_of_its_tasks(self):
+        assert self.technical(billing(error="line 3 is torn", error_from="queue")) == [
+            ("Cannot be read", "line 3 is torn")]
+        assert self.technical(billing(error="no such book", error_from="ledger")) == [
+            ("Cannot be read", "no such book")]
+        torn = {"kind": "error", "project": BILLING, "session_id": "s9", "hosts": [],
+                "signals": [signal("error", "record")], "error": "its plan is torn"}
+        assert self.technical(billing(rows=[torn])) == [("Cannot be read", "s9: its plan is torn")]
+        whole = {**torn, "session_id": None, "error": "no such folder"}
+        assert self.technical(billing(rows=[whole])) == [("Cannot be read", "no such folder")]
 
     def test_its_cards_and_its_pause(self):
         never = STATES["never"][0]

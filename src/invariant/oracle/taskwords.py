@@ -18,19 +18,34 @@ from typing import Literal
 
 from ..core.plainwords import plain
 from .contract.shared import CardKind
-from .reads import GONE, ITSELF, OPEN, REFUSED, REPLY, REPORT, RESUMED
+from .reads import (  # noqa: F401 - how a time is said, for the screens too
+    GONE,
+    ITSELF,
+    OPEN,
+    REFUSED,
+    REPLY,
+    REPORT,
+    RESUMED,
+    at,
+    lasted,
+)
 from .reads import UNTOLD as UNTOLD_
 from .slots import ANSWERED_THERE, while_going
 
 Tone = Literal["plain", "warn", "bad"]
 
 NO_TASK = "This task is not on the line any more."
+#: When the terminal a conversation runs in has to be started anew (``signals.INHERITED_ENV``).
+START_ANEW = ("It may be drawn wrong and not be kept whole on the Mac. Once nothing is under way in "
+              "Terminal there, quit it and open it again.")
 CLOSED = "Its conversation is closed."
 REOPENS = "Its conversation closed, and it reopens by itself."
 RESUMES = "Its conversation closed, and it reopens once you resume the project."
 IS_LEFT = "The agent is not in its conversation any more."
 NOT_KNOWN = "It cannot be told whether its conversation is still open."
 UNTOLD = f"{NOT_KNOWN} Look on the Mac."
+#: The same where nothing is asked, so that it asks for nothing either.
+TO_KNOW = f"{NOT_KNOWN} To know, look on the Mac."
 #: The same while the line looks after it, and while the project is paused.
 UNTOLD_YET = ("It cannot be told yet whether its conversation is still open. If it is closed, it "
               "reopens by itself.")
@@ -63,7 +78,8 @@ class Standing:
     task asks, whether something stops it, whether its agent is at work or left work
     going, what calls (``Session.calls``), its window, how that comes back where it is not
     open and whether the line has the task, where to act on one that is gone, whether it has
-    landed, whether its agent is not there any more, and the ways that are there."""
+    landed and how its folder is, whether its agent is not there any more, whether it waits
+    for documents another task has, and the ways that are there."""
 
     signoff: bool
     asks: str | None
@@ -77,6 +93,8 @@ class Standing:
     on_line: bool = True
     landed: bool = False
     left: bool = False
+    queued: bool = False
+    folder: Literal["there", "gone", "none"] = "there"
 
     def has(self, kind: str, cause: str | None = None) -> bool:
         return any(kind == one and cause in (None, why) for one, why in self.causes)
@@ -114,9 +132,15 @@ class Standing:
             return IS_LEFT
         if self.window != GONE and self.has("untold"):
             return NOT_KNOWN
-        if self.window != GONE:
-            return {ITSELF: UNTOLD_YET, RESUMED: UNTOLD_PAUSED}.get(self.back or "", NOT_KNOWN)
-        return {ITSELF: REOPENS, RESUMED: RESUMES}.get(self.back or "", CLOSED)
+        return not_open(self.window, self.back)
+
+
+def not_open(window: str, back: str | None) -> str:
+    """How a conversation is that is not open: whether that is known, and how it comes
+    ``back``."""
+    if window != GONE:
+        return {ITSELF: UNTOLD_YET, RESUMED: UNTOLD_PAUSED}.get(back or "", NOT_KNOWN)
+    return {ITSELF: REOPENS, RESUMED: RESUMES}.get(back or "", CLOSED)
 
 
 @dataclass(frozen=True)
@@ -174,6 +198,8 @@ SIGN = ("Look at the sign-off", "What it asks you to sign, what follows, and wha
 SIGN_IT = "Look at it"
 #: The way to the task from its conversation, and its button. What it calls with is its line.
 TASK, OPEN_TASK = "Look at its task", "Open the task"
+#: What the scan says of a task that waits for documents another one has.
+QUEUED = "docs_queued"
 #: What the scan says of a task whose question was filed.
 FILED = ("waiting", "filed")
 
@@ -246,7 +272,7 @@ FIRST: tuple[First, ...] = (
     *_in_conversation(
         lambda s: s.has("docs_granted"), "docs",
         "It can go on: the documents it needed are free now. Nothing more happens here until you "
-        "write to its agent{on}."),
+        "write to its agent{on}, and until then no other task can have them."),
     *_in_conversation(
         lambda s: s.asks == REFUSED, "refused",
         "A checkpoint refused its last step, and the agent has stopped. Nothing more happens here "
@@ -263,8 +289,14 @@ FIRST: tuple[First, ...] = (
     First(_wrong, "It needs you to look.{stays}", LOOK, "bad", answers=LOOK),
     First(_wrong, "It needs you to look on the Mac.{stays}", None, "bad"),
     First(lambda s: s.has("left"), f"{IS_LEFT} Look on the Mac.", there=True),
-    First(lambda s: s.landed,
+    First(lambda s: s.landed and s.folder == "there",
           f"{NOTHING} It has landed; only its folder and its branch are left.", None, "plain"),
+    First(lambda s: s.landed and s.folder == "gone",
+          f"{NOTHING} It has landed; its folder is gone already, and its branch may still be there.",
+          None, "plain"),
+    First(lambda s: s.landed,
+          f"{NOTHING} It has landed, and has no folder of its own, so nothing of it is to be removed "
+          "here.", None, "plain"),
     First(lambda s: s.window == GONE and s.back is not None and not s.has("untold"),
           f"{NOTHING} {{stands}}", None, "plain"),
     First(lambda s: s.window == UNTOLD_ and s.back is not None and not s.has("untold"),
@@ -278,6 +310,8 @@ FIRST: tuple[First, ...] = (
           "Its conversation is closed, so nothing is under way.{stays}", REOPEN),
     First(lambda s: s.window == GONE,
           "Its conversation is closed, so nothing is under way. {where}"),
+    First(lambda s: s.window == UNTOLD_ and not s.on_line and not s.causes, f"{NOTHING} {TO_KNOW}",
+          None, "plain"),
     First(lambda s: not s.open, UNTOLD, there=True),
     First(lambda s: s.stopped and s.busy,
           "The agent is at work on it. You need do nothing; if you like, choose below how it goes "
@@ -285,6 +319,9 @@ FIRST: tuple[First, ...] = (
     First(lambda s: s.turn == "background",
           f"{NOTHING} The agent waits for work it left going, and then goes on.", None, "plain"),
     First(lambda s: s.busy, f"{NOTHING} The agent is at work.", None, "plain"),
+    First(lambda s: s.queued,
+          f"{NOTHING} It waits for documents another task holds. Its turn comes when they are "
+          "free.", None, "plain"),
     First(lambda s: TALK in s.ways,
           f"{NOTHING} The agent has ended its turn and goes on when you write to it.", None,
           "plain"),
@@ -306,13 +343,21 @@ def first(standing: Standing) -> First:
 
 #: Why the tests can be run again only where they ran.
 ONLY_THERE = "Its tests can only be run again in its own conversation, on the Mac."
+#: And why that is so, by the engine's reason, for who looks for it.
+WHY_ONLY_THERE: Mapping[str, str] = {
+    "rerun_unscoped": "no run of its own tests alone is on record, and not all tests are run from here",
+    "rerun_unrecorded": "its last run was written down without the settings it had, so it cannot be repeated",
+}
 #: What is wrong, by its cause, beside what the first line says.
 GOING: Mapping[tuple[str, str], str] = {
     ("error", "degraded"): "A check on the Mac failed in its conversation.",
     ("stranded", ""): "Its folder on the Mac is gone.",
     ("stalled", ""): "Nothing happens in its conversation, though it does not wait for an answer.",
+    ("stalled", "limit"): "It stopped at a usage limit and can go on once that is over.",
+    ("stalled", "error"): "Its last turn ended in an error, and nothing has happened since.",
     ("stuck", ""): "It shows no progress.",
     ("gate_blocked", ""): "A checkpoint refused its last step.",
+    ("inherited_env", ""): START_ANEW,
 }
 AT_WORK = "The agent is at work in its conversation on the Mac."
 WAITS = "The agent has stopped and waits in its conversation on the Mac."
@@ -445,6 +490,45 @@ def stopped_by(titles: Sequence[str], count: int) -> str | None:
     return f"Stopped by “{titles[0]}”{more}."
 
 
+# -- what is technical ---------------------------------------------------------------------------
+
+
+def held(unit: str, seconds: float | None, waits: Sequence[str], stale: str | None) -> str:
+    """Documents it holds, in the engine's names for them and for whoever waits."""
+    said = [unit if seconds is None else f"{unit}, for {lasted(seconds)}"]
+    if waits:
+        *first, last = waits
+        said.append(f"{', '.join(first)} and {last} wait for it" if first else f"{last} waits for it")
+    if stale:
+        said.append(f"it can be taken over: {stale}")
+    return "; ".join(said)
+
+
+def queued(unit: str, place: int, holder: str | None) -> str:
+    return f"{unit}, place {place}" + (f", behind {holder}" if holder else "")
+
+
+def owed(step: str, count: int, since: str | None) -> str:
+    """A step the project owes, and how it is run on the Mac."""
+    often = "once" if count == 1 else f"{count} times"
+    return (f"{step}, {often}{f' since {since[:7]}' if since else ''}: "
+            f"invariant step run {step}")
+
+
+#: Whether a program is there, after its number.
+_IS_THERE = {True: "", False: ", gone", None: ", not known whether it is there"}
+
+
+def program(named: Sequence[tuple[int | None, bool | None, str | None]]) -> str:
+    """What a conversation runs in: its number, whether it is there, and who names it where
+    several are named."""
+    if len(named) > 1:
+        return f"{len(named)} are named for it: " + "; ".join(
+            f"{pid} by {source}{_IS_THERE[alive]}" for pid, alive, source in named)
+    ((pid, alive, _),) = named
+    return "its number is not on record" if pid is None else f"{pid}{_IS_THERE[alive]}"
+
+
 # -- the cards ----------------------------------------------------------------------------------
 
 
@@ -491,6 +575,10 @@ CAUSES: Mapping[tuple[str, str], Cause] = {
     ("stuck", ""): Cause("problem", "{who} shows no progress."),
     ("stalled", ""): Cause("problem",
                            "Nothing happens in {who}, and it does not wait for an answer."),
+    ("stalled", "limit"): Cause("problem", "{who} stopped at a usage limit. It can go on once that "
+                                "is over."),
+    ("stalled", "error"): Cause("problem", "The last turn of {who} ended in an error, and nothing "
+                                "has happened since."),
 }
 #: These are another feature's to say: the question's own card, and the line's.
 ELSEWHERE = frozenset({("waiting", "filed"), ("stuck", "window")})

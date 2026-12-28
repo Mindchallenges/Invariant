@@ -47,6 +47,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from ..core.errors import InvariantError
+from .appaddress import screen
 from .notify import MAC, PUSH, NobodyToNotify, Notification, Notifier, NotifyError
 from .scan import ROW_ERROR, ROW_SESSION
 from .signals import TURN_BACKGROUND, TURN_BUSY, TURN_IDLE, WAITING, WAITING_FILED
@@ -81,12 +82,12 @@ AGAIN_SECONDS = 60.0
 
 def address(question: str) -> str:
     """Where the app shows a question."""
-    return f"/app/question/?id={question}"
+    return screen("question", id=question)
 
 
 def spoken_address(question: str) -> str:
     """Where the app shows a question ready to be heard and answered by speaking."""
-    return f"{address(question)}&speak=1"
+    return screen("question", id=question, speak="1")
 
 
 def _stderr(message: str) -> None:

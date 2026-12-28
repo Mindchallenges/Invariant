@@ -39,9 +39,11 @@ from .reads import (
     silent,
     stop_key,
 )
-from .slots import meanwhile
+from .slots import PROVES_FIRST, meanwhile
 
 QUEUED, STARTED, DONE, FAILED = "queued", "started", "done", "failed"
+#: The chain's word for a start whose conversation is not open yet (``Start.state``).
+OPENING = "launching"
 
 
 @dataclass(frozen=True)
@@ -235,7 +237,7 @@ def _landed(case: Case) -> bool:
 def _is_reopening(case: Case) -> bool:
     start = case.start
     return (start is not None and not _landed(case) and case.window != OPEN and not start.starting
-            and not case.project.paused and (start.lost is None or start.lost.due))
+            and not case.project.paused and start.comes)
 
 
 def reopening_says(case: Case) -> str:
@@ -335,9 +337,19 @@ def still_for(case: Case) -> str | None:
     return span(case.now - session.idle_since)
 
 
+#: How a stop stands whose conversation is open before its task has begun.
+NOT_BEGUN = "its conversation is open, the task has not begun"
+
+
+def is_opening(case: Case) -> bool:
+    """Of one that is starting, whether its conversation is still to open: else that is open,
+    and the task has not begun in it."""
+    return case.start is not None and case.start.state == OPENING
+
+
 def _running_says(case: Case) -> str:
     if case.window != OPEN:
-        return "its conversation opens"
+        return "its conversation opens" if is_opening(case) else NOT_BEGUN
     still = still_for(case)
     if still is not None:
         return f"still for {still}"
@@ -349,7 +361,8 @@ def _running_says(case: Case) -> str:
 
 def _running_means(case: Case) -> tuple[str, ...]:
     if case.window != OPEN:
-        first = "A conversation opens for it on the Mac."
+        first = ("A conversation opens for it on the Mac." if is_opening(case)
+                 else "Its conversation is open on the Mac, and the task has not begun yet.")
     elif still_for(case) is not None:
         first = ("Its conversation is open on the Mac, and nothing has happened in it for "
                  f"{still_for(case)}.")
@@ -357,12 +370,13 @@ def _running_means(case: Case) -> tuple[str, ...]:
         first = "It is under way in a conversation on the Mac that was opened by hand."
     else:
         first = "It is under way in its own conversation on the Mac."
+    said = (first, PROVES_FIRST) if case.start is not None and case.start.proves else (first,)
     if case.project.paused:
-        return (first, "Nothing else starts here until you resume it.")
+        return *said, "Nothing else starts here until you resume it."
     if case.followed and case.alone and first_ready(case.project) is not None:
-        return first, comes(case.project, case.usage,
+        return *said, comes(case.project, case.usage,
                             "The next task starts by itself when it is done.")
-    return (first,)
+    return said
 
 
 def _quiet_means(case: Case) -> tuple[str, ...]:
@@ -483,6 +497,18 @@ def _finished_means(case: Case) -> tuple[str, ...]:
     return ("It landed.",) if task.session else ("It is finished.",)
 
 
+def _offer_means(case: Case) -> tuple[str, ...]:
+    said = "It was suggested, not decided.", "It never starts unless you take it."
+    task: Task = case.task  # type: ignore[assignment]
+    may = any(case.project.offer(action, task.id or task.item) for action in ("start", "start_item"))
+    return said if may or not case.project.starts else (*said, NOT_NOW)
+
+
+#: Why a suggestion has no "Start it now" while the place there is taken: by one task or by
+#: more, whose conversations may be closed.
+NOT_NOW = "Another task here is not finished yet. Once none is left, it can be started."
+
+
 def _always(said: str) -> Callable[[Case], str]:
     return lambda case: said
 
@@ -505,14 +531,14 @@ KINDS: tuple[Kind, ...] = (
          _never_means, ("retry", "unwait", "unwait_behind", "done", "remove", "remove_behind"),
          folds=True),
     Kind("held", _is_held, lambda c: f"held by {windows_said(c.project)}", _held_means,
-         ("windows", "close", "model")),
+         ("windows", "close", "start", "model", "move_down", "done", "remove")),
     Kind("waits", lambda c: c.queued() and bool(c.task.waits),  # type: ignore[union-attr]
          lambda c: f"after {_waited_for(c.task)}", _waits_means,  # type: ignore[arg-type]
          ("unwait", "unwait_behind", "design", "model", "move_up", "move_down", "done", "remove",
           "remove_behind"), folds=True),
     Kind("offer", lambda c: c.queued() and c.task.offered,  # type: ignore[union-attr]
          _always("a suggestion: your yes starts it"),
-         lambda c: ("It was suggested, not decided.", "It never starts unless you take it."),
+         _offer_means,
          ("accept", "add_item", "start", "start_item", "dismiss", "design")),
     Kind("ready", Case.queued, _ready_says, _ready_means,
          ("start", "first", "design", "model", "move_up", "move_down", "done", "remove")),

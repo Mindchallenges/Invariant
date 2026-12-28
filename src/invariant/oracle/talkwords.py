@@ -78,6 +78,13 @@ _NOT_SENT = {
     talk.WHY_PROMPT: "the agent does not ask for this any more.",
     talk.WHY_SETTINGS: "the permissions kept on the Mac could not be read.",
 }
+#: What about it changed, after that reason.
+WHAT_CHANGED = {
+    talk.CHANGED_WINDOW: "Another conversation is in its place now.",
+    talk.CHANGED_PROCESS: "The agent was started anew in it.",
+    talk.CHANGED_TERMINAL: "It moved to another place on the Mac.",
+    talk.CHANGED_TURN: "The agent has begun a new turn.",
+}
 #: Reasons for which sending the same again would only be refused again.
 _NOT_AGAIN = frozenset({talk.WHY_MENU, talk.WHY_MODE, talk.WHY_NO_TAB, talk.WHY_NO_CLAUDE,
                         talk.WHY_GONE, talk.WHY_REVOKED})
@@ -418,6 +425,8 @@ def sent(send: Mapping[str, Any], undo: bool, text: str | None = None) -> contra
     sending itself."""
     state, kind, reason = send["state"], send["kind"], send["reason"]
     says, tone = _became(state, kind, reason)
+    what = WHAT_CHANGED.get(send.get("what") or "") if reason == talk.WHY_CHANGED else None
+    says = says if what is None else f"{says} {what}"
     held = state == talk.HELD and undo
     back = "Undo" if held else "Take it back" if state == talk.QUEUED else None
     again = (kind == talk.KIND_MESSAGE and state in (talk.REFUSED, talk.DROPPED)

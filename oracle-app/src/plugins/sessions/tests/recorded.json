@@ -77,6 +77,26 @@
     {
      "name": "Conversation",
      "value": "/work/billing/.git|s1"
+    },
+    {
+     "name": "Start",
+     "value": "C1, running"
+    },
+    {
+     "name": "Opened as",
+     "value": "x"
+    },
+    {
+     "name": "Conversation’s own id",
+     "value": "h-s1"
+    },
+    {
+     "name": "Last active",
+     "value": "2026-12-16T11:59:00+00:00"
+    },
+    {
+     "name": "Program",
+     "value": "4242"
     }
    ]
   },
@@ -249,6 +269,26 @@
     {
      "name": "Conversation",
      "value": "/work/billing/.git|s1"
+    },
+    {
+     "name": "Start",
+     "value": "C1, running"
+    },
+    {
+     "name": "Opened as",
+     "value": "x"
+    },
+    {
+     "name": "Conversation’s own id",
+     "value": "h-s1"
+    },
+    {
+     "name": "Last active",
+     "value": "2026-12-16T11:59:00+00:00"
+    },
+    {
+     "name": "Program",
+     "value": "4242"
     }
    ]
   },
@@ -556,6 +596,26 @@
     {
      "name": "Conversation",
      "value": "/work/billing/.git|s1"
+    },
+    {
+     "name": "Start",
+     "value": "C1, running"
+    },
+    {
+     "name": "Opened as",
+     "value": "x"
+    },
+    {
+     "name": "Conversation’s own id",
+     "value": "h-s1"
+    },
+    {
+     "name": "Last active",
+     "value": "2026-12-16T11:59:00+00:00"
+    },
+    {
+     "name": "Program",
+     "value": "4242"
     }
    ]
   },
@@ -1056,6 +1116,26 @@
     {
      "name": "Conversation",
      "value": "/work/billing/.git|s1"
+    },
+    {
+     "name": "Start",
+     "value": "C1, running"
+    },
+    {
+     "name": "Opened as",
+     "value": "x"
+    },
+    {
+     "name": "Conversation’s own id",
+     "value": "h-s1"
+    },
+    {
+     "name": "Last active",
+     "value": "2026-12-16T11:59:00+00:00"
+    },
+    {
+     "name": "Program",
+     "value": "4242"
     }
    ]
   },
@@ -1192,6 +1272,26 @@
     {
      "name": "Conversation",
      "value": "/work/billing/.git|s1"
+    },
+    {
+     "name": "Start",
+     "value": "C1, running"
+    },
+    {
+     "name": "Opened as",
+     "value": "x"
+    },
+    {
+     "name": "Conversation’s own id",
+     "value": "h-s1"
+    },
+    {
+     "name": "Last active",
+     "value": "2026-12-16T11:59:00+00:00"
+    },
+    {
+     "name": "Program",
+     "value": "4242"
     }
    ]
   },
@@ -1540,6 +1640,26 @@
     {
      "name": "Conversation",
      "value": "/work/billing/.git|s1"
+    },
+    {
+     "name": "Start",
+     "value": "C1, running"
+    },
+    {
+     "name": "Opened as",
+     "value": "x"
+    },
+    {
+     "name": "Conversation’s own id",
+     "value": "h-s1"
+    },
+    {
+     "name": "Last active",
+     "value": "2026-12-16T11:59:00+00:00"
+    },
+    {
+     "name": "Program",
+     "value": "4242"
     }
    ]
   },
@@ -1641,6 +1761,26 @@
     {
      "name": "Conversation",
      "value": "/work/billing/.git|s1"
+    },
+    {
+     "name": "Start",
+     "value": "C1, running"
+    },
+    {
+     "name": "Opened as",
+     "value": "x"
+    },
+    {
+     "name": "Conversation’s own id",
+     "value": "h-s1"
+    },
+    {
+     "name": "Last active",
+     "value": "2026-12-16T11:59:00+00:00"
+    },
+    {
+     "name": "Program",
+     "value": "4242"
     }
    ]
   },
@@ -1751,6 +1891,26 @@
     {
      "name": "Conversation",
      "value": "/work/billing/.git|s1"
+    },
+    {
+     "name": "Start",
+     "value": "C1, running"
+    },
+    {
+     "name": "Opened as",
+     "value": "x"
+    },
+    {
+     "name": "Conversation’s own id",
+     "value": "h-s1"
+    },
+    {
+     "name": "Last active",
+     "value": "2026-12-16T11:59:00+00:00"
+    },
+    {
+     "name": "Program",
+     "value": "4242"
     }
    ]
   },
@@ -2078,6 +2238,26 @@
     {
      "name": "Conversation",
      "value": "/work/billing/.git|s1"
+    },
+    {
+     "name": "Start",
+     "value": "C1, running"
+    },
+    {
+     "name": "Opened as",
+     "value": "x"
+    },
+    {
+     "name": "Conversation’s own id",
+     "value": "h-s1"
+    },
+    {
+     "name": "Last active",
+     "value": "2026-12-16T11:59:00+00:00"
+    },
+    {
+     "name": "Program",
+     "value": "4242"
     }
    ]
   },
@@ -2194,6 +2374,30 @@
     {
      "name": "Conversation",
      "value": "/work/billing/.git|s1"
+    },
+    {
+     "name": "Start",
+     "value": "C1, running"
+    },
+    {
+     "name": "Opened as",
+     "value": "x"
+    },
+    {
+     "name": "Conversation’s own id",
+     "value": "h-s1"
+    },
+    {
+     "name": "Last active",
+     "value": "2026-12-16T11:59:00+00:00"
+    },
+    {
+     "name": "Program",
+     "value": "4242"
+    },
+    {
+     "name": "What it reported",
+     "value": "stuck"
     }
    ]
   },
@@ -2540,6 +2744,18 @@
     {
      "name": "Conversation",
      "value": "/work/billing/.git|s1"
+    },
+    {
+     "name": "Conversation’s own id",
+     "value": "h-s1"
+    },
+    {
+     "name": "Last active",
+     "value": "2026-12-16T11:59:00+00:00"
+    },
+    {
+     "name": "Program",
+     "value": "4242, gone"
     }
    ]
   },
@@ -2616,6 +2832,18 @@
     {
      "name": "Conversation",
      "value": "/work/billing/.git|s1"
+    },
+    {
+     "name": "Conversation’s own id",
+     "value": "h-s1"
+    },
+    {
+     "name": "Last active",
+     "value": "2026-12-16T11:59:00+00:00"
+    },
+    {
+     "name": "Program",
+     "value": "4242, not known whether it is there"
     }
    ]
   },
@@ -2692,6 +2920,26 @@
     {
      "name": "Conversation",
      "value": "/work/billing/.git|s1"
+    },
+    {
+     "name": "Start",
+     "value": "C1, running"
+    },
+    {
+     "name": "Opened as",
+     "value": "x"
+    },
+    {
+     "name": "Conversation’s own id",
+     "value": "h-s1"
+    },
+    {
+     "name": "Last active",
+     "value": "2026-12-16T11:59:00+00:00"
+    },
+    {
+     "name": "Program",
+     "value": "4242, gone"
     }
    ]
   },
@@ -2778,6 +3026,18 @@
     {
      "name": "Conversation",
      "value": "/work/billing/.git|s1"
+    },
+    {
+     "name": "Conversation’s own id",
+     "value": "h-s1"
+    },
+    {
+     "name": "Last active",
+     "value": "2026-12-16T11:59:00+00:00"
+    },
+    {
+     "name": "Program",
+     "value": "4242, gone"
     }
    ]
   },
@@ -2877,6 +3137,266 @@
     {
      "name": "Conversation",
      "value": "/work/billing/.git|s1"
+    },
+    {
+     "name": "Start",
+     "value": "C1, running"
+    },
+    {
+     "name": "Opened as",
+     "value": "x"
+    },
+    {
+     "name": "Conversation’s own id",
+     "value": "h-s1"
+    },
+    {
+     "name": "Last active",
+     "value": "2026-12-16T11:59:00+00:00"
+    },
+    {
+     "name": "Program",
+     "value": "4242"
+    }
+   ]
+  },
+  "waits_for_documents": {
+   "key": "/work/billing/.git|stop:Q1",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "title": "Round the sums",
+   "route": null,
+   "says": "No calls for you here. It waits for documents another task holds. Its turn comes when they are free.",
+   "tone": "plain",
+   "going": [
+    "The agent has stopped and waits in its conversation on the Mac."
+   ],
+   "stopped": [],
+   "stopped_more": 0,
+   "signoff": null,
+   "answer": null,
+   "step": null,
+   "last": [
+    {
+     "by": "you",
+     "text": "Yes, the dates first.",
+     "at": 1797422400.0
+    },
+    {
+     "by": "agent",
+     "text": "The dates are right now.",
+     "at": 1797422400.0
+    }
+   ],
+   "conversation": "/work/billing/.git|s1",
+   "closed": null,
+   "can_tell": true,
+   "why_not": null,
+   "far": null,
+   "more": [
+    {
+     "title": "Show it on the line",
+     "says": "Where it stands on Billing’s line.",
+     "action": {
+      "id": "line",
+      "words": "Show it on the line",
+      "confirm": null,
+      "opens": {
+       "kind": "screen",
+       "to": "project",
+       "query": {
+        "project": "/work/billing/.git"
+       }
+      },
+      "note": null
+     }
+    }
+   ],
+   "recent": [
+    {
+     "says": "The agent finished its turn",
+     "at": 1795168800.0,
+     "job": null
+    }
+   ],
+   "facts": [
+    {
+     "name": "Runs on",
+     "value": "large"
+    },
+    {
+     "name": "Effort",
+     "value": "Extra high"
+    }
+   ],
+   "technical": [
+    {
+     "name": "Task",
+     "value": "s1"
+    },
+    {
+     "name": "Place on the line",
+     "value": "Q1"
+    },
+    {
+     "name": "Work",
+     "value": "BUG_1"
+    },
+    {
+     "name": "Conversation",
+     "value": "/work/billing/.git|s1"
+    },
+    {
+     "name": "Start",
+     "value": "C1, running"
+    },
+    {
+     "name": "Opened as",
+     "value": "x"
+    },
+    {
+     "name": "Conversation’s own id",
+     "value": "h-s1"
+    },
+    {
+     "name": "Last active",
+     "value": "2026-12-16T11:59:00+00:00"
+    },
+    {
+     "name": "Program",
+     "value": "4242"
+    },
+    {
+     "name": "Documents it holds",
+     "value": "policy/docs, for 2 hours; s2 waits for it"
+    },
+    {
+     "name": "Documents it waits for",
+     "value": "policy/words, place 1, behind s4"
+    },
+    {
+     "name": "Step owed",
+     "value": "install, 2 times since 4f1c2ab: invariant step run install"
+    }
+   ]
+  },
+  "at_a_usage_limit": {
+   "key": "/work/billing/.git|stop:Q1",
+   "project": "/work/billing/.git",
+   "name": "Billing",
+   "tint": 0,
+   "title": "Round the sums",
+   "route": null,
+   "says": "It needs you to look.",
+   "tone": "bad",
+   "going": [
+    "It stopped at a usage limit and can go on once that is over."
+   ],
+   "stopped": [],
+   "stopped_more": 0,
+   "signoff": null,
+   "answer": null,
+   "step": {
+    "title": "Show what it was told",
+    "says": "It shows what the task’s agent was told to do.",
+    "action": {
+     "id": "next",
+     "words": "Show what it was told",
+     "confirm": "/work/billing/.git|s1",
+     "opens": null,
+     "note": null
+    }
+   },
+   "last": [
+    {
+     "by": "you",
+     "text": "Yes, the dates first.",
+     "at": 1797422400.0
+    },
+    {
+     "by": "agent",
+     "text": "The dates are right now.",
+     "at": 1797422400.0
+    }
+   ],
+   "conversation": "/work/billing/.git|s1",
+   "closed": null,
+   "can_tell": true,
+   "why_not": null,
+   "far": null,
+   "more": [
+    {
+     "title": "Show it on the line",
+     "says": "Where it stands on Billing’s line.",
+     "action": {
+      "id": "line",
+      "words": "Show it on the line",
+      "confirm": null,
+      "opens": {
+       "kind": "screen",
+       "to": "project",
+       "query": {
+        "project": "/work/billing/.git"
+       }
+      },
+      "note": null
+     }
+    }
+   ],
+   "recent": [
+    {
+     "says": "The agent finished its turn",
+     "at": 1795168800.0,
+     "job": null
+    }
+   ],
+   "facts": [
+    {
+     "name": "Runs on",
+     "value": "large"
+    },
+    {
+     "name": "Effort",
+     "value": "Extra high"
+    }
+   ],
+   "technical": [
+    {
+     "name": "Task",
+     "value": "s1"
+    },
+    {
+     "name": "Place on the line",
+     "value": "Q1"
+    },
+    {
+     "name": "Work",
+     "value": "BUG_1"
+    },
+    {
+     "name": "Conversation",
+     "value": "/work/billing/.git|s1"
+    },
+    {
+     "name": "Start",
+     "value": "C1, running"
+    },
+    {
+     "name": "Opened as",
+     "value": "x"
+    },
+    {
+     "name": "Conversation’s own id",
+     "value": "h-s1"
+    },
+    {
+     "name": "Last active",
+     "value": "2026-12-16T11:59:00+00:00"
+    },
+    {
+     "name": "Program",
+     "value": "4242"
     }
    ]
   }
@@ -4041,13 +4561,13 @@
    "name": "Billing",
    "of": "/work/billing/.git|s1",
    "project": "/work/billing/.git",
-   "says": "It cannot be told whether this conversation is still open. Look on the Mac.",
+   "says": "It cannot be told whether this conversation is still open.",
    "sends": [],
    "short": "Not known",
    "task": "/work/billing/.git|stop:session:s1",
    "tint": 0,
    "title": "Round the sums",
-   "tone": "warn",
+   "tone": "plain",
    "turn": null,
    "turns": [],
    "unread": null
@@ -4939,9 +5459,13 @@
  },
  "leftovers": {
   "full": {
-   "says": "No calls for you here. These things outlived their task, and nothing happens if you leave them.",
+   "says": "No calls for you here. These things stayed behind, and nothing happens if you leave them.",
    "unread": null,
    "shown": 3,
+   "closed": [],
+   "more_closed": null,
+   "landed": [],
+   "more_landed": null,
    "conversations": [
     {
      "key": "/work/website/.git|host:h-1",
@@ -5071,7 +5595,7 @@
     }
    ],
    "more_folders": "1 more",
-   "how": "Folders are removed at the Mac. Closing always asks first, and looks again whether anybody uses the conversation.",
+   "how": "A folder without a task is removed at the Mac. Closing always asks first.",
    "technical": [
     {
      "name": "A conversation in Website",
@@ -5111,10 +5635,223 @@
     }
    ]
   },
-  "reasons": {
-   "says": "No calls for you here. These things outlived their task, and nothing happens if you leave them.",
+  "tasks": {
+   "says": "No calls for you here. These things stayed behind, and nothing happens if you leave them.",
    "unread": null,
    "shown": 3,
+   "closed": [
+    {
+     "key": "/work/website/.git|s1",
+     "project": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "title": "“A menu for the shop”, a task in Website",
+     "says": "Its conversation was closed 2 days ago. 3 of 5 parts of its plan are done.",
+     "opens": {
+      "kind": "screen",
+      "to": "task",
+      "query": {
+       "key": "/work/website/.git|stop:session:s1"
+      }
+     },
+     "action": {
+      "id": "next",
+      "words": "Reopen the conversation",
+      "confirm": "/work/website/.git|s1",
+      "opens": null,
+      "note": null
+     }
+    },
+    {
+     "key": "/work/billing/.git|s2",
+     "project": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "title": "“Mend the monthly report”, a task in Billing",
+     "says": "Its conversation ended without a word. It was last active 5 hours ago.",
+     "opens": {
+      "kind": "screen",
+      "to": "task",
+      "query": {
+       "key": "/work/billing/.git|stop:session:s2"
+      }
+     },
+     "action": {
+      "id": "next",
+      "words": "Reopen the conversation",
+      "confirm": "/work/billing/.git|s2",
+      "opens": null,
+      "note": null
+     }
+    },
+    {
+     "key": "/work/website/.git|s3",
+     "project": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "title": "“Look at the form”, a task in Website",
+     "says": "It cannot be told whether its conversation is still open. Look on the Mac before you reopen it.",
+     "opens": {
+      "kind": "screen",
+      "to": "task",
+      "query": {
+       "key": "/work/website/.git|stop:session:s3"
+      }
+     },
+     "action": {
+      "id": "next",
+      "words": "Reopen the conversation",
+      "confirm": "/work/website/.git|s3",
+      "opens": null,
+      "note": null
+     }
+    },
+    {
+     "key": "/work/website/.git|s4",
+     "project": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "title": "A task in Website",
+     "says": "No conversation of it is known. Go on with it in a new conversation on the Mac.",
+     "opens": {
+      "kind": "screen",
+      "to": "task",
+      "query": {
+       "key": "/work/website/.git|stop:session:s4"
+      }
+     },
+     "action": null
+    }
+   ],
+   "more_closed": "1 more",
+   "landed": [
+    {
+     "key": "/work/billing/.git|s5",
+     "project": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "title": "“Round the totals”, a task in Billing",
+     "says": "It landed yesterday. Its folder and branch are still on the Mac.",
+     "opens": {
+      "kind": "screen",
+      "to": "task",
+      "query": {
+       "key": "/work/billing/.git|stop:session:s5"
+      }
+     },
+     "action": {
+      "id": "next",
+      "words": "Remove its folder and branch",
+      "confirm": "/work/billing/.git|s5",
+      "opens": null,
+      "note": null
+     }
+    },
+    {
+     "key": "/work/website/.git|s6",
+     "project": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "title": "“Print the letters”, a task in Website",
+     "says": "It has landed. Its folder is gone from the Mac already; its branch may still be there. It cannot be told whether its conversation is still open.",
+     "opens": {
+      "kind": "screen",
+      "to": "task",
+      "query": {
+       "key": "/work/website/.git|stop:session:s6"
+      }
+     },
+     "action": {
+      "id": "next",
+      "words": "Remove its folder and branch",
+      "confirm": "/work/website/.git|s6",
+      "opens": null,
+      "note": null
+     }
+    }
+   ],
+   "more_landed": null,
+   "conversations": [
+    {
+     "key": "/work/website/.git|host:h-1",
+     "project": "/work/website/.git",
+     "name": "Website",
+     "tint": 1,
+     "title": "A conversation in Website",
+     "says": "Still open on the Mac, quiet for 2 days.",
+     "last": null,
+     "opens": {
+      "kind": "screen",
+      "to": "conversation",
+      "query": {
+       "of": "/work/website/.git|host:h-1"
+      }
+     },
+     "action": {
+      "id": "close",
+      "words": "Close it",
+      "confirm": "/work/website/.git|host:h-1",
+      "opens": null,
+      "note": null
+     }
+    }
+   ],
+   "more_conversations": null,
+   "folders": [
+    {
+     "key": "/work/billing/.git|worktree:/work/billing-old",
+     "project": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "title": "A folder in Billing",
+     "says": "No task uses it. It cannot be told whether everything in it has landed."
+    }
+   ],
+   "more_folders": null,
+   "how": "A folder without a task is removed at the Mac. Closing and removing always ask first.",
+   "technical": [
+    {
+     "name": "“A menu for the shop”, a task in Website",
+     "value": "s1, session/s1"
+    },
+    {
+     "name": "“Mend the monthly report”, a task in Billing",
+     "value": "s2, session/s2"
+    },
+    {
+     "name": "“Look at the form”, a task in Website",
+     "value": "s3, session/s3"
+    },
+    {
+     "name": "A task in Website",
+     "value": "s4, session/s4"
+    },
+    {
+     "name": "“Round the totals”, a task in Billing",
+     "value": "s5, session/s5"
+    },
+    {
+     "name": "“Print the letters”, a task in Website",
+     "value": "s6, session/s6"
+    },
+    {
+     "name": "A conversation in Website",
+     "value": "h-1"
+    },
+    {
+     "name": "A folder in Billing",
+     "value": "billing-old, session/old"
+    }
+   ]
+  },
+  "reasons": {
+   "says": "No calls for you here. These things stayed behind, and nothing happens if you leave them.",
+   "unread": null,
+   "shown": 3,
+   "closed": [],
+   "more_closed": null,
+   "landed": [],
+   "more_landed": null,
    "conversations": [
     {
      "key": "/work/billing/.git|host:h-0",
@@ -5122,7 +5859,7 @@
      "name": "Billing",
      "tint": 0,
      "title": "A conversation in Billing",
-     "says": "Still open on the Mac, quiet for 9 days. One task in Billing has no conversation; this may be it.",
+     "says": "Still open on the Mac, quiet for 9 days. It never had a task. One task in Billing has no conversation; this may be it.",
      "last": null,
      "opens": {
       "kind": "screen",
@@ -5284,7 +6021,7 @@
    "more_conversations": "7 more",
    "folders": [],
    "more_folders": null,
-   "how": "Closing always asks first, and looks again whether anybody uses the conversation.",
+   "how": null,
    "technical": [
     {
      "name": "A conversation in Billing",
@@ -5332,6 +6069,10 @@
    "says": "No calls for you here. Nothing is left over.",
    "unread": null,
    "shown": 3,
+   "closed": [],
+   "more_closed": null,
+   "landed": [],
+   "more_landed": null,
    "conversations": [],
    "more_conversations": null,
    "folders": [],
@@ -5343,6 +6084,10 @@
    "says": "No calls for you here. But no task starts by itself in Website while a conversation is open there.",
    "unread": null,
    "shown": 3,
+   "closed": [],
+   "more_closed": null,
+   "landed": [],
+   "more_landed": null,
    "conversations": [
     {
      "key": "/work/website/.git|host:h-1",
@@ -5371,7 +6116,7 @@
    "more_conversations": null,
    "folders": [],
    "more_folders": null,
-   "how": "Closing always asks first, and looks again whether anybody uses the conversation.",
+   "how": "Closing always asks first.",
    "technical": [
     {
      "name": "A conversation in Website",
@@ -5383,6 +6128,10 @@
    "says": "No task starts by itself in Website while a conversation is open there, and that one asks you something: its card is above the lines.",
    "unread": null,
    "shown": 3,
+   "closed": [],
+   "more_closed": null,
+   "landed": [],
+   "more_landed": null,
    "conversations": [],
    "more_conversations": null,
    "folders": [],
@@ -5391,9 +6140,13 @@
    "technical": []
   },
   "one_unread": {
-   "says": "No calls for you here. These things outlived their task, and nothing happens if you leave them.",
+   "says": "No calls for you here. These things stayed behind, and nothing happens if you leave them.",
    "unread": "What is left over in Billing cannot be read now.",
    "shown": 3,
+   "closed": [],
+   "more_closed": null,
+   "landed": [],
+   "more_landed": null,
    "conversations": [
     {
      "key": "/work/website/.git|host:h-1",
@@ -5422,7 +6175,7 @@
    "more_conversations": null,
    "folders": [],
    "more_folders": null,
-   "how": "Closing always asks first, and looks again whether anybody uses the conversation.",
+   "how": "Closing always asks first.",
    "technical": [
     {
      "name": "A conversation in Website",
@@ -5434,6 +6187,10 @@
    "says": "What is left over cannot be read now. Oracle asks again by itself.",
    "unread": null,
    "shown": 3,
+   "closed": [],
+   "more_closed": null,
+   "landed": [],
+   "more_landed": null,
    "conversations": [],
    "more_conversations": null,
    "folders": [],

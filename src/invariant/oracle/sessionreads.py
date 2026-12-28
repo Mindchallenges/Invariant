@@ -24,7 +24,7 @@ from typing import Any
 from ..core.plainwords import plain
 from . import attach
 from .scan import ROW_HOST, ROW_WORKTREE, row_key
-from .signals import ORPHAN_HOST, TURN_BACKGROUND
+from .signals import INHERITED_ENV, ORPHAN_HOST, TURN_BACKGROUND
 
 #: What an event of the record is, in the engine's names.
 PERMISSION = "permission"
@@ -83,6 +83,47 @@ class Event:
 
 
 @dataclass(frozen=True)
+class Held:
+    """Documents that are the task's own while it works on them (``core/doclock``): by the
+    lock's name for them, for how many seconds, ``None`` where that is not known, which tasks
+    wait for them in their order, and why they may be taken over, where they may."""
+
+    unit: str
+    seconds: float | None
+    waits: tuple[str, ...]
+    stale: str | None
+
+
+@dataclass(frozen=True)
+class Queued:
+    """Documents it waits for: its place among those that do, and which task has them."""
+
+    unit: str
+    position: int
+    holder: str | None
+
+
+@dataclass(frozen=True)
+class Owed:
+    """A step its project has not run since something landed (``core/steps``): how often, and
+    since which commit."""
+
+    step: str
+    count: int
+    since: str | None
+
+
+@dataclass(frozen=True)
+class Program:
+    """What its conversation runs in, by its number, ``None`` where that is not on record, and
+    whether it is there. ``source`` says who names it, where several are named."""
+
+    pid: int | None
+    alive: bool | None
+    source: str | None
+
+
+@dataclass(frozen=True)
 class Facts:
     """All that is known of one session beside what ``reads.Session`` says.
 
@@ -94,6 +135,12 @@ class Facts:
     left at work while its turn is over. ``attach`` is the key that opens its
     window in a terminal. ``choices`` are the things that stop its work with the ways past
     each, as ``core/routes`` has them, and ``asked`` the checkpoints that answered.
+    ``holds`` and ``waits_for`` are its documents under the lock, ``owes`` the steps its
+    project owes, and ``programs`` what its conversation runs in, several where they disagree.
+    ``conversations`` are the ids of those it had, the one it is in first, and ``ended`` is when
+    that one was closed, where it said so. ``own_folder`` says that ``folder`` is the task's
+    alone and not the project's, ``error`` why a part of its record cannot be read, and
+    ``reported`` the word its agent reported with that it does not get on.
     """
 
     route: str | None
@@ -114,6 +161,15 @@ class Facts:
     folder: str | None
     choices: tuple[Mapping[str, Any], ...] = ()
     asked: frozenset[str] = frozenset()
+    holds: tuple[Held, ...] = ()
+    waits_for: Queued | None = None
+    owes: tuple[Owed, ...] = ()
+    programs: tuple[Program, ...] = ()
+    conversations: tuple[str, ...] = ()
+    ended: float | None = None
+    own_folder: bool = False
+    error: str | None = None
+    reported: str | None = None
 
 
 @dataclass(frozen=True)
@@ -126,7 +182,8 @@ class Left:
     ``state`` is the scan's class of it, or :data:`CONFLICT`. ``since`` is when something last
     happened in it. ``due`` is the step the engine recommends: where none can be run its
     ``reason`` names why. ``id`` is the conversation's own, which is technical, as ``path`` and
-    ``branch`` of a folder are.
+    ``branch`` of a folder are. ``anew``: the terminal it runs in has to be started anew.
+    ``programs`` are those that claim to be it, where two do.
     """
 
     project: str
@@ -140,6 +197,8 @@ class Left:
     path: str | None
     branch: str | None
     id: str | None
+    anew: bool = False
+    programs: tuple[Program, ...] = ()
 
 
 def about(row: Mapping[str, Any]) -> Facts:
@@ -164,7 +223,14 @@ def about(row: Mapping[str, Any]) -> Facts:
         branch=_text(row.get("branch")),
         folder=_text(row.get("worktree")) or _text(row.get("path")) or _text(row.get("root")),
         choices=tuple(_mappings(gates.get("choices"))),
-        asked=frozenset(str(gate) for gate in gates.get("asked") or ()))
+        asked=frozenset(str(gate) for gate in gates.get("asked") or ()),
+        **_documents(_mapping(row.get("docs_lock"))),
+        owes=tuple(Owed(str(debt.get("step") or ""), int(debt.get("count") or 1),
+                        _text(debt.get("since"))) for debt in _mappings(row.get("step_debts"))),
+        programs=_programs(window_of(row)), conversations=_conversations(row),
+        ended=_time(record.get("turn_since")) if record.get("ended") else None,
+        own_folder=bool(_text(row.get("worktree"))), error=_text(row.get("error")),
+        reported=_text(_mapping(row.get("report")).get("outcome")))
 
 
 def left_of(row: Mapping[str, Any]) -> Left | None:
@@ -182,7 +248,9 @@ def left_of(row: Mapping[str, Any]) -> Left | None:
             (sign.cause for sign in signs if sign.kind == ORPHAN_HOST), ""),
         since=_time(row.get("last_activity")), due=_due(_mapping(row.get("recommendation"))),
         path=_text(row.get("path")), branch=_text(row.get("branch")),
-        id=_text(host.get("host_session_id")))
+        id=_text(host.get("host_session_id")),
+        anew=any(sign.kind == INHERITED_ENV for sign in signs),
+        programs=_programs(host) if host.get("pid_conflict") else ())
 
 
 def signs_of(row: Mapping[str, Any]) -> tuple[Sign, ...]:
@@ -216,6 +284,33 @@ def _due(advice: Mapping[str, Any]) -> Due | None:
     return Due(str(advice.get("kind") or ""), tuple(advice.get("argv") or ()),
                dict(advice.get("env") or {}), tuple(advice.get("masked") or ()),
                _text(advice.get("cwd")), str(advice.get("reason") or ""))
+
+
+def _documents(lock: Mapping[str, Any]) -> dict[str, Any]:
+    """What of the documents' lock is the task's, and what it waits for."""
+    waits = _mapping(lock.get("waiting"))
+    return {
+        "holds": tuple(Held(str(one.get("unit") or ""),
+                            _number(one.get("held_seconds")) if one.get("since") else None,
+                            tuple(str(task) for task in one.get("queue") or () if task),
+                            _text(one.get("stale"))) for one in _mappings(lock.get("held"))),
+        "waits_for": Queued(str(waits.get("unit") or ""), int(waits.get("position") or 1),
+                            _text(waits.get("holder"))) if waits else None}
+
+
+def _programs(window: Mapping[str, Any]) -> tuple[Program, ...]:
+    """None where it never had a conversation."""
+    named = _mappings(window.get("pid_conflict"))
+    if named:
+        return tuple(Program(one.get("pid"), one.get("alive"), _text(one.get("source")))
+                     for one in named)
+    return (Program(window.get("pid"), window.get("alive"), None),) if window else ()
+
+
+def _conversations(row: Mapping[str, Any]) -> tuple[str, ...]:
+    now, hosts = window_of(row), _mappings(row.get("hosts"))
+    return tuple(filter(None, (_text(host.get("host_session_id")) for host in (
+        *((now,) if now else ()), *(host for host in hosts if host is not now)))))
 
 
 def _behind(row: Mapping[str, Any]) -> tuple[int, int] | None:
@@ -258,5 +353,9 @@ def _time(value: Any) -> float | None:
             return datetime.fromisoformat(value).timestamp()
         except ValueError:
             return None
+    return _number(value)
+
+
+def _number(value: Any) -> float | None:
     return (float(value) if isinstance(value, (int, float)) and not isinstance(value, bool)
             else None)

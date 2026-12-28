@@ -21,6 +21,7 @@ from .reads import Project as Machine
 from .stopkinds import (
     DONE,
     ENDED,
+    NOT_BEGUN,
     NOW,
     QUEUED,
     STARTED,
@@ -29,6 +30,7 @@ from .stopkinds import (
     Kind,
     answered,
     cause_of,
+    is_opening,
     judged_stops,
     opened,
     reopening_says,
@@ -245,5 +247,8 @@ def _working(running: Sequence[Case]) -> str:
         return f"Its conversation has been still for {still_for(still[0])}"
     if still:
         return f"Nothing moves in {len(still)} conversations"
-    return ("Opening a conversation" if len(running) == 1
-            else f"Opening {len(running)} conversations")
+    opening = sum(map(is_opening, running))
+    if not opening:
+        return (headed(NOT_BEGUN) if len(running) == 1
+                else f"{len(running)} conversations are open, their tasks have not begun")
+    return "Opening a conversation" if opening == 1 else f"Opening {opening} conversations"

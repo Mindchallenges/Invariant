@@ -1097,7 +1097,7 @@
     "turn": "turn-2",
     "state": "done",
     "ask": null,
-    "says": "“Billing look at the slow report” was opened, and cannot be seen from here. Look at it on the Mac.",
+    "says": "“Billing look at the slow report” was opened, and cannot be seen from here. Look at it on the Mac: it may wait there for a login, or for your word that it may work in that folder.",
     "holds": null,
     "steps": []
    },

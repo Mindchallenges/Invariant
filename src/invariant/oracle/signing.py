@@ -57,8 +57,11 @@ from ..domains.signing import (
     approval_refusal,
     approvers,
 )
-from .panel import WORDS
 
+#: What is said where this server has no name a passkey could be asked for by.
+SIGNING_HTTP = "Signing needs the page over HTTPS."
+#: What adds a passkey that waits, at a terminal; ``{id}`` is what it waits under.
+REGISTER_LINE = "invariant guidelines signer add {id}"
 #: The longest signer name a registration takes.
 MAX_NAME = 64
 #: The longest note a declined ruling carries back (ADR-037 D30).
@@ -128,7 +131,7 @@ class SigningPage:
         id, which nothing there can use; no signer and no pending
         registration is named (ADR-043 increment 2)."""
         if rp_id is None:
-            return {"available": False, "line": WORDS["signing_http"],
+            return {"available": False, "line": SIGNING_HTTP,
                     "requests": [self._request(r) for r in self._open()],
                     "pending": [], "signers": 0, "registered": []}
         signers = self.signers()
@@ -212,7 +215,7 @@ class SigningPage:
             rp_id=credential.rp_id, now=self._now())
         return HTTPStatus.OK, {
             "pending": entry["id"],
-            "line": WORDS["signing_register_line"].replace("{id}", entry["id"])}
+            "line": REGISTER_LINE.replace("{id}", entry["id"])}
 
     def sign(self, sent: Mapping[str, Any], rp_id: str) -> Answer:
         """The assertion for one request, verified with the signer's key and kept."""
@@ -285,7 +288,7 @@ class SigningPage:
         (never the new key, its id or its public key)."""
         shown: dict[str, Any] = {
             "id": entry["id"], "name": entry.get("name", ""),
-            "line": WORDS["signing_register_line"].replace("{id}", entry["id"]),
+            "line": REGISTER_LINE.replace("{id}", entry["id"]),
             "approvable": False}
         if self.write is None:
             return shown
@@ -307,7 +310,7 @@ class SigningPage:
         pending_id = str(sent.get("pending", ""))
         if self.desk.registration(pending_id) is None:
             return _error(HTTPStatus.NOT_FOUND, "there is no such pending registration")
-        line = WORDS["signing_register_line"].replace("{id}", pending_id)
+        line = REGISTER_LINE.replace("{id}", pending_id)
         if self.write is None:
             return _error(HTTPStatus.CONFLICT,
                           f"this page approves no key; add it at a terminal on the Mac: {line}")

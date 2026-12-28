@@ -10,6 +10,10 @@ from invariant.oracle import panel
 from invariant.oracle.sessionreads import (
     Due,
     Event,
+    Held,
+    Owed,
+    Program,
+    Queued,
     Sign,
     Stopper,
     about,
@@ -61,7 +65,56 @@ def test_a_row_that_says_nothing_gives_nothing():
     facts = about({"kind": "session"})
     assert facts.route is facts.failed is facts.due is facts.behind_it is facts.attach is None
     assert facts.events == facts.stops == facts.signs == facts.refused == ()
-    assert facts.folder is facts.branch is None and not facts.over
+    assert facts.folder is facts.branch is facts.waits_for is None and not facts.over
+    assert facts.holds == facts.owes == facts.programs == ()
+
+
+LOCK = {"held": [{"unit": "policy/docs", "since": NOW - 7200, "held_seconds": 7200,
+                  "queue": ["s2", None, "s3"], "stale": "its holder is gone", "new": False},
+                 {"unit": "policy/rules", "since": None, "held_seconds": 0, "queue": []}],
+        "waiting": {"unit": "policy/words", "position": 2, "holder": "s4"}}
+
+
+def test_what_it_has_of_the_documents_and_what_it_waits_for():
+    facts = about(row(docs_lock=LOCK))
+    assert facts.holds == (Held("policy/docs", 7200.0, ("s2", "s3"), "its holder is gone"),
+                           Held("policy/rules", None, (), None))
+    assert facts.waits_for == Queued("policy/words", 2, "s4")
+    assert about(row(docs_lock={"held": [], "waiting": None})).waits_for is None
+
+
+def test_the_steps_its_project_owes():
+    owed = [{"step": "install", "count": 2, "since": "4f1c2ab9e0d1"}, {"step": "site"}]
+    assert about(row(step_debts=owed)).owes == (Owed("install", 2, "4f1c2ab9e0d1"),
+                                                Owed("site", 1, None))
+
+
+def test_the_program_its_conversation_is_in():
+    assert about(row()).programs == (Program(4100, True, None),)
+    assert about(row(alive=None)).programs == (Program(4100, None, None),)
+    two = row(alive=None)
+    two["hosts"][0] |= {"pid": None, "pid_conflict": [
+        {"source": "attention", "pid": 4100, "alive": False},
+        {"source": "record", "pid": 4242, "alive": True}]}
+    assert about(two).programs == (Program(4100, False, "attention"),
+                                   Program(4242, True, "record"))
+
+
+def test_its_conversations_when_the_last_one_ended_and_what_of_it_cannot_be_read():
+    now = about(row())
+    assert (now.conversations, now.ended, now.error) == (("h-s1",), None, None)
+    was = row(error="its plan is torn")
+    was["hosts"][0]["attention"] = {"ended": True, "turn_since": iso(NOW - 600)}
+    was["hosts"].insert(0, {"host_session_id": "h-0", "current": False, "alive": False})
+    facts = about(was)
+    assert facts.conversations == ("h-s1", "h-0")           # the one it is in, then the others
+    assert (facts.ended, facts.error) == (NOW - 600, "its plan is torn")
+    assert about({"kind": "session"}).conversations == ()
+
+
+def test_a_folder_of_its_own_is_told_from_the_projects():
+    assert about(row(worktree="/w/s1", root="/w")).own_folder is True
+    assert about(row(root="/w")).own_folder is False
 
 
 @pytest.mark.parametrize("since", [None, "no time", True, []])

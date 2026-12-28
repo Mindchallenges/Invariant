@@ -37,6 +37,8 @@ INSPECTIONS, LANDING = "inspections", "landing"
 NO_CALLS = "No calls for you here"
 UNREAD = ("What the agents found cannot be read now. Oracle asks again by itself, and nothing is "
           "lost.")
+#: By which setting a project says for how long its landings are kept, for who looks for it.
+SET_WITH, KEPT_BY = "Set for each project with", "oracle.reviews.days"
 GONE = "This landing is not kept any more. No calls for you here."
 UNREAD_ONE = "What was found on it cannot be read now. Oracle asks again by itself."
 #: What a house rule goes by whose name is not known, and where none can be read at all.
@@ -219,12 +221,34 @@ def _details(*named: tuple[str, str | None]) -> tuple[Detail, ...]:
 def _technical(found: Read, before: Sequence[Read]) -> tuple[Detail, ...]:
     return _details(
         ("house rule", found["rule"]),
-        ("inspected by", " on ".join(filter(None, (found.get("agent"), found.get("model"))))),
+        ("inspected by", _judged_by(found)),
         ("why it does not apply", found.get("na")),
-        ("what it cites", "\n".join(found.get("evidence") or ())),
+        ("what it cites", _cites(found)), ("what was read", _read_for(found)),
         ("what was written", (found.get("note") or "").strip()),
-        *((f"before, {STATUSES[one['status']][0]}", (one.get("note") or "").strip())
-          for one in before))
+        *(named for one in before for named in _earlier(one)))
+
+
+def _judged_by(found: Read) -> str:
+    return ("you" if found.get("by") == "user" else
+            " on ".join(filter(None, (found.get("agent"), found.get("model")))))
+
+
+def _cites(found: Read) -> str:
+    return "\n".join(found.get("evidence") or ())
+
+
+def _read_for(found: Read) -> str:
+    return ", ".join(found.get("read") or ())
+
+
+def _earlier(one: Read) -> Iterable[tuple[str, str]]:
+    """How a finding that was judged again stood before: what was written, by whom it was
+    judged and what that rested on."""
+    said = f"before, {STATUSES[one['status']][0]}"
+    yield said, (one.get("note") or "").strip()
+    yield f"{said}, inspected by", _judged_by(one)
+    yield f"{said}, what it cites", _cites(one)
+    yield f"{said}, what was read", _read_for(one)
 
 
 # -- the two screens --------------------------------------------------------------------------------
@@ -277,7 +301,7 @@ class InspectionPage:
         return contract.Inspections(
             self._first(read), worth, slots.SHOWN, self._more(len(worth)),
             tuple(self._clear((one for one in landings if not one["why"]), read["now"], reads)),
-            self._notes(read), self._kept(read), why)
+            self._notes(read), self._kept(read), (*_details((SET_WITH, KEPT_BY)), *why))
 
     @staticmethod
     def _unread(why: tuple[Detail, ...]) -> contract.Inspections:

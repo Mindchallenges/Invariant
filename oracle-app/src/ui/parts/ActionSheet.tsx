@@ -114,9 +114,13 @@ function Steps({ state }: { state: Shown }) {
       return isKnown(state) ? (
         <Button onClick={() => void actions.askAgain()}>{SAID.askAgain}</Button>
       ) : (
-        <Button main onClick={actions.dismiss}>
-          {SAID.done}
-        </Button>
+        <>
+          {/* Of one the Mac has forgotten: what it did stands in its record all the same. */}
+          {state.why.kind === "gone" && <Technical details={SAID.record} />}
+          <Button main onClick={actions.dismiss}>
+            {SAID.done}
+          </Button>
+        </>
       );
     default:
       return null;
@@ -134,7 +138,7 @@ function Answer({ confirm: { run, expires, technical }, waits }: { confirm: Conf
   const left = expires === null || now === 0 ? null : wordsOfLeft(agoOf(now / 1000, expires * 1000 + HALF));
   return (
     <>
-      <Technical title={SAID.exact} details={technical} />
+      <Technical title={SAID.exact} copies={SAID.command} details={technical} />
       <div className={styles.buttons}>
         {run === null || isOver ? (
           <Button onClick={() => void actions.askAgain()}>{SAID.askAgain}</Button>

@@ -52,3 +52,33 @@ ideas of the same priority. It holds for every project and for every item that i
 line keep their places. It changes :ref:`ADR-027 ruling 18 <adr-027-ruling-18>`, which ordered them by the
 backlog's rank, the tier first. Not chosen: bad bugs before everything; as it is, the tier first. It is
 built with :need:`DEC_ADR_045_I24`, whose notes get their places by it.
+
+.. _adr-045-ruling-47:
+
+**Ruling 47 — tasks that stay behind stand on the screen Leftovers** (2026-12-28). Asked "Where shall
+you find a task whose conversation is closed, and one that has landed but left its folder behind?"
+(question f00120d48d8c), with a drawing in light and in dark, the user chose "On the screen Leftovers, as
+drawn": two lists above the conversations without a task, "Tasks whose conversation is closed" and "Tasks
+that have landed", each task with how it stands and one button. Not chosen: on each project's own screen;
+only at the Mac. The drawing is not in the repository, so :doc:`the page of that screen
+</architecture/interfaces/oracle-app/leftovers>` describes it and is the design of record. The sentences
+drawn are examples: each is said only where it is so. It belongs to :need:`DEC_ADR_045_I27B`.
+
+.. _adr-045-ruling-48:
+
+**Ruling 48 — eight small things of the old page go with it** (2026-12-28). Asked first "May seven small
+things of the old page go with it?" (question 01e79bf24766), the user wrote "What are these small things?".
+Each was then named with what the app has in its place, and asked "Which of these things on the old page
+would you miss?" (question bdfad3ad1a16) the user chose "None of them". Not chosen: the Refresh button; the
+list of what they tapped; one of the small counts, notes or links. What goes:
+
+- the button "Refresh", since the app reads the Mac by itself every few seconds;
+- "Recent" on a project, what was last tapped there with this device;
+- how many tasks were started on a project today;
+- that a conversation waits for work there;
+- the card "Starting…" on the first screen, which the sheet a conversation is opened on says instead;
+- how many of a project's tasks rest, which :ref:`ruling 47 <adr-045-ruling-47>` lists;
+- the row on a project's screen that leads to its inspections, which are reached from the first screen;
+- moving a suggestion before it is accepted, and a task that is held past one: it is accepted first.
+
+It belongs to :need:`DEC_ADR_045_I27B`.

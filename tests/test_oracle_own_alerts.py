@@ -16,8 +16,10 @@ from invariant.oracle import ownalerts
 from invariant.oracle.contract.alerts import Alerts
 
 NO_SECURE = "This page has no secure connection, so alerts cannot be turned on from here."
-NO_PART = "This Mac cannot send alerts: a part they need is missing there. Look at it on the Mac."
-UNREAD = "What the Mac keeps of the alerts cannot be read. Look at it on the Mac."
+NO_PART = ("This Mac cannot send alerts: a part they need is missing there. To see which, run on the Mac: "
+           "invariant doctor.")
+UNREAD = ("What the Mac keeps of the alerts cannot be read. To see why, run on the Mac: invariant "
+          "doctor.")
 KEY = "BPublicKeyOfThisMac"
 OFF, ON = "They are off.", "They are on."
 
@@ -77,7 +79,8 @@ def test_the_service_dropped_the_device(page):
 def test_the_last_one_did_not_arrive(page):
     page.alerts_on()
     page.book.error["phone"] = "410 Gone"
-    assert page.alerts().says == "They are on, but the last one did not arrive."
+    assert page.alerts().says == (
+        "They are on, but the last one did not arrive. What the Mac wrote down: “410 Gone”.")
 
 
 @pytest.mark.parametrize("how, why, says", [
@@ -157,4 +160,5 @@ def test_a_book_that_cannot_be_read(page):
 def test_it_says_it_in_plain_words():
     said = [value for name, value in vars(ownalerts).items()
             if name.isupper() and isinstance(value, str)]
-    assert len(said) > 8 and all(plain(one) for one in said)
+    # What is to be run on the Mac is a line, and no plain word.
+    assert len(said) > 8 and all(plain(one.removesuffix(" invariant doctor.")) for one in said)

@@ -1061,7 +1061,7 @@
     },
     "Project": {
       "additionalProperties": false,
-      "description": "One project's screen: its line, whether anything is asked there, how far the running task is, or null, what waits, and what may be done.",
+      "description": "One project's screen: its line, whether anything is asked there, how far the running task is, or null, what waits, and what may be done. ``technical`` is empty where there is nothing technical to say of it.",
       "properties": {
         "actions": {
           "items": {
@@ -1085,6 +1085,12 @@
             }
           ]
         },
+        "technical": {
+          "items": {
+            "$ref": "#/$defs/Detail"
+          },
+          "type": "array"
+        },
         "waits": {
           "items": {
             "$ref": "#/$defs/Card"
@@ -1097,7 +1103,8 @@
         "asked",
         "parts",
         "waits",
-        "actions"
+        "actions",
+        "technical"
       ],
       "type": "object"
     },

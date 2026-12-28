@@ -64,7 +64,7 @@ The header, on every screen
 "Oracle" at the left and under it how old the page is, "Live, updated 2 s ago", in ``bad`` once it is
 stale; at the right, on a phone below, one rounded bar with **Lines**, **Library** and **Settings**. The
 current one is filled with ``ink``; a screen without a tab of its own lights the one it belongs to. What is
-wrong with the page itself stands under it, a sentence each. The page of today is at the same address
+wrong with the page itself stands under it, a sentence each. While the lines are open the tab's own name counts what calls, "(3) Lines · Oracle", and is plain without a call. The page of today is at the same address
 without ``/app/``, and has a button here; the app's header has a small link
 back, "Today's page", until the swap.
 
@@ -112,6 +112,17 @@ Top to bottom:
      until you start one. The tasks on the line wait." and "Start the next task", which asks first. Where tasks run
      side by side: "2 tasks did not start, so nothing more starts by itself until you resume." and "Resume".
 
+   **What is wrong with the Mac itself** has a card with what failed, whatever the lines do (:need:`DEC_ADR_045_I14B`, :need:`DEC_ADR_045_I27B`):
+
+   - *Oracle is older than what is installed,* with whether it starts anew by itself.
+   - *Nothing keeps watch:* "Oracle keeps no watch on this Mac now, so you are not told when a task calls, and a line that stands still does not start by itself." and, in the button's place, "Start its watch on the Mac: invariant oracle install." It is there
+     while the watcher's last look is older than three of its intervals, or was never taken.
+   - *Alerts were lost and reach no device:* "Alerts reach no device. They have been lost on Ada’s iPhone since yesterday.", of several "on Ada’s iPhone since yesterday and on Ada’s Mac since 12 Dec"; where it is not known since when, "They were lost on Ada’s iPhone."; "Until they are on again, your calls show only here and on the Mac."; "Open this device’s settings", and below it "They can be turned on again only in Oracle on that device." The card is the same on every device, so it says of both what they are. It is there while no device has them and one
+     lost them (:need:`DEC_ADR_027_B237`). Turned off on every device is the user's own choice and has none: the row in Settings says "Off".
+     Where they cannot be put right in Settings, the reason stands in the button's place: "This Mac cannot send alerts: a part they need is missing there. To see which, run on the Mac: invariant doctor.", or "This page has no secure connection, so alerts cannot be turned on from here. To see why, run on the Mac: invariant oracle status."
+   - *Alerts reach no device, and none was lost,* is no card: it is said among the counts, and opens Settings. "The last alert did not arrive on Ada’s iPhone"; "Alerts are on, and this Mac can send none now"; "No device gets alerts", where not all of them were turned off.
+   - *A project, or a task's record, cannot be read.*
+
 2. **One line per project.** Its head: the name in its colour (a button to the project's own screen), the
    line's sentence, then in ``dim`` how much there is ("37 to do, 36 finished"), and at the
    right "Now". What the line under it draws is on :doc:`a page of its own <line>`. Projects stand in the
@@ -119,7 +130,7 @@ Top to bottom:
    those fold behind "<n> projects have nothing to do".
 3. **The counts,** in ``dim``: "15 % of this week's budget used", "7 leftovers, nothing is asked" and "118 landings in 14 days, 4 worth a
    look". Each opens its screen (:doc:`budget`, :doc:`leftovers`, :doc:`inspections`), is there only where there is something to count, and is
-   not there in an app without that screen.
+   not there in an app without that screen. How the alerts stand is said here too, while they reach no device (above).
 
 Without a call the screen begins "No calls for you.", said only as far as it is known: "No calls for you in
 what can be read." where a project cannot be. Where a line says "Your call" and no card does, it is "Your
@@ -152,6 +163,7 @@ them, where it has its own; Technical details. The sentences and the actions, fi
      - See why it failed; Try it again
    * - Under way
      - "It is under way in its own conversation on the Mac. The next task starts by itself when it is done."
+       Before that "A conversation opens for it on the Mac.", and once that is open "Its conversation is open on the Mac, and the task has not begun yet."; the stop and the line tell the two apart too
      - Open the conversation; Pause after this task; Put it back on the line; It is done already
    * - Your call
      - what the task asks, and "Nothing else starts in Billing until it goes on.", or, where the task alone calls, "before it is done." It is so for whatever its task calls with: an answer or
@@ -182,19 +194,35 @@ them, where it has its own; Technical details. The sentences and the actions, fi
    * - Held
      - "2 conversations are open in Website, and only one task may be under way at a time. Once they are
        closed, this task starts by itself after ten minutes."
-     - Show the conversations; Close the conversation; Change model or effort
+     - Show the conversations; Close the conversation; Start it now; Change model or effort; Move it down; It is done already; Take it off
    * - A suggestion
      - "It was suggested, not decided. It never starts unless you take it."
+       While a task that was started there is not finished, however it stands, and it cannot be started beside it: "Another task here is not finished yet. Once none is left, it can be started."
      - Put it on the line; Start it now; Dismiss
 
 Several tasks behind one cause are one stop and one sheet, "7 tasks", whose actions act on all of them: Try
 the failed task again, Start them without it, Take these off. "Move it up" and "Move it down" stand side by side.
 
+**A task that has landed can still hold the line,** while work goes on in its conversation or that is about to close. Where nothing else is under way the line says "Waiting for the last task’s conversation", and the next task and the project's screen "The last task has landed, and work still goes on in its conversation. Nothing starts by itself until that is done.", or "The last task has landed, and its conversation is about to close. Nothing starts by itself until then." Neither is said while tasks run side by side: there the next one starts without waiting for it, so what else holds it is said, such as the service hours. While that comes to its end it is so again, and is said.
+
+**A bug that is proved first** is said to be: "It proves the bug first, before anything is mended.", on the sheet of its stop and on its screen.
+
+**Tasks that wait for each other in a circle** (:need:`DEC_ADR_045_I27B`): "They wait for each other in a circle. They wait for ever unless you decide. The circle is gone once “Tax table” no longer waits." with "Start without it", which stands before "Take these off" and drops the wait of the one that is named, the
+first of them on the line that can let go. Its sheet asks "Start “Tax table” without waiting?". What else that task waits for stays, and where there is such a thing the sheet asks "Let “Tax table” wait for this no longer?" and says so, before the yes and after it. Where none of them can let go with one yes, neither the sentence nor the button is there.
+
+**The technical details of a waiting task** have, beside its ids: "What it is to do", the words it was put on the line with, whole; "Put on the line by", you, Oracle, the backlog or another task; "Serves", the item it is a part of; and "Reproduction", "it saw nothing 1 of 2 times", each only where
+it is known (:need:`DEC_ADR_045_I27B`). Where it is another try at failed work, "Tried again after"; where it looks into why some failed, "Looks into", each with that task's title and its entry. A suggestion was put on no line, so it has "Suggested by" in the place of "Put on the line by": the backlog, or another task.
+
+**Those of a task under way** have its start and how that stands, and what it was "Opened as". Where its conversation is gone also "Conversation gone since", "Why it is gone", the engine's own word, "Tries to reopen it", and "Next try", when, or "none". A circle has what each of its tasks "Waits on".
+
+**The technical details of a project,** at the foot of its screen, only where there are any: "Paused by", you, or what the record says, "Paused since", and "Why it is paused", the engine's own words; "What holds it", the same; "Cannot be read", the error of the project, or of each record of a task that cannot be read. While Oracle is older than what is installed (above) also "Oracle was started from" and "Installed now", each a build, and "Rules it does not know".
+
 An action the engine would refuse is not drawn. Each opens its confirm first (:need:`DEC_ADR_009_D6`,
 :need:`DEC_ADR_009_D7`): what it does, where it runs, what it closes, and the exact command under Technical
-details. "It is done already" asks why, in one sentence kept with the task. After the tap: "It is under way on the
+details. The exact command has "Copy", which runs nothing; where the browser has no clipboard the line is marked. A step that opens a terminal has the line it is opened with there too, "Opened with", and every one says as whom it "Runs as": "you on the Mac, without the marks of another conversation". Before a folder and a branch are removed the sheet says "This cannot be undone." Before a conversation without a task is closed its sheet says that no task uses it, and that this is looked at once more at the yes. "It is done already" asks why, in one sentence kept with the task. After the tap: "It is under way on the
 Mac. You can close this, it goes on by itself.", then what became of it, a sentence for each action ("It is off the
-line."), or why not.
+line."), or why not, and how long that took: "Done in 3 s" over an action of the lines, "It took 3 s." after what a step did, "It stopped after 3 s." after one that failed; of a conversation that was opened again nothing, since the step was over as soon as its terminal was there. Where the Mac did it and could not write down in its record how it ended, that is said beneath: "The Mac could not write down how this ended."
+Where its command failed, the reason ends with the number it gave: "The command ended with the number 3."; one that never ended by itself has none. After a conversation was reopened it says what that goes by: "In the agent’s own app it is called “round-the-sums”."
 
 "Change model or effort" opens :ref:`a screen of its own <oracle-app-task-model>`; a fold and a suggestion do not have it.
 
@@ -233,7 +261,7 @@ clipboard, "Copy" marks the line and says so. "Alerts on this device" is a row l
 sheet of its own.
 
 **The sheet of the alerts:** "On this device", "Alerts on this device", "Your calls, and what the lines report. Never for an
-inspection."; how they stand, "They are on.", "They are off.", "They are on, but the last one did not arrive.", "They were lost: this
+inspection."; how they stand, "They are on.", "They are off.", "They are on, but the last one did not arrive." and why, "What the Mac wrote down: “the push service answered 503”.", "They were lost: this
 device was dropped by the service that brings them." or, where the Mac sends them and this browser has none any more, "This browser has
 let go of them, so none arrive here."; "Turn them on" (main) or "Turn them off"; and, while they are on, "Send a test alert", after which it says
 "Sent. It should be here in a moment." or why it did not go. Where it did not, how they stand is read again at once: a device that was
@@ -241,7 +269,7 @@ dropped has "Turn them on" again, and its row says "Off". No passkey, and no oth
 asks once whether alerts may come, in the tap. What went wrong stands above the button: "They were not allowed, so nothing is changed.",
 "This browser could not turn them on. Try again.", "The Mac did not answer. Try again.", or the Mac's own reason. Where they cannot be
 had, the sheet says why in the button's place, and what to do: "This page has no secure connection, so alerts cannot be turned on from
-here."; a part they need is missing on the Mac; "This browser knows no alerts. Open Oracle in another browser to have them."; they were
+here."; a part they need is missing on the Mac, and that "invariant doctor" says which; "This browser knows no alerts. Open Oracle in another browser to have them."; they were
 refused in the device's settings; on a phone, that Oracle has to be on the home screen first and is opened from there. Where they are on and
 the Mac lacks that part, it says "They are on, but this Mac can send none now.", and the reason stands in the place of the test. What cannot
 be read is not shown as it was before: the sheet says that it cannot (*design readings*, but for what board 29 says of it,
@@ -382,7 +410,7 @@ Where the build does not follow a board to the letter:
   run side by side and one is under way alone: "Tasks that need none of its files do not wait for it."
 - **How old the page is** stands in the header of every screen (:need:`DEC_ADR_008_D6`); the boards leave it out.
 - **What is wrong with the Mac itself** has a card with no button, since nothing of it is put right from here. "Oracle is older than what is installed on this Mac." says "It starts anew by itself, within a minute as a rule. If this stays, start it
-  anew on the Mac.", or, where it does not do so by itself, "Start it anew on the Mac."
+  anew on the Mac.", or, where it does not do so by itself, "Start it anew on the Mac"; both with the command, "…: invariant oracle install, and for this page invariant oracle install --web."
 - **"All five projects"** says the number there is.
 - **"Week's budget"** belongs to the Mac and is the same for every project, so it says "On this Mac" and has no box to change it in
   all.

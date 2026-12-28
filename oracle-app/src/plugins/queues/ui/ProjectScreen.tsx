@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Act, Button, OpenProjectSheet, ProjectSheetButtons, ScreenLink, classes, tintOf, useFocusKept, useHasScreen, useHost, useQuery } from "../../../sdk";
+import { Act, Button, OpenProjectSheet, ProjectSheetButtons, ScreenLink, Technical, classes, tintOf, useFocusKept, useHasScreen, useHost, useQuery } from "../../../sdk";
 import type { Project } from "../entities/contract";
 import type { Looking, LookingState } from "../use-cases/lines";
 import { AddTask } from "./AddTask";
@@ -67,7 +67,7 @@ interface WholeProps {
 }
 
 function Whole({ data, state, looking, onOpen, onAdd, onSheet }: WholeProps) {
-  const { asked, parts, waits, actions } = data;
+  const { asked, parts, waits, actions, technical } = data;
   const { project, name, tint, says, tone, totals, unread } = data.line;
   const line = state.lines.get(project);
   const { navigation } = useHost();
@@ -104,6 +104,7 @@ function Whole({ data, state, looking, onOpen, onAdd, onSheet }: WholeProps) {
         </>
       )}
       {isEmpty && unread === null && <p className={styles.figures}>{WORDS.empty}</p>}
+      <Technical details={technical} />
     </>
   );
 }

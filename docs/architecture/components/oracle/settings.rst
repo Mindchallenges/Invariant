@@ -132,8 +132,8 @@ in hand (:need:`DEC_ADR_045_I18`, :need:`DEC_ADR_045_I18B`), a project's house r
    environment and files its request with it, so the page finds its own request and nobody is
    notified of what they are looking at. One run at a time for a device. Nobody signs within
    three minutes, or "Go back" is tapped: the request is declined and the command ends. Each
-   run is written in the audit when it begins and when it is over, under the name of what it is: whoever begins one says
-   it (``named``), and the settings and who can sign have their runs apart. Whoever begins one can have something ready for as long as it runs: ``before`` is
+   run is written in the audit when it begins and when it is over, under the name of what it is and with the name of the device, which is kept with the run, since the device may be gone by then: whoever begins one says
+   what it is (``named``), and of what where that is a project's (``row``) (:need:`DEC_ADR_045_I27B`), and the settings and who can sign have their runs apart. Whoever begins one can have something ready for as long as it runs: ``before`` is
    called right before the command starts, and only where one starts, and ``after`` once it is over, or never started. ``Requests``, the signing
    requests of this Mac, is a Repository's port (``patterns.rst#enterprise.repository``) that
    ``core/signingstore`` fills; ``Process``, the program while it runs, is an Adapter's

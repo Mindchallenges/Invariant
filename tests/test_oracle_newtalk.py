@@ -520,7 +520,8 @@ class TestFromTheTapToTheEnd:
             assert (now.change.says, now.change.holds) == (
                 (f"“{SAID}” opens on the Mac now.", "As soon as it is there you can open it from here.")
                 if looked_for else
-                (f"“{SAID}” was opened, and cannot be seen from here. Look at it on the Mac.", None))
+                ((f"“{SAID}” was opened, and cannot be seen from here. Look at it on the Mac: it may wait "
+                  "there for a login, or for your word that it may work in that folder."), None))
             page.clock.now += 59 if seconds == 0 else 2
         page.desk.puts(BILLING, WINDOW)
         late = page.opened(turn)

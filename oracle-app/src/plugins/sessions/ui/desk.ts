@@ -55,7 +55,7 @@ export function useTelling(key: string, { exchanges, presence }: Shared, onTold:
   return { telling, state };
 }
 
-/** What outlived its task. It is looked at again as soon as an action is over. */
+/** What stayed behind. It is looked at again as soon as an action is over. */
 export function useLeftBehind() {
   const { reader, clock } = useHost();
   const [{ presence, left }] = useState(() => {

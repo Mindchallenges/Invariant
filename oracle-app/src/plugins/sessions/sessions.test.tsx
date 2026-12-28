@@ -94,6 +94,12 @@ describe("how it stands", () => {
     expect(screen.getByText("Billing").parentElement?.textContent).toBe("Billing");
     inOrder("Last message", "Nothing was said yet.", "Its conversation is closed.");
   });
+
+  it("does not say again that its conversation is closed where the first line has it among others", async () => {
+    const closed = "Its conversation is closed.";
+    await show({ ...TASK, says: `Nothing is asked. ${closed}`, step: null, last: [], conversation: null, closed });
+    expect(screen.getAllByText((text) => text.includes(closed))).toHaveLength(1);
+  });
   it("says how far its plan is where its route is not known", async () => {
     await show({ ...TASK, far: { says: "5 of 7 parts of its plan are done.", parts: [] } });
     expect(screen.queryByRole("list", { name: "How far it is" })).toBeNull();

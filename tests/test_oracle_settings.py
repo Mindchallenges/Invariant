@@ -475,7 +475,7 @@ def test_a_real_command_changes_a_real_project(tmp_path, monkeypatch):
         signing=signing, audit=lambda line: None, clock=clock, entry_of=lambda key: None,
         entries=None, alerts=None, rules=None, phones=None, under_way=lambda key: None)
     monkeypatch.setenv("PYTHONPATH", str(Path(cli.__file__).parents[2]))
-    call = {"device": SimpleNamespace(id="phone"), "query": {}, "clock": clock, "rp_id": None}
+    call = {"device": SimpleNamespace(id="phone", name="Ada’s iPhone"), "query": {}, "clock": clock, "rp_id": None}
     key = made.ports.projects()[0].key
     asked = {e.route.path: e.answer for e in made.routes().endpoints}
     planned = asked["/settings/plan"](SimpleNamespace(

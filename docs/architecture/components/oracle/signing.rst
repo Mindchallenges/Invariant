@@ -4,6 +4,7 @@
 .. comp:: ``oracle/signing``
    :id: COMP_ORACLE_SIGNING
    :part_of: SUB_ORACLE
+   :uses: COMP_CORE_ERRORS, COMP_CORE_ROUTES, COMP_CORE_SIGNING, COMP_CORE_SIGNINGSTORE, COMP_DOMAINS_SIGNING
 
    **Owns:** the page's side of signed rulings (:need:`DEC_ADR_037_D9`):
    ``SigningPage``, the Signatures view (the open requests with what each

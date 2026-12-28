@@ -21,12 +21,16 @@ ON, OFF = "On", "Off"
 ARE_ON = "They are on."
 ARE_OFF = "They are off."
 NOT_ARRIVED = "They are on, but the last one did not arrive."
+#: And why, as far as the Mac wrote it down: a service's own answer, or what stood in the way.
+WRITTEN_DOWN = "What the Mac wrote down: “{why}”."
 NOT_SENDING = "They are on, but this Mac can send none now."
 LOST = "They were lost: this device was dropped by the service that brings them."
 
 NO_SECURE = "This page has no secure connection, so alerts cannot be turned on from here."
-NO_PART = "This Mac cannot send alerts: a part they need is missing there. Look at it on the Mac."
-UNREAD = "What the Mac keeps of the alerts cannot be read. Look at it on the Mac."
+NO_PART = ("This Mac cannot send alerts: a part they need is missing there. To see which, run on the Mac: "
+           "invariant doctor.")
+UNREAD = ("What the Mac keeps of the alerts cannot be read. To see why, run on the Mac: invariant "
+          "doctor.")
 NOT_TAKEN = ("The Mac cannot send alerts to this browser: it does not know the service that "
              "would bring them. Nothing was changed.")
 
@@ -161,5 +165,6 @@ def _says(stands: Mapping[str, Any], can: bool) -> str:
     if stands["on"] and not can:
         return NOT_SENDING
     if stands["on"]:
-        return NOT_ARRIVED if stands.get("error") else ARE_ON
+        why = " ".join(str(stands.get("error") or "").split()).rstrip(".")
+        return f"{NOT_ARRIVED} {WRITTEN_DOWN.format(why=why)}" if why else ARE_ON
     return LOST if stands.get("lost") else ARE_OFF

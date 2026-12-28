@@ -590,11 +590,15 @@ def _current(start: Mapping[str, Any], row: Mapping[str, Any] | None = None,
              starting: bool = False, work_free: bool = False) -> dict[str, Any]:
     """A followed start as the phone reads it, with its session's ``row`` (``None``
     without one): what that says of the task is the panel's to judge, where it
-    files every row (ADR-046 D21)."""
+    files every row (ADR-046 D21). ``spent``: it is not tried once more to reopen its window,
+    which the ledger says only a minute after that closed."""
+    from .chainstep import REOPEN_DELAYS
+
     return {"id": start.get("id"), "entry": start.get("entry"), "ref": start.get("ref"),
             "state": start.get("state"), "name": start.get("name"),
             "session": start.get("session"), "reproduce": bool(start.get("reproduce")),
             "lost": start.get("lost"), "tries": len(start.get("reopens") or []),
+            "spent": len(start.get("reopens") or []) >= len(REOPEN_DELAYS),
             "standing": _start_status(start), "starting": starting, "row": row,
             "at_epoch": start.get("at_epoch"), "work_free": work_free}
 

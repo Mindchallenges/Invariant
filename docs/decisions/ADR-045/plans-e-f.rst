@@ -189,7 +189,8 @@ runs: ``oracle-signing``, ``oracle-sessions``, ``oracle-queues``, ``oracle-setti
 **Stage E lands a second time.** Removal runs: ``oracle-reviews``, ``oracle-sessions``, ``oracle-settings``,
 ``oracle-queues``, ``oracle-documents``, ``oracle``, ``empty``.
 
-**Wave 4: the proof (27, part one).** Waits for wave 3. Nothing is deleted.
+**Wave 4: the proof (27, part one).** Waits for wave 3. Nothing is deleted. Its first step is the table with what it collects, the
+documents and the lanes; :need:`DEC_ADR_045_I27B` has what the comparison found.
 
 .. list-table::
    :header-rows: 1
@@ -198,22 +199,25 @@ runs: ``oracle-signing``, ``oracle-sessions``, ``oracle-queues``, ``oracle-setti
    * - Lane
      - Files
      - Proves
-   * - 1, the table
-     - ``tests/oracle_parity.py``, ``tests/test_oracle_parity.py``: what is collected, items 1 to 3, 13, 15
-     - a thing of the old page taken out of the table fails by its name
-   * - 2, items 10, 11 and 14
-     - their tests in files of their own, ``tests/test_oracle_parity_{signing,reviews}.py``
-     - each row of the table in :need:`DEC_ADR_045_I27`
-   * - 3, items 4 to 9 and 12
-     - ``tests/test_oracle_parity_{tasks,lines}.py``
-     - the same
-   * - 4, what the proof finds
-     - the app's files it names, and ``oracle/frontdoor`` with its tests, used by today's page already
-     - the pages before pairing, the worker and the manifest are the same bytes from their new place
+   * - A, the door
+     - ``oracle/{frontdoor,web,webpage,appaddress,questionstep}``, ``cli/{main,alerts_wiring}``; ``tests/parity_door.py``,
+       ``tests/test_oracle_{frontdoor,parity_door}.py``, and the cases that move out of a test file that goes
+     - items 1, 2, 3, 13 and 15; the worker, the manifest and the icons are the same bytes from their new place
+   * - B, the lines
+     - ``oracle/{sheets,panel,stepwords,webactions,actionroutes,deedwords,signing,stopkinds,stopsheet,reads}``;
+       ``tests/parity_lines.py``, ``tests/test_oracle_{sheets,parity_lines}.py``
+     - items 6 and 8; every action the chain offers is in the app where it does something
+   * - C, the tasks
+     - ``oracle/{hostcards,sessionreads,taskscreen,taskwords,taskcards,talkwords,leftovers}``; ``tests/parity_tasks.py``,
+       ``tests/test_oracle_parity_tasks.py``
+     - items 4, 5, 7, 9 and 12; every kind of row the scan can find has its place
+   * - D, the app and the rest
+     - ``oracle-app/**``; ``tests/parity_rest.py``, ``tests/test_oracle_parity_{signing,reviews}.py``
+     - items 10, 11 and 14; the app's pages are those of a home-screen app
 
-**Then the user:** the parent goes through the phone's list with them and asks for the yes. **Wave 5: the
-swap (27, part two),** one change by two builders: lane 1 the Python half and the tests that go, lane 4 the
-app's address, the worker, the manifest and the SDK; the other two read what they wrote. It proves that no
+**Then the user:** the list with what was checked and how, and their look at what only a phone proves. The yes is given
+(:ref:`ruling 38 <adr-045-ruling-38>`). **Wave 5: the swap (27, part two),** one landing by two builders: one the Python half and the
+tests that go, the other the app's address, the worker, the manifest and the SDK; each reads what the other wrote. It proves that no
 name of what went is left in the sources, that ``/app/…`` leads on with its query, that a paired phone stays
 paired, and all fifteen once more. **Stage F lands here.** Left after it: increment 28, behind ADR-046, and
 ADR-044's 3 and 6.
@@ -245,8 +249,8 @@ session after the other. The waves above hold inside each of them.
        the button to a running conversation
    * - 3
      - The comparison and the swap
-     - waves 4 and 5: increment 27. The user's yes is given (:ref:`ruling 38 <adr-045-ruling-38>`);
-       the list of fifteen is still shown to them, and what only a phone proves waits for their look
+     - waves 4 and 5: increment 27, a landing each. The user's yes is given (:ref:`ruling 38 <adr-045-ruling-38>`);
+       :ref:`the list of fifteen <adr-045-parity-list>` is still shown to them, and what only a phone proves waits for their look
 
 .. _adr-045-second-session:
 

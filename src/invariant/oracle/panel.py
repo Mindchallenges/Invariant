@@ -103,7 +103,6 @@ from __future__ import annotations
 import math
 import os
 import re
-import shlex
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -113,7 +112,7 @@ from ..core.queue import BLIND_RUNS
 from ..core.queue import PROPOSE as ENTRY_PROPOSE
 from . import alerts as al
 from . import attach as at
-from . import chain, deeds
+from . import chain, deeds, sheets
 from . import chainview as cv
 from .recommend import (
     CLI,
@@ -242,8 +241,8 @@ WORDS: dict[str, str] = {
     "copied": "Copied",
     "exact": "Exact folder and environment",
     "runs_as": "Runs as you on the Mac, without the marks of any Claude window.",
-    "masked_env": "  (masked; the session's recorded value is used when it runs)",
-    "masked_copy": "# Not runnable as shown, {names} masked: ",
+    "masked_env": sheets.MASKED_ENV,
+    "masked_copy": sheets.MASKED_COPY,
     "cancel": "Cancel",
     "expires": "Nothing happens unless you confirm it. This expires in {time}",
     "expired": "This confirm expired.",
@@ -1023,20 +1022,7 @@ _ATTACH_STEP = StepWords(
 _STEPS["attach"] = _ATTACH_STEP
 
 #: ``invariant <words>``: the command's leading words, and its table entry.
-_COMMANDS = (
-    (("pipeline", "test"), "tests"),
-    (("pipeline", "gates"), "gates"),
-    (("context",), "context"),
-    (("session", "review"), "review"),
-    (("session", "merge"), "merge"),
-    (("session", "teardown"), "teardown"),
-    (("session", "reap", "--dry-run"), "reap"),
-    (("session", "adopt"), "adopt"),
-    (("doctor",), "doctor"),
-    (("oracle", "close-host"), "close"),
-    (("guidelines", "verdicts", "overturn"), "overturn"),
-    (("oracle", "attach"), "attach"),
-)
+_COMMANDS = sheets.COMMANDS
 
 _PLACE = {
     "worktree": "In {project} › this session's folder",
@@ -1046,17 +1032,12 @@ _PLACE = {
 }
 #: What a destructive step deletes or ends, by the session's title or the
 #: window's project; the exact names are behind the sheet's toggle, as
-#: ``names`` (guideline 5).
+#: ``names`` (guideline 5, ``oracle/sheets``).
 _DELETES = {
     "folder": "The folder of {title}",
     "branch": "The branch of {title}",
     "claude": "The Claude window in {project}",
     "claude_idle": "The Claude window in {project}, idle {age}",
-}
-_NAMES = {
-    "folder": "Folder {name}",
-    "branch": "Branch {name}",
-    "window": "Window {id} · process {pid}",
 }
 
 #: What a close's "Checked just now" says it verified, and that it will again.
@@ -1065,12 +1046,13 @@ _CHECKED_CLOSE = (
     "Checked again the moment you press {deed}",
 )
 
+#: How a job ended, and what it said of itself, by the names this page has for them.
+why_words, outcome_words = sheets.reason, sheets.outcome
+
 _RESULT = {
     "running": "Running…",
     "done": "Done in {seconds} s",
     "opened": "Opened in a new window",
-    "failed_exit": "Failed, exit {status}",
-    "failed": "Failed",
     "stopped": "{step} · stopped after {seconds} s",
     "unknown_step": "This step",
 }
@@ -1106,27 +1088,6 @@ _START = {
 #: did not; and how long a start that failed stays on the overview.
 START_APPEARS_WITHIN = 60.0
 START_FAILURE_SHOWN = 3600.0
-
-#: A failed job's "Why" (ADR-009 D9). ``said`` and the causes are for a line
-#: invariant itself wrote (``invariant: <message>``, the CLI's error line);
-#: the rest name no cause, only the exit and the output's last meaningful line.
-_WHY = {
-    "said": "invariant said: {message}",
-    "last": "{headline}. {line}",
-    "silent": "{headline}. It printed nothing.",
-    "unread": "{headline}. See the full output.",
-}
-
-#: invariant's own messages the table words, matched on the message after
-#: ``invariant: ``. Each pattern is one ``core/manifest`` raises; an
-#: unmatched message is quoted under ``said``, never reworded by a guess.
-_OWN_CAUSES = (
-    (re.compile(r"discovery for (['\"])(?P<key>.+?)\1 produced nothing\b"),
-     ("invariant could not get a value for {key}: its discovery found none, or could "
-      "not choose between several.")),
-    (re.compile(r"discovery for (['\"])(?P<key>.+?)\1 timed out\b"),
-     "invariant ran out of time finding a value for {key}."),
-)
 
 #: Why a failing session is offered no "Re-run tests…" (BUG_093), by
 #: ``Recommendation.reason``. The detail says it under "What is going on".
@@ -1249,39 +1210,13 @@ def phase_text(methodology: str | None, state: str | None) -> str | None:
     return _LANES.get(methodology or "", (None, {}))[1].get(state or "")
 
 
-def step_key(argv: Iterable[str]) -> str | None:
-    """What an ``invariant`` command the recommender names goes by; else ``None``."""
-    argv = tuple(argv)
-    if not argv or argv[0] != CLI:
-        return None
-    rest = argv[1:]
-    if rest[:2] == ("session", "resume"):
-        return "resume_force" if "--force" in rest else "resume"
-    return next((key for words, key in _COMMANDS if rest[: len(words)] == words), None)
-
-
 def step_words(argv: Iterable[str]) -> StepWords | None:
     """The words for an ``invariant`` command the recommender names; else ``None``."""
     argv = tuple(argv)
-    key = step_key(argv)
+    key = sheets.step_key(argv)
     if key is not None:
         return _STEPS[key]
     return _chain_step_words(argv[1:]) if argv and argv[0] == CLI else None
-
-
-def copy_line(argv: Iterable[str], env: Mapping[str, str] | None,
-              masked: Iterable[str] = ()) -> str:
-    """The command as one shell line, its pinned variables leading (ADR-009 D5).
-
-    A line with a masked variable is not the command that runs, so it is a
-    shell comment that says so: pasted, it runs nothing (BUG_093).
-    """
-    pinned = [f"{name}={shlex.quote(value)}" for name, value in sorted((env or {}).items())]
-    line = " ".join([*pinned, shlex.join(list(argv))])
-    hidden = sorted(set(masked) & set(env or {}))
-    if hidden:
-        return WORDS["masked_copy"].format(names=", ".join(hidden)) + line
-    return line
 
 
 def _current_host(row: dict[str, Any]) -> dict[str, Any] | None:
@@ -1913,7 +1848,7 @@ def _step(row: dict[str, Any], project: str, acting: bool) -> dict[str, Any] | N
         "name": words.name,
         "sentence": words.sentence.format(project=project),
         "button": {"text": words.button} if acting and not _waiting(row) else None,
-        "copy": copy_line(advice.get("argv") or (), advice.get("env"),
+        "copy": sheets.copy_line(advice.get("argv") or (), advice.get("env"),
                           advice.get("masked") or ()),
     }
 
@@ -1944,32 +1879,8 @@ def result_words(job: Mapping[str, Any]) -> dict[str, str]:
     if job.get("ok"):
         headline = _RESULT["opened"] if terminal else _RESULT["done"].format(seconds=seconds)
         return {"headline": headline, "line": name, "tone": "ok"}
-    status = job.get("status")
-    headline = (_RESULT["failed_exit"].format(status=status) if status is not None
-                else _RESULT["failed"])
-    return {"headline": headline,
+    return {"headline": sheets.failed(job.get("status")),
             "line": _RESULT["stopped"].format(step=name, seconds=seconds), "tone": "failed"}
-
-
-def why_words(status: int | None, own: str | None, last: str | None, printed: bool) -> str:
-    """A failed job's one-line reason, from what its output states (ADR-009 D9).
-
-    ``own`` is the message of the line invariant wrote (``invariant: …``), if
-    any; ``last`` the output's last meaningful line; ``printed`` whether it
-    printed anything at all. Those are ``webactions.evidence``'s. A cause is
-    named only from ``own``; anything else is the exit and ``last``.
-    """
-    if own:
-        for pattern, sentence in _OWN_CAUSES:
-            found = pattern.match(own)
-            if found:
-                return sentence.format(key=found["key"])
-        return _WHY["said"].format(message=own)
-    headline = (_RESULT["failed_exit"].format(status=status) if status is not None
-                else _RESULT["failed"])
-    if last:
-        return _WHY["last"].format(headline=headline, line=last)
-    return _WHY["unread" if printed else "silent"].format(headline=headline)
 
 
 def _recent(row: dict[str, Any], key: str, jobs: Iterable[Mapping[str, Any]]) -> list[dict]:
@@ -3149,7 +3060,7 @@ def _starts(document: Mapping[str, Any], jobs: list[Mapping[str, Any]],
             line = (job.get("words") or {}).get("why") or ""
             if job.get("ok"):
                 line = _START["timeout"]
-                result = {"headline": _RESULT["failed"], "line": _START["button"],
+                result = {"headline": sheets.failed(None), "line": _START["button"],
                           "tone": "failed", "why": line, "outcome": ""}
         pending.append({"kind": "start", "start": job.get("id"), "state": state,
                         "project": job.get("subject") or "", "title": name, "line": line,
@@ -3205,7 +3116,7 @@ def start_words(prepared: Mapping[str, Any], project: str) -> dict[str, Any]:
         "model": prepared.get("model") or "",
         "model_line": (_START["model"].format(model=prepared["model"])
                        if prepared.get("model") else ""),
-        "command": copy_line(prepared.get("argv") or (), None),
+        "command": sheets.copy_line(prepared.get("argv") or (), None),
         "place": _PLACE["main"].format(project=project),
         "cwd": prepared.get("cwd"),
         "facts": [
@@ -3220,14 +3131,6 @@ def start_words(prepared: Mapping[str, Any], project: str) -> dict[str, Any]:
 # -- the confirm -----------------------------------------------------------------------
 
 
-def _place(row: Mapping[str, Any], project: str, cwd: str | None) -> str:
-    if cwd and cwd == row.get("worktree"):
-        return _PLACE["worktree"].format(project=project)
-    if cwd and cwd in (row.get("root"), row.get("origin")):
-        return _PLACE["main"].format(project=project)
-    return _PLACE["other"].format(project=project)
-
-
 def confirm_words(row: Mapping[str, Any], project: str, argv: Iterable[str], kind: str,
                   cwd: str | None, env: Mapping[str, str] | None,
                   launch: str | None, now: float | None = None,
@@ -3240,71 +3143,44 @@ def confirm_words(row: Mapping[str, Any], project: str, argv: Iterable[str], kin
     is shown masked and says so, and the command's Copy line is not runnable.
     """
     argv = tuple(argv)
-    masked = tuple(masked)
     words = step_words(argv)
     if words is None:
         return None
+    step = sheets.command(row, argv, kind, cwd, env, launch, masked)
     sentence = words.sentence.format(project=project)
     deletes: list[str] = []
-    names: list[str] = []
     checked: list[str] = []
     if words.ends:
-        deletes, names = _ends(row, project, now)
+        deletes = [_ends(row, project, now)]
         checked = [line.format(deed=words.run) for line in _CHECKED_CLOSE]
     elif words.destructive:
         sentence = f"{sentence} {WORDS['cannot_undo']}"
         title = _title(dict(row))
-        if row.get("worktree"):
-            folder = os.path.basename(str(row["worktree"]).rstrip("/"))
-            deletes.append(_DELETES["folder"].format(title=title))
-            names.append(_NAMES["folder"].format(name=folder))
-        if row.get("branch"):
-            deletes.append(_DELETES["branch"].format(title=title))
-            names.append(_NAMES["branch"].format(name=row["branch"]))
+        deletes = [_DELETES[part].format(title=title) for part, there in (
+            ("folder", row.get("worktree")), ("branch", row.get("branch"))) if there]
     return {
         "title": words.title,
         "sentence": sentence,
         "button": words.run,
-        "command": copy_line(argv, env, masked),
-        "place": _place(row, project, cwd),
-        "cwd": cwd,
-        "env": [f"{name}={value}" + (WORDS["masked_env"] if name in masked else "")
-                for name, value in sorted((env or {}).items())],
-        "launch": launch if kind == TERMINAL else None,
-        "destructive": words.destructive,
+        "command": step.line,
+        "place": _PLACE[step.where].format(project=project),
+        "cwd": step.cwd,
+        "env": list(step.env),
+        "launch": step.launch,
+        "destructive": step.destructive,
         "deletes_heading": WORDS["this_ends" if words.ends else "this_deletes"],
         "deletes": deletes,
-        "names": names,
+        "names": list(step.names),
         "checked": checked,
     }
 
 
-def _ends(row: Mapping[str, Any], project: str,
-          now: float | None) -> tuple[list[str], list[str]]:
-    """What a close ends, by its project and idle time; and the window and its
-    process by name, for the sheet's toggle (guideline 5)."""
-    host = _current_host(dict(row)) or {}
+def _ends(row: Mapping[str, Any], project: str, now: float | None) -> str:
+    """What a close ends, by its project and idle time (guideline 5)."""
     last = row.get("last_activity")
     if isinstance(last, (int, float)) and now is not None and now - last >= 60:
-        line = _DELETES["claude_idle"].format(project=project, age=age_text(now - last))
-    else:
-        line = _DELETES["claude"].format(project=project)
-    return [line], [_NAMES["window"].format(id=host.get("host_session_id") or "",
-                                            pid=host.get("pid"))]
-
-
-def outcome_words(argv: Iterable[str], ok: bool | None, last: str | None) -> str:
-    """What a finished close did, in the line the command wrote last; else nothing.
-
-    Only a step that reports its outcome (close host) has one, and only when
-    it succeeded: its last line is the sentence ``oracle/closehost`` prints,
-    such as "Claude ended, and its Terminal tab closed." A failure says why
-    under "Why" instead (:func:`why_words`).
-    """
-    words = step_words(argv)
-    if not ok or words is None or not words.ends or not last:
-        return ""
-    return last
+        return _DELETES["claude_idle"].format(project=project, age=age_text(now - last))
+    return _DELETES["claude"].format(project=project)
 
 
 # -- the chain (ADR-027 increment 3) -----------------------------------------------------
@@ -4395,6 +4271,20 @@ def chain_confirm_words(action: str, project: str, facts: Mapping[str, Any],
     return _sheet_words(_CHAIN_STEPS[action], values, argv, cwd, place)
 
 
+def chain_words(derived: cv.Derived, now: float | None = None) -> dict[str, Any]:
+    """The sheet of a chain action: of one of ``oracle/deeds`` its plan's own title, sentence
+    and button and what it ends, of any other :func:`chain_confirm_words`."""
+    plan = derived.plan
+    if plan is None:
+        return chain_confirm_words(derived.action, derived.name, derived.facts, derived.argv,
+                                   derived.cwd, now)
+    ends = bool(plan.ends)
+    return {**_sheet_words(StepWords(plan.run, plan.title, plan.sentence, plan.run, ends, ends),
+                           {}, derived.argv, derived.cwd,
+                           deeds.PLACE.format(project=derived.name)),
+            "deletes": list(plan.ends)}
+
+
 def overturn_confirm_words(project: str, facts: Mapping[str, Any], argv: Iterable[str],
                            cwd: str | None, now: float | None = None) -> dict[str, Any]:
     """What the confirm sheet says for Overturn… (ADR-040 D9), shaped as
@@ -4423,13 +4313,13 @@ def _sheet_words(words: StepWords, values: Mapping[str, Any], argv: Iterable[str
         "title": _fill_words(words.title, values),
         "sentence": _fill_words(words.sentence, values),
         "button": words.run,
-        "command": copy_line(argv, None),
+        "command": sheets.copy_line(argv, None),
         "place": place,
         "cwd": cwd,
         "env": [],
         "launch": None,
         "destructive": words.destructive,
-        "deletes_heading": WORDS["this_deletes"],
+        "deletes_heading": WORDS["this_ends" if words.ends else "this_deletes"],
         "deletes": [],
         "names": [],
         "checked": [],

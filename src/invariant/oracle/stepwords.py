@@ -1,9 +1,8 @@
 """What the app says of a step the engine recommends (ADR-045 I14, ruling 37).
 
-The engine recommends one command for a task (``oracle/recommend``), and both pages
-let the user run it through the same confirm. Today's page words it in
-``oracle/panel``; :data:`STEPS` has the app's words for the same steps, by the name
-that table gives each command: what it is called and does, what is asked before,
+The engine recommends one command for a task (``oracle/recommend``), and the user runs it
+through one confirm. :data:`STEPS` has the app's words for each, by the name ``oracle/sheets``
+gives the command: what it is called and does, what is asked before,
 and what is said once it is over. "Open in Terminal" and "Send it back", of a finding on
 work that has landed (I26B), are among them, though nobody recommends either.
 
@@ -11,19 +10,28 @@ work that has landed (I26B), are among them, though nobody recommends either.
 run, so their failure says that the output knows more, and "Nothing was changed" is
 said only of a step of which it is so.
 
-:data:`WORDING` is the app's entry of ``webactions.Wording``. A sheet is worded
-whole, so none is half the app's and half today's page's. The table is declared
-rows and names no pattern.
+:data:`WORDING` is the app's entry of ``webactions.Wording``. Every sheet is worded
+whole, the chain's too (``oracle/deedwords``), and so is how each action ended. The table is
+declared rows and names no pattern.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+import math
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from . import panel
+from . import chainview, deedwords, sheets
+from .attach import ATTACH
+from .moments import lasted
+from .reads import NO_NAME, NO_TITLE, called
+from .recommend import RUN, TERMINAL
+from .scan import ROW_SESSION
 from .webactions import Wording
+
+if TYPE_CHECKING:
+    from .chainview import Derived
 
 
 @dataclass(frozen=True)
@@ -98,7 +106,7 @@ STEPS: Mapping[str, Step] = {step.name: step for step in (
     Step("teardown", "Remove its folder and branch",
          "Its work has landed, so neither is needed any more.",
          "Remove its folder and branch?",
-         "Its work has landed, so neither is needed any more.",
+         "Its work has landed, so neither is needed any more. This cannot be undone.",
          "Remove its folder and branch", "They are removed", "Nothing of the task is left to do.",
          "They were not removed", _LOOK,
          ("Its folder and branch were removed", "Its folder and branch were not removed")),
@@ -135,7 +143,8 @@ STEPS: Mapping[str, Step] = {step.name: step for step in (
          "The agent ends, and its place on the Mac closes.",
          "Close this conversation?",
          "The agent ends, and then its place on the Mac closes. The conversation is kept there "
-         "and can be opened again.",
+         "and can be opened again. No task uses it, and that is looked at once more when you "
+         "confirm.",
          "Close the conversation", "Done", "The conversation is closed.", "It did not close",
          _LOOK, ("The conversation was closed", "The conversation did not close")),
     Step("attach", "Open in Terminal", "Shows its conversation on the Mac’s screen.",
@@ -155,57 +164,123 @@ STEPS: Mapping[str, Step] = {step.name: step for step in (
 
 def of(argv: Iterable[str]) -> Step | None:
     """The step the command ``argv`` is; ``None`` for one this table has no words for."""
-    return STEPS.get(panel.step_key(argv) or "")
+    return STEPS.get(sheets.step_key(argv) or "")
 
 
-def _in_the_apps_words(sheet: dict[str, Any], argv: Iterable[str],
-                       ends: list[str]) -> dict[str, Any]:
-    step = of(argv)
-    if step is None:
-        return sheet
-    return {**sheet, "title": step.ask, "sentence": step.sentence, "button": step.run,
-            "deletes": ends}
+def ran_by(job: Mapping[str, Any]) -> Step | None:
+    """The recommended step, a finding sent back or Open in Terminal, that a job ran; ``None``
+    for one of the chain's actions, which has its own words."""
+    return of(job["argv"]) if job.get("action") in (None, ATTACH) else None
+
+
+# -- before it runs ----------------------------------------------------------------------------
+
+
+def _sheet(command: sheets.Command, title: str, sentence: str, run: str, place: str,
+           ends: Sequence[str] = ()) -> dict[str, Any]:
+    """What is asked before ``command`` runs, with what stands behind the toggle."""
+    return {"title": title, "sentence": sentence, "button": run, "place": place,
+            "deletes": list(ends), "command": command.line, "cwd": command.cwd,
+            "env": list(command.env), "launch": command.launch, "names": list(command.names),
+            "destructive": command.destructive or bool(ends)}
+
+
+def _of_project(argv: Iterable[str], cwd: str | None) -> sheets.Command:
+    """A command of no row, in the main copy of its project."""
+    return sheets.command({"root": cwd}, argv, RUN, cwd, None, None)
 
 
 def _step(row: Mapping[str, Any], project: str, argv: Iterable[str], kind: str, cwd: str | None,
           env: Mapping[str, str] | None, launch: str | None, now: float | None = None,
           masked: Iterable[str] = ()) -> dict[str, Any] | None:
-    """A row's step in the app's words. The command, its place and what stands behind the
-    toggle are the same on both pages."""
+    """A row's step; ``None`` for one the table has no words for."""
     argv = tuple(argv)
-    sheet = panel.confirm_words(row, project, argv, kind, cwd, env, launch, now, masked)
-    return None if sheet is None else _in_the_apps_words(sheet, argv, _ends(row, project, sheet))
+    step = of(argv)
+    if step is None:
+        return None
+    command = sheets.command(row, argv, kind, cwd, env, launch, masked)
+    return _sheet(command, step.ask, step.sentence, step.run,
+                  deedwords.place(command.where, project),
+                  _ends(row, project, now) if command.destructive else ())
 
 
-def _ends(row: Mapping[str, Any], project: str, sheet: Mapping[str, Any]) -> list[str]:
-    """What a step takes away, as far as it is there."""
-    if not sheet["destructive"]:
-        return []
-    if row.get("kind") != "session":
-        return [f"The conversation in {project}"]
-    title = panel.session_title(row.get("name"), str(row.get("session_id") or ""),
-                                (row.get("pipeline") or {}).get("task"))
-    return [f"The {part} of “{title}”" for part, there in (
-        ("folder", row.get("worktree")), ("branch", row.get("branch"))) if there]
+def _ends(row: Mapping[str, Any], project: str, now: float | None) -> list[str]:
+    """What a step takes away, as far as it is there; of a conversation, for how long it is
+    quiet."""
+    if row.get("kind") != ROW_SESSION:
+        last = row.get("last_activity")
+        quiet = now - last if now is not None and isinstance(last, (int, float)) else 0.0
+        return [f"The conversation in {project}" + (f", quiet for {lasted(quiet)}" if quiet >= 60 else "")]
+    task = called(row.get("name"), str(row.get("session_id") or ""),
+                  (row.get("pipeline") or {}).get("task"))
+    named = f"“{NO_TITLE if task == NO_NAME else task}”"
+    return [f"The {part} of {named}" for part, there in (
+        ("folder", row.get("worktree") and not row.get("stranded")),
+        ("branch", row.get("branch"))) if there]
 
 
 def _attach(name: str, facts: Mapping[str, Any], argv: Iterable[str], cwd: str | None,
             now: float | None = None) -> dict[str, Any]:
-    argv = tuple(argv)
-    return _in_the_apps_words(panel.attach_confirm_words(name, facts, argv, cwd, now), argv, [])
+    step = STEPS[ATTACH]
+    return _sheet(_of_project(argv, cwd), step.ask, step.sentence, step.run,
+                  deedwords.place("main", name))
 
 
 def _sent_back(project: str, facts: Mapping[str, Any], argv: Iterable[str], cwd: str | None,
                now: float | None = None) -> dict[str, Any]:
     """A finding sent back: whose line it goes on, and the house rule by its name. One that has
     none is no id in the question."""
-    argv, title = tuple(argv), facts["title"]
-    sheet = _in_the_apps_words(
-        panel.overturn_confirm_words(project, facts, argv, cwd, now), argv, [])
-    return {**sheet, "place": f"In {project}",
-            "sentence": _SENDS.format(whose=f"{project}’s") + _STRICTER,
-            **({"title": f"Send “{title}” back?"} if title != facts["rule"] else {})}
+    step, title = STEPS["overturn"], facts["title"]
+    return _sheet(_of_project(argv, cwd),
+                  step.ask if title == facts["rule"] else f"Send “{title}” back?",
+                  _SENDS.format(whose=f"{project}’s") + _STRICTER, step.run,
+                  deedwords.place("other", project))
 
 
-#: The app's words for a sheet.
-WORDING = Wording(_step, _attach, _sent_back)
+def _chain(derived: Derived, now: float | None = None) -> dict[str, Any]:
+    """One of the chain's actions: a task's sheet's by its own plan, any other by its entry in
+    ``deedwords.SHEETS``."""
+    plan = derived.plan
+    asked = (deedwords.lets_go(plan.action, plan.argv, derived.task) or plan if plan is not None
+             else deedwords.sheet(derived.action, derived.name, derived.task))
+    return _sheet(_of_project(derived.argv, derived.cwd), asked.title, asked.sentence, asked.run,
+                  deedwords.place("machine" if derived.project == chainview.MACHINE else "main",
+                                  derived.name), plan.ends if plan is not None else ())
+
+
+# -- once it is under way ------------------------------------------------------------------------
+
+
+def _told(job: Mapping[str, Any]) -> dict[str, Any]:
+    """How a job stands: a headline, the line under it, and how long it ``took`` where neither says
+    that: what only opened a terminal took no time of its own. Only a step says more of how it ended
+    than that it did."""
+    step, action = ran_by(job), job.get("action")
+    ended, ok = job["state"] == "done", job["ok"]
+    seconds = max(1, math.ceil(float(job.get("elapsed") or 0)))
+    took = (_STOPPED if ended and not ok else _TOOK if ended and step is not None
+            and job.get("kind") != TERMINAL else "").format(seconds=seconds)
+    if step is not None:
+        headline, line = ((deedwords.UNDER_WAY, step.run) if not ended
+                          else (step.headline, step.done) if ok else (step.failed, step.failure))
+        if ended and ok and job.get("remote_control"):
+            line = f"{line} {_CALLED.format(name=job['remote_control'])}"
+    else:
+        headline = (deedwords.UNDER_WAY if not ended else f"Done in {seconds} s" if ok
+                    else deedwords.FAILED)
+        line = ((deedwords.done(action, job["argv"]) if ended and ok else None)
+                or deedwords.deed(action) or _UNKNOWN)
+    return {"headline": headline, "line": line, "took": took}
+
+
+#: How long a command ran.
+_TOOK, _STOPPED = "It took {seconds} s.", "It stopped after {seconds} s."
+
+
+#: By which name a conversation that was opened again is found where the agent has an app.
+_CALLED = "In the agent’s own app it is called “{name}”."
+#: What a command is called that nothing here has words for.
+_UNKNOWN = "This step"
+
+#: The app's words, before an action and after it.
+WORDING = Wording(_step, _attach, _sent_back, _chain, _told)

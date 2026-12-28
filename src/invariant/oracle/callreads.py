@@ -70,7 +70,8 @@ _ORDER = (
 class Call:
     """One row that calls. ``key`` is the row's on today's page, ``title`` the name of
     a conversation without a task, and ``readable`` says that it is open to be read.
-    ``causes`` has what is said first at its beginning."""
+    ``causes`` has what is said first at its beginning, and ``error`` why it cannot be read,
+    which is technical."""
 
     project: str
     key: str
@@ -79,6 +80,7 @@ class Call:
     title: str | None
     causes: tuple[Sign, ...]
     readable: bool
+    error: str | None = None
 
 
 def silent(sign: Sign) -> bool:
@@ -162,5 +164,6 @@ def calls(document: Mapping[str, Any]) -> tuple[Call, ...]:
             found.append(Call(
                 project["project"]["key"], row_key(dict(row)), kind,
                 row.get("session_id") or None, opened_as(row) if kind == TALK else None,
-                tuple(causes), window_of(row).get("alive") is True))
+                tuple(causes), window_of(row).get("alive") is True,
+                str(row["error"]) if row.get("error") else None))
     return tuple(found)

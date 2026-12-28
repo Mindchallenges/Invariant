@@ -91,7 +91,8 @@ describe("the list of the landings", () => {
     expect(screen.queryAllByRole("heading", { level: 3 })).toEqual([]);
     expect(screen.getByText(LISTS.none.says)).toBeTruthy();
     expect(screen.getByText(LISTS.none.kept!)).toBeTruthy();
-    expect(screen.queryByText("Technical details")).toBeNull();
+    // By what that is set, and no reason why something cannot be read.
+    expect(screen.getByText("Technical details").closest("details")?.querySelectorAll("dt")).toHaveLength(1);
   });
   it("leaves out only the part with nothing in it", async () => {
     await list(good(LISTS.quiet));

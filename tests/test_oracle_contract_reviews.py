@@ -18,7 +18,7 @@ from invariant.oracle.contract.shared import Opens
 
 LANDING = ("landing project name tint title at says passes counts groups sends most notes "
            "technical")
-LEFTOVERS = ("says unread shown conversations more_conversations folders more_folders how "
+LEFTOVERS = ("says unread shown closed more_closed landed more_landed conversations more_conversations folders more_folders how "
              "technical")
 BUDGET = ("stands says used share limit stops begins goes last line action then hours read reads "
           "counts setting")
@@ -30,6 +30,7 @@ TYPES = [
     (reviews.Finding, "rule title stands says found by before back why_not technical"),
     (reviews.Findings, "id title shown more findings"),
     (reviews.Landing, LANDING),
+    (leftovers.LeftTask, "key project name tint title says opens action"),
     (leftovers.LeftConversation, "key project name tint title says last opens action"),
     (leftovers.LeftFolder, "key project name tint title says"),
     (leftovers.Leftovers, LEFTOVERS),

@@ -69,6 +69,10 @@
    "shown": 3,
    "technical": [
     {
+     "name": "Set for each project with",
+     "value": "oracle.reviews.days"
+    },
+    {
      "name": "Why, of Letters",
      "value": "line 3 is no rule"
     },
@@ -127,7 +131,12 @@
    "notes": [],
    "says": "No calls for you here. Nothing has landed in the last 14 days.",
    "shown": 3,
-   "technical": [],
+   "technical": [
+    {
+     "name": "Set for each project with",
+     "value": "oracle.reviews.days"
+    }
+   ],
    "worth": []
   },
   "quiet": {
@@ -153,7 +162,12 @@
    "notes": [],
    "says": "No calls for you here, and you sign none of it. It is what the agents found on work that has already landed. If a finding looks wrong, send it back: a follow-up then goes first on its line.",
    "shown": 3,
-   "technical": [],
+   "technical": [
+    {
+     "name": "Set for each project with",
+     "value": "oracle.reviews.days"
+    }
+   ],
    "worth": []
   },
   "unread": {
@@ -269,6 +283,10 @@
         {
          "name": "before, fail",
          "value": "One sum is still a float."
+        },
+        {
+         "name": "before, fail, inspected by",
+         "value": "guideline-judge on model-x"
         }
        ],
        "title": "No sum is a float",
@@ -533,6 +551,10 @@
         {
          "name": "before, fail",
          "value": "One sum is still a float."
+        },
+        {
+         "name": "before, fail, inspected by",
+         "value": "guideline-judge on model-x"
         }
        ],
        "title": "No sum is a float",
@@ -773,6 +795,10 @@
         {
          "name": "before, fail",
          "value": "One sum is still a float."
+        },
+        {
+         "name": "before, fail, inspected by",
+         "value": "guideline-judge on model-x"
         }
        ],
        "title": "No sum is a float",
@@ -935,6 +961,10 @@
     {
      "name": "Folder",
      "value": "/work/Billing"
+    },
+    {
+     "name": "Runs as",
+     "value": "you on the Mac, without the marks of another conversation"
     }
    ],
    "title": "Send “Each part has one job” back?"
@@ -959,7 +989,7 @@
   "done": {
    "headline": "Sent back",
    "id": "t1",
-   "line": "Its follow-up stands first on the project’s line, with your note.",
+   "line": "Its follow-up stands first on the project’s line, with your note. It took 1 s.",
    "ok": true,
    "output": "filed\n",
    "over": "Billing",

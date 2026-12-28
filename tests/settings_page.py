@@ -632,7 +632,8 @@ class Page:
         endpoint = next(e for e in self.settings_page.routes().endpoints
                         if (e.route.method, e.route.path.removeprefix("/api/v1")) == (method, path))
         answer = endpoint.answer(SimpleNamespace(
-            device=SimpleNamespace(id=device or self.device), query=query, request=request,
+            device=SimpleNamespace(id=device or self.device, name="Ada’s iPhone"), query=query,
+            request=request,
             clock=self.clock, rp_id=self.served.name))
         if isinstance(answer, Data):
             # Every answer is one the app can read.

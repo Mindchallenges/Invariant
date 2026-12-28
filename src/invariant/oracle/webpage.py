@@ -1,4 +1,6 @@
-"""The HTML the oracle's web server sends: the control panel and three small pages.
+"""The HTML of the oracle's control panel. What stands before it and beside it, the page of a
+device that is not trusted, the manifest, the icons and the worker, is ``oracle/frontdoor``'s
+(ADR-045 I27).
 
 The panel (IDEA_027, ADR-009) is one page with its screens drawn in it, the
 overview, a session's detail, the leftovers, a project's chain and a
@@ -56,9 +58,8 @@ the action's key (ruling 14).
 **It lets this device opt in to web push** (ADR-027 increment 4, ruling
 17). Where the Mac offers push, the Settings screen has a Notifications row:
 what this device gets, and one pill, "Turn on" or "Turn off". The script
-registers the service worker (:func:`service_worker`, served at
-:data:`WORKER_PATH`) and, on the tap, subscribes with the key the view
-carries, so the browser's own permission prompt is the confirm; the
+registers the service worker (``oracle/frontdoor``'s) and, on the tap,
+subscribes with the key the view carries, so the browser's own permission prompt is the confirm; the
 subscription goes to the Mac and nothing else. A browser without the push
 API, an iPhone outside the home-screen app and a blocked permission are
 each said in words from ``WORDS``.
@@ -139,11 +140,9 @@ because the browser suspended it, is made on return.
 redirect it did not follow reloads the page.
 
 **It installs as a home-screen app** (ADR-009 D10). The panel links a web app
-manifest (:func:`manifest`) with ``crossorigin="use-credentials"``, so the
-browser fetches it with the device's cookie, and a 180-pixel touch icon; the
-manifest names 192- and 512-pixel ones. The icons are drawn here
-(:func:`icon`), PNGs written with ``zlib`` from the tokens, never fetched or
-shipped as files. ``oracle/web`` serves both, only to a paired device. Every
+manifest with ``crossorigin="use-credentials"``, so the browser fetches it
+with the device's cookie, and a 180-pixel touch icon, both
+``oracle/frontdoor``'s. ``oracle/web`` serves them, only to a paired device. Every
 page covers the whole screen (``viewport-fit=cover``) and pads by
 ``env(safe-area-inset-*)``, and so does the bottom sheet.
 
@@ -155,13 +154,17 @@ element builder, so the suite drives all of it under ``node`` or ``jsc``.
 from __future__ import annotations
 
 import json
-import re
-import struct
-import zlib
 from collections.abc import Mapping
-from functools import cache
 from html import escape
 
+from .frontdoor import (  # noqa: F401 - the page before trust is still asked for here by a test
+    APP_SHORT_NAME,
+    APPLE_TOUCH_ICON,
+    MANIFEST_PATH,
+    TOKENS,
+    not_trusted,
+    token,
+)
 from .watcher import DEFAULT_INTERVAL, STALE_INTERVALS
 
 #: The longest wait between two refreshes after failures, in seconds.
@@ -174,36 +177,7 @@ CONVERSATION_INTERVAL = 2.0
 #: seconds (ADR-009 D17).
 BACKGROUND_DROP = 60.0
 
-#: The tokens of docs/architecture/oracle-panel.rst, "Tokens", declared once.
-_TOKENS = """
-:root {
-  color-scheme: dark;
-  --bg: #0B0C0E; --bg-under-sheet: #050506;
-  --surface-card: #16181B; --surface-quiet: #121417; --surface-sheet: #17191C;
-  --surface-inset: #0F1113; --surface-button: #1F2226; --surface-pill: #23262A;
-  --tile-idle: #1A1C1F; --border: #24272B; --grabber: #3A3E44;
-  --text: #F2F3F5; --text-secondary: #A4AAB0; --text-tertiary: #C4C9CE;
-  --chevron: #8A9097; --link: #8FC1FF; --link-pressed: #B9D8FF; --live: #4ADE80;
-  --accent-needs: #FFC266; --tile-needs: #2B2114; --chip-needs: #3A2A12;
-  --accent-problem: #FF8F85; --tile-problem: #2A1716; --chip-problem: #3A1A18;
-  --accent-working: #8FC1FF; --tile-working: #14202D; --chip-working: #142436;
-  --accent-idle: #C4C9CE; --chip-idle: #23262A;
-  --accent-primary: #2563EB; --accent-destructive: #B91C1C; --tick-ground: #13261A;
-  --font: -apple-system, system-ui, "Segoe UI", sans-serif;
-  --mono: ui-monospace, Menlo, monospace;
-}
-"""
-
-
-def token(name: str) -> str:
-    """A colour token's value, as :data:`_TOKENS` declares it: the one source."""
-    found = re.search(rf"--{re.escape(name)}:\s*(#[0-9A-F]{{6}});", _TOKENS)
-    if found is None:
-        raise KeyError(name)
-    return found.group(1)
-
-
-_STYLE = _TOKENS + """
+_STYLE = TOKENS + """
 * { box-sizing: border-box; overflow-wrap: normal; word-break: normal; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/22px var(--font);
@@ -3268,149 +3242,7 @@ _REFRESH_ICON = (
 )
 
 
-#: Where the service worker is served: the root, so its scope is the whole page.
-WORKER_PATH = "/sw.js"
-
-#: The service worker (ADR-027 increment 4). It reads nothing and fetches
-#: nothing: a push carries the banner's own text, sealed for this browser,
-#: and the worker shows it; a tap focuses the open panel, else opens it.
-_WORKER = """// The oracle's service worker: shows a push, opens the panel on a tap.
-self.addEventListener("push", (event) => {
-  let data = {};
-  try {
-    data = (event.data && event.data.json()) || {};
-  } catch (err) {
-    data = {};
-  }
-  const body = [data.subtitle, data.message].filter((part) => part).join("\\n");
-  // An address on this page's own origin, or the front.
-  const opens = /^\\/(?![\\/\\\\])/.test(data.opens || "") ? data.opens : "/";
-  event.waitUntil(self.registration.showNotification(data.title || "invariant", {
-    body: body, silent: data.silent === true, icon: "/icon-192.png", data: {url: opens}}));
-});
-self.addEventListener("notificationclick", (event) => {
-  event.notification.close();
-  const url = (event.notification.data || {}).url || "/";
-  event.waitUntil(self.clients.matchAll({type: "window", includeUncontrolled: true})
-    .then((windows) => {
-      // A screen of the app: the open app is told, and goes there itself, or not while
-      // something is typed or signed in it.
-      if (url.startsWith("/app/")) {
-        const app = windows.find((client) => "focus" in client && client.url
-          && /^\\/app(\\/|$)/.test(new URL(client.url).pathname));
-        if (app) {
-          return Promise.resolve(app.focus()).then(() => app.postMessage({opens: url}));
-        }
-      }
-      // The front is any open window; another screen is the window that shows it,
-      // so nothing typed in one is lost under it.
-      for (const client of windows) {
-        if ("focus" in client && (url === "/" || (client.url || "").endsWith(url))) {
-          return client.focus();
-        }
-      }
-      return self.clients.openWindow(url);
-    }));
-});
-"""
-
-
-def service_worker() -> str:
-    """The service worker's script, served at :data:`WORKER_PATH` to a paired device."""
-    return _WORKER
-
-
-#: Where the manifest and the icons are served, and each icon's size in pixels.
-MANIFEST_PATH = "/manifest.webmanifest"
-APPLE_TOUCH_ICON = "/icon-180.png"
-ICONS = {APPLE_TOUCH_ICON: 180, "/icon-192.png": 192, "/icon-512.png": 512}
-_MANIFEST_ICONS = ("/icon-192.png", "/icon-512.png")
-
-
-def manifest(words: Mapping[str, str]) -> str:
-    """The web app manifest: the panel, standalone, on its own dark ground."""
-    return json.dumps({
-        "name": words["app_name"],
-        "short_name": words["app_short_name"],
-        "id": "/",
-        "start_url": "/",
-        "scope": "/",
-        "display": "standalone",
-        "background_color": token("bg"),
-        "theme_color": token("bg"),
-        "icons": [{"src": path, "sizes": f"{ICONS[path]}x{ICONS[path]}", "type": "image/png"}
-                  for path in _MANIFEST_ICONS],
-    }, ensure_ascii=False, indent=2)
-
-
-#: The glyph, in fractions of the icon's side: the summary strip's four
-#: accents as a two-by-two grid of rounded tiles, inside the central circle a
-#: maskable icon keeps (radius 0.4), on the page's ground.
-_GLYPH_MARGIN, _GLYPH_GAP, _GLYPH_RADIUS = 0.25, 0.05, 0.05
-_GLYPH_ACCENTS = (("accent-needs", "accent-problem"), ("accent-working", "accent-idle"))
-
-
-def _rgb(hex_colour: str) -> tuple[int, int, int]:
-    return tuple(int(hex_colour[i:i + 2], 16) for i in (1, 3, 5))  # type: ignore[return-value]
-
-
-def _tile_cover(x: float, y: float, box: tuple[float, float, float, float],
-                radius: float) -> float:
-    """How much of the pixel centred on ``(x, y)`` a rounded box covers, 0 to 1.
-
-    The box's signed distance, read as a coverage over one pixel's width, so
-    the edges are smooth without supersampling.
-    """
-    left, top, right, bottom = box
-    cx, cy = (left + right) / 2, (top + bottom) / 2
-    qx = abs(x - cx) - ((right - left) / 2 - radius)
-    qy = abs(y - cy) - ((bottom - top) / 2 - radius)
-    outside = (max(qx, 0.0) ** 2 + max(qy, 0.0) ** 2) ** 0.5
-    distance = outside + min(max(qx, qy), 0.0) - radius
-    return min(max(0.5 - distance, 0.0), 1.0)
-
-
-@cache
-def icon(size: int) -> bytes:
-    """The home-screen icon as a PNG, ``size`` pixels square: one of :data:`ICONS`."""
-    if size not in ICONS.values():
-        raise ValueError(f"no {size}-pixel icon; the sizes are {sorted(ICONS.values())}")
-    ground = _rgb(token("bg"))
-    side = (1 - 2 * _GLYPH_MARGIN - _GLYPH_GAP) / 2
-    tiles = []
-    for row, names in enumerate(_GLYPH_ACCENTS):
-        for column, name in enumerate(names):
-            left = (_GLYPH_MARGIN + column * (side + _GLYPH_GAP)) * size
-            top = (_GLYPH_MARGIN + row * (side + _GLYPH_GAP)) * size
-            tiles.append(((left, top, left + side * size, top + side * size), _rgb(token(name))))
-    radius = _GLYPH_RADIUS * size
-    blank = bytes(ground) * size
-    raw = bytearray()
-    for y in range(size):
-        line = bytearray(blank)
-        for (left, top, right, bottom), colour in tiles:
-            if not top - 1 <= y <= bottom:
-                continue
-            for x in range(max(int(left) - 1, 0), min(int(right) + 2, size)):
-                cover = _tile_cover(x + 0.5, y + 0.5, (left, top, right, bottom), radius)
-                if cover:
-                    line[3 * x:3 * x + 3] = bytes(
-                        round(g + (c - g) * cover) for g, c in zip(ground, colour))
-        raw += b"\x00" + line
-    return _png(size, size, bytes(raw))
-
-
-def _png(width: int, height: int, raw: bytes) -> bytes:
-    """An 8-bit RGB PNG of ``raw``: each row its filter byte, then its pixels."""
-    def chunk(kind: bytes, body: bytes) -> bytes:
-        return (struct.pack(">I", len(body)) + kind + body
-                + struct.pack(">I", zlib.crc32(kind + body)))
-    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
-            + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
-
-
-def _app_head(words: Mapping[str, str]) -> str:
+def _app_head() -> str:
     """What makes the panel a home-screen app: its manifest, icon and iOS tags."""
     return (
         f'<link rel="manifest" href="{MANIFEST_PATH}" crossorigin="use-credentials">'
@@ -3418,7 +3250,7 @@ def _app_head(words: Mapping[str, str]) -> str:
         '<meta name="apple-mobile-web-app-capable" content="yes">'
         '<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">'
         f'<meta name="apple-mobile-web-app-title" '
-        f'content="{escape(words["app_short_name"], quote=True)}">'
+        f'content="{escape(APP_SHORT_NAME, quote=True)}">'
         f'<meta name="theme-color" content="{token("bg")}">'
     )
 
@@ -3482,39 +3314,4 @@ def page(nonce: str, words: Mapping[str, str], interval: float = DEFAULT_INTERVA
         .replace("__DROP_AFTER__", f"{BACKGROUND_DROP:g}")
         .replace("__WORDS__", _script_json(dict(words)))
     )
-    return _document(nonce, words["title"], body, script, head=_app_head(words))
-
-
-_NOT_TRUSTED = "This device is not trusted yet"
-
-
-def message(nonce: str, title: str, text: str) -> str:
-    return _document(nonce, title, f"<h1>{escape(title)}</h1><p>{escape(text)}</p>")
-
-
-def not_trusted(nonce: str, code: str = "", *, warning: str | None = None,
-                said: str | None = None) -> str:
-    """All a device that is not trusted ever sees: no rows, no project, no name
-    (ADR-045 I19B). It has the field for the code itself, so a home-screen app, which may
-    not share the browser's cookie (ADR-009 D10), is trusted from inside itself.
-
-    ``code`` is the one a link brought. Opening that spends nothing; the button does.
-    ``said`` is why the last one was not taken.
-    """
-    refused = f'<p class="refused">{escape(said)}</p>' if said else ""
-    body = (
-        f'<main class="untrusted"><h1>{_NOT_TRUSTED}</h1>'
-        f"{_warning(warning)}"
-        "<p>Until you add it, it sees nothing. On a device that is trusted, open Settings, "
-        "Trusted devices, and tap “Trust another device”.</p>"
-        f"{refused}"
-        '<form method="post" action="/pair">'
-        '<label>The code <input name="code" required autocomplete="one-time-code" '
-        f'autocapitalize="characters" value="{escape(code, quote=True)}"></label>'
-        '<button type="submit">Trust this device</button></form>'
-        '<p class="note">No other device at hand? The Mac can make a code too.</p>'
-        '<details class="disclosure"><summary>How, at the Mac</summary>'
-        '<div class="disclosure-body"><p>Run this line there:</p>'
-        '<p class="mono scroll">invariant oracle web pair</p></div></details></main>'
-    )
-    return _document(nonce, _NOT_TRUSTED, body)
+    return _document(nonce, words["title"], body, script, head=_app_head())

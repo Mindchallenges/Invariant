@@ -85,7 +85,7 @@ The host's own
    * - ``GET /lines``
      - ``Lines``: what waits, every project's line around now, the counts
    * - ``GET /line?project=``
-     - ``Project``: one line, twenty stops each way, and what its screen says
+     - ``Project``: one line, twenty stops each way, what its screen says, and what is technical of it
    * - ``GET /stops?project=&side=&from=``
      - ``Stops``: twenty more on ``past`` or ``next``; 409 where the line no longer has ``from``
    * - ``GET /stop?key=``
@@ -345,7 +345,7 @@ assertion's four fields.
 ``oracle-sessions``: a task and its conversation
 ------------------------------------------------
 
-``GET /leftovers`` answers ``Leftovers``: the conversations without a task, each with the key of the step it can have or why there is none, and the folders no task uses. Its answer is not packed: it holds what agents said.
+``GET /leftovers`` answers ``Leftovers``: the tasks whose conversation is closed and those that have landed (``LeftTask``), each with how it stands, its own screen and the step it can have, or null where the sentence says why there is none (:need:`DEC_ADR_045_I27B`); the conversations without a task, each with the key of the step it can have or why there is none, and the folders no task uses. Its answer is not packed: it holds what agents said.
 
 ``GET /task?key=`` answers ``Task``: how it stands, what stops it with the ways past it, and what may be done. ``key``
 is a stop's, or ``<project>|stop:session:<id>``, which finds a task by its session. 404 where no line has it any more.

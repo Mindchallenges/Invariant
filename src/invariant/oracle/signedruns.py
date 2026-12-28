@@ -126,6 +126,10 @@ class Run:
     #: What the page says about the change, for its answers.
     about: Any
     process: Process
+    #: The device's name when it began, since the device may be gone once it is over, and
+    #: what it is of, where that is a project's.
+    device_name: str | None = None
+    row: str | None = None
     #: Called once, when it is over.
     after: Callable[[], None] = _nothing
     ended: float | None = None
@@ -164,9 +168,11 @@ class SignedRuns:
 
     def begin(self, turn: str, device: str, argv: Sequence[str], about: Any, *,
               named: str | None = None, before: Callable[[], None] = _nothing,
-              after: Callable[[], None] = _nothing) -> Run:
+              after: Callable[[], None] = _nothing, device_name: str | None = None,
+              row: str | None = None) -> Run:
         """Start the command ``turn`` stands for, once: the same turn again
-        answers with the run it began. ``named`` is what it is, for the audit.
+        answers with the run it began. ``named`` is what it is, for the audit, which has
+        ``device_name`` and ``row``, what it is of, in both its lines.
         :class:`Busy` while another runs.
 
         ``before`` is called right before the command starts, and not at all where
@@ -185,15 +191,16 @@ class SignedRuns:
                           if run.ended is None or now - run.ended < REMEMBERED_SECONDS}
             run_id = secrets.token_hex(8)
             named = named or self._named
-            self._audit({"event": f"{named}-begun", "device": device, "run": run_id,
-                         "argv": list(argv)})
+            whose = {"device": device, "device_name": device_name,
+                     **({"row": row} if row is not None else {})}
+            self._audit({"event": f"{named}-begun", **whose, "run": run_id, "argv": list(argv)})
             try:
                 before()
                 process = self._start(argv, {self._variable: run_id})
             except BaseException:
                 after()
                 raise
-            run = Run(run_id, turn, device, now, named, about, process, after)
+            run = Run(run_id, turn, device, now, named, about, process, device_name, row, after)
             self._runs[turn] = run
             self._begun[device] = self._begun.get(device, 0) + 1
             return run
@@ -284,7 +291,9 @@ class SignedRuns:
         except ValueError:
             said = None
         run.said = said if isinstance(said, dict) else {}
-        self._audit({"event": f"{run.named}-over", "device": run.device, "run": run.id,
+        self._audit({"event": f"{run.named}-over", "device": run.device,
+                     "device_name": run.device_name,
+                     **({"row": run.row} if run.row is not None else {}), "run": run.id,
                      "status": status, "written": bool(run.said.get("written")),
                      "request": run.said.get("signed") or run.said.get("request")})
         run.after()
@@ -351,6 +360,8 @@ class Offered:
     #: away once it is over (``SignedRuns.begin``).
     before: Callable[[], None] = lambda: None
     after: Callable[[], None] = lambda: None
+    #: What it is of, by its key, where the audit is to say so.
+    row: str | None = None
 
 
 @dataclass(frozen=True)
@@ -445,7 +456,8 @@ class Turns:
             return Refused(HTTPStatus.CONFLICT, why)
         try:
             run = self._runs.begin(turn, device, offered.argv, offered, named=offered.named,
-                                   before=offered.before, after=offered.after)
+                                   before=offered.before, after=offered.after,
+                                   device_name=call.device.name, row=offered.row)
         except Busy as exc:
             return Refused(HTTPStatus.CONFLICT, str(exc))
         return self._answered(run, call)

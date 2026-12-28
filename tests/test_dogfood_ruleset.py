@@ -83,6 +83,8 @@ ORACLE_PAGE_RULES = (
 )
 SIGNED_REL = "docs/guidelines/signed-rulings.jsonl"
 SIGNED_AMENDMENT = "sr-94ec145c8a07"
+#: The one that named every place they hold in, once more modules worded the app.
+SIGNED_PLACES = "sr-4ba3bb35d259"
 AMENDED_ORACLE_RULES = ("oracle.information-is-counted", "oracle.only-exceptions-are-named")
 CATALOGUE_REL = "docs/guidelines/patterns.yaml"
 BASELINE_REL = "docs/guidelines/baseline.txt"
@@ -145,11 +147,9 @@ class TestThisRepositorysRuleset:
         entries = signed_entries()
         for rule in rules:
             assert rule.id in entries[rule.ruled.signed]
-        amended = entries[SIGNED_AMENDMENT]
-        assert set(ORACLE_PAGE_RULES) <= set(amended)
-        assert tuple(
-            rule.id for rule in rules if rule.ruled.signed == SIGNED_AMENDMENT
-        ) == AMENDED_ORACLE_RULES
+        amended, placed = entries[SIGNED_AMENDMENT], entries[SIGNED_PLACES]
+        assert set(ORACLE_PAGE_RULES) == set(placed) <= set(amended)
+        # The words are as the first request had them; the second named every place anew.
         for rule_id in AMENDED_ORACLE_RULES:
             assert ruleset.by_id(rule_id).statement == amended[rule_id]["statement"].strip()
         for rule in rules:
@@ -163,9 +163,9 @@ class TestThisRepositorysRuleset:
             # That page's text is on several pages now, and every one of them is
             # watched beside it: widened, never narrowed (ADR-047 D6).
             assert "docs/architecture/interfaces/oracle-page/**" in rule.applies_to[4:]
-            # Beyond the pages, only the places the user's signed request named.
-            places = [p for p in rule.applies_to[4:] if not p.startswith("docs/architecture/")]
-            assert places == amended[rule.id]["applies_to"]
+            # And no place but those the user's signed request named, none it named left out.
+            assert rule.ruled.signed == SIGNED_PLACES
+            assert list(rule.applies_to) == placed[rule.id]["places"]
 
     def test_the_layering_rules_are_blocking_import_boundaries(self):
         ruleset, _ = load_ruleset(repo_context())

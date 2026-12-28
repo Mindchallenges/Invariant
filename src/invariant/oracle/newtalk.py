@@ -276,9 +276,9 @@ BESIDE: tuple[_Beside, ...] = (
 @dataclass(frozen=True)
 class _Stand:
     """How a conversation that was opened stands (``patterns.rst#domain.value-object``).
-    ``holds`` is asked whether it is there and whether it may still come."""
+    ``holds`` is asked whether it is there, whether it may still come, and whether it was seen."""
 
-    holds: Callable[[bool, bool], bool]
+    holds: Callable[[bool, bool, bool], bool]
     says: str
     more: str | None = None
     waits: bool = False
@@ -286,10 +286,13 @@ class _Stand:
 
 #: The first that holds is said. The last stands also for one that was closed since.
 STANDS: tuple[_Stand, ...] = (
-    _Stand(lambda there, soon: there, "{name} is open on the Mac."),
-    _Stand(lambda there, soon: soon, "{name} opens on the Mac now.",
+    _Stand(lambda there, soon, seen: there, "{name} is open on the Mac."),
+    _Stand(lambda there, soon, seen: soon, "{name} opens on the Mac now.",
            "As soon as it is there you can open it from here.", waits=True),
-    _Stand(lambda there, soon: True,
+    _Stand(lambda there, soon, seen: not seen,
+           "{name} was opened, and cannot be seen from here. Look at it on the Mac: it may wait there "
+           "for a login, or for your word that it may work in that folder."),
+    _Stand(lambda there, soon, seen: True,
            "{name} was opened, and cannot be seen from here. Look at it on the Mac."),
 )
 
@@ -487,7 +490,7 @@ class OpeningTalks:
             argv, locked, "conversation", moved=lambda: self._moved(judged, prepared),
             done=lambda said: Told(""),  # ``_opened`` says it, by how it stands then
             failed=lambda said: Told(failed("refused" in said)), before=before, after=after,
-            project=judged.project.key, name=prepared.name))
+            row=judged.project.key, project=judged.project.key, name=prepared.name))
 
     def _moved(self, judged: _Judged, prepared: Prepared) -> str | None:
         """Why it is not what was shown any more, or ``None``. What stands beside it may have
@@ -528,9 +531,10 @@ class OpeningTalks:
         key = self._found(run.about.project, name)
         if key is not None:
             self._seen.add(run.id)
-        soon = run.id not in self._seen and (
+        seen = run.id in self._seen
+        soon = not seen and (
             self._lent.clock() - (run.ended or 0.0) < LOOKED_FOR_SECONDS)
-        stand = next(one for one in STANDS if one.holds(key is not None, soon))
+        stand = next(one for one in STANDS if one.holds(key is not None, soon, seen))
         return contract.Opened(
             replace(change, says=stand.says.format(name=_quoted(_said(name))), holds=stand.more),
             key, stand.waits)

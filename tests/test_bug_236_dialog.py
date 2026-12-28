@@ -35,6 +35,20 @@ COLOUR = {**ASKED, "question": "In which colour?", "choices": [
     {"title": "Red", "leads_to": "It stands out."}, {"title": "Grey", "leads_to": "It is calm."}]}
 
 
+def the_user_leaves():
+    """SIGTERM, as the host sends it, once somebody listens: on a busy machine that takes a while."""
+    before = signal.getsignal(signal.SIGTERM)
+
+    def leave():
+        until = time.monotonic() + 20
+        while signal.getsignal(signal.SIGTERM) is before and time.monotonic() < until:
+            time.sleep(0.02)
+        time.sleep(0.3)
+        signal.raise_signal(signal.SIGTERM)
+
+    threading.Thread(target=leave, daemon=True).start()
+
+
 @pytest.fixture
 def desk(billing, oracle_web, monkeypatch, tmp_path, capsys):  # noqa: F811
     """The project with a phone whose alerts work, and a window that began with every hook."""
@@ -208,7 +222,7 @@ def test_asking_back_and_later_close_the_dialog_and_say_what_to_do(desk, step, b
 def test_esc_leaves_the_question_open_and_says_that_the_turn_is_over(desk):
     (made,), call = desk.file()
     assert desk.opens(call) == ""
-    threading.Timer(0.3, lambda: signal.raise_signal(signal.SIGTERM)).start()
+    the_user_leaves()
     before = signal.getsignal(signal.SIGTERM)
     assert desk.beside(call) == {}
     assert signal.getsignal(signal.SIGTERM) is before
@@ -273,7 +287,7 @@ def test_questions_that_cannot_be_read_keep_no_dialog_from_opening(desk, monkeyp
     monkeypatch.setattr("invariant.core.questionstore.QuestionStore.shelf",
                         lambda self: (_ for _ in ()).throw(StateError("gone")))
     assert desk.opens(call) == ""
-    threading.Timer(0.3, lambda: signal.raise_signal(signal.SIGTERM)).start()
+    the_user_leaves()
     assert desk.beside(call) == {}                      # it watches on until the user leaves it
     attention = desk.attention()
     assert attention["turn"] == "ended" and "gone" in attention["degraded"]["error"]
@@ -588,7 +602,8 @@ def test_an_open_question_is_never_called_answered_and_has_one_card(desk, monkey
     assert desk.opens(call) == "" and question_store().get(made).dialog is not None
     said = places(desk, window)
     assert ANSWERED_SAYS not in json.dumps(said)
-    cards = [card["kind"] for card in desk.page.read("/lines")["waits"]]
+    cards = [card["kind"] for card in desk.page.read("/lines")["waits"]
+             if card["key"] != "oracle|host:watch"]         # no watcher runs beside a test
     assert [kind for kind in cards if kind != "go_ahead"] == ["question"]
     assert said["conversation"].startswith("The agent has asked you a question.")
     assert said["today"].count(ASKED["question"]) == 1

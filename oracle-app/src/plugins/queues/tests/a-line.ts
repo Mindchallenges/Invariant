@@ -74,6 +74,7 @@ export const project = (more: Partial<Project> = {}): Project => ({
   parts: null,
   waits: [],
   actions: [],
+  technical: [],
   ...more,
 });
 

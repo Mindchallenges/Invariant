@@ -55,6 +55,11 @@ def _limited(limit: str) -> Callable[[Project, Usage], bool]:
     return lambda project, usage: project.idle is not None and project.idle.limit == limit
 
 
+def _landing(how: str) -> Callable[[Project, Usage], bool]:
+    """While tasks run side by side the next one starts without waiting for that conversation."""
+    return lambda project, usage: project.landing == how and not project.beside
+
+
 def _word(said: str) -> Callable[[Project], str]:
     return lambda project: said
 
@@ -106,6 +111,14 @@ HALTS: tuple[Halt, ...] = (
          _word("No calls for you. The budget you set for the week is used up, so nothing here "
                "starts by itself until less of it is used. Once it cannot be read any more, Oracle "
                "asks you."), everywhere=True),
+    *(Halt(_landing(how), _word("Waiting for the last task’s conversation"),
+           f"once the last task’s conversation is {over}", _word(f"The last task has landed, and {still}"),
+           _word(f"No calls for you. The last task has landed, and {still}"), keeps=False)
+      for how, over, still in (
+          ("ongoing", "done",
+           ("work still goes on in its conversation. Nothing starts by itself until that is done.")),
+          ("ending", "closed",
+           ("its conversation is about to close. Nothing starts by itself until then.")))),
     Halt(lambda p, u: p.idle is not None and p.idle.window, lambda p: f"Held by {windows_said(p)}",
          "once that conversation is closed",
          _word("Nothing starts by itself while another conversation is open here."),

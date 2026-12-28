@@ -11,7 +11,7 @@ Part of the engine's half of the plug-in ``oracle-sessions`` (:doc:`a-tasks-scre
 
    **Owns:** the routes below ``/conversation/new`` and every sentence of the sheet that is not a button's: what a new conversation can be in a project, the plan of one with what was looked at, and how it ended, up to the key of the conversation it became. A plan is checked for what a
    person can put right on the phone, then it is an ``Offered`` over this feature's own four routes (``signedruns.Followed``), whose command is ``oracle start-session``. Three tables say it: ``REASONS``, why a passkey is asked; ``BESIDE``, what an open conversation does to the project's line, by how that stands; and
-   ``STANDS``, what became of one that was opened. The first message is in no argument of a command.
+   ``STANDS``, what became of one that was opened. The first message is in no argument of a command, and in no line of the audit, which has the project.
    What it asks of a project and of the Mac is its port ``TalkDesk``, an Adapter's (``patterns.rst#gof.adapter``), which :need:`COMP_CLI_TALK_WIRING` fills. :need:`COMP_ORACLE_TASKS` serves its routes.
 
    **Never does:** make a name, or say one otherwise than every list does (``sessionreads.spelled``); know which model is bigger or what a program takes for a command; scan a text; open anything; promise that a task starts.

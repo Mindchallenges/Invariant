@@ -1,5 +1,5 @@
 """Records answers of the app's tasks and conversations (ADR-045 I14, I15), and of what
-outlived its task (I26B).
+stayed behind (I26B, ruling 47).
 
 They are the engine's, over the ways it really offers, so what the app is shown can be held
 to what the engine says:
@@ -16,6 +16,7 @@ import json
 import os
 import re
 import tempfile
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +41,7 @@ from invariant.oracle import slots, talk
 from invariant.oracle.contract.core import to_json
 from invariant.oracle.contract.shared import Action, Opens
 from invariant.oracle.contract.tasks import Step
+from invariant.oracle.taskwords import at
 
 TARGET = Path(__file__).parents[1] / "oracle-app/src/plugins/sessions/tests/recorded.json"
 
@@ -101,6 +103,14 @@ def record(folder: Path) -> dict[str, Any]:
                                           kind="terminal")),
         "can_land": mac("can_land", signals=[signal("finished", "reviewed")],
                         recommendation=step("session", "merge", "--id", "s1")),
+        "waits_for_documents": mac(
+            "waits_for_documents", signals=[{**signal("docs_queued"), "alert": False}],
+            docs_lock={"held": [{"unit": "policy/docs", "since": NOW - 7200, "held_seconds": 7200,
+                                 "queue": ["s2"], "stale": None, "new": False}],
+                       "waiting": {"unit": "policy/words", "position": 1, "holder": "s4"}},
+            step_debts=[{"step": "install", "count": 2, "since": "4f1c2ab9e0d1"}]),
+        "at_a_usage_limit": mac("at_a_usage_limit", signals=[signal("stalled", "limit")],
+                                recommendation=step("context", "--id", "s1")),
     }
     return {"tasks": _without_chance({name: _told(one) for name, one in whole.items()}),
             **_conversations(folder / "talks"), "leftovers": _leftovers()}
@@ -125,8 +135,16 @@ def _leftovers() -> dict[str, Any]:
     reasons = behind.Mac(could_be_it, *kinds, behind.talk("h-gone", quiet=8.5 * DAY, alive=False),
                          behind.talk("h-untold", alive=None, pid=None, pid_source=None))
     held = behind.held()
+    # The tasks nothing else leads to, each as it can stand (ruling 47).
+    stayed = behind.Mac(
+        behind.task(plan_done=3, plan_total=5),
+        behind.task("s2", BILLING, "mend-the-monthly-report", closed=None, quiet=5 * hour),
+        behind.task("s3", name="look-at-the-form", alive=None, quiet=3 * hour),
+        behind.task("s4", name=None, hosts=[], closed=None, quiet=None),
+        behind.landed("s5"), behind.landed("s6", site, "print-the-letters", alive=None, stranded=True),
+        behind.folder(), behind.talk("h-1"), landings={f"{BILLING}|s5": NOW - DAY})
     return {name: to_json(one.look()) for name, one in {
-        "full": full, "reasons": reasons, "nothing": behind.Mac(),
+        "full": full, "tasks": stayed, "reasons": reasons, "nothing": behind.Mac(),
         "held": behind.Mac(behind.talk(), chain=held),
         "asks": behind.Mac(behind.asking(), chain=held),
         "one_unread": behind.Mac(behind.talk(), unread=[BILLING]),
@@ -228,6 +246,9 @@ def _told(mac: TaskMac) -> dict[str, Any]:
     for one in (*told["last"], *told["recent"]):
         if abs(one["at"] - NOW) < DAY:
             one["at"] += _NOON - NOW
+    for one in told["technical"]:
+        if one["name"] == "Last active":
+            one["value"] = at(datetime.fromisoformat(one["value"]).timestamp() + _NOON - NOW)
     return told
 
 

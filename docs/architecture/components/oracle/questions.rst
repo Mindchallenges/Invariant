@@ -21,7 +21,7 @@ Questions, on the page and in the watcher
 .. comp:: ``oracle/questionstep``
    :id: COMP_ORACLE_QUESTIONSTEP
    :part_of: SUB_ORACLE
-   :uses: COMP_DOMAINS_QUESTIONS, COMP_ORACLE_NOTIFY, COMP_ORACLE_SCAN, COMP_ORACLE_SIGNALS
+   :uses: COMP_DOMAINS_QUESTIONS, COMP_ORACLE_APPADDRESS, COMP_ORACLE_NOTIFY, COMP_ORACLE_SCAN, COMP_ORACLE_SIGNALS
 
    **Owns:** what each of the watcher's ticks owes the questions (:need:`DEC_ADR_045_I8`): the
    notice of a new one and of a reminder, which names the project and never the question, and

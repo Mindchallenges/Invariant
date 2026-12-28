@@ -270,7 +270,7 @@ class SignerKeys:
             try:
                 run = self.runs.begin(turn, device, (
                     *self.command, "--json", "guidelines", "signer", "revoke", f"--to={who}",
-                    "--", gone.key_id), gone)
+                    "--", gone.key_id), gone, device_name=call.device.name)
             except Busy as exc:
                 return Refused(HTTPStatus.CONFLICT, str(exc))
             self._begun[device] = (gone.key_id, turn)

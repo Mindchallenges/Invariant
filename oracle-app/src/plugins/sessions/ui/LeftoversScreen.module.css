@@ -3,6 +3,7 @@
   gap: calc(var(--gap-wide) * 1.5);
   grid-template-columns: minmax(0, 1fr);
   max-width: var(--page-width);
+  outline: none;
   padding-top: var(--gap);
 }
 

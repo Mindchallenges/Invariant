@@ -246,7 +246,7 @@ the names of the fields and rows, the buttons, and what the app says where the M
 5. The row **Model,** "As the project has it: Opus", or what was picked. A tap opens the choices in the sheet's place: "Which model?", "Conversations in Billing run on Opus.", and where a bigger one can be picked "A bigger one spends more of the week’s budget, so it needs your passkey."; the project's own first, then
    from the smallest, each with what it means, "Smaller and faster." or "Bigger. It spends more of the week’s budget.", and the lock where it asks; of the picked one "This one asks for your passkey when you open the conversation."; "Take it" (main) and "Go back". Whichever is tapped, all that was typed is there and the keyboard is on the row again.
 6. **What was looked at just now,** a sentence each (:ref:`below <oracle-app-new-conversation-checked>`).
-7. "Exact command and folder", folded.
+7. "Exact command and folder", folded. The exact command has "Copy", which runs nothing; where the browser has no clipboard the line is marked.
 8. "Open the conversation" (main), "Go back", which closes the sheet.
 
 .. _oracle-app-new-conversation-checked:
@@ -399,7 +399,7 @@ What is typed is kept in this tab until the conversation is opened, through a re
      - "“Billing look at the slow report” is open on the Mac."
      - "Open the conversation" (main), which takes this sheet's place, so Back leads to the project; "Done"
    * - "It is not to be seen"
-     - "“Billing look at the slow report” was opened, and cannot be seen from here. Look at it on the Mac." So it is after a minute, and also where it was closed since, or where its task went on in another conversation. It is looked for all the while. Where Oracle started anew meanwhile it is the sentence for that, from the table above
+     - "“Billing look at the slow report” was opened, and cannot be seen from here. Look at it on the Mac: it may wait there for a login, or for your word that it may work in that folder." So it is after a minute. Where it was seen before, so that it was closed since or its task went on in another conversation, it only says "Look at it on the Mac." It is looked for all the while. Where Oracle started anew meanwhile it is the sentence for that, from the table above
      - "Done" (main)
 
 **Where the app is closed right after the tap** the conversation opens all the same. Until it has a task it is under "Leftovers", and then on its task's stop. What was typed is still in the sheet, if this tab comes back: whoever opens it a second time is told that the name is taken and how many conversations are open there.

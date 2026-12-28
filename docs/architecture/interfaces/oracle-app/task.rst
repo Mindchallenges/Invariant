@@ -122,6 +122,15 @@ Each a *design reading*, the smallest that fits.
   waits for work it left: "It needs you to look. Its agent goes on meanwhile." Where nothing was heard of it, where its conversation comes
   back, or where nobody can tell whether it is open, nothing is said of what comes. "The agent waits for your sign-off. What it asks for is not done
   before you answer." holds whether the agent waits or does something else meanwhile.
+- *It waits for documents another task holds* (:need:`DEC_ADR_045_I27B`), and its agent is not at work meanwhile: "No calls for you here. It waits for documents another task holds. Its turn comes when they are free." Then they are its own, and it calls: "It can go on: the
+  documents it needed are free now. Nothing more happens here until you write to its agent, and until then no other task can have them."
+- *It has landed:* "No calls for you here. It has landed; only its folder and its branch are left.", with "Remove its folder and branch". Where its folder is gone: "It has landed; its folder is gone already, and its branch may still be there." Where it never had one: "It has landed, and has no folder of its own, so
+  nothing of it is to be removed here.", without that step.
+- *Why nothing happens,* where that is known: "It stopped at a usage limit and can go on once that is over." and "Its last turn ended in an error, and nothing has happened since." stand in the place of the general sentence, and its card says "“Invoice export” stopped at a usage limit. It can go on once
+  that is over." or "The last turn of “Invoice export” ended in an error, and nothing has happened since."
+- *Under the technical details* stand too: what it holds of the documents, since when and who waits; where it waits for them and behind whom; a step its project owes, how often and since when; and the program its conversation runs in, by its number, or that two are named for it. So do its conversation's own id, by which it is reopened by hand, and those of the ones before it; when it was last active; and the error where a part of its record cannot be read. So do its start, the name it was opened by, and, where its conversation is gone, since when, why, how many tries were made and when the next one is; with which word its agent reported; and why its tests can be run only in its own conversation.
+- *Where Terminal has to be started anew* (:need:`DEC_ADR_045_I27B`), since its conversation was opened from inside another one's, that stands among what is going on: "It may be drawn wrong and not be kept whole on the Mac. Once nothing is under way in Terminal there, quit it and open it again." It asks for nothing here.
+- *One on no line whose conversation nobody can tell of,* and that wants nothing, is no call: "No calls for you here. It cannot be told whether its conversation is still open. To know, look on the Mac."
 - *One way to one place:* where the answer or the step opens the conversation, the last message has no button of its own.
 - *Under the last message* each of the two is named, "You" and "Agent", with how long ago. Where nothing was said:
   "Nothing was said yet." Where there is no conversation to open, why stands in the place of its button.
@@ -144,7 +153,7 @@ Each a *design reading*, the smallest that fits.
 - "On the Mac" stands above its title, and after it whose task it was. How long the confirm stands: "It can be confirmed for
   2 minutes." Then "It can no longer be confirmed.", with "Look again" in the button's place.
 - *Where nobody knows how it ended,* since the Mac started again or did not answer: "It is not known how it ended",
-  what to do, "Done". Nothing is tried again by itself.
+  what to do, "Done". Nothing is tried again by itself. Of one the Mac has forgotten the technical details have "Its record on the Mac", since what it did stands there.
 - *"Try again"* asks anew what it would do, and stands there only while the app still knows what was asked: not after a
   reload.
 

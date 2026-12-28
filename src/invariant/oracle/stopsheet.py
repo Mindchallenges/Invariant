@@ -12,19 +12,28 @@ over the reads, so no pattern is named.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
-from datetime import datetime, timezone
 
 from . import slots
 from .contract.lines import StopSheet
 from .contract.shared import Action, Detail, Opens
 from .contract.tasks import Step
 from .linehalts import comes
-from .linewords import headed, many, named
-from .reads import OPEN, Reads, Session, Subject, session_stop
+from .linewords import at, headed, many, named
+from .reads import (
+    BLIND_RUNS,
+    OPEN,
+    Reads,
+    Session,
+    Subject,
+    Task,
+    followed,
+    session_stop,
+)
 from .reads import Project as Machine
 from .stopkinds import (
     AGAIN,
     FAILED,
+    QUEUED,
     Case,
     Kind,
     cause_of,
@@ -131,6 +140,15 @@ def _found(project: Machine, judged: Sequence[tuple[Case, Kind]],
     return [(c, k) for c, k in judged if c.key == key], False
 
 
+def _ending(cases: Sequence[Case]) -> tuple[Case, str] | None:
+    """The task of a circle that ends it by waiting no longer, the first on the line that can let
+    go with one yes, and the key of that; ``None`` where none can, or it is no circle."""
+    if cause_of(cases[0]).how != "loop":
+        return None
+    return next(((case, key) for case in cases if case.task is not None and case.task.loop
+                 and (key := case.project.offer("unwait", case.task.id)) is not None), None)
+
+
 def _fold_means(cases: Sequence[Case], kind: Kind) -> tuple[str, ...]:
     cause = cause_of(cases[0])
     if kind.id == "waits":
@@ -144,7 +162,10 @@ def _fold_means(cases: Sequence[Case], kind: Kind) -> tuple[str, ...]:
                  else "They wait for each other in a circle, or for one that does.")
     else:
         first = f"They wait for {never_for(cause)}."
-    return first, "They wait for ever unless you decide."
+    ending = _ending(cases)
+    return (first, "They wait for ever unless you decide.",
+            *((f"The circle is gone once {named(ending[0].title)} no longer waits.",)
+              if ending is not None else ()))
 
 
 def sheet(reads: Reads, key: str,
@@ -164,6 +185,8 @@ def sheet(reads: Reads, key: str,
     case, kind = found[0]
     cases = [c for c, _ in found]
     actions = [*offered(case, kind, fold)]
+    if fold and (ending := _ending(cases)) is not None:
+        actions.append(Action("unwait", _WORDS_ON[kind.id, "unwait"], ending[1], None, None))
     if not fold:
         actions += [*filter(lambda action: leads(action.opens), _shown(case, tasks)),
                     *added(case.subject)]
@@ -223,24 +246,48 @@ def _facts(case: Case) -> tuple[Detail, ...]:
     return tuple(Detail(name, value) for name, value in said if value is not None)
 
 
+#: Who put a task on the line; anybody else is another task.
+_BY = {"user": "you", "oracle": "Oracle", "backlog": "the backlog"}
+
+
+def _put_there(project: Machine, task: Task) -> Iterable[tuple[str, str]]:
+    """What a task that waits was put on the line with: its words where they are more than its
+    title, by whom, which failed one it tries again or looks into, what it is a part of, and
+    how a look at its bug went so far. What is only suggested was put on no line."""
+    def other(entry: str | None) -> str:
+        found = project.task(entry)
+        return f"{named(found.title)}, {entry}" if found is not None else entry or ""
+
+    brief = (task.brief or "").strip()
+    yield "What it is to do", brief if brief.rstrip(".") != task.title else ""
+    yield ("Suggested by" if task.aside or task.id is None else "Put on the line by",
+           _BY.get(task.by, "another task") if task.by else "")
+    yield "Tried again after", other(task.retry_of)
+    yield "Looks into", other(task.triage_of)
+    yield "Serves", task.serves or ""
+    yield "Reproduction", (f"it saw nothing {task.blind} of {BLIND_RUNS} times" if task.blind
+                           else "")
+
+
 def _technical(cases: Sequence[Case]) -> tuple[Detail, ...]:
     """The ids and records behind a stop, for who looks for them (guideline 5)."""
-    def at(epoch: float) -> str:
-        return datetime.fromtimestamp(epoch, timezone.utc).isoformat(timespec="seconds")
-
     tasks = [c.task for c in cases if c.task is not None]
     said = [("Queue entry", ", ".join(t.id for t in tasks if t.id is not None))]
     if len(cases) == 1:
         case, task = cases[0], cases[0].task
         session = case.session.id if case.session is not None else task.session if task else None
         ended = task.ended if task is not None else None
-        lost = case.start.lost if case.start is not None else None
         said += [
             ("Work", task.ref if task is not None else ""), ("Session", session or ""),
             ("Waits on", ", ".join(w.on for w in task.waits) if task is not None else ""),
             ("Reason", (task.reason if task is not None else None) or ""),
-            ("Conversation closed", lost.why if lost is not None else ""),
-            ("Started", at(ended.started) if ended is not None and ended.started is not None
-             else ""),
+            *((name, value or "") for name, value in followed(case.start)),
+            ("Started", at(ended.started) if ended is not None else ""),
             ("Ended", at(ended.ended) if ended is not None else "")]
+        if task is not None and task.state == QUEUED:
+            said += _put_there(case.project, task)
+    else:
+        # Which waits for which: in a circle that is what the one yes would change.
+        said.append(("Waits on", "; ".join(
+            f"{t.id}: {', '.join(w.on for w in t.waits)}" for t in tasks if t.waits)))
     return tuple(Detail(name, value) for name, value in said if value)

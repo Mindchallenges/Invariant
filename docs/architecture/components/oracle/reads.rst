@@ -7,7 +7,7 @@ shows and none guesses (:need:`DEC_ADR_045_I5`, :need:`DEC_ADR_045_I14`).
 .. comp:: ``oracle/reads``
    :id: COMP_ORACLE_READS
    :part_of: SUB_ORACLE
-   :uses: COMP_ORACLE_SCAN, COMP_ORACLE_HISTORY, COMP_ORACLE_SIGNALS, COMP_CORE_QUEUE, COMP_CORE_PLAINWORDS, COMP_DOMAINS_WORKITEM, COMP_ORACLE_SESSIONREADS, COMP_ORACLE_TITLES, COMP_ORACLE_WAITS, COMP_ORACLE_CHAIN, COMP_ORACLE_CALLREADS, COMP_ORACLE_LINEWORDS, COMP_CORE_ERRORS, COMP_CORE_MANIFEST
+   :uses: COMP_ORACLE_SCAN, COMP_ORACLE_HISTORY, COMP_ORACLE_SIGNALS, COMP_CORE_QUEUE, COMP_CORE_PLAINWORDS, COMP_DOMAINS_WORKITEM, COMP_ORACLE_SESSIONREADS, COMP_ORACLE_TITLES, COMP_ORACLE_WAITS, COMP_ORACLE_CHAIN, COMP_ORACLE_CALLREADS, COMP_ORACLE_LINEWORDS, COMP_ORACLE_MOMENTS, COMP_CORE_ERRORS, COMP_CORE_MANIFEST
 
    **Owns:** ``Reads``, one moment of the machine as frozen values
    (``patterns.rst#domain.value-object``): each ``Project`` with its tasks, the starts the
@@ -26,7 +26,7 @@ shows and none guesses (:need:`DEC_ADR_045_I5`, :need:`DEC_ADR_045_I14`).
    backlog put it on the line (``mirrored``), which then starts it by a setting of its own, and whether the line goes past it, since it is only a
    suggestion (``aside``) (:need:`DEC_ADR_045_I24B`).
    ``Usage`` has all that is known of the week's budget: both shares and when each starts anew, the limit, when it was read, and whether the user said go ahead since.
-   ``Reads.left`` is what no task has and nobody is called for, a conversation or a folder (``Left``), and ``called`` what a session goes by, for who names one that is no row any more (:need:`DEC_ADR_045_I26B`).
+   ``Reads.left`` is what no task has and nobody is called for, a conversation or a folder (``Left``), ``Project.stayed`` are the tasks that stay behind: their conversation is not known to be open, nothing of them calls, and they have landed or no task under way on the line has them, so that no card and no stop around now leads to one (:need:`DEC_ADR_045_I27B`). ``Project.landing`` says that a task which has landed still holds the line, since work in its conversation goes on or that is about to close. A ``Start`` has all the chain keeps of it, the tries to reopen its conversation among them, whether these are ``spent``, and whether a bug is proved first; ``followed`` gives that as the technical details have it, for every screen alike. ``Reads.older`` is what Oracle runs and what is installed, while the two differ (``Older``). ``Project.pause`` says who paused it (``Pause``), and ``called`` what a session goes by, for who names one that is no row any more (:need:`DEC_ADR_045_I26B`).
    ``Reads.task_of`` finds the task and the session a key names, by an entry or by
    a session, ``Reads.entry_of`` the task alone, by its entry, however it stands. ``Task.route`` is the route a task has of its own, ``Session.route`` the one a session is on, both in words (``route_words``, which the reader is handed), or ``None``. ``Task.effort`` is in words, which the reader is
    handed (``effort_words``). ``calls`` are the rows that wait for the user (:need:`COMP_ORACLE_CALLREADS`).
@@ -47,7 +47,7 @@ shows and none guesses (:need:`DEC_ADR_045_I5`, :need:`DEC_ADR_045_I14`).
    **Owns:** ``about``, all that a session's row says beside what ``reads.Session`` has: its
    route and where on it it is, its plan, what waits or failed, the step that is due
    (``Due``), what stops it (``Stopper``) with the ways past it as the gate cache has them and which checkpoints
-   were asked (:need:`DEC_ADR_044_I5`), its last events, its branch and folder. ``reads``
+   were asked (:need:`DEC_ADR_044_I5`), its last events, its branch and folder, its conversations by their ids, when the last one ended, the documents it holds and waits for (``Held``, ``Queued``), the steps its project owes (``Owed``) and what its conversation runs in (``Program``). ``reads``
    hands it out as ``Reads.about``. ``left_of`` says the same of a row no task has: whether it is a folder or a conversation, how that stands in the scan's own word, and the step that is due, with why it is none that can be run
    (:need:`DEC_ADR_045_I26B`). A row that calls for the user is none. ``spelled`` is what a conversation no task has goes by, out of the name of its window: ``opened_as`` says it of a row,
    and whoever opens one asks it beforehand (:need:`DEC_ADR_045_I26D`).
@@ -66,6 +66,16 @@ shows and none guesses (:need:`DEC_ADR_045_I5`, :need:`DEC_ADR_045_I14`).
    And how its stop is named: ``stop_key``, ``session_stop`` and ``stop_of``, which ``reads`` hands out.
 
    **Never does:** read the backlog.
+
+.. comp:: ``oracle/moments``
+   :id: COMP_ORACLE_MOMENTS
+   :part_of: SUB_ORACLE
+
+   **Owns:** how a time is said, by the Mac's own days: ``at`` as the technical details have it, ``day`` ("12 Dec"), ``since`` ("since yesterday") and ``lasted``, for how long something is so ("2 days"). ``reads`` hands them on to the features, and the host's own cards ask here (:need:`DEC_ADR_045_I27B`).
+   ``lasted`` and ``linewords.span`` count alike from a minute on, and are two because of what is shorter. On a line and in the budget something may have only just begun or been read, so ``span`` says "less than a minute". A task's technical details,
+   the leftovers and the sheet of a step ask ``lasted``, which begins at "1 minute". One function would change the sentences of one of the two.
+
+   **Never does:** know what the time is of.
 
 .. comp:: ``oracle/waits``
    :id: COMP_ORACLE_WAITS

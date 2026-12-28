@@ -26,12 +26,13 @@ from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from ..core.errors import InvariantError
 from ..core.plainwords import plain
-from ..core.queue import (
+from ..core.queue import (  # noqa: F401 - BLIND_RUNS is handed on to the features
     BACKLOG,
+    BLIND_RUNS,
     CARRIED,
     DELIVERED,
     DONE,
@@ -63,6 +64,13 @@ from .callreads import (  # noqa: F401
 )
 from .history import Ended
 from .lostwords import LOST_WORDS, UNKNOWN
+from .moments import (  # noqa: F401 - handed on to the features
+    at,
+    day,
+    lasted,
+    local,
+    since,
+)
 from .scan import ROW_SESSION, row_key
 from .sessionreads import (  # noqa: F401
     CONFLICT,
@@ -101,6 +109,11 @@ _NOT_CLOSED = frozenset({chain.LOST_BESIDE, chain.LOST_UNKNOWN, chain.LOST_UNSTA
 
 #: How a conversation that is not open comes back (:func:`comes_back`).
 ITSELF, RESUMED = "itself", "resumed"
+
+#: How the conversation of a task that has landed holds the line (``Project.landing``), by the
+#: chain's words, and what it says of one that is over.
+Landing = Literal["ongoing", "ending"]
+LANDINGS, _OVER = ("ongoing", "ending"), "ended"
 
 #: The limit (``Idle.limit``) that is a loosened setting of the Mac's own, by the
 #: chain's name for it. A feature takes it from here, since the chain is not lent.
@@ -162,7 +175,10 @@ class Task:
     was kept. ``route``, ``model`` and ``effort`` are its own, or ``None`` as the project has
     them, the route and the effort in words ("A new feature", "Extra high"). ``serves`` is
     the work item it is for where its ``ref`` is none, and ``increments`` are those of a
-    decision's record it carries.
+    decision's record it carries. ``brief`` is what its agent is told first, ``by`` who put it on
+    the line (``user``, ``oracle``, ``backlog``, else a session's id), and ``blind`` how often a
+    look at its bug saw nothing, of :data:`BLIND_RUNS` times it is looked at. ``retry_of`` is
+    the entry whose failed work it does again, and ``triage_of`` the one it looks into.
     """
 
     project: str
@@ -191,6 +207,11 @@ class Task:
     commit: str | None = None
     serves: str | None = None
     increments: tuple[str, ...] = ()
+    brief: str | None = None
+    by: str | None = None
+    blind: int = 0
+    retry_of: str | None = None
+    triage_of: str | None = None
 
     @property
     def sorts_notes(self) -> bool:
@@ -201,19 +222,23 @@ class Task:
 @dataclass(frozen=True)
 class Lost:
     """Why a followed job has no window: the chain's word for it, what happened and
-    where to act in the app's (``lostwords``), and whether a try to reopen it is
-    due by itself."""
+    where to act in the app's (``lostwords``), whether a try to reopen it is
+    due by itself, since when it is gone, and when the next try is."""
 
     why: str
     words: str
     where: str
     due: bool
     since: float | None
+    next: float | None = None
 
 
 @dataclass(frozen=True)
 class Start:
-    """A start the chain follows, each judged on its own (ADR-046 D8)."""
+    """A start the chain follows, each judged on its own (ADR-046 D8). ``state`` is the
+    chain's word for it and ``name`` what its conversation was opened as. ``tries`` is how often
+    that was reopened, and ``spent`` that it is not tried once more, which the chain itself says
+    a minute later. ``proves``: a bug is proved first."""
 
     id: str
     entry: str | None
@@ -221,6 +246,16 @@ class Start:
     starting: bool
     lost: Lost | None
     since: float | None
+    state: str | None = None
+    name: str | None = None
+    tries: int = 0
+    spent: bool = False
+    proves: bool = False
+
+    @property
+    def comes(self) -> bool:
+        """Whether its conversation opens, or opens again, by itself."""
+        return self.starting or (self.lost.due if self.lost is not None else not self.spent)
 
 
 @dataclass(frozen=True)
@@ -233,7 +268,8 @@ class Session:
     happened for longer than it should. ``signoff`` is the request for the user's
     signature that waits for it. ``landed``: its work is in, and only what it left on the
     Mac is to go. ``left``: its conversation is open and no agent is in it any more.
-    ``route`` is the one it is on, in words, ``None`` while it is on none.
+    ``route`` is the one it is on, in words, ``None`` while it is on none. ``landed_at`` is when
+    it landed, where the inspections still know it.
     """
 
     project: str
@@ -254,6 +290,7 @@ class Session:
     landed: bool = False
     left: bool = False
     route: str | None = None
+    landed_at: float | None = None
 
 
 @dataclass(frozen=True)
@@ -276,6 +313,16 @@ class Idle:
 
 
 @dataclass(frozen=True)
+class Pause:
+    """Who paused a project, since when and why, as the chain's record has it; ``None`` where an
+    older one does not say."""
+
+    by: str | None
+    since: float | None
+    reason: str | None
+
+
+@dataclass(frozen=True)
 class Offer:
     """An action the chain allows now, by the key it is confirmed by."""
 
@@ -292,7 +339,9 @@ class Project:
     that wait for each other, circle by circle, and ``holding`` the circle that
     keeps the whole project from starting anything, if one does. ``beside``: its
     tasks run side by side for now, and more may start; not so in a batch that is ending.
-    ``items`` is its backlog by id, empty where it cannot be read."""
+    ``items`` is its backlog by id, empty where it cannot be read. ``pause`` is who paused it,
+    since when and why, while it is ``paused``. ``landing`` is how the conversation of a task that
+    has landed still holds the line: work in it is ``ongoing``, or it is ``ending``."""
 
     key: str
     name: str
@@ -310,6 +359,19 @@ class Project:
     offers: tuple[Offer, ...] = ()
     beside: bool = False
     items: Mapping[str, Item] = field(default_factory=dict)
+    pause: Pause | None = None
+    landing: Landing | None = None
+
+    @property
+    def stayed(self) -> tuple[Session, ...]:
+        """The sessions that nothing on the first screen leads to (ADR-045 ruling 47): not known
+        to be open, nothing of them calls, and landed or of no task that is under way on the
+        line. Any other has its card, or a stop around now."""
+        on_line = {found.id for task in self.tasks if task.state == STARTED
+                   and (found := self.session_of(task)) is not None}
+        return tuple(one for one in self.sessions
+                     if one.window != OPEN and not one.calls and one.signoff is None
+                     and (one.landed or one.id not in on_line))
 
     @property
     def alone(self) -> bool:
@@ -345,7 +407,8 @@ class Usage:
     ``five_hour`` is the plan's second share, ``resets`` and ``five_hour_resets`` are when
     each starts anew, ``read_at`` is when both were read, and ``cap`` the share at which the
     lines stop. ``ahead`` says that the user let the lines go on without it and that no reading
-    came since. All but the first three are ``None`` where the read does not say."""
+    came since, and ``ahead_since`` when they did. All but the first three are ``None`` where
+    the read does not say."""
 
     hold: str | None
     weekly: float | None
@@ -356,6 +419,17 @@ class Usage:
     read_at: float | None = None
     cap: float | None = None
     ahead: bool = False
+    ahead_since: float | None = None
+
+
+@dataclass(frozen=True)
+class Older:
+    """What Oracle was ``started`` from and what is ``installed`` now, each a build by its
+    digest, while the two differ, and the rules it ``lacks``."""
+
+    started: str | None
+    installed: str | None
+    lacks: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -375,6 +449,8 @@ class Reads:
     calls: tuple[Call, ...] = ()
     #: What outlived its task and calls for nobody (``sessionreads.left_of``), in the scan's order.
     left: tuple[Left, ...] = ()
+    #: That Oracle is older than what is installed on this Mac.
+    older: Older | None = None
 
     def task_of(self, key: str) -> tuple[Project, Task | None, Session] | None:
         """The task a stop's key names, by its entry or by its session, with the entry it
@@ -426,7 +502,21 @@ def _back(starts: Iterable[Start], paused: bool, session: str, window: str) -> s
     lost = start.lost
     if paused and (lost is None or lost.due or lost.why == "paused"):
         return RESUMED
-    return ITSELF if start.starting or lost is None or lost.due else None
+    return ITSELF if start.comes else None
+
+
+def followed(start: Start | None) -> tuple[tuple[str, str | None], ...]:
+    """What the chain keeps of a start, by its name in the technical details: every screen that
+    has them says it alike. How its conversation comes back is there once it is gone."""
+    if start is None:
+        return ()
+    lost = start.lost
+    return (
+        ("Start", ", ".join(filter(None, (start.id, start.state)))), ("Opened as", start.name),
+        ("Conversation gone since", at(lost.since) if lost is not None else None),
+        ("Why it is gone", lost.why if lost is not None else None),
+        ("Tries to reopen it", str(start.tries) if lost is not None or start.tries else None),
+        ("Next try", (at(lost.next) or "none") if lost is not None else None))
 
 
 #: What a stop is of: a feature adds its actions to either.
@@ -476,8 +566,8 @@ class Reader:
     it (``chainview.ChainReader.read``); ``ended`` a project's newest end by
     entry (``history.History.of``); ``lost_words`` what is said of each reason
     a window is gone, with where to act; ``landings`` the keys of the landings the reviews
-    still show, each with its commit where that is a mapping; ``loosened`` the keys of the
-    user's own settings nobody allowed. ``items`` is a project's backlog, which its titles are
+    still show, each with its commit where that is a mapping, and ``landed`` when each was, in
+    seconds; ``loosened`` the keys of the user's own settings nobody allowed. ``items`` is a project's backlog, which its titles are
     taken from; whoever hands over ``titles`` alone has no items.
     ``effort_words`` says what one of the host's effort levels is called, and ``route_words``
     what a route is.
@@ -494,6 +584,7 @@ class Reader:
                  titles: Callable[[str], Mapping[str, str]] | None = None,
                  items: Callable[[str], Mapping[str, Item]] | None = None,
                  landings: Callable[[Mapping[str, Any]], Collection[str]] = lambda document: (),
+                 landed: Callable[[Mapping[str, Any]], Mapping[str, float]] = lambda document: {},
                  loosened: Callable[[], Iterable[str]] = tuple,
                  seen: Callable[[Mapping[str, Any]], Mapping[str, Any]] = lambda row: row,
                  signoffs: Callable[[], Mapping[str, str]] = dict,
@@ -507,6 +598,7 @@ class Reader:
         self._titles = titles
         self._items = items or (backlog if titles is None else lambda root: {})
         self._landings = landings
+        self._landed = landed
         self._loosened = loosened
         self._seen = seen
         self._signoffs = signoffs
@@ -535,13 +627,13 @@ class Reader:
     def _read(self, now: float) -> Reads:
         document = self._document()
         chains = self._chains(document)
-        landings = self._landings(document)
+        landings, landed = self._landings(document), self._landed(document)
         document = {**document, "projects": [
             {**found, "rows": [self._seen(row) for row in found.get("rows") or ()]}
             for found in document.get("projects") or ()]}
         signoffs = self._signoffs()
         projects = tuple(
-            self._project(n, found, chains, landings, signoffs, now)
+            self._project(n, found, chains, landings, landed, signoffs, now)
             for n, found in enumerate(document.get("projects") or ()))
         loosened, held = self._loose()
         return Reads(now, projects, _usage(chains["usage"], held),
@@ -553,7 +645,7 @@ class Reader:
                      loosened, calls(document),
                      tuple(left for found in document.get("projects") or ()
                            if found.get("unread") is None for row in found.get("rows") or ()
-                           if (left := left_of(row)) is not None))
+                           if (left := left_of(row)) is not None), _older(document))
 
     def _loose(self) -> tuple[tuple[str, ...], bool]:
         """Which they are, and whether they hold the chain. Where they cannot be
@@ -565,8 +657,8 @@ class Reader:
         return keys, bool(keys)
 
     def _project(self, n: int, found: Mapping[str, Any], chains: Mapping[str, Any],
-                 landings: Collection[str], signoffs: Mapping[str, str],
-                 now: float) -> Project:
+                 landings: Collection[str], landed: Mapping[str, float],
+                 signoffs: Mapping[str, str], now: float) -> Project:
         named = found["project"]
         key, name, tint = named["key"], named.get("name") or "", n % TINTS
         state = chains["projects"].get(key)
@@ -589,7 +681,7 @@ class Reader:
             sessions=tuple(_session(
                 key, row, windows[row["session_id"]], signoffs.get(row["session_id"]),
                 _back(starts, paused, row["session_id"], windows[row["session_id"]]) == ITSELF,
-                self._route_words)
+                self._route_words, landed.get(f"{key}|{row['session_id']}"))
                            for row in rows),
             loops=tuple(tuple(loop["entries"]) for loop in state["loops"]),
             holding=tuple((state["hold"] or {}).get("entries") or ()),
@@ -597,7 +689,8 @@ class Reader:
             idle=_idle(state["idle"]) or _batch(state.get("beside")),
             windows=state["windows"],
             offers=_offers(state["offered"]),
-            beside=not (state.get("beside") or {"winding": True})["winding"])
+            beside=not (state.get("beside") or {"winding": True})["winding"],
+            pause=_pause(state["paused"]), landing=_landing(state.get("landed") or ()))
 
     def _backlog_of(self, root: str, now: float
                     ) -> tuple[Mapping[str, Item], Mapping[str, str]]:
@@ -622,8 +715,27 @@ class Reader:
             str(start.get("id")), start.get("entry"), start.get("session"),
             bool(start.get("starting")),
             Lost(why, *self._lost_words.get(why, self._lost_words[UNKNOWN]), lost.get("next_epoch") is not None,
-                 _number(lost.get("since_epoch"))) if lost else None,
-            _number(start.get("at_epoch")))
+                 _number(lost.get("since_epoch")), _number(lost.get("next_epoch"))) if lost else None,
+            _number(start.get("at_epoch")), start.get("state") or None, start.get("name") or None,
+            int(start.get("tries") or 0), bool(start.get("spent")), bool(start.get("reproduce")))
+
+
+def _landing(landed: Iterable[Mapping[str, Any]]) -> Landing | None:
+    """How the first of them that is not over holds the line; one that is kept open does not."""
+    return next((one["state"] for one in landed if one.get("state") in LANDINGS
+                 and one.get("outcome") != _OVER), None)
+
+
+def _older(document: Mapping[str, Any]) -> Older | None:
+    skew = (document.get("oracle") or {}).get("skew")
+    return None if not skew else Older(
+        (skew.get("started") or {}).get("digest"), (skew.get("installed") or {}).get("digest"),
+        tuple(map(str, skew.get("rules") or ())))
+
+
+def _pause(paused: Mapping[str, Any] | None) -> Pause | None:
+    return None if paused is None else Pause(
+        paused.get("by") or None, _epoch(paused.get("since")), paused.get("reason") or None)
 
 
 def _usage(said: Mapping[str, Any], loosened: bool) -> Usage:
@@ -632,7 +744,8 @@ def _usage(said: Mapping[str, Any], loosened: bool) -> Usage:
         resets=_number(said.get("weekly_resets_at")), five_hour=_number(said.get("five_hour")),
         five_hour_resets=_number(said.get("five_hour_resets_at")),
         read_at=_number(said.get("read_at")), cap=_number(said.get("cap")),
-        ahead=bool(said.get("greenlight")) and said.get("hold") is None)
+        ahead=bool(said.get("greenlight")) and said.get("hold") is None,
+        ahead_since=_epoch(said.get("greenlight")))
 
 
 def _offers(offered: Any) -> tuple[Offer, ...]:
@@ -674,12 +787,14 @@ def _tasks(project: str, state: Mapping[str, Any], titles: Mapping[str, str],
             ended=_end_of(e, ends), since=proposed.get(e["id"]),
             landing=landing if landing in landings else None,
             commit=landings.get(landing) if isinstance(landings, Mapping) else None,
-            serves=e.get("serves"), increments=increments_of(e.get("increment"))))
+            serves=e.get("serves"), increments=increments_of(e.get("increment")),
+            brief=e.get("brief") or None, by=e.get("added_by"), blind=int(e.get("blind") or 0),
+            retry_of=e.get("retry_of"), triage_of=e.get("triage_of")))
     for p in state["proposals"]:
         if not p.get("entry"):
             tasks.append(Task(project, None, p["ref"], p["ref"],
                               titles.get(p["ref"]) or p.get("title") or NO_TITLE, QUEUED,
-                              offered=True, since=_epoch(p.get("since"))))
+                              offered=True, since=_epoch(p.get("since")), by=p.get("source")))
     return tuple(tasks)
 
 
@@ -709,24 +824,25 @@ def _window(row: Mapping[str, Any]) -> str:
 
 
 def _session(project: str, row: Mapping[str, Any], window: str, signoff: str | None,
-             reopens: bool, route_words: Callable[[str], str]) -> Session:
+             reopens: bool, route_words: Callable[[str], str],
+             landed_at: float | None = None) -> Session:
     host = window_of(row)
     lane = (row.get("pipeline") or {}).get("methodology")
     wants, signs = calling(row, reopens), signs_of(row)
     asks = next(filter(None, map(asked, wants)), None)
     record = host.get("attention") or {}
     report = (row.get("report") or {}) if asks == REPORT else {}
-    since = (report.get("at") if asks == REPORT else (record.get("blocked") or {}).get("since")
+    began = (report.get("at") if asks == REPORT else (record.get("blocked") or {}).get("since")
              if asks == REFUSED else (record.get("waiting") or {}).get("since")
              if asks not in (None, DOCS, WAITING_ANSWERED) else None)
     return Session(
         project, row["session_id"], row_key(dict(row)),
         called(row.get("name"), row["session_id"], (row.get("pipeline") or {}).get("task")), window,
-        row.get("turn_state"), asks, report.get("note") or None, _epoch(since),
+        row.get("turn_state"), asks, report.get("note") or None, _epoch(began),
         _number(row.get("last_activity")), any(map(silent, wants)),
         int(row.get("plan_done") or 0), int(row.get("plan_total") or 0), wants, signoff,
         any(sign.kind == TEARDOWN_PENDING for sign in signs), any(s.kind == LEFT for s in signs),
-        route_words(lane) if lane else None)
+        route_words(lane) if lane else None, landed_at)
 
 
 def called(name: str | None, session: str, task: str | None) -> str:

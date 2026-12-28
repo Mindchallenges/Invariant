@@ -12,7 +12,11 @@ recorded by hand.
 from __future__ import annotations
 
 import argparse
+import hashlib
+import itertools
 import json
+import os
+from pathlib import Path
 
 import pytest
 from built import begun, scratch
@@ -29,7 +33,8 @@ from test_adr_027_inc3 import (  # noqa: F401 - a fixture used by name
 )
 from test_oracle_close_session import host
 from test_oracle_closehost import Facts, FakeHost, Rec
-from test_oracle_reads import idle, row
+from test_oracle_reads import BILLING, billing, entry, idle, lost, row, start
+from test_oracle_reads import offer as offer_of
 from test_oracle_web import Clock
 from test_oracle_web_actions import PHONE, TABLET
 
@@ -37,12 +42,23 @@ from invariant.cli.commands import queue as verbs
 from invariant.core.errors import InvariantError, UsageError
 from invariant.core.plainwords import plain
 from invariant.core.queue import queue_digest
-from invariant.oracle import actionroutes, chainstep, chainview, deeds, deedwords, panel
+from invariant.oracle import (
+    actionroutes,
+    chainstep,
+    chainview,
+    closehost,
+    deeds,
+    deedwords,
+    panel,
+    stepwords,
+)
 from invariant.oracle.actions import Actions
 from invariant.oracle.chainstep import ChainHands, ChainStep
 from invariant.oracle.closehost import close_session
 from invariant.oracle.contract.actions import Act
+from invariant.oracle.contract.core import to_json
 from invariant.oracle.routes import Call, Data, Refused
+from invariant.oracle.scan import row_key
 from invariant.oracle.webactions import AuditLog, RemoteActions
 
 HOST = "h-s9"
@@ -341,6 +357,11 @@ MOVED = {
 }
 
 
+def _asked(mac, action, arg) -> dict:
+    """What the app is told before it."""
+    return mac.remote.confirm(PHONE, mac.key(action, arg), NOTE, stepwords.WORDING).body
+
+
 class TestConfirmedAndRun:
     @pytest.mark.parametrize("action, arg", ONE_OF_EACH)
     def test_the_sheet_says_the_plans_own_words(self, mac, action, arg):
@@ -349,7 +370,7 @@ class TestConfirmedAndRun:
         assert body["nonce"] and body["subject"] == "Billing"
         assert (words["button"], words["deletes"]) == (deed.run, list(deed.ends))
         assert words["destructive"] is bool(deed.ends)
-        shown = actionroutes.confirm(mac.key(action, arg), body, NOW)
+        shown = actionroutes.confirm(mac.key(action, arg), _asked(mac, action, arg), NOW)
         assert shown.run == deed.run and shown.ends == deed.ends
         assert shown.place == "In Billing, in its main copy"
         assert plain(shown.title) and plain(shown.sentence)
@@ -361,8 +382,8 @@ class TestConfirmedAndRun:
     def test_todays_own_actions_are_asked_in_the_apps_words_there(self, mac):
         """One confirm, two pages: today's keeps its words, the app has its own."""
         key = mac.key("move_up", "Q8")
-        body = mac.remote.confirm(PHONE, key).body
-        assert body["words"]["title"] == "Move Q8 up?"
+        assert mac.remote.confirm(PHONE, key).body["words"]["title"] == "Move Q8 up?"
+        body = _asked(mac, "move_up", "Q8")
         shown = actionroutes.confirm(key, body, NOW)
         assert (shown.title, shown.run) == ("Move “Print the letters” up?", "Move it up")
         assert shown.nonce == body["nonce"]
@@ -384,7 +405,8 @@ class TestConfirmedAndRun:
         job = mac.remote.act(PHONE, mac.key(action, arg), nonce).body["job"]
         said = {"first": "Move up", "close": "Close window"}.get(action, deeds.DEEDS[action].run)
         assert job["words"]["line"] == said and job["ok"] is True
-        assert actionroutes.job(job).line == deedwords.DONE[action]
+        told = mac.remote.job(PHONE, job["id"], stepwords.WORDING)
+        assert actionroutes.job(told).line == deedwords.done(action, job["argv"])
 
     @pytest.mark.parametrize("action, arg", ONE_OF_EACH)
     def test_once_the_state_moved_it_is_refused_in_a_plain_sentence(self, mac, action, arg):
@@ -404,13 +426,13 @@ class TestConfirmedAndRun:
         job = mac.remote.act(PHONE, mac.key(action, arg), nonce).body["job"]
         assert job["ok"] is False and job["words"]["why"]
         assert mac.keep() == kept[0] and mac.host.signalled == []
-        assert actionroutes.job(job).why != deedwords.NOT_DONE, "each is said by its own reason"
+        assert not actionroutes.job(job).why.startswith(deedwords.NOT_DONE), "each has its own reason"
 
     def test_the_queues_own_refusal_is_plain_too(self, mac):
         nonce = mac.remote.confirm(PHONE, mac.key("done", "Q7"), NOTE).body["nonce"]
         mac.meanwhile = lambda: MOVED["done"](mac)
         job = mac.remote.act(PHONE, mac.key("done", "Q7"), nonce).body["job"]
-        assert actionroutes.job(job).why == "The line changed since you looked. Nothing was done."
+        assert actionroutes.job(job).why.startswith("The line changed since you looked. Nothing was done. ")
 
 
 class TestTheNote:
@@ -538,6 +560,216 @@ class TestTheRoutes:
         assert ask("/job", TABLET, id=job.id) == Refused(404, actionroutes.NO_JOB)
 
 
+# -- what both pages answer, held ---------------------------------------------------------------
+
+#: The recommended steps, a row and a command of each; those of a kind of their own, and the
+#: rows, a command and a title that say something special, by name.
+FULL = {"worktree": "/w/billing-s1", "branch": "session/s1", "root": "/work/billing",
+        "last_activity": NOW - 7200}
+STEPS = {
+    "tests": (("pipeline", "test", "--selector", "tests/a.py"), {"kind": "run"}),
+    "tests, masked": (("pipeline", "test"), {
+        "env": {"INVARIANT_KEY": "***", "A": "b c"}, "masked": ["INVARIANT_KEY"]}),
+    "gates": (("pipeline", "gates", "--id", "s1"), {}),
+    "context": (("context", "--id", "s1"), {}),
+    "review": (("session", "review", "--id", "s1"), {}),
+    "merge": (("session", "merge", "--id", "s1"), {"env": {"INVARIANT_SESSION_ID": "s1"}}),
+    "teardown": (("session", "teardown", "--id", "s1"), {}),
+    "reap": (("session", "reap", "--dry-run"), {}),
+    "resume": (("session", "resume", "--id", "s1"), {"kind": "terminal"}),
+    "resume_force": (("session", "resume", "--id", "s1", "--force"), {"kind": "terminal"}),
+    "adopt": (("session", "adopt"), {}),
+    "doctor": (("doctor",), {}),
+    "close": (("oracle", "close-host", "h-s1", "--pid", "4100"), {}),
+    "nobody has words for it": (("nothing", "known"), {}),
+}
+#: The rows a step is confirmed on, beside a task's whole one.
+ROWS = {
+    "": FULL, "bare": {}, "just now": {**FULL, "last_activity": NOW},
+    "no task's": {"kind": "host", "session_id": None, "name": None},
+}
+#: How a command ends: its status and what it wrote.
+ENDS = {
+    "well": (0, "done\n"), "closed": (0, f"{closehost.OUTCOMES['closed_tab']}\n"),
+    "left open": (0, f"{closehost.OUTCOMES['not_allowed']}\n"),
+    "its own words": (1, "noise\ninvariant: the queue changed since this was confirmed\n"),
+    "a cause": (3, "invariant: discovery for 'commands.test' produced nothing\n"),
+    "timed out": (3, "invariant: discovery for \"commands.test\" timed out\n"),
+    "a last line": (2, "one\n===== 2 failed =====\n"), "silent": (1, ""), "blank": (1, " \n--\n"),
+    "raised": (None, None),
+}
+VERDICT = {"rule": "solid.open-closed", "title": "Open/closed", "status": "pass",
+           "citations": [], "tests": [], "na_condition": None}
+
+
+class Asked:
+    """One :class:`RemoteActions` asked by both pages, on the same steps with the same
+    nonces, over a machine that only records."""
+
+    def __init__(self, home, document, chains=None):
+        self.document, self.status, self.output = document, 0, "done\n"
+        self.later, self.deferred, self.ran = False, [], []
+        clock = Clock(NOW)
+        self.clock = clock
+        numbers = itertools.count()
+        self.remote = RemoteActions(
+            Actions(runner=self.run, environ=dict, strip=lambda env: env,
+                    terminal=self.opens,
+                    preview=lambda step: "cd /w && start it"),
+            lambda: json.loads(json.dumps(self.document)), AuditLog(home, clock=clock),
+            clock=clock, timer=clock, spawn=self.spawn, token=lambda: f"t{next(numbers)}",
+            chains=chains, reviews=self)
+
+    def verdicts(self, document, landing):
+        return [VERDICT, {**VERDICT, "rule": "solid.x", "title": None}]
+
+    def opens(self, step) -> str:
+        self.ran.append(step.argv)
+        return "opened a window"
+
+    def run(self, argv, cwd, env):
+        self.ran.append(argv)
+        self.clock.now += 2.4
+        if self.status is None:
+            raise OSError("no such program")
+        return self.status, self.output
+
+    def spawn(self, work) -> None:
+        self.deferred.append(work) if self.later else work()
+
+
+def _of_today(remote, key, note):
+    """What today's page is answered: its confirm, the act, the job and all it remembers."""
+    asked = remote.confirm(PHONE, key, note)
+    yield asked.status, asked.body
+    done = remote.act(PHONE, key, asked.body["nonce"] or "")
+    yield done.status, done.body
+    yield remote.job(PHONE, (done.body.get("job") or {}).get("id", ""))
+    yield remote.recent(PHONE)[:1]
+
+
+def _of_the_app(remote, key, note):
+    """The same of the app, by its own routes."""
+    routes = {e.route.path: e for e in actionroutes.group(remote).endpoints}
+
+    def ask(path, request=None, **query):
+        answer = routes[path].answer(Call(PHONE, {}, query, request, b"", lambda: NOW))
+        return (to_json(answer.value) if isinstance(answer, Data)
+                else [answer.status, answer.sentence])
+    asked = ask("/confirm", key=key, note=note)
+    yield asked
+    done = ask("/act", Act(key, asked["nonce"] or ""))
+    yield done
+    yield ask("/job", id=done["id"] if isinstance(done, dict) else "")
+    yield [to_json(one) for one in actionroutes.ran(remote, PHONE, key.removesuffix("|attach"))][:1]
+
+
+PAGES = {"today": _of_today, "the app": _of_the_app}
+
+
+def _steps(tmp_path, page):
+    """Every step on every row, ended in every way, still running, and refused."""
+    said = {}
+    for (name, (words, more)), (place, facts) in itertools.product(STEPS.items(), ROWS.items()):
+        kind = more.get("kind", "run")
+        one = {**row("s1", **facts), "project_name": "Billing", "recommendation": {
+            "label": name, "kind": kind, "argv": ["invariant", *words], "cwd": str(tmp_path),
+            "env": more.get("env", {}), "detail": "", "masked": more.get("masked", [])}}
+        one = {"root": None, "worktree": None, "branch": None, **one}
+        if place:
+            one["root"] = str(tmp_path)
+        mac = Asked(tmp_path / "home", {"projects": [
+            {"project": {"key": BILLING, "name": "Billing", "root": str(tmp_path)},
+             "rows": [one]}]})
+        key = row_key(one)
+        said[f"{name} {place}"] = [*PAGES[page](mac.remote, key, "")]
+        for end, (mac.status, mac.output) in ENDS.items() if not place else ():
+            said[f"{name} {end}"] = [*PAGES[page](mac.remote, key, "")]
+        mac.later = True
+        said[f"{name} {place}, under way"] = [*PAGES[page](mac.remote, key, "")]
+    return said
+
+
+def _keyed(tmp_path, page):
+    """Open in Terminal, a finding sent back, and each of the chain's own actions."""
+    one = row("s1", **FULL)
+    one["hosts"][0]["attach"] = "round-the-sums"
+    machine = billing(
+        [entry("Q1"), entry("Q2", ref="IDEA_2", mode="propose"), entry("Q3", ref="ADR 1")],
+        [start(lost=lost()), start("Q2", "s2", lost=lost())],
+        proposals=[{"source": "backlog", "entry": None, "ref": "IDEA_3", "mode": None,
+                    "title": "Print it's \"new\" one", "brief": None, "since": None}],
+        offered=[offer_of(*of) for of in (
+            ("move_up", "Q3"), ("move_down", "Q1"), ("remove", "Q3"), ("dismiss", "Q2"),
+            ("accept", "Q2"), ("add_item", "IDEA_3"), ("start", "Q1"), ("start_item", "IDEA_3"),
+            ("pause",), ("resume",), ("renew",))],
+        offered_machine=[offer_of("greenlight", project="oracle")], usage={"hold": "unknown"})
+    given = machine.chains["projects"][BILLING]
+    machine.document["projects"][0]["project"]["root"] = given["root"] = str(tmp_path)
+    machine.document["projects"][0]["rows"] = [one]
+    chains = chainview.ChainReader(tmp_path, usage=lambda: None,
+                                   titles=lambda root, ref: "Import the invoices")
+    chains.read = lambda document, only=None: machine.chains
+    mac, said = Asked(tmp_path / "home", machine.document, chains), {}
+    keys = [f"{BILLING}|s1|attach", f"{BILLING}|review:overturn:s1:solid.open-closed",
+            f"{BILLING}|review:overturn:s1:solid.x", f"{BILLING}|chain:start:Q9",
+            *(o["key"] for o in (*given["offered"], *machine.chains["offered"]))]
+    for key, (end, (mac.status, mac.output)) in itertools.product(keys, ENDS.items()):
+        said[f"{key} {end}"] = [*PAGES[page](mac.remote, key, "It has two handles.")]
+    mac.later = True
+    for key in keys:
+        said[f"{key} under way"] = [*PAGES[page](mac.remote, key, "It has two handles.")]
+    return said
+
+
+#: What each page answered before anything of a sheet moved out of ``oracle/panel`` (ADR-045
+#: I27), a short name for every letter of it. The app's sheets say more since: the line a terminal
+#: is opened with, the number a command ended with, that a conversation nobody uses is looked at
+#: again, and what a reopened one is called in the agent's own app.
+HELD: dict[str, dict[str, str]] = {
+    "today": {
+        "circle": "282980376ffdc092", "held": "3eeab5eaafa4ca7f", "items": "e2143f52a6666a78",
+        "keyed": "a5692f4f99494ed6", "paused": "24c7d5729e671310", "retried": "fae60815167c64ed",
+        "steps": "a006851cc6630c65", "trials": "200c07cd5c476026",
+    },
+    "the app": {
+        "circle": "8f75db4a21155db6", "held": "cf0d8443f5f4de5f", "items": "03977bd5b94a32ca",
+        "keyed": "c7a3c66fe322a959", "paused": "9a765110a24c72ce", "retried": "dd9ab7fe64d38f9d",
+        "steps": "3252b3d9aeacaafb", "trials": "42ee8e4f00552eeb",
+    },
+}
+
+
+def _hold(said, page: str, name: str, *own) -> None:
+    """``said`` is what it was, but for the folders and the marks of this run. ``SHEETS_SAID=<folder>``
+    keeps the answers whole, to lay two versions side by side."""
+    text = json.dumps(said, sort_keys=True, ensure_ascii=False, indent=1)
+    for mark in own:
+        text = text.replace(str(mark), "<its own>")
+    if where := os.environ.get("SHEETS_SAID"):
+        Path(where, f"{page} {name}.json").write_text(text, encoding="utf-8")
+    assert hashlib.sha256(text.encode()).hexdigest()[:16] == HELD[page][name]
+
+
+@pytest.mark.parametrize("page", PAGES)
+class TestTheSameAnswers:
+    @pytest.mark.parametrize("name", STATES)
+    def test_every_action_the_chain_offers(self, begin, name, page):
+        mac = begin(name)
+        kept, said, numbers = mac.keep(), {}, itertools.count()
+        mac.remote.token = mac.remote.confirms.token = lambda: f"t{next(numbers)}"
+        digest = mac.read()["digest"]
+        for given in mac.read()["offered"]:
+            if given["action"] in {*deeds.DEEDS, *QUEUE_EDITS}:
+                said[given["key"]] = [*PAGES[page](mac.remote, given["key"], NOTE)]
+                mac.bring_back(kept)
+        _hold(said, page, name, mac.root, digest)
+
+    @pytest.mark.parametrize("name, asked", [("steps", _steps), ("keyed", _keyed)])
+    def test_every_step_and_every_action_ended_in_every_way(self, tmp_path, page, name, asked):
+        _hold(asked(tmp_path, page), page, name, tmp_path)
+
+
 # -- the words --------------------------------------------------------------------------------
 
 
@@ -546,8 +778,7 @@ def test_the_place_is_said_as_every_sheet_says_it():
 
 
 def test_the_app_says_every_place_in_its_own_words():
-    said = {name: deedwords.place(line.format(project="Billing"))
-            for name, line in panel._PLACE.items()}
+    said = {name: deedwords.place(name, "Billing") for name in panel._PLACE}
     assert said == {"main": "In Billing, in its main copy",
                     "worktree": "In Billing, in the task’s own folder",
                     "other": "In Billing", "machine": "On the Mac, for every project"}

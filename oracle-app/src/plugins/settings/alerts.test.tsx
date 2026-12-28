@@ -122,7 +122,7 @@ describe("the alerts of this device", () => {
     endpoint = ENDPOINT;
     await show(unable);
     expect(sheet().getByText("They are on, but this Mac can send none now.")).toBeTruthy();
-    expect(sheet().getByText("This Mac cannot send alerts: a part they need is missing there. Look at it on the Mac.")).toBeTruthy();
+    expect(sheet().getByText("This Mac cannot send alerts: a part they need is missing there. To see which, run on the Mac: invariant doctor.")).toBeTruthy();
     expect(sheet().getByRole("button", { name: "Turn them off" })).toBeTruthy();
     expect(sheet().queryByRole("button", { name: "Send a test alert" })).toBeNull();
   });
@@ -157,7 +157,7 @@ describe("the alerts of this device", () => {
     unmount();
     endpoint = ENDPOINT;
     await show(failing);
-    expect(sheet().getByText("They are on, but the last one did not arrive.")).toBeTruthy();
+    expect(sheet().getByText("They are on, but the last one did not arrive. What the Mac wrote down: “the service did not answer”.")).toBeTruthy();
   });
   it("were let go of by the browser, and can be turned on again", async () => {
     await show(ON);

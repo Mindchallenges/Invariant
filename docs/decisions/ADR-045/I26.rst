@@ -212,8 +212,11 @@ ADR-045: I26 and I27
    :amends: DEC_ADR_045_D17, DEC_ADR_045_I4
    :affects: COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL, COMP_ORACLE_WEBSERVICE, COMP_ORACLE_WEBACTIONS, COMP_ORACLE_PUSH, COMP_ORACLE_SIGNING, COMP_CMD_ORACLE
 
+   *Amended by* :need:`DEC_ADR_045_I27B`: nobody asks for the yes, which was given (:ref:`ruling 38 <adr-045-ruling-38>`); the
+   table has more groups; and what ``panel`` still lends is moved in part one.
+
    Designed before the code, within :need:`DEC_ADR_045_D17`. Each point is a *design reading*. It has two
-   parts, and the user's yes stands between them.
+   parts, a landing each.
 
    - **Part one: the proof.** Nothing is deleted. ``tests/oracle_parity.py`` is a table with an entry for
      every thing today's page can do, and where the app does it:
@@ -297,10 +300,8 @@ ADR-045: I26 and I27
           - (none: the audit is read at the Mac)
 
      The phone's looks are in light and dark and are written down with their day.
-   - **The yes.** The parent asks it with ``invariant ask file``: the question "Shall the new Oracle take the
-     place of the old page?", the checked list as its text, pictures of the phone, "Yes, change over" with
-     what goes, and "Not yet" with room for what is missing. So it is answered in the app itself, and is
-     kept in this record as a ruling. An item that is not true is not asked about: it is built first.
+   - **The yes** was given ahead (:ref:`ruling 38 <adr-045-ruling-38>`). The list is shown to the user with what was checked and how, an item
+     only a phone proves waits for their look, and one that is not true is built first.
    - **Part two: the swap,** one change:
 
      .. list-table::

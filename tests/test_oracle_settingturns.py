@@ -77,7 +77,8 @@ class Desk:
         endpoint = next(e for e in self.turns.endpoints()
                         if (e.route.method, e.route.path) == (method, path))
         answer = endpoint.answer(SimpleNamespace(
-            device=SimpleNamespace(id=device), query=query, request=request, rp_id=rp_id))
+            device=SimpleNamespace(id=device, name="Ada’s iPhone"), query=query,
+            request=request, rp_id=rp_id))
         return answer.value if isinstance(answer, Data) else answer
 
     def apply(self, turn, **more):

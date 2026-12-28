@@ -68,3 +68,6 @@ One page per module of ``oracle/``, or per family of modules that change togethe
    leftovers
    newtalk
    the-week-s-budget
+   frontdoor
+   sheets
+   parity

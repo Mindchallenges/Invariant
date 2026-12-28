@@ -33,7 +33,9 @@ from .reads import (
     Project,
     Reads,
     Session,
+    Start,
     comes_back,
+    followed,
     session_stop,
     silent,
 )
@@ -116,12 +118,13 @@ def task(reads: Reads, key: str, features: Sequence[slots.Contribution], lent: L
         step = due.step
     # Where nothing is asked for, nothing is shown that could be answered.
     stops = stops if first.asks else ()
-    untold = next((one for one in (words.UNTOLD_YET, words.UNTOLD_PAUSED) if one in first.says),
+    untold = next((one for one in (words.UNTOLD_YET, words.UNTOLD_PAUSED, words.TO_KNOW)
+                   if one in first.says),
                   words.UNTOLD)
     return Task(
         key=key, project=project.key, name=project.name, tint=project.tint, title=session.title,
         route=_on_route(session, facts), says=first.says, tone=first.tone,
-        going=tuple(_going(now.lost, session, facts, first)),
+        going=tuple(_going(now, session)),
         stopped=tuple(_stopped(one, lent.ways, session, facts, can_tell)
                       for one in stops[:SHOWN]),
         stopped_more=max(0, len(stops) - SHOWN), signoff=_signs(session.signoff, features),
@@ -135,7 +138,7 @@ def task(reads: Reads, key: str, features: Sequence[slots.Contribution], lent: L
                  else words.NOT_TOLD if session.window == GONE else untold),
         far=_far(facts), more=(*now.others, *(one for one in now.added if one is not answer)),
         recent=_recent(facts, lent.ran(device, session.key)), facts=_facts(entry),
-        technical=_technical(entry, session, facts))
+        technical=_technical(entry, session, facts, now.start))
 
 
 # -- what the first line asks for -------------------------------------------------------------
@@ -162,22 +165,20 @@ class Now:
     ways: Mapping[str, Step | None]
     lost: Lost | None
     first: words.First
+    start: Start | None
 
 
 def _now(reads: Reads, found: tuple[Project, Entry | None, Session],
          features: Sequence[slots.Contribution], lent: Lent, talks: bool) -> Now:
     """How the task stands, for its screen, its card and its conversation alike. ``talks``:
     what is asked can be done in the conversation."""
-    project, entry, session = found
+    project, _entry, session = found
     facts: Facts = reads.about(session)  # type: ignore[assignment]
     stops = stopping(facts, session, lent.declared)
-    due, others = _steps(session, facts, bool(stops), lent)
+    due = due_step(project, session, facts, lent.step, stops)
     if session.signoff is not None:
         stops = ()      # its own screen has the ways
     back = comes_back(project, session)
-    if (back is not None or session.landed) and due is not None and _DOES.get(
-            due.name) == words.REOPEN:
-        due = None      # two of them would open, or one nobody needs any more
     start = next((one for one in project.starts if one.session == session.id), None)
     lost = start.lost if start is not None and not session.landed else None
     added = slots.steps(features, session, reads)
@@ -186,9 +187,10 @@ def _now(reads: Reads, found: tuple[Project, Entry | None, Session],
         session.signoff is not None, session.asks, bool(stops), session.turn,
         frozenset((sign.kind, sign.cause) for sign in session.calls), session.window, back,
         lost.where if lost is not None else words.ELSEWHERE_ON, frozenset(ways),
-        entry is not None or start is not None,
-        session.landed, session.left))
-    return Now(facts, stops, due, others, added, ways, lost, first)
+        session not in project.stayed, session.landed, session.left, any(sign.kind == words.QUEUED for sign in facts.signs),
+        "none" if not facts.own_folder else
+        "gone" if any(sign.kind == "stranded" for sign in facts.signs) else "there"))
+    return Now(facts, stops, due, _terminal(session, facts, lent), added, ways, lost, first, start)
 
 
 #: What each recommended step does for a first line. Any other only shows something.
@@ -283,9 +285,11 @@ def calls(reads: Reads, session: Session, features: Sequence[slots.Contribution]
     return _now(reads, found, features, lent, True).first.calls
 
 
-def _going(lost: Lost | None, session: Session, facts: Facts,
-           first: words.First) -> Iterable[str]:
+def _going(now: Now, session: Session) -> Iterable[str]:
     """What goes on, a sentence each: what is wrong, its agent's word, and where that is."""
+    lost, facts, first = now.lost, now.facts, now.first
+    if now.start is not None and now.start.proves:
+        yield slots.PROVES_FIRST
     if facts.failed is not None:
         yield words.failures(facts.failed)
     if facts.due is not None and facts.due.reason.startswith("rerun_"):
@@ -323,18 +327,34 @@ def _going(lost: Lost | None, session: Session, facts: Facts,
 # -- its steps ----------------------------------------------------------------------------------
 
 
-def _steps(session: Session, facts: Facts, stopped: bool, lent: Lent
-           ) -> tuple[Due | None, tuple[Step, ...]]:
-    """The step that is recommended, and the others of the host. None runs while an answer is
-    waited for, so none is shown then."""
-    due = None
-    if facts.due is not None and not any(sign.kind == "waiting" for sign in facts.signs):
-        named = lent.step(facts.due.argv) if facts.due.kind in ("run", "terminal") else None
-        # What stops it is on the screen already.
-        if named is not None and not (stopped and named.name == "gates"):
-            due = Due(named.name, _step(named, "next", session.key))
+def due_step(project: Project, session: Session, facts: Facts,
+             step: Callable[[Sequence[str]], StepWords | None],
+             stops: Sequence[Stop] | None = None) -> Due | None:
+    """The step the engine recommends for the task, for its screen and for its row among the
+    leftovers alike; ``None`` where none can run. ``step`` names a command, and ``stops`` is
+    what stops the task, which is worked out where it is not given."""
+    # None runs while an answer is waited for.
+    if facts.due is None or any(sign.kind == "waiting" for sign in facts.signs):
+        return None
+    named = step(facts.due.argv) if facts.due.kind in ("run", "terminal") else None
+    stopped = stopping(facts, session, lambda _gate: None) if stops is None else stops
+    # What stops it is on its screen already.
+    if named is None or stopped and named.name == "gates":
+        return None
+    # Two of them would open, or one nobody needs any more.
+    if _DOES.get(named.name) == words.REOPEN and (
+            session.landed or comes_back(project, session) is not None):
+        return None
+    # There is no folder its button could speak of.
+    if named.name == "teardown" and not facts.own_folder:
+        return None
+    return Due(named.name, _step(named, "next", session.key))
+
+
+def _terminal(session: Session, facts: Facts, lent: Lent) -> tuple[Step, ...]:
+    """Its conversation in a terminal, where it can be shown in one."""
     opens = lent.step(("invariant", "oracle", "attach")) if facts.attach is not None else None
-    return due, () if opens is None else (_step(opens, "terminal", facts.attach),)
+    return () if opens is None else (_step(opens, "terminal", facts.attach),)
 
 
 def _step(named: StepWords, action: str, key: str) -> Step:
@@ -444,9 +464,26 @@ def _facts(entry: Entry | None) -> tuple[Detail, ...]:
     return tuple(Detail(name, value) for name, value in said if value is not None)
 
 
-def _technical(entry: Entry | None, session: Session, facts: Facts) -> tuple[Detail, ...]:
+def _technical(entry: Entry | None, session: Session, facts: Facts,
+               start: Start | None) -> tuple[Detail, ...]:
+    waits = facts.waits_for
     return tuple(Detail(name, value) for name, value in (
         ("Task", session.id), ("Place on the line", entry.id if entry is not None else None),
         ("Work", entry.ref if entry is not None else None), ("Route", facts.route),
         ("State", facts.state), ("Folder", facts.folder), ("Branch", facts.branch),
-        ("Conversation", session.key)) if value)
+        ("Conversation", session.key), *followed(start),
+        ("Conversation’s own id", next(iter(facts.conversations), None)),
+        ("Earlier conversations", ", ".join(facts.conversations[1:])),
+        ("Last active", words.at(session.idle_since)),
+        ("Program", words.program([(one.pid, one.alive, one.source) for one in facts.programs])
+         if facts.programs else None),
+        *(("Documents it holds", words.held(one.unit, one.seconds, one.waits, one.stale))
+          for one in facts.holds),
+        ("Documents it waits for",
+         words.queued(waits.unit, waits.position, waits.holder) if waits is not None else None),
+        *(("Step owed", words.owed(one.step, one.count, one.since)) for one in facts.owes),
+        ("What it reported", facts.reported if session.asks == REPORT else None),
+        ("Why its tests run only there",
+         words.WHY_ONLY_THERE.get(facts.due.reason) if facts.due is not None else None),
+        ("Cannot be read", facts.error))
+        if value)

@@ -760,10 +760,64 @@
       ],
       "type": "object"
     },
+    "LeftTask": {
+      "additionalProperties": false,
+      "description": "A task that nothing on the first screen leads to: its conversation is not open, or it has landed. ``says`` is how it stands and ``opens`` its own screen. ``action`` is what can be done with it, whose key is the task's as on that screen; null where ``says`` has why not.",
+      "properties": {
+        "action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Action"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "key": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "opens": {
+          "$ref": "#/$defs/Opens"
+        },
+        "project": {
+          "type": "string"
+        },
+        "says": {
+          "type": "string"
+        },
+        "tint": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "project",
+        "name",
+        "tint",
+        "title",
+        "says",
+        "opens",
+        "action"
+      ],
+      "type": "object"
+    },
     "Leftovers": {
       "additionalProperties": false,
       "description": "All of them. ``says`` is the first line, whatever could be read, and ``unread`` which projects could not be, or null. ``shown`` of each list are drawn and the rest stand behind its ``more``, which is null where there is no rest. ``how`` is how each kind goes, or null where nothing is left.",
       "properties": {
+        "closed": {
+          "items": {
+            "$ref": "#/$defs/LeftTask"
+          },
+          "type": "array"
+        },
         "conversations": {
           "items": {
             "$ref": "#/$defs/LeftConversation"
@@ -786,6 +840,22 @@
             }
           ]
         },
+        "landed": {
+          "items": {
+            "$ref": "#/$defs/LeftTask"
+          },
+          "type": "array"
+        },
+        "more_closed": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "more_conversations": {
           "anyOf": [
             {
@@ -797,6 +867,16 @@
           ]
         },
         "more_folders": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "more_landed": {
           "anyOf": [
             {
               "type": "string"
@@ -833,6 +913,10 @@
         "says",
         "unread",
         "shown",
+        "closed",
+        "more_closed",
+        "landed",
+        "more_landed",
         "conversations",
         "more_conversations",
         "folders",

@@ -105,13 +105,17 @@ class TaskMac(Mac):
                              effort_words=effort_words, route_words=route_words,
                              **task_wiring.reads_more(self.talk, self.sender, self._desk()))
         self.features: list[slots.Contribution] = []
+        #: Whether Oracle keeps watch, and how the alerts stand while they reach no device.
+        self.watched, self.unheard = lambda: True, hostcards.Unheard
         self.made = task_wiring.task_page(
             tasks, document=self.document, last=self.document, reads=self.reader.read,
             talk=self.talk, sender=self.sender, remote=self.remote,
             features=lambda: self.features, opening=NOTHING_OPENED, unlanded=never_landed)
         self.features += [lineroutes.contribution(
                               self.reader.read, lambda: self.features, NOTHING_ADDED),
-                          self.made, hostcards.HostCards(self.document).contribution(), SIGNING]
+                          self.made, hostcards.HostCards(
+                              self.document, watched=lambda: self.watched(),
+                              unheard=lambda: self.unheard()).contribution(), SIGNING]
         self.app = WebApp(
             self.store, lambda: Loaded(self.document(), SOURCE_SCAN, 60.0), [ADDRESS],
             clock=lambda: self.wall, talk=self.talk, sender=self.sender, remote=self.remote,

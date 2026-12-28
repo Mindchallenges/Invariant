@@ -7,11 +7,15 @@ functions, so no pattern is named.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from .reads import (  # noqa: F401 - how a time is said
+    NO_NAME,
+    NO_TITLE,
+    at,
+    day,
+    local,
+    since,
+)
 
-from .reads import NO_NAME, NO_TITLE
-
-_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 _DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 
 
@@ -39,37 +43,16 @@ def short_span(seconds: float) -> str:
     return many(int(seconds // 86400), "day")
 
 
-def _local(at: float) -> datetime:
-    return datetime.fromtimestamp(at, timezone.utc).astimezone()
-
-
-def day(at: float, now: float) -> str:
-    """The Mac's own day of a time, with its year where it is another."""
-    then = _local(at)
-    said = f"{then.day} {_MONTHS[then.month - 1]}"
-    return said if then.year == _local(now).year else f"{said} {then.year}"
-
-
-def since(at: float, now: float) -> str:
-    """Since when, as a person says it: this morning, yesterday, 12 Dec."""
-    then, today = _local(at), _local(now)
-    days = (today.date() - then.date()).days
-    if days <= 0:
-        part = "morning" if then.hour < 12 else "afternoon" if then.hour < 18 else "evening"
-        return f"since this {part}"
-    return "since yesterday" if days == 1 else f"since {day(at, now)}"
-
-
-def coming(at: float, now: float) -> str | None:
+def coming(when: float, now: float) -> str | None:
     """When something comes: today, in 5 hours; tomorrow; on Monday, in 3 days. ``None`` once
     it is past."""
-    if at <= now:
+    if when <= now:
         return None
-    then = _local(at)
-    days = (then.date() - _local(now).date()).days
+    then = local(when)
+    days = (then.date() - local(now).date()).days
     if days > 1:
         return f"on {_DAYS[then.weekday()]}, in {days} days"
-    return f"{'tomorrow' if days else 'today'}, in {span(at - now)}"
+    return f"{'tomorrow' if days else 'today'}, in {span(when - now)}"
 
 
 def headed(said: str) -> str:

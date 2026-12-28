@@ -9,7 +9,7 @@ import { BUILD } from "../ui/generated/build";
 import { Frame } from "./Frame";
 import Broken from "./error";
 import BrokenFrame from "./global-error";
-import Layout, { viewport } from "./layout";
+import Layout, { metadata, viewport } from "./layout";
 import NotFound from "./not-found";
 import { contributionsOf, installedOf, pagesOf, tabsOf } from "./pages";
 
@@ -264,6 +264,18 @@ describe("the pages of the host", () => {
     expect(html).toContain('<html lang="en">');
     for (const { tabs } of installedOf(registry)) for (const { title } of tabs) expect(html).toContain(title);
     expect(viewport.themeColor).toHaveLength(2);
+  });
+  it("are a home-screen app: the browser asks for the manifest with the device's cookie", () => {
+    const { head } = new DOMParser().parseFromString(renderToStaticMarkup(<Layout>text</Layout>), "text/html");
+    const manifests = [...head.querySelectorAll('link[rel="manifest"]')];
+    expect(manifests.map((one) => one.outerHTML)).toEqual(['<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">']);
+    // Next.js would write one too, and no crossorigin to it.
+    expect(metadata.manifest).toBeUndefined();
+    expect(metadata).toMatchObject({
+      icons: { icon: "/icon-192.png", apple: { url: "/icon-180.png", sizes: "180x180" } },
+      appleWebApp: { capable: true, title: "Oracle", statusBarStyle: "default" },
+      other: { "apple-mobile-web-app-capable": "yes" },
+    });
   });
   it("say what went wrong and what to do, with no style in their markup", () => {
     const reset = vi.fn();

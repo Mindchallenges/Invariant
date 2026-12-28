@@ -44,7 +44,7 @@ def _card(project: Project, reads: Reads, call: Call, named: tuple[str, str],
           cause: words.Cause, lent: taskscreen.Lent) -> Card:
     session = project.session(call.session)
     title = session.title if session is not None else call.title or NO_NAME
-    who = f"“{title}”" if title != NO_NAME else title
+    who = f"“{title}”" if title != NO_NAME else title[0].lower() + title[1:]
     stops, count = _stops(reads, session, lent)
     says = (cause.named if cause.named and stops else cause.says).format(who=who)
     if session is not None and cause.kind == "stuck":

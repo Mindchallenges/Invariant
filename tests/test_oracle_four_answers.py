@@ -69,7 +69,12 @@ TURNS = {
     "a turn that never ended": ("running", None, {}, 1.6 * HOUR),
     "a turn that never ended, for long": ("running", None, {}, 5 * HOUR),
     "idle for long": ("ended", None, {}, 5 * HOUR),
+    "idle for long, at a usage limit": ("ended", None, {}, 5 * HOUR),
+    "idle for long, on an error": ("ended", None, {}, 5 * HOUR),
 }
+#: How the last turn ended, where its transcript says that it did not end by itself.
+ENDS = {"idle for long, at a usage limit": {"limit": "five_hour", "resets_at": None},
+        "idle for long, on an error": {"error": "overloaded"}}
 #: What the agent waits for in the conversation: the record's wait, the program's word, and
 #: what is found there.
 PROMPTS = {
@@ -92,8 +97,8 @@ PROMPTS = {
     "something only the program knows": (None, "waiting", None),
 }
 #: What the scan finds about the task. Several can be so at once.
-NEWS = ("it reported", "free documents", "refused", "refused, no ways", "reviewed", "ready",
-        "tests fail", "a failed check", "a lost folder", "landed")
+NEWS = ("it reported", "free documents", "waits for documents", "refused", "refused, no ways",
+        "reviewed", "ready", "tests fail", "a failed check", "a lost folder", "landed")
 OFF = ("on", "no way to it", "no agent there", "no agent there, long ago", "a shape nobody knows")
 BESIDE = ("nothing", "a sign-off", "a sign-off, no screen", "a question", "a question, no screen")
 #: How the line has it: what the chain follows and why it has no conversation, a task with
@@ -102,6 +107,8 @@ LINES = {
     "followed": {}, "nobody follows": {"current": []},
     "opened by hand": {"entries": [entry("Q9")], "current": []},
     "reopens": {"lost": lost("again", NOW + 60)}, "given up": {"lost": lost("spent")},
+    # The chain says so itself only a minute after its last try closed again.
+    "given up just now": {"spent": True},
     "given up, can try": {"lost": lost("spent"), "offered": [offer("renew")]},
     "another there": {"lost": lost("beside")},
     "paused": {"paused": {"by": "user"}, "offered": [offer("resume")]},
@@ -156,10 +163,13 @@ class Four:
             "plan_complete": "ready" in news,
             "report": {"outcome": "stuck", "note": "No key.", "at": ago(60)}
             if "it reported" in news else None,
-            "docs_lock": {"held": [{"unit": "u", "since": "x", "new": True}]}
-            if "free documents" in news else None}
+            "docs_lock": {
+                "held": [{"unit": "u", "since": "x", "new": True}] if "free documents" in news else [],
+                "waiting": {"unit": "v", "position": 1, "holder": "s9"}
+                if "waits for documents" in news else None}
+            if {"free documents", "waits for documents"} & set(news) else None}
         host = HostView(HOST, pid=4242, alive=WINDOWS[window], attention=attention,
-                        pid_source="record", process_start="x", status=status,
+                        pid_source="record", process_start="x", status=status, turn_end=ENDS.get(turn),
                         tty=None if off == "no way to it" else "ttys004")
         made = Row(ROW_SESSION, BILLING, "Billing", session_id="s1", name="round-the-sums-s1",
                    state="working", hosts=[host], last_activity=now - quiet, **fields)
@@ -182,8 +192,8 @@ class Four:
     def _line(self, how):
         how = dict(how)
         entries = how.pop("entries", [entry("Q1", session="s1", state="started")])
-        gone = how.pop("lost", None)
-        self.mac.chains = billing(entries, how.pop("current", [start(lost=gone)]), self.mac.rows,
+        gone, spent = how.pop("lost", None), how.pop("spent", False)
+        self.mac.chains = billing(entries, how.pop("current", [start(lost=gone, spent=spent)]), self.mac.rows,
                                   **how).chains
 
     def _talk(self, prompt, off):
@@ -244,7 +254,7 @@ def four(tmp_path_factory):
 BUSY = ("busy", "busy, says the program", "busy and silent")
 BEHIND = ("helpers left going", "a command left going", "helpers left going, silent")
 SILENT = ("busy and silent", "helpers left going, silent", "a turn that never ended, for long",
-          "idle for long")
+          "idle for long", *ENDS)
 GIVEN = ("a permission that was given", "a permission given, says the program",
          "a permission given, and it is idle", "a question that was answered",
          "a permission, and the box is back")
@@ -269,7 +279,7 @@ def so(state) -> SimpleNamespace:
         asks=there and asks, busy=busy, behind=there and turn in BEHIND and prompt == "nothing",
         # One that filed a question is silent because it was asked to be.
         silent=there and turn in SILENT and prompt == "nothing" and not state[
-            "beside"].startswith("a question"), back=back, paused=paused,
+            "beside"].startswith("a question"), back=back, paused=paused, ended=ENDS.get(turn, {}),
         kind="question" if prompt.startswith("a question") else "another" if prompt.startswith(
             ("another", "something")) else "permission",
         idle=there and not busy and not asks and turn not in BEHIND, news=news,
@@ -304,6 +314,9 @@ TRUE = (
     (r"agent (is not in|of “.*” is not in)", lambda s: s.left),
     (r"[Nn]othing has happened (here|in it)|shows no progress|Nothing happens in|^still for",
      lambda s: s.silent),
+    (r"at a usage limit", lambda s: s.silent and "limit" in s.ended),
+    (r"in an error, and nothing has happened since", lambda s: s.silent and "error" in s.ended),
+    (r"waits for documents", lambda s: s.idle and not s.silent and "waits for documents" in s.news),
     (r"can land", lambda s: "reviewed" in s.news and not s.busy and not s.behind),
     (r"can be inspected", lambda s: "ready" in s.news and not s.busy and not s.behind),
     (r"[Tt]ests fail", lambda s: "tests fail" in s.news and not s.busy and not s.behind),
@@ -322,7 +335,7 @@ def agree(state, a) -> None:
              f" / {a.task.step and a.task.step.title} {a.task.going}\n CARD "
              f"{[(c['kind'], c['says'], c['action'] and c['action']['words']) for c in a.cards]}"
              f"\n STOP {a.stop and (a.stop['kind'], a.stop['says'])} {a.sheet and a.sheet['means']}")
-    window, beside, is_so = state["window"], state["beside"], so(state)
+    beside, is_so = state["beside"], so(state)
     says = {"conversation": (a.talk.says, a.talk.may.why_not or ""),
             "task": (a.task.says, *a.task.going),
             "card": tuple(c["says"] for c in a.cards if c["says"] != "x"),
@@ -337,10 +350,9 @@ def agree(state, a) -> None:
     # Whether the user is called: the four say it alike.
     task, talk_ = a.task.tone != "plain", a.talk.tone != "plain"
     assert task == talk_, where
-    # Of one opened by hand that nobody can tell of there is no stop and no card, though both
-    # screens send to the Mac: most are long closed, and each would call for ever.
-    by_hand = window == "not known" and state["line"] == "opened by hand" and a.stop is None
-    if not beside.endswith("no screen") and not by_hand:    # its own feature has the card
+    # One opened by hand that nobody can tell of, and that wants nothing, calls nobody: it is
+    # among the leftovers, where nothing is asked (ruling 47).
+    if not beside.endswith("no screen"):    # its own feature has the card
         assert bool(a.cards) == task, where
     assert a.cards == [] or task, where
     if a.stop is not None:
@@ -409,7 +421,7 @@ PAIRS = list(itertools.combinations([axis for axis in AXES if axis != "window"],
 
 
 #: How many there are, so that an axis that falls away is seen (DEC_ADR_045_I15B).
-STATES = 6842
+STATES = 8620
 
 
 def test_no_state_is_left_out_unseen():

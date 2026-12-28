@@ -11969,18 +11969,36 @@ def _oracle_reaper(index):
     return _real_oracle_reaper(index)
 
 
+def _oracle_audit(home: Path) -> Callable[[Mapping[str, Any]], None]:
+    """What writes a line in the audit for the page. One that has only a device's id gets its
+    name, so that a device removed later is still named (DEC_ADR_045_I27B)."""
+    from ..oracle.devices import DeviceStore
+    from ..oracle.webactions import AuditLog
+
+    def record(line: Mapping[str, Any]) -> None:
+        said = dict(line)
+        if said.get("device") and said.get("device_name") is None:
+            try:
+                said["device_name"] = next((one.name for one in DeviceStore(home).devices()
+                                            if one.id == said["device"]), None)
+            except InvariantError:
+                said["device_name"] = None      # the line itself is worth more than the name
+        AuditLog(home).record(said)
+
+    return record
+
+
 def _question_steps(index, paired=None, store=None):
     """The use case of a question as this machine has it (ADR-045 I8):
     ``cli/question_desk`` with Claude Code's fingerprint of a prompt, the audit
     log and each registered project's settings. ``paired`` is the web agent's."""
     from ..hosts.claude_code_talk import prompt_digest
-    from ..oracle.webactions import AuditLog
     from . import question_desk as desk
 
     return desk.steps(
         words=desk.HeardInWindow(prompt_digest, _oracle_typed().has),
         settings=desk.ProjectSettings(lambda project: _question_root(index, project)),
-        audit=lambda line: AuditLog(index.home).record(dict(line)), paired=paired, store=store)
+        audit=_oracle_audit(index.home), paired=paired, store=store)
 
 
 def _question_root(index, project: str) -> str:
@@ -13156,18 +13174,17 @@ def _oracle_talker(index, talk, scan, notifier):
     oracle home, the not-confirmed alert through ``notifier``, whether a
     device is still paired from its store, and since increment 6 the
     phone-rule list an always's rule is added to."""
-    from ..oracle import panel
     from ..oracle.devices import DeviceStore
     from ..oracle.notify import Notification
     from ..oracle.phonerules import PhoneRules
-    from ..oracle.talk import Talker, typist
+    from ..oracle.talk import UNCONFIRMED, Talker, typist
     from ..oracle.webactions import AuditLog
 
     devices = DeviceStore(index.home)
 
     def alert(project: str, title: str, row: str) -> None:
         notifier.notify(Notification(title=f"invariant: {project}" if project else "invariant",
-                                     subtitle=title, message=panel.WORDS["talk_alert"],
+                                     subtitle=title, message=UNCONFIRMED,
                                      opens=_app_addresses().conversation(row)))
 
     def paired(device: str) -> bool:
@@ -13214,6 +13231,14 @@ class _LastRead:
         return self._last if self._last is not None else self()
 
 
+@dataclass
+class _OracleDoor:
+    """How the page is served now, which changes with the network while its features stay."""
+
+    #: Whether it has a secure connection, which a browser asks for before it takes alerts.
+    secure: bool = False
+
+
 @dataclass(frozen=True)
 class _OracleParts:
     """What the features of the new app are made of, once for the process: the
@@ -13229,6 +13254,7 @@ class _OracleParts:
     signing: Any
     devices: Any
     remote: Any
+    door: _OracleDoor = field(default_factory=_OracleDoor)
     #: Every contribution, filled once all are made: the first screen asks each.
     features: list = field(default_factory=list)
 
@@ -13248,14 +13274,13 @@ def _questions_feature(parts: _OracleParts):
 
 def _lines_feature(parts: _OracleParts):
     from ..oracle import lineroutes
-    from ..oracle.webactions import AuditLog
     from . import adding_wiring
 
     return lineroutes.contribution(
         parts.reader.read, lambda: parts.features,
         lineroutes.Lent(**adding_wiring.lent(
             parts.index.home, signing=parts.signing,
-            audit=lambda line: AuditLog(parts.index.home).record(dict(line)), clock=time.time,
+            audit=_oracle_audit(parts.index.home), clock=time.time,
             fresh=parts.reader.drop, queue_of=_queue_at,
             root_of=lambda key: _root_or_none(parts.index, key))))
 
@@ -13315,7 +13340,6 @@ def _documents_checks() -> list[tuple[str, bool, str]]:
 def _sessions_feature(parts: _OracleParts):
     """One task's screen, its conversation, and a new one (ADR-045 I14, I15, I26D)."""
     from ..oracle import tasks
-    from ..oracle.webactions import AuditLog
     from . import talk_wiring
     from .task_wiring import task_page
 
@@ -13325,7 +13349,7 @@ def _sessions_feature(parts: _OracleParts):
         features=lambda: parts.features,
         opening=tasks.OpeningLent(**talk_wiring.lent(
             parts.index.home, signing=parts.signing,
-            audit=lambda line: AuditLog(parts.index.home).record(dict(line)), clock=time.time,
+            audit=_oracle_audit(parts.index.home), clock=time.time,
             fresh=parts.reader.drop, starter=_oracle_starter(parts.index), talk=parts.talk,
             can_start=_can_start,
             scanned=lambda: (parts.reader.read(), parts.document.last())[1],
@@ -13370,7 +13394,7 @@ def _settings_feature(parts: _OracleParts):
 
     return settings_page(
         settings, registered=parts.index.list, committer=CheckoutCommitter, signing=parts.signing,
-        audit=lambda line: AuditLog(parts.index.home).record(dict(line)), clock=time.time,
+        audit=_oracle_audit(parts.index.home), clock=time.time,
         door=door, entry_of=lambda key: parts.reader.read().entry_of(key),
         entries=EntryChoices(_queue_at),
         alerts=DeviceAlerts(parts.index.home, _oracle_push_post()),
@@ -13387,20 +13411,26 @@ def _settings_feature(parts: _OracleParts):
 def _signoffs_feature(parts: _OracleParts):
     """What an agent asks the user to sign, and who can sign (ADR-045 I13)."""
     from ..oracle import signoffs
-    from ..oracle.webactions import AuditLog
     from .signoff_wiring import signoff_page
 
     return signoff_page(
         signoffs, signing=parts.signing, devices=parts.devices,
-        audit=lambda line: AuditLog(parts.index.home).record(dict(line)), clock=time.time,
+        audit=_oracle_audit(parts.index.home), clock=time.time,
         reads=parts.reader.read, registered=parts.index.list).contribution()
 
 
 def _host_feature(parts: _OracleParts):
-    """What is wrong with the Mac or a project, and with no task (ADR-045 I14)."""
+    """What is wrong with the Mac or a project, and with no task (ADR-045 I14, I27)."""
     from ..oracle.hostcards import HostCards
+    from ..oracle.watcher import snapshot_status
+    from .alerts_wiring import unheard
 
-    return HostCards(parts.document.last).contribution()
+    def watched() -> bool:
+        status = snapshot_status(parts.index.home, time.time())
+        return bool(status["exists"]) and not status["stale"]
+
+    return HostCards(parts.document.last, watched=watched,
+                     unheard=lambda: unheard(parts.index.home, parts.door.secure)).contribution()
 
 
 def _reviews_feature(parts: _OracleParts):
@@ -13529,15 +13559,17 @@ def _oracle_reader(index, document, reviews, **more):
     from .setting_facts import route_words
     from .setting_wiring import mac_settings
 
-    def landings(read) -> dict[str, str | None]:
-        try:
-            return {landing["id"]: landing["commit"]
-                    for landing in reviews.read(read)["landings"]}
-        except InvariantError:
-            return {}                                   # a stop then only lacks "See what changed"
+    def of_each(field: str) -> Callable[[Any], dict[str, Any]]:
+        def read(document) -> dict[str, Any]:
+            try:
+                return {landing["id"]: landing[field]
+                        for landing in reviews.read(document)["landings"]}
+            except InvariantError:
+                return {}                               # a stop then only lacks "See what changed"
+        return read
 
     return Reader(document, _oracle_chain_reader(index).read, ended=_oracle_history(index).of,
-                  landings=landings, clock=time.time,
+                  landings=of_each("commit"), landed=of_each("at"), clock=time.time,
                   loosened=lambda: [one.key for one in mac_settings().problems()],
                   effort_words=effort_words, route_words=route_words, **more)
 
@@ -13552,10 +13584,9 @@ def cmd_oracle_web(args) -> int:
     """
     import threading
 
-    from ..oracle import actionroutes, appfiles, push
+    from ..oracle import actionroutes, appfiles, frontdoor, push
     from ..oracle.dashboard import load
     from ..oracle.devices import DeviceStore
-    from ..oracle.panel import WORDS as panel_words
     from ..oracle.phonerules import PhoneRuleDesk, PhoneRules
     from ..oracle.talkdrift import NotingTalk, TalkDrift
     from ..oracle.tls import Certificates
@@ -13604,19 +13635,20 @@ def cmd_oracle_web(args) -> int:
     files = appfiles.shipped()
     document = _LastRead(scan)
     reader = _oracle_reader(index, document, reviews, **reads_more(talk, sender, signing))
+    door = _OracleDoor()
     features = _oracle_features(_OracleParts(
         index=index, document=document, reader=reader, reviews=reviews, talk=talk, sender=sender,
-        signing=signing, devices=devices, remote=remote))
+        signing=signing, devices=devices, remote=remote, door=door))
     # What was read is dropped once something was changed, whichever feature changed it.
     groups = actionroutes.dropping(
         (actionroutes.group(remote, reader.drop, reader.read),
          *(feature.routes for feature in features if feature.routes is not None)), reader.drop)
 
     def listener(bound: list[str], served=None):
-        insecure = None
+        insecure, door.secure = None, served is not None
         if served is None and bound != [LOOPBACK]:
-            # The page says it in the panel's words; the terminal keeps the cause.
-            insecure = panel_words["insecure"]
+            # The pages say what it means for whoever reads them; the terminal has the cause.
+            insecure = frontdoor.INSECURE
         app = WebApp(devices, lambda: load(index.home, time.time(), scan), bound,
                      remote=remote, served=served, insecure=insecure, push=book,
                      push_why=None if book is not None else "extra", talk=talk,

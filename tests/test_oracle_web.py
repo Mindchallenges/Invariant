@@ -34,12 +34,13 @@ from pathlib import Path
 
 import pytest
 import test_oracle_scan
+from app_words import old_words
 from web_seams import builds_seam, speech_seam  # noqa: F401
 
 from invariant.cli import main as cli_main
 from invariant.cli.main import main
 from invariant.core.errors import InvariantError, StateError, UsageError
-from invariant.oracle import dashboard, keepalive, panel, web, webpage
+from invariant.oracle import dashboard, frontdoor, keepalive, panel, web, webpage
 from invariant.oracle.appaddress import Addresses
 from invariant.oracle.devices import (
     CODE_LENGTH,
@@ -55,6 +56,7 @@ from invariant.oracle.home import oracle_home
 from invariant.oracle.index import ProjectIndex
 from invariant.oracle.recommend import assess
 from invariant.oracle.scan import ScanCache, scan_all
+from invariant.oracle.talk import UNCONFIRMED
 from invariant.oracle.watcher import SNAPSHOT_FILE, STALE_INTERVALS, Watcher
 from invariant.oracle.web import (
     LOOPBACK,
@@ -903,7 +905,7 @@ class TestTheExcerpt:
         token = _paired(store)
         talk = RecordingTalk()
         app = _talking_app(store, talk)
-        for path in ("/", "/nope", webpage.MANIFEST_PATH):
+        for path in ("/", "/nope", frontdoor.MANIFEST_PATH):
             _get(app, path, token=token)
         assert talk.asked == []
 
@@ -1550,7 +1552,7 @@ def test_the_guard_refuses_the_real_tailscale():
 def test_the_web_modules_import_no_host_and_no_toolkit():
     import re
 
-    for name in ("web.py", "webpage.py", "devices.py", "panel.py", "talk.py"):
+    for name in ("web.py", "webpage.py", "frontdoor.py", "devices.py", "panel.py", "talk.py"):
         source = (Path(web.__file__).parent / name).read_text()
         imports = re.findall(r"^\s*(?:from|import)\s+(\S+)", source, re.MULTILINE)
         assert not [i for i in imports if "hosts" in i or "textual" in i or "tui" in i], name
@@ -1926,7 +1928,7 @@ _ICON_PATHS = ["/icon-180.png", "/icon-192.png", "/icon-512.png"]
 class TestTheHomeScreenApp:
     def test_the_manifest_is_served_to_a_paired_device(self, store):
         token = _paired(store)
-        response = _get(_app(store), webpage.MANIFEST_PATH, token=token)
+        response = _get(_app(store), frontdoor.MANIFEST_PATH, token=token)
         assert response.status == 200
         assert response.header("content-type") == "application/manifest+json"
         assert response.header("cache-control") == "no-store"
@@ -1935,17 +1937,13 @@ class TestTheHomeScreenApp:
         assert manifest["short_name"] == panel.WORDS["app_short_name"]
         assert manifest["display"] == "standalone"
         assert manifest["start_url"] == "/" and manifest["scope"] == "/"
-        assert manifest["background_color"] == webpage.token("bg") == "#0B0C0E"
-        assert manifest["theme_color"] == webpage.token("bg")
+        assert manifest["background_color"] == frontdoor.token("bg") == "#0B0C0E"
+        assert manifest["theme_color"] == frontdoor.token("bg")
         sizes = {icon["sizes"]: icon for icon in manifest["icons"]}
         assert set(sizes) == {"192x192", "512x512"}
         for icon in manifest["icons"]:
             assert icon["type"] == "image/png"
-            assert icon["src"].startswith("/") and icon["src"] in webpage.ICONS
-
-    def test_the_icons_are_the_touch_icon_and_the_manifests_two(self):
-        assert webpage.ICONS == {"/icon-180.png": 180, "/icon-192.png": 192,
-                                 "/icon-512.png": 512}
+            assert icon["src"].startswith("/") and icon["src"] in frontdoor.ICONS
 
     @pytest.mark.parametrize("path", _ICON_PATHS)
     def test_each_icon_is_a_png_of_its_size(self, store, path):
@@ -1954,7 +1952,7 @@ class TestTheHomeScreenApp:
         assert response.status == 200
         assert response.header("content-type") == "image/png"
         width, height, _ = _png(response.body)
-        assert width == height == webpage.ICONS[path]
+        assert width == height == frontdoor.ICONS[path]
 
     @pytest.mark.parametrize("path", ["/manifest.webmanifest", *_ICON_PATHS])
     def test_an_unpaired_device_gets_neither_manifest_nor_icon(self, store, path):
@@ -1968,60 +1966,30 @@ class TestTheHomeScreenApp:
         token = _paired(store)
         loads = []
         app = _app(store, loads=loads)
-        for path in (webpage.MANIFEST_PATH, *webpage.ICONS):
+        for path in (frontdoor.MANIFEST_PATH, *frontdoor.ICONS):
             assert _get(app, path, token=token).status == 200
         assert loads == []
 
     def test_a_head_request_gets_the_headers(self, store):
         token = _paired(store)
         response = _app(store).handle(Request(
-            "HEAD", webpage.MANIFEST_PATH, {"host": TS4, "cookie": f"{COOKIE_NAME}={token}"}))
+            "HEAD", frontdoor.MANIFEST_PATH, {"host": TS4, "cookie": f"{COOKIE_NAME}={token}"}))
         assert response.status == 200
-
-    def test_the_icon_is_the_panels_ground_with_the_strips_four_accents(self):
-        width, _, rows = _png(webpage.icon(512))
-        ground = webpage.token("bg")
-        assert _pixel(rows, 0, 0) == _pixel(rows, 511, 511) == ground
-        assert _pixel(rows, 256, 256) == ground
-        quarter, three = width * 37 // 100, width * 63 // 100
-        assert _pixel(rows, quarter, quarter) == webpage.token("accent-needs")
-        assert _pixel(rows, three, quarter) == webpage.token("accent-problem")
-        assert _pixel(rows, quarter, three) == webpage.token("accent-working")
-        assert _pixel(rows, three, three) == webpage.token("accent-idle")
-
-    def test_the_glyph_sits_inside_the_maskable_safe_zone(self):
-        width, _, rows = _png(webpage.icon(192))
-        ground = webpage.token("bg")
-        inside = 0.4 * width
-        centre = width / 2
-        for y in range(width):
-            for x in range(width):
-                if ((x + 0.5 - centre) ** 2 + (y + 0.5 - centre) ** 2) ** 0.5 > inside:
-                    assert _pixel(rows, x, y) == ground, (x, y)
-
-    def test_the_icon_is_deterministic_and_has_no_other_sizes(self):
-        assert webpage.icon(180) == webpage.icon(180)
-        with pytest.raises(ValueError):
-            webpage.icon(100)
-
-    def test_a_colour_the_tokens_do_not_declare_is_refused(self):
-        with pytest.raises(KeyError):
-            webpage.token("no-such-colour")
 
     def test_the_page_links_the_manifest_with_credentials_and_the_touch_icon(self, store):
         token = _paired(store)
         body = _get(_app(store), "/", token=token).body.decode()
-        assert (f'<link rel="manifest" href="{webpage.MANIFEST_PATH}" '
+        assert (f'<link rel="manifest" href="{frontdoor.MANIFEST_PATH}" '
                 f'crossorigin="use-credentials">') in body
         assert (f'<link rel="apple-touch-icon" sizes="180x180" '
-                f'href="{webpage.APPLE_TOUCH_ICON}">') in body
-        assert webpage.ICONS[webpage.APPLE_TOUCH_ICON] == 180
+                f'href="{frontdoor.APPLE_TOUCH_ICON}">') in body
+        assert frontdoor.ICONS[frontdoor.APPLE_TOUCH_ICON] == 180
         assert '<meta name="apple-mobile-web-app-capable" content="yes">' in body
         assert ('<meta name="apple-mobile-web-app-status-bar-style" '
                 'content="black-translucent">') in body
         assert (f'<meta name="apple-mobile-web-app-title" '
                 f'content="{panel.WORDS["app_short_name"]}">') in body
-        assert f'<meta name="theme-color" content="{webpage.token("bg")}">' in body
+        assert f'<meta name="theme-color" content="{frontdoor.token("bg")}">' in body
 
     def test_every_page_covers_the_screen_and_pads_by_the_safe_areas(self, store):
         token = _paired(store)
@@ -2272,7 +2240,10 @@ class TestTheTalkerSeams:
         talker.alert("", "Ship it", "K|host:h")
         sent = _no_real_notifier.sent
         assert (sent[0].title, sent[0].subtitle, sent[0].message) == (
-            "invariant: Heap", "Ship it", "A message from the phone was not confirmed")
+            "invariant: Heap", "Ship it", UNCONFIRMED)
+        assert UNCONFIRMED == ("A message you sent from here was not confirmed. "
+                               "Look at its conversation.")
+        assert old_words([UNCONFIRMED]) == []
         assert sent[1].title == "invariant"
         assert [one.opens for one in sent] == ["/app/conversation/?of=K%7Cs1",
                                                "/app/conversation/?of=K%7Chost%3Ah"]

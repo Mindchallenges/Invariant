@@ -30,6 +30,7 @@ from inspections_page import (
 from invariant.core.errors import StateError
 from invariant.core.plainwords import plain
 from invariant.core.queue import DONE, FAILED
+from invariant.core.verdicts import evidence_lines
 from invariant.oracle import (
     inspections,
     panel,
@@ -100,8 +101,8 @@ def test_the_first_line_where_something_landed(mac):
     mac.land(judged(RULE))
     shown = mac.list()
     assert shown["says"] == ASKED + SEND
-    assert (shown["kept"], shown["notes"], shown["technical"]) == (
-        "Landings are kept here for 14 days.", [], [])
+    assert (shown["kept"], shown["notes"]) == ("Landings are kept here for 14 days.", [])
+    assert shown["technical"] == [{"name": "Set for each project with", "value": "oracle.reviews.days"}]
 
 
 def test_nothing_is_said_to_go_back_where_no_project_keeps_a_backlog(two):
@@ -152,7 +153,7 @@ def test_one_project_that_cannot_be_read_is_said_under_the_rest(two):
     two.land(judged(RULE))
     shown = two.list()
     assert (shown["says"], shown["notes"]) == (ASKED + SEND, [missing])
-    assert [one["name"] for one in shown["technical"]] == ["Why, of Website"]
+    assert [one["name"] for one in shown["technical"]] == ["Set for each project with", "Why, of Website"]
 
 
 def test_a_mac_with_no_project_has_no_landing(tmp_path):
@@ -371,7 +372,7 @@ def test_house_rules_that_cannot_be_read_take_only_the_names(two):
     shown = two.list()
     assert shown["notes"] == [said]
     assert {one["name"]: one["value"] for one in shown["technical"]} == {
-        "Why, of Website": "line 3 is no rule"}
+        "Set for each project with": "oracle.reviews.days", "Why, of Website": "line 3 is no rule"}
     more = {one["name"]: one["more"] for one in shown["worth"]}
     assert more["Website"] == ("A house rule was not met. You gave a house rule a one-time pass.")
     assert more["Billing"] == "A house rule that is gone was not met."
@@ -389,7 +390,7 @@ def test_a_line_that_cannot_be_read_is_said_and_its_landings_stay(mac):
     said = "The line of Billing cannot be read, so what you sent back may be missing here."
     assert (shown["says"], shown["notes"]) == (ASKED + SEND, [said])
     assert len(shown["clear"]) == 1
-    assert [one["name"] for one in shown["technical"]] == ["Why, of Billing"]
+    assert [one["name"] for one in shown["technical"]][1:] == ["Why, of Billing"]
     landing = mac.landing()
     (found,) = landing["groups"][0]["findings"]
     assert landing["notes"] == [said]
@@ -578,6 +579,27 @@ def test_what_was_found(mac, note, said):
     assert named.get("what was written") == ((note or "").strip() or None)
 
 
+def test_what_was_read_for_it_is_technical(mac):
+    mac.land(judged(RULE, read=["src/rates.py", "docs/rates.rst"]))
+    named = {one["name"]: one["value"] for one in mac.finding()["technical"]}
+    assert named["what was read"] == "src/rates.py, docs/rates.rst"
+    mac.land(judged(RULE), sid="s2")
+    assert "what was read" not in {one["name"] for one in mac.finding("/k/Billing|s2")["technical"]}
+
+
+def test_who_judged_it_before_and_what_that_rested_on(mac):
+    """Today's page has it in one line of each earlier verdict (``panel._technical_line``)."""
+    mac.land(cited(RULE, "fail", read=["src/rates.py"]), judged(RULE, "na", None, agent=None, model=None),
+             judged(RULE))
+    named = [(one["name"], one["value"]) for one in mac.finding()["technical"]
+             if one["name"].startswith("before, ")]
+    assert named == [
+        ("before, fail", "src/rates.py 12 reads them, and tests/test_rates.py holds it."),
+        ("before, fail, inspected by", "guideline-judge on model-x"),
+        ("before, fail, what it cites", "\n".join(evidence_lines(cited(RULE, "fail")))),
+        ("before, fail, what was read", "src/rates.py")]
+
+
 def test_who_inspected_it(mac):
     mac.land(judged(RULE, agent=None, model=None))
     assert mac.finding()["by"] == "It is not known who inspected it."
@@ -623,11 +645,11 @@ def test_the_sheet_and_what_comes_of_a_yes(mac):
     assert asked["sentence"] == (
         "A follow-up with your note goes first on Billing’s line. The work that landed stays as it "
         "is. It makes things stricter, so it needs no passkey.")
-    assert [one["name"] for one in asked["technical"]] == ["Command", "Folder"]
+    assert [one["name"] for one in asked["technical"]] == ["Command", "Folder", "Runs as"]
     done = mac.act(key, asked["nonce"])
-    assert (done["headline"], done["line"], done["why"], done["over"]) == (
-        "Sent back", "Its follow-up stands first on the project’s line, with your note.", None,
-        "Billing")
+    assert (done["headline"], done["why"], done["over"]) == ("Sent back", None, "Billing")
+    assert done["line"].startswith(
+        "Its follow-up stands first on the project’s line, with your note. It took ")
     assert mac.runner.calls[0][0] == ("invariant", "guidelines", "verdicts", "overturn", "s1", RULE,
                                       "--note", "It has two.")
 
@@ -641,8 +663,9 @@ def test_a_yes_that_came_to_nothing(mac, output, why):
     key = mac.finding()["back"]
     mac.runner.status, mac.runner.output = 1, output
     job = mac.act(key, mac.confirm(key, "It has two.")["nonce"])
-    assert (job["headline"], job["ok"], job["why"]) == ("It was not sent back", False, why)
-    assert job["line"] == "You can try again, or look at it on the Mac."
+    assert (job["headline"], job["ok"], job["why"]) == (
+        "It was not sent back", False, f"{why} The command ended with the number 1.")
+    assert job["line"].startswith("You can try again, or look at it on the Mac. It stopped after ")
 
 
 def test_one_whose_rule_is_gone_is_asked_about_without_an_id(mac):

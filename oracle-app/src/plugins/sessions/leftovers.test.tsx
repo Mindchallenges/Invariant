@@ -13,7 +13,12 @@ import recorded from "./tests/recorded.json";
 const LEFT = recorded.leftovers as unknown as Readonly<Record<string, Leftovers>>;
 const FULL = LEFT["full"]!;
 const AT = "GET /api/v1/leftovers";
-const EVERYWHERE = ["", "conversation", "leftovers"];
+const EVERYWHERE = ["", "conversation", "leftovers", "task"];
+
+/** With tasks that stayed behind (ruling 47): four whose conversation is not open, and two that have landed. */
+const TASKS = LEFT["tasks"]!;
+const CLOSED = "Tasks whose conversation is closed, 4";
+const LANDED = "Tasks that have landed, 2";
 
 async function show(first: Answer<Leftovers> = answered(FULL), screens: readonly string[] = EVERYWHERE) {
   const ended = { id: "j7", state: "done", ok: true, over: null, headline: "Done", line: "", why: null, output: "" };
@@ -60,11 +65,75 @@ describe("what stayed behind", () => {
     if (left.unread !== null) expect(text()).toContain(left.unread);
     if (left.how !== null) expect(text()).toContain(left.how);
     expect(screen.queryAllByRole("heading", { level: 3 }).map((one) => one.textContent)).toEqual([
+      ...(left.closed.length > 0 ? [`Tasks whose conversation is closed, ${left.closed.length}`] : []),
+      ...(left.landed.length > 0 ? [`Tasks that have landed, ${left.landed.length}`] : []),
       ...(left.conversations.length > 0 ? [`Conversations without a task, ${left.conversations.length}`] : []),
       ...(left.folders.length > 0 ? [`Left-over folders, ${left.folders.length}`] : []),
     ]);
-    for (const { says } of [...left.conversations.slice(0, left.shown), ...left.folders.slice(0, left.shown)]) expect(text()).toContain(says);
+    for (const { says } of [left.closed, left.landed, left.conversations, left.folders].flatMap((list): readonly { says: string }[] => list.slice(0, left.shown))) expect(text()).toContain(says);
     expect(screen.queryByText("Technical details") === null).toBe(left.technical.length === 0);
+  });
+});
+
+describe("a task that stayed behind", () => {
+  it("stands above the conversations: those whose conversation is closed, then those that have landed", async () => {
+    await show(answered(TASKS));
+    expect(screen.getAllByRole("heading", { level: 3 }).map((one) => one.textContent)).toEqual([
+      CLOSED, LANDED, "Conversations without a task, 1", "Left-over folders, 1",
+    ]);
+  });
+  it("has its name, which opens the task, how it stands, and its button, which asks first", async () => {
+    const { ask } = await show(answered(TASKS));
+    for (const [title, all] of [[CLOSED, TASKS.closed.slice(0, 3)], [LANDED, TASKS.landed]] as const) {
+      const rows = rowsOf(title);
+      expect(rows.map((row) => row.textContent)).toEqual(all.map((one) => `${one.title}${one.says}${one.action!.words}`));
+      for (const [n, one] of all.entries()) {
+        const row = within(rows[n]!);
+        expect(row.getByRole("link", { name: one.title }).getAttribute("href")).toBe(`/task?${new URLSearchParams(one.opens.query as Record<string, string>)}`);
+        expect(row.getByText(one.name).className).not.toBe("");
+        ask.mockClear();
+        await press(row.getByRole("button", { name: one.action!.words }));
+        expect(ask.mock.calls).toEqual([[one.action!.confirm]]);
+      }
+    }
+  });
+  it("has no button where nothing can be done with it", async () => {
+    await show(answered(TASKS));
+    const last = TASKS.closed[3]!;
+    expect(last.action).toBeNull();
+    await press(part(CLOSED).getByRole("button", { name: "1 more" }));
+    const row = rowsOf(CLOSED)[3]!;
+    expect(document.activeElement).toBe(row);
+    expect(row.textContent).toBe(`${last.title}${last.says}`);
+    expect(within(row).queryByRole("button")).toBeNull();
+  });
+  it("opens nothing where this app has no screen for a task", async () => {
+    await show(answered(TASKS), ["", "leftovers"]);
+    expect(rowsOf(CLOSED).map((row) => within(row).queryByRole("link"))).toEqual([null, null, null]);
+    expect(text()).toContain(TASKS.closed[0]!.title);
+  });
+  it("is one of three that has landed, too, before the rest is opened", async () => {
+    const landed = Array.from({ length: 5 }, (_none, n) => ({ ...TASKS.landed[0]!, key: `landed ${n}` }));
+    await show(answered({ ...TASKS, landed, more_landed: "2 more" }));
+    expect(rowsOf("Tasks that have landed, 5")).toHaveLength(3);
+    await press(part("Tasks that have landed, 5").getByRole("button", { name: "2 more" }));
+    expect(rowsOf("Tasks that have landed, 5")).toHaveLength(5);
+    expect(document.activeElement).toBe(rowsOf("Tasks that have landed, 5")[3]);
+    // The other list has its own.
+    expect(rowsOf(CLOSED)).toHaveLength(3);
+  });
+  it("is gone from its list once its action is over, and the keyboard is not lost", async () => {
+    const { host, mac } = await show(answered(TASKS));
+    act(() => rowsOf(CLOSED)[0]!.querySelector("button")!.focus());
+    mac[AT] = answered({ ...TASKS, closed: TASKS.closed.slice(1), more_closed: null });
+    await act(async () => {
+      await host.actions.look("j7");
+      await settled();
+    });
+    expect(rowsOf("Tasks whose conversation is closed, 3")).toHaveLength(3);
+    expect(screen.queryByText(TASKS.closed[0]!.says)).toBeNull();
+    expect(document.activeElement?.contains(rowsOf(LANDED)[0]!)).toBe(true);
+    expect(document.activeElement).not.toBe(document.body);
   });
 });
 

@@ -368,11 +368,13 @@ def test_the_tasks_and_their_conversations_are_proven_absent_and_locked():
     assert {"absent:oracle-sessions", "locked:oracle-sessions"} <= keys
     assert the_map().dependants_of(["oracle-sessions"]) == ()
     assert modules_of(the_map(), {"oracle-sessions"}) == [
-        "invariant.oracle.conversations", "invariant.oracle.talkwords",
+        "invariant.oracle.conversations", "invariant.oracle.leftovers", "invariant.oracle.newtalk",
+        "invariant.oracle.talkwords",
         "invariant.oracle.taskcards", "invariant.oracle.tasks", "invariant.oracle.taskscreen",
         "invariant.oracle.taskwords"]
     (contract,) = [f for f in FEATURES if f.owner == "oracle-sessions"]
-    assert {"/task", "/conversation"} <= {route.path for route in contract.routes}
+    assert {"/task", "/conversation", "/leftovers", "/conversation/new"} <= {
+        route.path for route in contract.routes}
 
 
 def test_the_settings_are_proven_absent_and_locked_with_all_their_subjects():
@@ -381,7 +383,8 @@ def test_the_settings_are_proven_absent_and_locked_with_all_their_subjects():
     keys = {run.key for run in guidelines.removal_matrix(the_map())}
     assert {"absent:oracle-settings", "locked:oracle-settings"} <= keys
     assert modules_of(the_map(), {"oracle-settings"}) == [
-        "invariant.oracle.ownalerts", "invariant.oracle.settings",
+        "invariant.oracle.ownalerts", "invariant.oracle.phones", "invariant.oracle.rulebook",
+        "invariant.oracle.rulewords", "invariant.oracle.settings",
         "invariant.oracle.settingturns", "invariant.oracle.taskmodel"]
     (contract,) = [f for f in FEATURES if f.owner == "oracle-settings"]
     assert {"/settings/task", "/alerts"} <= {route.path for route in contract.routes}

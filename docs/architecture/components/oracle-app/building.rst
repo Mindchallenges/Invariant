@@ -31,6 +31,9 @@ Building the app
        CHK --> OUT["src/invariant/data/oracle_app/"]
        OUT --> WEB["oracle/appfiles, at the web agent's next start"]
 
+**A page's policy** lets in what the page holds and nothing else: its own scripts by their hashes, its style sheets, pictures and letters from the same address, and the Mac's answers. Two parts are for what stands beside the app (:need:`DEC_ADR_045_I27B`): ``manifest-src 'self'``, for the manifest of the home-screen app, and
+``worker-src 'self'``, for the worker that shows an alert.
+
 **What keeps it honest.** ``commands.node`` runs these from the repository's root, so
 ``invariant pipeline test --ecosystem node`` and the sweep run the app's tests like the
 engine's. A Python test, ``tests/test_oracle_app_fresh.py``, compares the digest in

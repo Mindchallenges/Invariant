@@ -6,13 +6,14 @@ its screen, its card and its step together, over the web agent's own routes."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
-from datetime import datetime
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
 from app_words import in_the_source_of, old_words
 from tasks_page import (
     BY_SESSION,
+    HOST,
     KEY,
     OF,
     STOPPED,
@@ -59,6 +60,7 @@ from invariant.oracle.chainstep import ChainStep
 from invariant.oracle.contract import opening
 from invariant.oracle.contract.shared import Action, Opens
 from invariant.oracle.contract.tasks import Step
+from invariant.oracle.hostcards import Dropped, Unheard
 from invariant.oracle.lostwords import LOST_WORDS
 from invariant.oracle.notify import RecordingNotifier
 from invariant.oracle.reads import stop_key
@@ -130,7 +132,8 @@ KINDS = {
     "stopped by a rule": Kind(
         {**STOPPED, "recommendation": step("pipeline", "gates", "--id", "s1")},
         "The agent waits for you to choose. Nothing more happens here until you do.", "warn",
-        None, ("problem", "“Round the sums” cannot go on. Stopped by “Billing keeps to itself”.")),
+        None, ("problem", "“Round the sums” cannot go on. Stopped by “Billing keeps to itself”."),
+        going="A checkpoint refused its last step."),
     "it can be inspected": Kind(
         {"signals": [signal("finished", "ready")],
          "recommendation": step("session", "review", "--id", "s1")},
@@ -155,26 +158,50 @@ KINDS = {
     "a check of the Mac's failed": Kind(
         {"signals": [signal("error", "degraded")], "recommendation": step("doctor")},
         LOOK, "bad", "Check the setup",
-        ("problem", "A check on the Mac failed in “Round the sums”.")),
+        ("problem", "A check on the Mac failed in “Round the sums”."),
+        going="A check on the Mac failed in its conversation."),
     "nothing happens": Kind(
         {"signals": [signal("stalled", "unknown")],
          "recommendation": step("context", "--id", "s1")},
         SILENT, "bad", "Show what it was told",
-        ("problem", "Nothing happens in “Round the sums”, and it does not wait for an answer.")),
+        ("problem", "Nothing happens in “Round the sums”, and it does not wait for an answer."),
+        going="Nothing happens in its conversation, though it does not wait for an answer."),
     "no progress": Kind(
         {"signals": [signal("stuck")]}, SILENT, "bad", "Look at its conversation",
-        ("problem", "“Round the sums” shows no progress.")),
+        ("problem", "“Round the sums” shows no progress."), going="It shows no progress."),
+    "what it left going shows no progress": Kind(
+        {"signals": [signal("stuck", "background")], "turn_state": "background",
+         "background": {"agents": 1, "commands": 0}}, SILENT, "bad", "Look at its conversation",
+        ("problem", "“Round the sums” shows no progress."), going="It shows no progress."),
     "the documents are free": Kind(
         {"signals": [signal("docs_granted")]},
         "It can go on: the documents it needed are free now. Nothing more happens here until "
-        "you write to its agent.", "warn", None,
+        "you write to its agent, and until then no other task can have them.", "warn", None,
         ("docs", "“Round the sums” can go on: the documents it needed are free now."),
         answer="Write to the agent"),
+    "it waits for documents": Kind(
+        {"signals": [{**signal("docs_queued"), "alert": False}],
+         "docs_lock": {"held": [], "waiting": {"unit": "u", "position": 1, "holder": "s9"}}},
+        "No calls for you here. It waits for documents another task holds. Its turn comes "
+        "when they are free."),
+    "it stopped at a usage limit": Kind(
+        {"signals": [signal("stalled", "limit")],
+         "recommendation": step("context", "--id", "s1")},
+        SILENT, "bad", "Show what it was told",
+        ("problem", "“Round the sums” stopped at a usage limit. It can go on once that is over."),
+        going="It stopped at a usage limit and can go on once that is over."),
+    "its last turn ended in an error": Kind(
+        {"signals": [signal("stalled", "error")],
+         "recommendation": step("context", "--id", "s1")},
+        SILENT, "bad", "Show what it was told",
+        ("problem", ("The last turn of “Round the sums” ended in an error, and nothing has "
+         "happened since.")),
+        going="Its last turn ended in an error, and nothing has happened since."),
     "its folder is gone": Kind(
         {"signals": [signal("stranded")],
          "recommendation": step("session", "reap", "--dry-run")},
         LOOK, "bad", "See what a clean-up would leave behind",
-        ("problem", "The folder of “Round the sums” is gone.")),
+        ("problem", "The folder of “Round the sums” is gone."), going="Its folder on the Mac is gone."),
     "its conversation is gone": Kind(
         {"signals": [signal("host_gone")], "recommendation": step(
             "session", "resume", "--id", "s1", "--force", kind="terminal")},
@@ -190,7 +217,7 @@ KINDS = {
         card=("lost", ("A task with no title: its conversation on the Mac closed, and nothing "
                        "reopens it by itself."))),
     "it has landed": Kind(
-        {"signals": [signal("teardown_pending")],
+        {"signals": [signal("teardown_pending")], "worktree": "/work/s1", "branch": "session/s1",
          "recommendation": step("session", "teardown", "--id", "s1")},
         "No calls for you here. It has landed; only its folder and its branch are left.",
         "plain", "Remove its folder and branch"),
@@ -500,6 +527,97 @@ def test_what_it_runs_on_and_what_is_technical(make):
     assert named["Branch"] == "session/s1" and named["Conversation"] == OF
 
 
+def test_what_it_has_of_the_documents_what_is_owed_and_its_program_are_technical(make):
+    """Each as the engine has it: a unit, a step, a number (DEC_ADR_045_I27B)."""
+    lock = {"held": [{"unit": "policy/docs", "since": NOW - 7200, "held_seconds": 7200,
+                      "queue": ["s2", "s3"], "stale": "its holder's host process is not running"},
+                     {"unit": "policy/rules", "since": NOW - 300, "held_seconds": 300, "queue": []},
+                     {"unit": "policy/words", "since": None, "held_seconds": 0, "queue": ["s4"]}],
+            "waiting": {"unit": "policy/looks", "position": 2, "holder": "s4"}}
+    mac = make(docs_lock=lock, step_debts=[{"step": "install", "count": 2, "since": "4f1c2ab9e0d1"},
+                                           {"step": "site", "count": 1, "since": None}])
+
+    def named(*names):
+        return [(one.name, one.value) for one in mac.look().technical if one.name in names]
+
+    assert named("Documents it holds", "Documents it waits for", "Step owed") == [
+        ("Documents it holds", ("policy/docs, for 2 hours; s2 and s3 wait for it; it can be taken "
+         "over: its holder's host process is not running")),
+        ("Documents it holds", "policy/rules, for 5 minutes"),
+        ("Documents it holds", "policy/words; s4 waits for it"),
+        ("Documents it waits for", "policy/looks, place 2, behind s4"),
+        ("Step owed", "install, 2 times since 4f1c2ab: invariant step run install"),
+        ("Step owed", "site, once: invariant step run site")]
+    assert named("Program") == [("Program", "4242")]
+    host = mac.row["hosts"][0]
+    host["alive"] = False
+    assert named("Program") == [("Program", "4242, gone")]
+    host |= {"alive": None, "pid": None, "pid_conflict": [
+        {"source": "attention", "pid": 4100, "alive": None},
+        {"source": "record", "pid": 4242, "alive": True}]}
+    assert named("Program") == [
+        ("Program", ("2 are named for it: 4100 by attention, not known whether it is there; 4242 by "
+         "record"))]
+    host |= {"pid_conflict": []}
+    assert named("Program") == [("Program", "its number is not on record")]
+    mac.row["hosts"].clear()
+    assert named("Program") == []
+
+
+def test_which_conversations_it_had_when_it_was_active_and_why_it_cannot_be_read(make):
+    mac = make(**AT_THE_MAC)
+    named = {one.name: one.value for one in mac.look().technical}
+    assert named["Conversation’s own id"] == HOST
+    assert named["Last active"] == datetime.fromtimestamp(
+        mac.row["last_activity"], timezone.utc).isoformat(timespec="seconds")
+    assert "Earlier conversations" not in named and "Cannot be read" not in named
+    mac.row["hosts"] += [{"host_session_id": one, "current": False, "alive": False}
+                         for one in ("h-0", "h-1")]
+    mac.row["error"] = "its plan is torn"
+    mac.row["last_activity"] = None
+    named = {one.name: one.value for one in mac.look().technical}
+    assert (named["Conversation’s own id"], named["Earlier conversations"]) == (HOST, "h-0, h-1")
+    assert named["Cannot be read"] == "its plan is torn" and "Last active" not in named
+    mac.row["hosts"].clear()
+    assert "Conversation’s own id" not in {one.name for one in mac.look().technical}
+
+
+def test_terminal_that_has_to_be_started_anew_is_said_and_asks_for_nothing(make):
+    marked = {**signal("inherited_env"), "alert": False}
+    task = make(signals=[marked], **AT_THE_MAC).look()
+    assert task.says == "No calls for you here. The agent is at work."
+    assert ("It may be drawn wrong and not be kept whole on the Mac. Once nothing is under way in Terminal "
+            "there, quit it and open it again.") in task.going
+    assert make(signals=[marked], **AT_THE_MAC).cards() == ()
+
+
+def test_one_on_no_line_that_nobody_can_tell_of_calls_nobody(make):
+    """The leftovers say that nothing is asked, and so does its screen."""
+    mac = make(entries=[entry("Q9")], current=[], turn_state="idle", host={"alive": None})
+    task = mac.look(BY_SESSION)
+    assert (task.says, task.tone) == (
+        ("No calls for you here. It cannot be told whether its conversation is still open. To know, look on "
+         "the Mac."), "plain")
+    assert mac.cards() == ()
+
+
+def test_a_task_that_waits_for_documents_and_is_at_work_is_at_work(make):
+    """It does what it can do without them."""
+    waits = {"signals": [{**signal("docs_queued"), "alert": False}]}
+    assert make(**waits, **AT_THE_MAC).look().says == (
+        "No calls for you here. The agent is at work.")
+    assert make(**waits, turn_state="background", background={"agents": 1}).look().says == (
+        "No calls for you here. The agent waits for work it left going, and then goes on.")
+
+
+@pytest.mark.parametrize("cause, says", [
+    ("limit", "A conversation with no name stopped at a usage limit."),
+    ("error", "The last turn of a conversation with no name ended in an error")])
+def test_a_card_of_a_task_with_no_name_is_a_sentence_too(make, cause, says):
+    (card,) = make(signals=[signal("stalled", cause)], name=None).cards()
+    assert card.says.startswith(says)
+
+
 def test_a_route_of_its_own_stands_before_what_it_runs_on(make):
     own = {"session": "s1", "state": "started", "methodology": "tdd"}
     for more, facts in (({}, []), ({"model": "large"}, [("Runs on", "large")])):
@@ -577,6 +695,10 @@ def test_where_a_card_leads(make):
         assert leads(kind) == Opens("screen", "conversation", {"of": OF}), kind
 
 
+#: The command that starts it anew, by which today's page says so too.
+ANEW = ": invariant oracle install, and for this page invariant oracle install --web."
+
+
 def test_what_is_the_macs_own_is_the_hosts_card(make):
     mac = make(**AT_THE_MAC)
     unread = {"kind": "error", "project": BILLING, "session_id": None, "hosts": [],
@@ -586,15 +708,102 @@ def test_what_is_the_macs_own_is_the_hosts_card(make):
     said = [(card.kind, card.says, card.where) for card in mac.cards()]
     assert said == [
         ("problem", "Oracle is older than what is installed on this Mac.",
-         "Start it anew on the Mac."),
+         f"Start it anew on the Mac{ANEW}"),
         ("problem", "Billing cannot be read on the Mac.", "Look at it on the Mac."),
         ("problem", "A task of Billing cannot be read on the Mac.", "Look at it on the Mac.")]
     assert not any(card.action for card in mac.cards())
     # Where it notices the newer one by itself, there is nothing to be done.
     mac.machine["oracle"] = {"skew": {"reasons": ["changed"]}}
     assert mac.cards()[0].where == (
-        "It starts anew by itself, within a minute as a rule. If this stays, start it anew on the "
-        "Mac.")
+        f"It starts anew by itself, within a minute as a rule. If this stays, start it anew on the Mac{ANEW}")
+
+
+def test_nothing_keeps_watch(make):
+    """A page that is open still shows what calls; nobody is told (DEC_ADR_045_I27B)."""
+    mac = make(**AT_THE_MAC)
+    assert mac.cards() == ()
+    mac.watched = lambda: False
+    (card,) = mac.cards()
+    assert (card.key, card.kind, card.says, card.action, card.where) == (
+        "oracle|host:watch", "problem",
+        ("Oracle keeps no watch on this Mac now, so you are not told when a task calls, and a line "
+         "that stands still does not start by itself."), None,
+        "Start its watch on the Mac: invariant oracle install.")
+    assert card.project is card.name is card.session is card.since is card.still is None
+
+
+@pytest.mark.parametrize("names, on", [
+    (["Ada’s iPhone"], "Ada’s iPhone"), (["Ada’s iPhone", "Ada’s Mac"], "Ada’s iPhone and on Ada’s Mac"),
+    (["One", "Two", "Three"], "One, on Two and on Three")])
+def test_alerts_that_were_lost_and_reach_no_device(make, names, on):
+    mac = make(**AT_THE_MAC)
+    mac.unheard = lambda: Unheard(lost=tuple(Dropped(name, None) for name in names))
+    mac.features.append(slots.Contribution("oracle-settings", screens=("settings",)))
+    (card,) = mac.cards()
+    where = f"They can be turned on again only in Oracle on {'that device' if len(names) == 1 else 'those devices'}."
+    assert (card.key, card.kind, card.says, card.still, card.where) == (
+        "oracle|host:alerts", "problem",
+        f"Alerts reach no device. They were lost on {on}.",
+        "Until they are on again, your calls show only here and on the Mac.", where)
+    assert card.action == Action("settings", "Open this device’s settings", None,
+                                 Opens("screen", "settings", {}), None)
+    mac.features.pop()                                  # an app without its settings
+    (card,) = mac.cards()
+    assert (card.action, card.where) == (None, where)
+
+
+@pytest.mark.parametrize("why, where", [
+    ("part", ("This Mac cannot send alerts: a part they need is missing there. To see "
+              "which, run on the Mac: invariant doctor.")),
+    ("http", ("This page has no secure connection, so alerts cannot be turned on from here. To see why, run "
+              "on the Mac: invariant oracle status."))])
+def test_where_settings_cannot_put_the_alerts_right_the_card_says_why_instead(make, why, where):
+    mac = make(**AT_THE_MAC)
+    mac.unheard = lambda: Unheard(lost=(Dropped("Ada’s iPhone", None),), why=why)
+    mac.features.append(slots.Contribution("oracle-settings", screens=("settings",)))
+    (card,) = mac.cards()
+    assert (card.action, card.where) == (None, where)
+    assert card.says == "Alerts reach no device. They were lost on Ada’s iPhone."
+    assert old_words([where]) == []
+
+
+@pytest.mark.parametrize("stands, says", [
+    ({"failing": ("Ada’s iPhone",)}, "The last alert did not arrive on Ada’s iPhone"),
+    ({"failing": ("One", "Two")}, "The last alert did not arrive on One and Two"),
+    ({"on": True, "why": "part"}, "Alerts are on, and this Mac can send none now"),
+    ({"failing": ("One",), "on": True, "why": "part"}, "Alerts are on, and this Mac can send none now"),
+    ({"none": True}, "No device gets alerts"), ({}, None), ({"why": "http"}, None),
+    ({"lost": (Dropped("One", None),), "failing": ("Two",)}, None)])
+def test_alerts_that_reach_no_device_and_were_not_lost_are_counted(make, stands, says):
+    """As today's page has it in a quiet row (``panel._alerts``); nothing is asked by it."""
+    mac = make(**AT_THE_MAC)
+    mac.unheard = lambda: Unheard(**stands)
+    mac.features.append(slots.Contribution("oracle-settings", screens=("settings",)))
+    found = {one.id: one for one in slots.counts(mac.features, mac.reader.read())}
+    assert (found["alerts"].says if "alerts" in found else None) == says
+    if says:
+        assert found["alerts"].opens == Opens("screen", "settings", {}) and mac.cards() == ()
+        mac.features.pop()
+        assert "alerts" not in {one.id for one in slots.counts(mac.features, mac.reader.read())}
+
+
+@pytest.mark.parametrize("error", [StateError("x"), PermissionError("x")])
+def test_what_nobody_can_read_of_the_mac_has_no_card(make, error):
+    def broken():
+        raise error
+
+    mac = make(**AT_THE_MAC)
+    mac.watched = mac.unheard = broken
+    assert mac.cards() == ()
+    assert "alerts" not in {one.id for one in slots.counts(mac.features, mac.reader.read())}
+
+
+def test_what_is_wrong_with_the_mac_stands_together(make):
+    mac = make(**AT_THE_MAC)
+    mac.watched, mac.unheard = lambda: False, lambda: Unheard(lost=(Dropped("Ada’s iPhone", None),))
+    mac.machine["oracle"] = {"skew": {"detail": "x"}}
+    assert [card.key for card in mac.cards()] == [
+        "oracle|host:older", "oracle|host:watch", "oracle|host:alerts"]
 
 
 def test_nothing_todays_page_shows_is_missing_and_nothing_is_drawn_twice(make):
@@ -650,7 +859,8 @@ def test_each_project_keeps_its_own_colour():
     other = "/work/web/.git"
     machine = Machine(state(), state(key=other, name="Website", root="/work/web"), rows={
         other: [{**row(signals=[signal("waiting", "input")]), "project": other}]})
-    (card,) = taskcards.cards(machine.read(), SimpleNamespace(declared=lambda _gate: None), ())
+    (card,) = taskcards.cards(machine.read(), SimpleNamespace(
+        declared=lambda _gate: None, step=lambda _argv: None), ())
     assert (card.name, card.tint, card.project) == ("Website", 1, other)
 
 

@@ -186,7 +186,7 @@ function Looked({ state: { plan, looked } }: { state: OpeningState }) {
           ))}
         </ul>
       )}
-      <Technical title={SAID.technical} details={looked.technical} />
+      <Technical title={SAID.technical} copies={SAID.command} details={looked.technical} />
     </div>
   );
 }

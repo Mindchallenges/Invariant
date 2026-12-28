@@ -39,6 +39,8 @@ export const WORDS = {
     running: "It is under way on the Mac. You can close this, it goes on by itself.",
     output: "Show the full output",
     exact: "Exact command and folder",
+    /** What the Mac calls the exact command among the details of a sheet. */
+    command: "Command",
     nothingYet: "Nothing happens unless you confirm it.",
     stands: (left: string) => `It can be confirmed for ${left}.`,
     over: "It can no longer be confirmed.",
@@ -48,6 +50,8 @@ export const WORDS = {
     notKnown: "It is not known how it ended",
     askAgain: "Look again",
     done: "Done",
+    /** Where the Mac keeps what was done from its devices, and how that ended. */
+    record: [{ name: "Its record on the Mac", value: "web/actions.log, in Oracle’s own folder" }],
   },
   line: {
     copy: "Copy",

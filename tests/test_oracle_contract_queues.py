@@ -29,7 +29,7 @@ TYPES = [
     (lines.End, "count says at"),
     (lines.Line, "project name tint says tone totals past now next earlier later rests unread"),
     (lines.Lines, "nothing waits lines resting counts"),
-    (lines.Project, "line asked parts waits actions"),
+    (lines.Project, "line asked parts waits actions technical"),
     (lines.Stops, "stops end"),
     (lines.StopSheet, "key kind project name tint title stands means actions facts technical opens"),
     (actions.Confirm, "key title sentence place ends run refused nonce expires technical"),

@@ -87,6 +87,8 @@ export const WORDS = {
   leftovers: {
     title: "Leftovers",
     reading: "Reading…",
+    closed: (count: number) => `Tasks whose conversation is closed, ${count}`,
+    landed: (count: number) => `Tasks that have landed, ${count}`,
     conversations: (count: number) => `Conversations without a task, ${count}`,
     folders: (count: number) => `Left-over folders, ${count}`,
   },
@@ -101,6 +103,8 @@ export const WORDS = {
     model: "Model",
     looked: "What was looked at just now",
     technical: "Exact command and folder",
+    /** What the Mac calls the exact command among them. */
+    command: "Command",
     open: "Open the conversation",
     wait: "One moment",
     goBack: "Go back",

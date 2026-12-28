@@ -1,0 +1,332 @@
+ADR-045: I27, the comparison
+============================
+
+.. dec:: ADR-045 increment 27, its first part: what today's page can do is collected from its code, each thing names its place in the app or why it has none, and what the comparison found is built before the swap
+   :id: DEC_ADR_045_I27B
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_045_I27, DEC_ADR_045_D17, DEC_ADR_045_I5, DEC_ADR_045_I7, DEC_ADR_045_I14B, DEC_ADR_045_I26B
+   :affects: COMP_ORACLE_FRONTDOOR, COMP_ORACLE_SHEETS, COMP_ORACLE_PARITY, COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL, COMP_ORACLE_WEBACTIONS, COMP_ORACLE_STEPWORDS, COMP_ORACLE_ACTIONROUTES, COMP_ORACLE_DEEDWORDS, COMP_ORACLE_APPADDRESS, COMP_ORACLE_QUESTIONSTEP, COMP_ORACLE_SIGNING, COMP_ORACLE_HOSTCARDS, COMP_ORACLE_STOPKINDS, COMP_ORACLE_STOPSHEET, COMP_ORACLE_READS, COMP_ORACLE_SESSIONREADS, COMP_ORACLE_TASKSCREEN, COMP_ORACLE_TASKWORDS, COMP_ORACLE_LEFTOVERS, COMP_ORACLE_CALLREADS, COMP_ORACLE_LINESCREENS, COMP_ORACLE_LINEWORDS, COMP_ORACLE_SIGNERKEYS, COMP_ORACLE_SIGNEDRUNS, COMP_ORACLE_NEWTALK, COMP_ORACLE_INSPECTIONS, COMP_ORACLE_OWNALERTS, COMP_ORACLE_CONTRACT, COMP_ORACLE_TASKCARDS, COMP_ORACLE_CONVERSATIONS, COMP_ORACLE_TALK, COMP_ORACLE_TALKWORDS, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_LINEHALTS, COMP_ORACLE_LINES, COMP_ORACLE_SLOTS, COMP_ORACLE_BUDGET, COMP_ORACLE_MOMENTS, COMP_APP_SCRIPTS, COMP_APP_SESSIONS, COMP_APP_QUEUES, COMP_APP_UI, COMP_CLI_ALERTS_WIRING, COMP_CLI_MAIN
+
+   Designed before the code, for the first of the two landings of :need:`DEC_ADR_045_I27`. It deletes nothing. Every point is a *design reading*.
+
+   .. mermaid::
+
+      flowchart LR
+          OLD["the code of today's page"] -- "read, not remembered" --> C["what is collected"]
+          LANES["the entries, a file for each lane"] --> T["the table"]
+          C --> CHECK{"has everything an entry, and is all it names there?"}
+          T --> CHECK
+          CHECK -- "no" --> NAME["the test fails by the thing's name"]
+          CHECK -- "yes" --> ITEMS["the fifteen, over the real web agent"]
+          ITEMS --> LIST["The parity list, checked"]
+          LIST --> LOOK["the user's look at what only a phone proves"]
+          LOOK --> SWAP["the second landing: it only deletes and moves"]
+
+   *Where the plan gave way.*
+
+   - **"The yes" holds no more.** The user gave it ahead (:ref:`ruling 38 <adr-045-ruling-38>`), so the parent files no question for it. What stays: the fifteen are true, the list is shown with what was checked and how, and an item only a phone proves waits
+     for their look. What the comparison itself leaves to the user is asked, since their yes was given to a list that is complete.
+   - **"Anything else of** ``panel`` **somebody still asks is moved in waves 1 to 3"** was not done. ``stepwords``, ``webactions``, ``signing`` and the command line still ask it. That is moved here, or the swap would do more than delete.
+   - **"The app at** ``/`` **is on the home screen as it is"** would not have been so: the app's pages name no manifest, no icon for a phone and none of the tags that make a page a home-screen app, and their policy refuses a manifest. Both are mended here.
+   - **The fifteen are not enough by themselves.** Item 5 says "a session's detail"; the detail was there and no way led to it for two kinds of task. So the comparison is of everything that is collected, and an item is what it is told to the user by.
+
+   *The table* (``tests/oracle_parity.py``).
+
+   - **What is collected** is read out of the code by its syntax tree, out of the page's script by its own forms, or out of the tables ``panel`` words everything from. Twenty-four groups, each a tuple of names:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 22 78
+
+        * - Group
+          - Read from
+        * - ``path``
+          - every address ``oracle/web`` compares a request with, and those ``oracle/webpage`` declares
+        * - ``call``
+          - every address the page's script asks, which must be among them
+        * - ``address``
+          - what ``?open=`` takes
+        * - ``screen``, ``sheet``, ``tap``
+          - the screens the script draws, its sheets, and every handler a tap ends in
+        * - ``part``
+          - every field of the view, of a detail, of a chain's screen and of a landing's: what is drawn; what is said of a task under way and of one that has landed; every ``tech_`` line of a chain; how an action stands; and every fixed word a sheet of the script has
+        * - ``card``
+          - the kinds of card: the chain's, the script's own, and the two of the Mac's own condition; and all that is said where Oracle is older than what is installed
+        * - ``step``, ``action``
+          - every step and chain action the page words
+        * - ``ask``, ``fact``, ``lost``, ``hold``
+          - what a session can wait for, what is said of it, why its window is gone, and how a chain can stand
+        * - ``request``, ``landing``
+          - the commands whose signing request has words, and why a landing is worth a look
+        * - ``technical``
+          - every line of a task's and of a request's Technical details, and what an agent can have reported. A chain's own are parts of a line, those of what is left over are with the leftovers
+        * - ``leftover``
+          - every word of the screen of what is left over, its Technical details too
+        * - ``off``
+          - every way sending, signing, an alert, a close or a test run can be off, why it is so where the page says more of it, where to look for the reason, all that is said of alerts that reach nobody, and every notice about the page itself
+        * - ``event``
+          - every audit event that is written while the page is used
+        * - ``tests``
+          - every test file that reads today's page
+
+   - **An entry is a** ``Place``: ``route``, ``screen``, ``component`` and ``engine`` say where the app has it, each looked up; ``says`` is a sentence that has to stand there; ``tests`` are the tests that hold it. Or it is one of three others: ``stays``, with why; ``gone``, with why and the need or the ruling that decided it;
+     ``owed``, with what is still built. A table with one that is owed fails the last test of all.
+   - **It fails by name both ways:** what is collected and has no entry; an entry nothing collected; an entry that names a route the contract has not, a screen the app has not, a file, a name in a module, a sentence or a test that is not there; and one thing named twice.
+   - **What is not collected is listed,** in ``tests/parity_unread.py``: every table and every fixed sentence of ``panel`` that no collector reads, each with why not. Two of them, ``WORDS`` and ``_CHAIN``, are collected in part, so the rest of each is listed name by name. Where something else holds what a word says, the list names that entry, or the test itself where no entry has it, and each has to be there.
+     A table, a word or a sentence of the script that is neither collected nor listed fails by its name, and so does one that is listed and is not there any more. The page's script has no sentence of its own: all it says is a name of ``WORDS``.
+   - **Each lane has a file of entries,** ``tests/parity_{door,lines,tasks,rest}.py``, and whole groups in it (``OWNERS``), so no two write one.
+   - **After the swap** the collectors go with the code they read, and so does the list of what is not collected. The right-hand sides stay, as the list of what the app must have.
+
+   *What the comparison found, and is built here.* Each is something today's page says or does and the app did not. The sentences are on the pages of the screens.
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 5 45 50
+
+      * -
+        - Today's page
+        - What the app gains
+      * - 1
+        - is a home-screen app: manifest, touch icon, full screen, the name under the icon
+        - the same in the head of every page of the app, and a policy that lets the manifest in
+      * - 2
+        - starts, moves and removes the first task while an open conversation holds it
+        - the three on the sheet of a held stop (:doc:`/architecture/interfaces/oracle-app/screens`)
+      * - 3
+        - says when nothing on the Mac keeps watch
+        - a card of the Mac's own
+      * - 4
+        - says when alerts were lost and reach no device (:need:`DEC_ADR_027_B237`)
+        - a card of the Mac's own, whose button opens Settings
+      * - 5
+        - says that a session waits for documents another one holds
+        - a task's first line, and what goes on
+      * - 6
+        - tells a stop at a usage limit, and one on an error, from any other silence
+        - the same, on the card and on the task
+      * - 7
+        - says when the audit line of an action's end could not be written
+        - the same, on the sheet of the action
+      * - 8
+        - shows a waiting task's words whole, who put it on the line, what it serves, and a reproduction that saw nothing
+        - the same, under the technical details of its stop
+      * - 9
+        - names what a session holds of the documents' lock, a step the project owes, and its program
+        - the same, under the technical details of a task
+      * - 10
+        - counts what calls in the name of its tab
+        - the same, while the lines are open
+
+   **Two of the chain's actions are left out where they do nothing.** Today's page offers to move a task that is cut off: it starts nowhere on the line until the user has decided, and its sheet has the ways to decide. It offers to take a suggestion off: that is the command "Dismiss" runs.
+
+   *What only the user can say* was asked before the swap. Where a task whose conversation is closed, and one that has landed and left its folder, are found: on the screen Leftovers (:ref:`ruling 47 <adr-045-ruling-47>`). Whether eight small things of today's page may go: they may (:ref:`ruling 48 <adr-045-ruling-48>`), and their entries are ``gone``.
+
+   *The second round.* Writing the entries found more that the app did not have. It is built here too, so that no entry is ``owed``. No kind of screen, card or row is new but what ruling 47 drew.
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 5 45 50
+
+      * -
+        - Today's page
+        - What the app gains
+      * - 1
+        - lists each task whose conversation is closed, and each that has landed and is not put away
+        - two lists on the screen Leftovers, with the step the engine recommends, or why there is none (:doc:`/architecture/interfaces/oracle-app/leftovers`)
+      * - 2
+        - names the one wait that ends a circle
+        - the same, with a button that drops it, on the circle's own sheet
+      * - 3
+        - says why no device can have alerts, and that the last one did not arrive, with its reason
+        - the same: on the card in the place of its button, among the counts, and in Settings
+      * - 4
+        - writes the device's name and the project beside each action it starts
+        - the same in both lines of a change that is begun by a plan and a yes, so that a device removed later is still named
+      * - 5
+        - says that Terminal has to be started anew
+        - the same, on the task, and on the row of a conversation without one
+      * - 6
+        - shows who paused a project and why, the error of what cannot be read, the conversations of a task by their ids, and what a waiting task tries again
+        - the same, under the technical details of the screen that is there; a project's screen gains them at its foot
+      * - 7
+        - shows on a sheet the line a terminal is opened with, and with which number a command ended, and says that a conversation nobody uses is looked at again before it is closed
+        - the same
+      * - 8
+        - names what an inspector read, and who judged a finding before
+        - the same, under the technical details of the finding
+
+   **Two sentences were not so in every state.** Without a watch a page that is open still shows what calls, so "no alert goes out" said too much and too little; and a task that holds documents need not be at work on them.
+
+   **Which tasks are listed** is the reads' to say (``Project.stayed``): one whose conversation is not known to be open, that calls for nobody, and that has landed or that no task under way on the line has. So a list, a card and a stop never miss one between them. Its step is the one the task's own screen has: ``taskscreen.due_step`` alone decides it for both, and gives none where a task that has landed has no folder of its own to remove.
+
+   *The third round.* The judge's first look found lines of Technical details nobody had collected, and entries whose tests would not have noticed the loss. Every table was then gone through by its names. What that brought to light is built, each a line, a sentence or a technical detail where there was a place for it already.
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 5 45 50
+
+      * -
+        - Today's page
+        - What the app gains
+      * - 1
+        - has, of each task under way, its start, how that stands and the name it was opened by; where its conversation is gone since when, why, how many tries were made and when the next one is
+        - the same, under the technical details of the task and of its stop
+      * - 2
+        - says before a folder and a branch are removed that this cannot be undone
+        - the same, on that step's sheet, from wherever it is asked
+      * - 3
+        - says which device lost its alerts, when, and that they are turned on again on that device
+        - the same on its card, whose button says that it opens the settings of the device in hand
+      * - 4
+        - says of every step that ran how long that took, and of one that failed after how long it stopped
+        - the same
+      * - 5
+        - says that a command runs as you, without the marks of another conversation
+        - the same, behind "Exact command and folder"
+      * - 6
+        - says for how long the conversation is quiet that a sheet would close
+        - the same
+      * - 7
+        - says that a suggestion cannot start while other work is under way
+        - the same, on its sheet
+      * - 8
+        - says that a task that has landed still holds the line, since work in its conversation goes on or it is about to close
+        - the same: the line, the next task and the project's screen
+      * - 9
+        - says of a task that a bug is reproduced first
+        - the same, on its stop
+      * - 10
+        - says what about a conversation changed, where something was not sent for it
+        - the same
+      * - 11
+        - names with which word an agent reported, why tests can be run only in their own conversation, and what each task of a circle waits for
+        - the same, under the technical details
+      * - 12
+        - says of an open conversation that it never had a task, of one that two programs claim it, of a folder that it is on no branch
+        - the first in its row, the others under the technical details
+      * - 13
+        - has, where Oracle is older than what is installed, from which build it was started, which one is installed, and the rules it lacks
+        - the same, under the technical details of each project's screen, where what it cannot read stands too
+      * - 14
+        - says when "Go ahead" was given; that documents that are free are kept from others until the agent goes on; that a conversation that does not appear may wait for a login or for trust in its folder; where the record of an action is whose end is not known any more; and with which setting a project says how long landings are kept
+        - the same, each where the app speaks of it
+
+   *What the last look found.* That a landed task holds the line is not so while tasks run side by side: there the next one starts without waiting for its conversation, so nothing is said of it but in the end of such a time (:doc:`/architecture/interfaces/oracle-app/screens`).
+   A suggestion that cannot start speaks of tasks that are not finished, since there may be two, and one whose conversation is closed. As on today's page, a conversation that opens is told from one that is open and whose task has not begun.
+
+   *One thing is said elsewhere.* Where a task has landed, work in its conversation goes on and nothing is left on the line, today's page says so on the project's screen. The app's says "Nothing to do", since nothing waits for it; the conversation is on the screen Leftovers, as one in use on the Mac.
+
+   *What moves, so that the swap only deletes.*
+
+   - ``oracle/frontdoor`` takes from ``webpage`` what stands before the app and beside it: the page of a device that is not trusted, a plain message, the policy of both, the manifest, the icons and the worker, with the words of a page without a secure connection and of a code that was refused.
+     ``web`` and the command line ask it, ``webpage`` too, for as long as it is there. The worker, the manifest and the icons are the same bytes as before; the two pages have the same markup, and of the style only what they use.
+   - ``oracle/sheets`` takes from ``panel`` what a sheet holds beside its words: which step a command is, the line to copy, where it runs, what stands behind the toggle, and what an ended command said of itself. ``panel``, ``stepwords`` and ``webactions`` ask it.
+   - ``webactions.Wording`` gains the words of a chain action and of how a job ended, so ``RemoteActions`` asks each page for all of its words. ``TODAY`` is then the only use ``webactions`` has of ``panel``, and goes with it.
+   - The three words ``signing`` took from ``panel`` are its own.
+   - ``oracle/moments`` has how a time is said: as the technical details have it, as a day, and since when. It stood twice, and the host's cards need it too.
+   - **One writer of an address:** a question's notice asks ``appaddress``, as every other does. So where the app stands is written once in Python and once in the app.
+
+   **By name.**
+
+   - *Strategy* (``patterns.rst#gof.strategy``), which was there: ``Wording`` gains ``chain`` and ``told``.
+   - *Value objects* (``patterns.rst#domain.value-object``): ``Place``, an entry of the table; ``Command`` of ``oracle/sheets``, what a command is on a sheet; ``Held``, ``Queued``, ``Owed`` and ``Program`` of ``oracle/sessionreads``, a task's documents, those it waits for, a step its project owes and what its conversation runs in; ``Pause`` of ``oracle/reads``, who paused a project; ``Unheard`` of ``oracle/hostcards``,
+     how the alerts stand while they reach no device; ``LeftTask`` of the contract, a task on the screen Leftovers, and ``_Behind``, the same with its facts and its step before it is worded; ``Dropped`` of ``oracle/hostcards``, a device that lost its alerts and since when; ``Older`` of ``oracle/reads``, what Oracle runs and what is installed.
+   - *None named:* the table and its groups are declared rows; ``collected``, ``wrong`` and ``merged`` are functions over them. ``frontdoor`` is values and functions that answer bytes. ``_OracleDoor`` of the command line is one mark that changes, whether the page has a secure connection now, which the features outlive.
+
+   **SOLID.** *Single responsibility:* ``frontdoor`` has what a browser gets before and beside the app, ``sheets`` what a command is, and each page its words. *Open/closed:* a thing the page gains is found without a change to the table's code; a cause of a card is a row. *Liskov:* both wordings answer what is asked of a wording, held to one set of cases. A sheet of today's page has two things more, ``checked`` and ``deletes_heading``, which that page alone reads; the app's says the one in its sentence and has one heading for the other.
+   *Interface segregation:* the host's cards are lent two questions, whether somebody keeps watch and how the alerts stand while they reach nobody, not the watcher and the book of the alerts. *Dependency inversion:* ``RemoteActions`` names no page, and the host's cards no reader of the Mac.
+
+   **Left out on purpose:** the words of the notices, which :ref:`ruling 37 <adr-045-ruling-37>` covers and neither page has; anything today's page did for no reason but its own drawing.
+
+.. _adr-045-parity-list:
+
+The parity list, checked
+------------------------
+
+One row for each item of :need:`DEC_ADR_045_D17`. "How it was checked" and "The look" are filled in when it was done, with the day; the list is then shown to the user. An item without a look is proven by its tests alone.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 4 34 26 16 20
+
+   * -
+     - What it proves
+     - Its tests
+     - How it was checked
+     - The look on the phone
+   * - 1
+     - A device is trusted by a link and by a code; a used, a late and a wrong one are refused; "not trusted"; the warning without a secure connection; one that was removed is out with its next request
+     - ``test_oracle_parity_door``: ``test_item_01``
+     - *open*
+     - trust it anew from another device's link: *open*
+   * - 2
+     - The app is a home-screen app: manifest, icons, full screen; every screen has an address and Back leads on; the edges of the screen are kept free
+     - ``test_oracle_parity_door``: ``test_item_02``; ``app.test.tsx``
+     - *open*
+     - the icon opens the app, still trusted; Back; the edges: *open*
+   * - 3
+     - It says how old it is, turns red after three intervals, comes back after a start of the agent, loads itself again for a new build, and says when Oracle is older than what is installed, or nobody keeps watch
+     - ``test_oracle_parity_door``: ``test_item_03``, what the Mac answers. That it is red after three intervals, comes back and loads itself again is the app's own: ``use-cases.test.ts``, ``ui.test.tsx``
+     - *open*
+     - the Mac is put to sleep and woken: *open*
+   * - 4
+     - Every card, with its action run: a permission, a question, an input, a finished task, a sign-off, a suggestion, a stuck task, free documents, the week's budget, a failed check, a project or a record that cannot be read, no watch, lost alerts
+     - ``test_oracle_parity_tasks``: ``test_item_04``
+     - *open*
+     - one real permission or input: *open*
+   * - 5
+     - A task whole, for each kind of session the scan can find, and a way that leads to it
+     - ``test_oracle_parity_tasks``: ``test_item_05``
+     - *open*
+     - one task read from top to bottom: *open*
+   * - 6
+     - Every step confirmed, run, and refused once the state moved; why it failed, with the whole output; its result after a reload
+     - ``test_oracle_parity_lines``: ``test_item_06``
+     - *open*
+     - the tests run again; Open in Terminal: *open*
+   * - 7
+     - The conversation: read, sent with Undo, queued, stopped, a command with a stroke, a question answered, a permission and "always"; every reason it does not go
+     - ``test_oracle_parity_tasks``: ``test_item_07``; ``test_oracle_conversations``
+     - *open*
+     - send, Undo, a queued one, Stop, ``/compact``, a permission: *open*
+   * - 8
+     - Every action the chain offers is offered in the app where it does something, a circle with the wait to drop included
+     - ``test_oracle_parity_lines``: ``test_item_08``
+     - *open*
+     - move one, take one off, pause, resume: *open*
+   * - 9
+     - A conversation is opened with a model and a first message; it appears; it never appears
+     - ``test_oracle_parity_tasks``: ``test_item_09``
+     - *open*
+     - open one and write to it: *open*
+   * - 10
+     - Signed, declined with a note, another way asked for; a passkey made, approved, refused; who can sign
+     - ``test_oracle_parity_signing``: ``test_item_10``
+     - *open*
+     - one real sign-off; "Another way" once: *open*
+   * - 11
+     - Every landing with what was found, one under the user's pass, and a finding sent back whose follow-up stands on the line
+     - ``test_oracle_parity_reviews``: ``test_item_11``
+     - *open*
+     - one landing opened: *open*
+   * - 12
+     - What is left over, one closed, and the refusal where it is in use again
+     - ``test_oracle_parity_tasks``: ``test_item_12``
+     - *open*
+     - close one: *open*
+   * - 13
+     - Alerts on and off for this device, a test, the worker's own text, and where each notice leads
+     - ``test_oracle_parity_door``: ``test_item_13``
+     - *open*
+     - a test alert; a tap on a real one with the app closed and open: *open*
+   * - 14
+     - The standing permissions with their device, one taken back, and one that was gone already
+     - ``test_oracle_parity_signing``: ``test_item_14``
+     - *open*
+     - take one back: *open*
+   * - 15
+     - Every audit event today's page led to, written over the app's routes with each of its fields
+     - ``test_oracle_parity_door``: ``test_item_15``
+     - *open*
+     - none: the audit is read at the Mac

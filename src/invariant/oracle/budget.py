@@ -100,6 +100,8 @@ def budget(reads: Reads) -> Budget:
     stops = f"{limit:g} %"
     used = usage.weekly if case.drawn else None
     last, line = (None, None) if case.drawn else _last(usage, reads.at)
+    if last is not None and case.stands == "ahead" and usage.ahead_since is not None:
+        last = f"You said so {span(reads.at - usage.ahead_since)} ago. {last}"
     action, then = _asked(reads) if case.asks else (None, None)
     begins = coming(usage.resets, reads.at) if usage.resets is not None else None
     return Budget(

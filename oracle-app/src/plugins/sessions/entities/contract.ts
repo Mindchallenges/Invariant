@@ -1,6 +1,6 @@
 /*
  * Written by scripts/generate.mjs, never by hand. Made from, each with its SHA-256:
- * oracle-app/contract/sessions.schema.json 7ecbe71b6bdbacaee178ce923688f7bedfaf7a3c59a9d5e50bbedab7256b772d
+ * oracle-app/contract/sessions.schema.json 276fc496b50b225c03ec4c958978f7a7c89f4b7865fe8094281b759b1421cb83
  * oracle-app/scripts/lib/schema.mjs 1455ef915bd3c2d00dd95be15cbdfbf9e3dcb3a8cf91e7f4c7c24cd0ee86f8a8
  */
 import type { Route } from "../../../sdk/entities";
@@ -196,13 +196,29 @@ export type LeftFolder = {
   readonly title: string;
 };
 
+/** A task that nothing on the first screen leads to: its conversation is not open, or it has landed. ``says`` is how it stands and ``opens`` its own screen. ``action`` is what can be done with it, whose key is the task's as on that screen; null where ``says`` has why not. */
+export type LeftTask = {
+  readonly action: Action | null;
+  readonly key: string;
+  readonly name: string;
+  readonly opens: Opens;
+  readonly project: string;
+  readonly says: string;
+  readonly tint: number;
+  readonly title: string;
+};
+
 /** All of them. ``says`` is the first line, whatever could be read, and ``unread`` which projects could not be, or null. ``shown`` of each list are drawn and the rest stand behind its ``more``, which is null where there is no rest. ``how`` is how each kind goes, or null where nothing is left. */
 export type Leftovers = {
+  readonly closed: ReadonlyArray<LeftTask>;
   readonly conversations: ReadonlyArray<LeftConversation>;
   readonly folders: ReadonlyArray<LeftFolder>;
   readonly how: string | null;
+  readonly landed: ReadonlyArray<LeftTask>;
+  readonly more_closed: string | null;
   readonly more_conversations: string | null;
   readonly more_folders: string | null;
+  readonly more_landed: string | null;
   readonly says: string;
   readonly shown: number;
   readonly technical: ReadonlyArray<Detail>;

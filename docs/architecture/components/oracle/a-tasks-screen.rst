@@ -14,7 +14,7 @@ shows is :doc:`/architecture/interfaces/oracle-app/task`; how a choice reaches t
 
    **Owns:** the feature's entry, ``contribution``: from what the host lends it makes the task's page and the conversation's, each with
    what it needs of the other, and hands in the routes ``/task`` and ``/leftovers``, the conversation's and those of a new one (:doc:`newtalk`) in one group, the names of the three screens (``task``,
-   ``conversation``, ``leftovers``), the cards and the count of what is left over (:doc:`leftovers`). ``sentence`` words a choice the app names by a
+   ``conversation``, ``leftovers``), the cards and the count of what stayed behind (:doc:`leftovers`). ``sentence`` words a choice the app names by a
    rule and a way, and answers ``None`` where the rule does not stop the task any more, has no such way, or has it at
    the Mac only. ``outside`` names what waits for the user outside of a conversation, a sign-off first, then a question it filed, then what
    the task itself calls with, each with the way there (:need:`DEC_ADR_045_I15B`).
@@ -29,7 +29,7 @@ shows is :doc:`/architecture/interfaces/oracle-app/task`; how a choice reaches t
    **Owns:** one task as the contract's ``Task``: what is asked with the way to answer it (``answer``), what goes on, what stops it with every way past it,
    the step that is due, the last words, how far it is, what more can be done, what happened, and its facts. How it stands is worked out
    once (``Now``) for the screen, the card and what the conversation says of it. Of what
-   stops it: a refusal it met is held against what the checkpoints answer now (``stopping``). ``Lent`` is what the
+   stops it: a refusal it met is held against what the checkpoints answer now (``stopping``). ``due_step`` alone decides which step the engine recommends can be offered, for the row a task has among the leftovers too, so both offer the same: none where a conversation comes back by itself, and none to remove a folder that never was. ``Lent`` is what the
    screen needs of others, an Adapters' port (``patterns.rst#gof.adapter``): ``cli/task_wiring`` fills what is the host's, the
    feature's entry what was said last (``heard``).
 
@@ -74,10 +74,11 @@ What the host keeps beside it
 .. comp:: ``oracle/hostcards``
    :id: COMP_ORACLE_HOSTCARDS
    :part_of: SUB_ORACLE
-   :uses: COMP_ORACLE_READS, COMP_ORACLE_CALLREADS, COMP_ORACLE_SLOTS, COMP_ORACLE_CONTRACT, COMP_ORACLE_BUILD
+   :uses: COMP_ORACLE_READS, COMP_ORACLE_CALLREADS, COMP_ORACLE_SLOTS, COMP_ORACLE_CONTRACT, COMP_ORACLE_BUILD, COMP_ORACLE_MOMENTS, COMP_CORE_ERRORS
 
-   **Owns:** the cards of what is the Mac's or a project's and no task's: Oracle is older than what is installed, a
-   project or a task's record cannot be read. None has a button, since nothing of it is put right from here: each says what happens by itself, or what is to be done at the Mac.
+   **Owns:** the cards of what is the Mac's or a project's and no task's: Oracle is older than what is installed, nothing keeps watch, alerts were lost and reach no device, a
+   project or a task's record cannot be read. Only the alerts have a button, and only where Settings can put them right: every other card says what happens by itself, or what is to be done at the Mac. A card is the same on every device, so that of the alerts names the device that lost them, since when, and what its button opens.
+   Where alerts reach no device and none was lost, that is a count (:need:`DEC_ADR_045_I27B`). How they stand is lent as an ``Unheard``, which ``cli/alerts_wiring`` fills.
 
    **Never does:** speak of a task that can be read.
 
@@ -96,7 +97,7 @@ What the host keeps beside it
 .. comp:: ``oracle/stepwords``
    :id: COMP_ORACLE_STEPWORDS
    :part_of: SUB_ORACLE
-   :uses: COMP_ORACLE_PANEL, COMP_ORACLE_WEBACTIONS
+   :uses: COMP_ORACLE_SHEETS, COMP_ORACLE_DEEDWORDS, COMP_ORACLE_READS, COMP_ORACLE_MOMENTS, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_ATTACH, COMP_ORACLE_RECOMMEND, COMP_ORACLE_SCAN, COMP_ORACLE_WEBACTIONS
 
    **Owns:** the app's words for each step the engine recommends, and for sending a finding back, by the command it runs: its title, what it does, its
    sheet, what is said once it is done and where it failed. ``WORDING`` is the app's entry of ``webactions.Wording``.

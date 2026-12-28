@@ -25,6 +25,7 @@ from invariant.oracle.reads import (
     OPEN,
     UNALLOWED,
     UNTOLD,
+    Pause,
     Reader,
     Wait,
 )
@@ -179,6 +180,55 @@ class TestATasksTitle:
         assert task.title == title
 
 
+class TestAPause:
+    def test_who_it_was_since_when_and_why(self):
+        project = billing(paused={"by": "user", "since": iso(NOW - HOUR), "reason": "lunch"}).project()
+        assert project.paused and project.pause == Pause("user", NOW - HOUR, "lunch")
+        assert billing().project().pause is None
+
+    def test_an_older_record_says_less(self):
+        assert billing(paused={"reason": "x"}).project().pause == Pause(None, None, "x")
+
+
+class TestWhatStaysBehind:
+    """A task that no card and no stop around now leads to (ruling 47)."""
+
+    def stayed(self, given, entries=(), current=(), **more):
+        return [one.id for one in billing(entries, current, [given], **more).project().stayed]
+
+    def test_one_on_no_line_whose_conversation_is_not_known_to_be_open(self):
+        assert self.stayed(row(alive=False)) == self.stayed(row(alive=None)) == ["s1"]
+        assert self.stayed(row()) == []
+
+    def test_one_its_line_has_is_there_already(self):
+        on = [entry("Q1", session="s1", state="started")]
+        assert self.stayed(row(alive=False), on) == []
+        assert self.stayed(row(alive=False), [entry("Q1", state="started")], [start()]) == []
+        assert self.stayed(row(alive=False), [entry("Q1", session="s1", state="done")]) == ["s1"]
+
+    def test_one_that_has_landed_is_listed_on_its_line_too(self):
+        on = [entry("Q1", session="s1", state="started")]
+        landed = {"signals": [{**signal("teardown_pending"), "alert": False}]}
+        assert self.stayed(row(alive=False, **landed), on) == ["s1"]
+        assert self.stayed(row(**landed), on) == []
+
+    def test_one_that_calls_has_its_card(self):
+        assert self.stayed(row(alive=False, signals=[signal("error", "tests")])) == []
+
+    def test_when_it_landed_where_that_is_known(self):
+        machine = billing(rows=[row(alive=False)])
+        read = machine.reader(landed=lambda document: {f"{BILLING}|s1": NOW - DAY}).read()
+        assert read.projects[0].sessions[0].landed_at == NOW - DAY
+        assert machine.read().projects[0].sessions[0].landed_at is None
+
+
+def test_why_a_record_cannot_be_read_is_kept_for_who_looks():
+    machine = billing(rows=[{"kind": "error", "project": BILLING, "session_id": "s9", "hosts": [],
+                             "signals": [signal("error", "record")], "error": "its plan is torn"}])
+    (call,) = machine.read().calls
+    assert (call.kind, call.error) == ("unread", "its plan is torn")
+
+
 class TestTheMacsOwnSettings:
     def test_which_nobody_allowed_and_what_the_chain_says_of_it(self):
         reads = billing(idle=idle(limit="unallowed", withheld="It went up."),
@@ -211,6 +261,28 @@ class TestATask:
         given = entry("Q6", unmet=[("Q5", "never")])
         del given["unmet"]
         assert billing([given]).project().task("Q6").waits == (Wait("Q5", False, None),)
+
+    @pytest.mark.parametrize("adder", ["user", "oracle", "backlog", "s7", None])
+    def test_what_it_was_put_on_the_line_with_and_by_whom(self, adder):
+        given = billing([entry("Q1", brief="Sort them. By day.", added_by=adder, blind=1),
+                         entry("Q2")]).project().task("Q1")
+        assert (given.brief, given.by, given.blind) == ("Sort them. By day.", adder, 1)
+
+    def test_without_words_of_its_own_and_a_look_at_a_bug_there_is_neither(self):
+        plain_one = billing([entry("Q1")]).project().task("Q1")
+        assert (plain_one.brief, plain_one.blind) == (None, 0)
+        found = billing(proposals=[{"source": "backlog", "entry": None, "ref": "IDEA_3",
+                                    "title": None, "since": None}]).project().tasks[-1]
+        assert (found.brief, found.by, found.blind) == (None, "backlog", 0)
+
+    def test_what_it_tries_again_looks_into_and_who_suggested_it(self):
+        project = billing([entry("Q5", state="failed"), entry("Q6", retry_of="Q5"),
+                           entry("Q7", triage_of="Q5"), entry("Q8", mode="propose", added_by="s7")],
+                          proposals=[{"source": "backlog", "entry": None, "ref": "IDEA_3",
+                                      "title": None, "since": None}]).project()
+        assert (project.task("Q6").retry_of, project.task("Q7").triage_of) == ("Q5", "Q5")
+        assert project.task("Q5").retry_of is project.task("Q5").triage_of is None
+        assert project.tasks[-1].by == "backlog"
 
     def test_its_model_and_who_signed_it(self):
         (one, other) = billing([

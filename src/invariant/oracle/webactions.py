@@ -26,13 +26,13 @@ another device needs on top is here (ADR-008 D8–D12):
   line also names what happened to its tab by a fixed word
   (``closehost.outcome_word``, BUG_098), never by its output.
 
-The confirm and every job also carry their words from ``oracle/panel``: the
-sheet's title, sentence and deed, and the result's headline (ADR-009 D3, D6).
+The confirm and every job also carry the words of whoever asks (:class:`Wording`):
+the sheet's title, sentence and deed, and the result's headline (ADR-009 D3, D6).
 A failed job's "Why" is :func:`summarise`'s: it reads the output for a line
-invariant itself wrote and for the last meaningful line, and the panel words
-them. It names a cause only from invariant's own line, and never guesses one
+invariant itself wrote and for the last meaningful line (``sheets.reason``).
+It names a cause only from invariant's own line, and never guesses one
 (ADR-009 D9). A close that succeeded also says what happened, from the last
-line its command wrote (``panel.outcome_words``, ADR-009 D15). The output
+line its command wrote (``sheets.outcome``, ADR-009 D15). The output
 itself is kept as it was, behind "Show full output".
 
 **Starting a new session** (IDEA_030, ADR-009 D16) is the one action that is
@@ -99,7 +99,7 @@ from pathlib import Path
 from typing import Any
 
 from ..core.errors import InvariantError, StateError
-from . import attach, chainview, deeds, panel, reviewactions
+from . import attach, chainview, panel, reviewactions, sheets
 from .actions import (
     Actions,
     Outcome,
@@ -250,7 +250,7 @@ def summarise(ok: bool | None, status: int | None, output: str) -> str:
     if ok:
         return ""
     found = evidence(output)
-    return panel.why_words(status, found.own, found.last, found.printed)
+    return sheets.reason(status, found.own, found.last, found.printed)
 
 
 # -- the nonce book ------------------------------------------------------------
@@ -401,8 +401,8 @@ class Job:
     appeared: bool = False
     _began: float = field(default=0.0, repr=False)
 
-    def to_dict(self) -> dict[str, Any]:
-        """The job as the page reads it, with its outcome in the panel's words."""
+    def to_dict(self, told: Callable[[dict[str, Any]], dict[str, Any]]) -> dict[str, Any]:
+        """The job as whoever asked reads it: how it stands in the words ``told`` has."""
         body = {
             "id": self.id, "row": self.row, "subject": self.subject, "kind": self.kind,
             "argv": list(self.argv), "cwd": self.cwd, "started": self.started,
@@ -411,24 +411,28 @@ class Job:
             "audit_error": self.audit_error, "project": self.project,
             "appeared": self.appeared, "action": self.action,
         }
-        body["words"] = {**panel.result_words(body), "why": self.why, "outcome": self.outcome}
+        body["words"] = {**told(body), "why": self.why, "outcome": self.outcome}
         return body
 
 
 @dataclass(frozen=True)
 class Wording:
-    """Who words a sheet: a Strategy (``patterns.rst#gof.strategy``), given with each
-    question, since one :class:`RemoteActions` serves both pages (ADR-045 I14). ``step`` is
-    a row's step, as ``panel.confirm_words`` takes it, ``attach`` Open in Terminal and
-    ``sent_back`` an overturn, as ``panel.overturn_confirm_words`` takes it."""
+    """Who words an action: a Strategy (``patterns.rst#gof.strategy``), given with each
+    question, since one :class:`RemoteActions` serves both pages (ADR-045 I14, I27). Each
+    answers a sheet's document but the last: ``step`` a row's step, which may have no words,
+    ``attach`` Open in Terminal, ``sent_back`` an overturn and ``chain`` a chain action by its
+    ``chainview.Derived``. ``told`` is a job's document in words: its headline and its line."""
 
     step: Callable[..., dict[str, Any] | None]
     attach: Callable[..., dict[str, Any]]
     sent_back: Callable[..., dict[str, Any]]
+    chain: Callable[..., dict[str, Any]]
+    told: Callable[[dict[str, Any]], dict[str, Any]]
 
 
 #: Today's page's words. The app's are ``oracle/stepwords.WORDING``.
-TODAY = Wording(panel.confirm_words, panel.attach_confirm_words, panel.overturn_confirm_words)
+TODAY = Wording(panel.confirm_words, panel.attach_confirm_words, panel.overturn_confirm_words,
+                panel.chain_words, panel.result_words)
 
 
 class RemoteActions:
@@ -506,8 +510,7 @@ class RemoteActions:
         step in the panel's words, for the bottom sheet (ADR-009 D6). A chain
         action's key is confirmed by :meth:`_chain_confirm`, an overturn's,
         with its ``note``, by :meth:`_overturn_confirm`: whichever of
-        :meth:`_keyed` claims the key. ``wording`` words the sheet of a step, of Open in
-        Terminal and of an overturn for the page that asks.
+        :meth:`_keyed` claims the key. ``wording`` words the sheet for the page that asks.
         """
         body: dict[str, Any] = {"row": key, "nonce": None, "refused": None, "lines": [],
                                 "kind": None, "subject": "", "expires_in": None,
@@ -545,14 +548,15 @@ class RemoteActions:
         return Answer(HTTPStatus.OK, {**body, "lines": lines, "nonce": confirm.nonce,
                                       "expires_in": self.confirms.ttl, "words": words})
 
-    def act(self, device: Device, key: str, nonce: str) -> Answer:
-        """Run row ``key``'s step, which ``nonce`` confirmed, if it still may."""
+    def act(self, device: Device, key: str, nonce: str, wording: Wording = TODAY) -> Answer:
+        """Run row ``key``'s step, which ``nonce`` confirmed, if it still may; the job in the
+        words of ``wording``."""
         command, why = self.confirms.spend(nonce, device.id, key)
         if why:
             return _refused(HTTPStatus.FORBIDDEN, why)
         keyed = self._keyed(key)
         if keyed is not None:
-            return keyed[1](device, key, command)
+            return keyed[1](device, key, command, wording)
         row, failed = self._read(key)
         if failed:
             return _refused(HTTPStatus.SERVICE_UNAVAILABLE, f"{failed}; nothing ran")
@@ -572,10 +576,10 @@ class RemoteActions:
                             "the recommended step changed since it was confirmed; nothing "
                             "ran. Open it again to see what would run")
         name = terminal_request(step)[0] if step.kind == TERMINAL else None
-        return self._launch(device, key, step, remote_control=name)
+        return self._launch(device, key, step, wording, remote_control=name)
 
-    def _launch(self, device: Device, row: str, step: Step, remote_control: str | None = None,
-                action: str | None = None) -> Answer:
+    def _launch(self, device: Device, row: str, step: Step, wording: Wording,
+                remote_control: str | None = None, action: str | None = None) -> Answer:
         """Run a confirmed ``step`` as a job keyed by ``row``: reserved, audited
         before it runs (an action that cannot be recorded does not run), then
         spawned. A row step's, a chain action's and an overturn's one path."""
@@ -592,7 +596,7 @@ class RemoteActions:
                             f"the action could not be recorded in the audit log ({exc}); "
                             f"nothing ran")
         self.spawn(lambda: self._run(job, step, device))
-        return Answer(HTTPStatus.ACCEPTED, {"job": self.job(device, job.id)})
+        return Answer(HTTPStatus.ACCEPTED, {"job": self.job(device, job.id, wording)})
 
     # -- the chain's actions (ADR-027 increment 3) -------------------------------
 
@@ -638,19 +642,20 @@ class RemoteActions:
         return None
 
     def _chain_confirm(self, device: Device, key: str, note: str,
-                       body: dict[str, Any], _wording: Wording) -> Answer:
+                       body: dict[str, Any], wording: Wording) -> Answer:
         """A chain action's confirm; the nonce binds ``note`` beside the step, since
         the act derives the step again and must do it with the same note."""
         return self._derived_confirm(
             device, key, body, lambda key: self._chain_step(key, note, named=True),
-            lambda d: (_plan_words(d) if d.plan is not None else panel.chain_confirm_words(
-                d.action, d.name, d.facts, d.argv, d.cwd, now=self.clock())),
+            lambda derived: wording.chain(derived, now=self.clock()),
             bound=lambda step: (note, command_of(step)))
 
-    def _chain_act(self, device: Device, key: str, command: tuple[Any, ...]) -> Answer:
+    def _chain_act(self, device: Device, key: str, command: tuple[Any, ...],
+                   wording: Wording) -> Answer:
         note, agreed = command
         return self._derived_act(device, key, agreed, lambda key: self._chain_step(key, note),
-                                 chainview.job_row, "the chain changed since it was confirmed")
+                                 chainview.job_row, "the chain changed since it was confirmed",
+                                 wording)
 
     # -- Open in Terminal (ADR-042 increment 5) ------------------------------------
 
@@ -671,9 +676,10 @@ class RemoteActions:
                                      lambda d: wording.attach(
                                          d.name, d.facts, d.argv, d.cwd, now=self.clock()))
 
-    def _attach_act(self, device: Device, key: str, command: tuple[Any, ...]) -> Answer:
+    def _attach_act(self, device: Device, key: str, command: tuple[Any, ...],
+                    wording: Wording) -> Answer:
         return self._derived_act(device, key, command, self._attach_step, attach.job_row,
-                                 "the window changed since it was confirmed")
+                                 "the window changed since it was confirmed", wording)
 
     # -- a step derived from a fresh read: its confirm and its act -----------------
 
@@ -701,7 +707,7 @@ class RemoteActions:
 
     def _derived_act(self, device: Device, key: str, command: tuple[Any, ...],
                      step_of: Callable[[str], tuple[Any, str | None, int]],
-                     row_of: Callable[[str], str], changed: str) -> Answer:
+                     row_of: Callable[[str], str], changed: str, wording: Wording) -> Answer:
         """Run the step ``step_of`` derives again, if it is the one ``command``
         confirmed, as a job keyed by ``row_of(key)``; ``changed`` says why not."""
         derived, why, status = step_of(key)
@@ -715,7 +721,7 @@ class RemoteActions:
         if command_of(step) != command:
             return _refused(HTTPStatus.CONFLICT,
                             f"{changed}; nothing ran. Open it again to see what would run")
-        return self._launch(device, row_of(key), step, action=derived.action)
+        return self._launch(device, row_of(key), step, wording, action=derived.action)
 
     # -- Overturn… on a review verdict (ADR-040 increment 4) ----------------------
 
@@ -748,7 +754,8 @@ class RemoteActions:
                                       "nonce": confirm.nonce,
                                       "expires_in": self.confirms.ttl, "words": words})
 
-    def _overturn_act(self, device: Device, key: str, command: tuple[Any, ...]) -> Answer:
+    def _overturn_act(self, device: Device, key: str, command: tuple[Any, ...],
+                      wording: Wording) -> Answer:
         if not command or command[0] != reviewactions.OVERTURN:
             return _refused(HTTPStatus.FORBIDDEN,
                             "this confirm is not an overturn; nothing ran")
@@ -761,7 +768,7 @@ class RemoteActions:
             return _refused(HTTPStatus.CONFLICT,
                             "the verdict changed since it was confirmed; nothing ran. Open it "
                             "again to see what would run")
-        return self._launch(device, reviewactions.job_row(key), step)
+        return self._launch(device, reviewactions.job_row(key), step, wording)
 
     def _reserve(self, device: Device, key: str, subject: str, kind: str,
                  argv: tuple[str, ...], cwd: str | None, remote_control: str | None = None,
@@ -795,7 +802,7 @@ class RemoteActions:
             job.state, job.ok, job.status = DONE, outcome.ok, outcome.status
             job.output = _tail(outcome.text)
             job.why = summarise(outcome.ok, outcome.status, job.output)
-            job.outcome = panel.outcome_words(job.argv, outcome.ok, evidence(job.output).last)
+            job.outcome = sheets.outcome(job.argv, outcome.ok, evidence(job.output).last)
             job.elapsed = round(self.timer() - job._began, 3)
         try:
             self.audit.record(self._entry("done", job, device))
@@ -903,31 +910,19 @@ class RemoteActions:
                 entry["tab"] = tab
         return entry
 
-    def job(self, device: Device, job_id: str) -> dict[str, Any] | None:
+    def job(self, device: Device, job_id: str,
+            wording: Wording = TODAY) -> dict[str, Any] | None:
         """One action's state, for the device that started it only."""
         with self._lock:
             job = self._jobs.get(job_id)
-            return job.to_dict() if job is not None and job.device == device.id else None
+            return (job.to_dict(wording.told) if job is not None and job.device == device.id
+                    else None)
 
-    def recent(self, device: Device) -> list[dict[str, Any]]:
+    def recent(self, device: Device, wording: Wording = TODAY) -> list[dict[str, Any]]:
         """The device's remembered actions, newest first."""
         with self._lock:
-            return [j.to_dict() for j in reversed(self._jobs.values()) if j.device == device.id]
-
-
-def _plan_words(derived: chainview.Derived) -> dict[str, Any]:
-    """The sheet of an action of ``oracle/deeds``, as ``panel.chain_confirm_words``
-    shapes one: its plan's own title, sentence and button, and what it ends."""
-    plan: deeds.Plan = derived.plan  # type: ignore[assignment]
-    ends = bool(plan.ends)
-    return {
-        "title": plan.title, "sentence": plan.sentence, "button": plan.run,
-        "command": panel.copy_line(derived.argv, None),
-        "place": deeds.PLACE.format(project=derived.name), "cwd": derived.cwd, "env": [],
-        "launch": None, "destructive": ends,
-        "deletes_heading": panel.WORDS["this_ends" if ends else "this_deletes"],
-        "deletes": list(plan.ends), "names": [], "checked": [],
-    }
+            return [j.to_dict(wording.told) for j in reversed(self._jobs.values())
+                    if j.device == device.id]
 
 
 def _refused(status: int, error: str) -> Answer:

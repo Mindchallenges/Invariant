@@ -119,6 +119,26 @@ it("keeps two technical details of one name apart, and may have a name of its ow
   vi.restoreAllMocks();
 });
 
+it("has a button that copies the detail it is told is a line, and reads its value out once", async () => {
+  const write = vi.fn(() => Promise.resolve());
+  vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: write } });
+  const LINE = "invariant session close --task a-1";
+  const draw = (line: string) => (
+    <Technical title="Exact command and folder" copies="Command" details={[{ name: "Command", value: line }, { name: "Folder", value: "billing" }]} />
+  );
+  const { container, rerender } = render(draw(LINE));
+  expect([...container.querySelectorAll("dd")].map((one) => one.querySelectorAll("button").length)).toEqual([1, 0]);
+  expect(container.querySelector("dd code")?.textContent).toBe(LINE);
+  expect(container.textContent?.split(LINE)).toHaveLength(2);
+  await act(async () => void fireEvent.click(button("Copy: Command")));
+  expect(write.mock.calls).toEqual([[LINE]]);
+  expect(container.querySelector('[role="status"]')?.textContent).toBe("Copied.");
+  // Of another line it is not said that it was copied.
+  rerender(draw("invariant session land"));
+  expect(container.querySelector('[role="status"]')?.textContent).toBe("");
+  vi.unstubAllGlobals();
+});
+
 it("looks again when an action is over, and has the keyboard when its button went with it", async () => {
   const then = vi.fn();
   const Screen = ({ has }: { has: boolean }) => {

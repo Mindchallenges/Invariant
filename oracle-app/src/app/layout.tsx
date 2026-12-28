@@ -12,8 +12,11 @@ const plugins = installedOf(registry);
 
 export const metadata: Metadata = {
   title: { default: WORDS.title, template: `%s · ${WORDS.title}` },
-  // Today's page serves it; without one a browser asks for an address nobody has.
-  icons: { icon: "/icon-192.png" },
+  // The web agent serves them; without one a browser asks for an address nobody has.
+  icons: { icon: "/icon-192.png", apple: { url: "/icon-180.png", sizes: "180x180" } },
+  // On a home screen it is an app of its own. An iPhone asks by the older name, which Next.js leaves out.
+  appleWebApp: { capable: true, title: WORDS.title, statusBarStyle: "default" },
+  other: { "apple-mobile-web-app-capable": "yes" },
   robots: { index: false, follow: false },
   // A figure or a name in the text is never a telephone number.
   formatDetection: { telephone: false, date: false, email: false, address: false },
@@ -33,6 +36,11 @@ export const viewport: Viewport = {
 export default function Layout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
+      <head>
+        {/* By hand: Next.js writes no crossorigin to it, and without one a browser asks without the
+            device's cookie and is answered as a device that is not trusted. */}
+        <link rel="manifest" href="/manifest.webmanifest" crossOrigin="use-credentials" />
+      </head>
       <body>
         <Frame tabs={tabsOf(plugins)} installed={contributionsOf(plugins)}>
           {children}

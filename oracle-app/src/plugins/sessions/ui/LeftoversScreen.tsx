@@ -8,11 +8,12 @@ import {
   ScreenLink,
   Technical,
   tintOf,
+  useFocusHeld,
   useFocusKept,
   useHasScreen,
   wordsOfProblem,
 } from "../../../sdk";
-import type { LeftConversation, LeftFolder, Leftovers } from "../entities/contract";
+import type { LeftConversation, LeftFolder, LeftTask, Leftovers } from "../entities/contract";
 import { Do } from "./Doing";
 import styles from "./LeftoversScreen.module.css";
 import { useLeftBehind } from "./desk";
@@ -20,7 +21,7 @@ import { WORDS } from "./words";
 
 const SAID = WORDS.leftovers;
 
-/** What outlived its task, and closing a conversation of it (board 25). */
+/** What stayed behind: tasks nothing else leads to, and what outlived its task (board 25, ruling 47). */
 export function LeftoversScreen() {
   const { data, problem } = useLeftBehind();
   const box = useRef<HTMLElement>(null);
@@ -43,13 +44,22 @@ export function LeftoversScreen() {
   );
 }
 
-function Whole({ left: { conversations, folders, shown, more_conversations: moreTalks, more_folders: moreFolders, how, technical } }: { left: Leftovers }) {
+function Whole({ left }: { left: Leftovers }) {
+  const { closed, landed, conversations, folders, shown, how, technical } = left;
+  // A row goes with what was done to it, also a moment after the sheet that did it.
+  const held = useFocusHeld();
   return (
-    <div className={styles.whole}>
-      <Rows title={SAID.conversations(conversations.length)} shown={shown} more={moreTalks}>
-        {conversations.map((one) => ({ key: one.key, row: <Conversation one={one} /> }))}
+    <div {...held} className={styles.whole}>
+      <Rows title={SAID.closed(closed.length)} shown={shown} more={left.more_closed}>
+        {closed.map((one) => ({ key: one.key, row: <Left one={one} /> }))}
       </Rows>
-      <Rows title={SAID.folders(folders.length)} shown={shown} more={moreFolders}>
+      <Rows title={SAID.landed(landed.length)} shown={shown} more={left.more_landed}>
+        {landed.map((one) => ({ key: one.key, row: <Left one={one} /> }))}
+      </Rows>
+      <Rows title={SAID.conversations(conversations.length)} shown={shown} more={left.more_conversations}>
+        {conversations.map((one) => ({ key: one.key, row: <Left one={one} last={one.last} /> }))}
+      </Rows>
+      <Rows title={SAID.folders(folders.length)} shown={shown} more={left.more_folders}>
         {folders.map((one) => ({ key: one.key, row: <Folder one={one} /> }))}
       </Rows>
       {how !== null && <p className={styles.dim}>{how}</p>}
@@ -95,8 +105,14 @@ function Rows({ title, shown, more, children }: RowsProps) {
   );
 }
 
-/** Its name opens it while it is open, where this app has the screen for it. */
-function Conversation({ one: { title, name, tint, says, last, opens, action } }: { one: LeftConversation }) {
+interface LeftProps {
+  readonly one: LeftTask | LeftConversation;
+  /** What its agent said last. */
+  readonly last?: string | null;
+}
+
+/** A task or a conversation. Its name opens it where there is something to open, and this app has the screen for it. */
+function Left({ one: { title, name, tint, says, opens, action }, last = null }: LeftProps) {
   const hasScreen = useHasScreen(opens?.to ?? "");
   const called = <Called title={title} name={name} tint={tint} />;
   return (

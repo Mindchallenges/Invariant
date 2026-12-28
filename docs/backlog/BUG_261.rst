@@ -95,37 +95,117 @@ Bugs from BUG_261
    :status: filed
    :sweep_key: test:tests/test_dogfood_ruleset.py::TestThisRepositorysRuleset::test_the_oracle_page_rules_are_signed_user_owned_design_blockers
    :sweep_range: 30139262ff70..2d0a4bb80af8
+   :affects: COMP_CORE_GUIDELINES
+   :severity: low
+   :priority: medium
 
    The 2026-12-28 sweep ran `commands.coverage`: 32731 executed, 5 failing. `tests/test_dogfood_ruleset.py::TestThisRepositorysRuleset::test_the_oracle_page_rules_are_signed_user_owned_design_blockers` failed in the whole-suite run and again when re-run alone.
 
    Commit range since the last sweep: `30139262ff70..2d0a4bb80af8`. Filed by `invariant sweep run`; this key is not filed again while this item is open.
+
+   .. invariant-history:
+      - field: affects
+        was: null
+        now: COMP_CORE_GUIDELINES
+        reason: 'The sweep files a bug without the element it affects; this test reads the house rules of this repository, which the ruleset''s core part loads. The test is out of date, not the rules: more places were signed for seven rules.'
+        date: '2026-12-28'
+      - field: severity
+        was: null
+        now: low
+        reason: 'The sweep files a bug without the element it affects; this test reads the house rules of this repository, which the ruleset''s core part loads. The test is out of date, not the rules: more places were signed for seven rules.'
+        date: '2026-12-28'
+      - field: priority
+        was: null
+        now: medium
+        reason: 'The sweep files a bug without the element it affects; this test reads the house rules of this repository, which the ruleset''s core part loads. The test is out of date, not the rules: more places were signed for seven rules.'
+        date: '2026-12-28'
 
 .. bug:: Sweep: tests/test_idea_042_session_id_arg.py::TestTheParserWalk::test_the_shared_id_is_on_no_command_that_resolves_nothing fails
    :id: BUG_266
    :status: filed
    :sweep_key: test:tests/test_idea_042_session_id_arg.py::TestTheParserWalk::test_the_shared_id_is_on_no_command_that_resolves_nothing
    :sweep_range: 30139262ff70..2d0a4bb80af8
+   :affects: COMP_CLI_MAIN
+   :severity: low
+   :priority: medium
 
    The 2026-12-28 sweep ran `commands.coverage`: 32731 executed, 5 failing. `tests/test_idea_042_session_id_arg.py::TestTheParserWalk::test_the_shared_id_is_on_no_command_that_resolves_nothing` failed in the whole-suite run and again when re-run alone.
 
    Commit range since the last sweep: `30139262ff70..2d0a4bb80af8`. Filed by `invariant sweep run`; this key is not filed again while this item is open.
+
+   .. invariant-history:
+      - field: affects
+        was: null
+        now: COMP_CLI_MAIN
+        reason: The nightly sweep files a bug without the element it affects. This test reads the parser of every command.
+        date: '2026-12-28'
+      - field: severity
+        was: null
+        now: low
+        reason: The nightly sweep files a bug without the element it affects. This test reads the parser of every command.
+        date: '2026-12-28'
+      - field: priority
+        was: null
+        now: medium
+        reason: The nightly sweep files a bug without the element it affects. This test reads the parser of every command.
+        date: '2026-12-28'
 
 .. bug:: Sweep: tests/test_plugin_removal.py::test_the_settings_are_proven_absent_and_locked_with_all_their_subjects fails
    :id: BUG_267
    :status: filed
    :sweep_key: test:tests/test_plugin_removal.py::test_the_settings_are_proven_absent_and_locked_with_all_their_subjects
    :sweep_range: 30139262ff70..2d0a4bb80af8
+   :affects: COMP_APP_SETTINGS
+   :severity: low
+   :priority: medium
 
    The 2026-12-28 sweep ran `commands.coverage`: 32731 executed, 5 failing. `tests/test_plugin_removal.py::test_the_settings_are_proven_absent_and_locked_with_all_their_subjects` failed in the whole-suite run and again when re-run alone.
 
    Commit range since the last sweep: `30139262ff70..2d0a4bb80af8`. Filed by `invariant sweep run`; this key is not filed again while this item is open.
+
+   .. invariant-history:
+      - field: affects
+        was: null
+        now: COMP_APP_SETTINGS
+        reason: The nightly sweep files a bug without the element it affects. The test's list of modules is older than the feature's.
+        date: '2026-12-28'
+      - field: severity
+        was: null
+        now: low
+        reason: The nightly sweep files a bug without the element it affects. The test's list of modules is older than the feature's.
+        date: '2026-12-28'
+      - field: priority
+        was: null
+        now: medium
+        reason: The nightly sweep files a bug without the element it affects. The test's list of modules is older than the feature's.
+        date: '2026-12-28'
 
 .. bug:: Sweep: tests/test_plugin_removal.py::test_the_tasks_and_their_conversations_are_proven_absent_and_locked fails
    :id: BUG_268
    :status: filed
    :sweep_key: test:tests/test_plugin_removal.py::test_the_tasks_and_their_conversations_are_proven_absent_and_locked
    :sweep_range: 30139262ff70..2d0a4bb80af8
+   :affects: COMP_APP_SESSIONS
+   :severity: low
+   :priority: medium
 
    The 2026-12-28 sweep ran `commands.coverage`: 32731 executed, 5 failing. `tests/test_plugin_removal.py::test_the_tasks_and_their_conversations_are_proven_absent_and_locked` failed in the whole-suite run and again when re-run alone.
 
    Commit range since the last sweep: `30139262ff70..2d0a4bb80af8`. Filed by `invariant sweep run`; this key is not filed again while this item is open.
+
+   .. invariant-history:
+      - field: affects
+        was: null
+        now: COMP_APP_SESSIONS
+        reason: The nightly sweep files a bug without the element it affects. The test's list of modules is older than the feature's.
+        date: '2026-12-28'
+      - field: severity
+        was: null
+        now: low
+        reason: The nightly sweep files a bug without the element it affects. The test's list of modules is older than the feature's.
+        date: '2026-12-28'
+      - field: priority
+        was: null
+        now: medium
+        reason: The nightly sweep files a bug without the element it affects. The test's list of modules is older than the feature's.
+        date: '2026-12-28'

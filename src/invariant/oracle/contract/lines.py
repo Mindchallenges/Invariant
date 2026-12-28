@@ -93,13 +93,15 @@ class Lines:
 @dataclass(frozen=True)
 class Project:
     """One project's screen: its line, whether anything is asked there, how far
-    the running task is, or null, what waits, and what may be done."""
+    the running task is, or null, what waits, and what may be done. ``technical`` is
+    empty where there is nothing technical to say of it."""
 
     line: Line
     asked: str
     parts: str | None
     waits: tuple[Card, ...]
     actions: tuple[Action, ...]
+    technical: tuple[Detail, ...]
 
 
 @dataclass(frozen=True)

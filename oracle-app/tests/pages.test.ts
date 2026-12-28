@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { policyOf, wrongIn } from "../scripts/lib/pages.mjs";
+import { placesOf } from "../scripts/lib/places.mjs";
 import { recordOf } from "../scripts/lib/record.mjs";
 import { BASE_PATH } from "../src/ui/base-path";
 import { aFolder } from "./a-copy";
@@ -18,6 +21,41 @@ describe("a page's policy", () => {
     expect(parts[1]).toBe(scripts);
     expect(parts).toContain("style-src 'self'");
     expect(policyOf(html)).not.toMatch(/unsafe|eval|https?:|\*|data:/);
+  });
+  it("lets the manifest and the worker of the page's own origin in", () => {
+    expect(policyOf("<p>").split("; ")).toEqual(expect.arrayContaining(["manifest-src 'self'", "worker-src 'self'"]));
+  });
+});
+
+/** The pages as they were exported last, without the one a drawing is framed in, which is no screen. */
+function shipped() {
+  const { target } = placesOf();
+  const { pages } = JSON.parse(readFileSync(join(target, "build.json"), "utf8")) as {
+    pages: Record<string, { file: string; policy: string; framed?: boolean }>;
+  };
+  return Object.entries(pages)
+    .filter(([, page]) => page.framed !== true)
+    .map(([path, { file, policy }]) => ({ path, policy, html: readFileSync(join(target, file), "utf8") }));
+}
+
+describe("the pages that are shipped", () => {
+  it("are a home-screen app, every one, and their policy lets its manifest in", () => {
+    const pages = shipped();
+    expect(pages.map(({ path }) => path)).toEqual(expect.arrayContaining(["", "404", "settings"]));
+    for (const { path, policy, html } of pages) {
+      const { head } = new DOMParser().parseFromString(html, "text/html");
+      const all = (selector: string, ...names: string[]) =>
+        [...head.querySelectorAll(selector)].map((one) => names.map((name) => one.getAttribute(name)));
+      const said = (name: string) => all(`meta[name="${name}"]`, "content");
+      expect(all('link[rel="manifest"]', "href", "crossorigin"), path).toEqual([["/manifest.webmanifest", "use-credentials"]]);
+      expect(all('link[rel="apple-touch-icon"]', "href", "sizes"), path).toEqual([["/icon-180.png", "180x180"]]);
+      expect(said("apple-mobile-web-app-capable"), path).toEqual([["yes"]]);
+      expect(said("mobile-web-app-capable"), path).toEqual([["yes"]]);
+      expect(said("apple-mobile-web-app-title"), path).toEqual([["Oracle"]]);
+      expect(said("apple-mobile-web-app-status-bar-style"), path).toEqual([["default"]]);
+      expect(policy, path).toContain("manifest-src 'self'");
+      expect(policy, path).toContain("worker-src 'self'");
+    }
   });
 });
 

@@ -300,8 +300,8 @@ ADR-045: D13 to D20
      ``oracle/webpage``, its tests, the unversioned routes and the words only
      it used are deleted in the same change. No switch back is kept; the
      commit before it is the way back.
-   - **The user's word.** The list is shown to the user with what was checked
-     on the phone, and the swap waits for their yes.
+   - **The user's word.** The list is shown to the user with what was checked on the phone. The yes
+     was given ahead (:ref:`ruling 38 <adr-045-ruling-38>`, :need:`DEC_ADR_045_I27B`).
 
 .. dec:: Ruling 16: a question is a record the engine keeps, filed with invariant ask; the setting only says where it is shown first
    :id: DEC_ADR_045_D18

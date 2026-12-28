@@ -7,38 +7,39 @@ sentence both would show is here once more, by the action it is about:
 
 * :data:`SHEETS`, the sheet of each of the chain's own actions. Those of
   ``oracle/deeds`` are the app's alone and have their words there;
+* :data:`LETS_GO`, where those say too much of a task that waits for something else as well;
 * :data:`PLACES`, where on the Mac an action runs;
 * :data:`OUTCOMES`, what closing a conversation did, by ``closehost``'s code;
 * :data:`WHYS`, why something was not done, by what the command said. What none
   of them knows is not shown as it came: the output has it, whole.
 
-``oracle/actionroutes`` puts them where the page's own words stood. A new
-action is an entry; pure tables and lookups, so no pattern is named.
+``oracle/stepwords`` puts the sheets together and ``oracle/actionroutes`` says the refusals.
+A new action is an entry; pure tables and lookups, so no pattern is named.
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from . import chainview as cv
 from . import deeds
 from .closehost import outcome_word
 
-#: Where an action runs: how today's page ends its line, and how the app does.
-#: A line that ends otherwise says no word the app has another for.
-PLACES = (
-    (" › main checkout", ", in its main copy"),
-    (" › this session's folder", ", in the task’s own folder"),
-)
+#: Where an action runs, by the place ``oracle/sheets`` finds; what is done to every line
+#: at once runs for the whole Mac.
+PLACES = {
+    "main": "In {project}, in its main copy",
+    "worktree": "In {project}, in the task’s own folder",
+    "other": "In {project}",
+    "machine": "On the Mac, for every project",
+}
 
 
-def place(line: str) -> str:
-    """Today's ``line`` on where an action runs, in the app's words."""
-    for ending, own in PLACES:
-        if line.endswith(ending):
-            return line.removesuffix(ending) + own
-    return line
+def place(where: str, project: str) -> str:
+    """Where an action runs, in the app's words."""
+    return PLACES[where].format(project=project)
 
 
 @dataclass(frozen=True)
@@ -124,14 +125,24 @@ DONE: dict[str, str] = {
     cv.RENEW: "The Mac tries to reopen the conversation, three times more.",
     cv.GREENLIGHT: "The week’s budget no longer holds the lines.",
     "first": "It is next to depart now.",
-    "unwait": "It waits for that no longer, and starts when its turn comes.",
-    "unwait_behind": "They wait for that no longer, and each starts when its turn comes.",
+    "unwait": "It waits for nothing any more, and starts when its turn comes.",
+    "unwait_behind": "They wait for that no longer. What else they wait for stays, and each starts "
+                     "when its turn comes.",
     "remove_behind": "They are off the line.",
     "retry": "The same work is on the line once more.",
     "yield": "It is back on the line, and its conversation closes.",
     "done": "It counts as finished.",
     "close": CLOSED,
 }
+
+#: The same of a task that stops waiting for one thing and goes on waiting for another: what is asked
+#: before it, and what is so after it. ``oracle/deeds`` has one sentence for both.
+LETS_GO = Sheet(
+    "Let {task} wait for this no longer?",
+    "It no longer waits for the one thing that would hold it for ever. What else it waits for stays, "
+    "and it starts once that is done and its turn comes. Nothing starts now.",
+    "Stop waiting")
+STILL_WAITS = "It waits for that no longer. What else it waits for stays."
 
 #: And where the terminal it ran in is.
 LEFT_OPEN = ("The conversation is closed. Its empty terminal tab is still open on the Mac; close "
@@ -169,6 +180,7 @@ REFUSALS: tuple[tuple[str, str], ...] = (
     ("an info step has no action", _CHANGED),
     ("the recommended step changed", _CHANGED),
     ("nothing is recommended for this row any more", _CHANGED),
+    ("It does not wait any more", "What it waits for has changed since you looked. Nothing was done."),
     ("that row is not there any more", "It is not there any more. Nothing was done."),
     ("something private is in the note", _PRIVATE),
     ("is overturned already", _BACK),
@@ -190,6 +202,24 @@ def sheet(action: str, project: str, task: str | None) -> Sheet | None:
     named = f"“{task}”" if task else deeds.NO_TITLE
     title = found.title.replace("{project}", project).replace("{task}", named)
     return replace(found, title=title, sentence=found.sentence.replace("{project}", project))
+
+
+def lets_go(action: str, argv: Sequence[str], task: str | None) -> Sheet | None:
+    """The sheet of a task that stops waiting for one thing alone, which its command names;
+    ``None`` for any other action, and where it then waits for nothing."""
+    if not _goes_on_waiting(action, argv):
+        return None
+    return replace(LETS_GO, title=LETS_GO.title.replace(
+        "{task}", f"“{task}”" if task else deeds.NO_TITLE))
+
+
+def _goes_on_waiting(action: str | None, argv: Sequence[str]) -> bool:
+    return action == "unwait" and "--on" in argv
+
+
+def done(action: str | None, argv: Sequence[str]) -> str | None:
+    """What is so once an action is done."""
+    return STILL_WAITS if _goes_on_waiting(action, argv) else DONE.get(action or "")
 
 
 def deed(action: str | None) -> str | None:

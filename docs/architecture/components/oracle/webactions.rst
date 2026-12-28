@@ -4,6 +4,7 @@
 .. comp:: ``oracle/webactions``
    :id: COMP_ORACLE_WEBACTIONS
    :part_of: SUB_ORACLE
+   :uses: COMP_ORACLE_PANEL, COMP_ORACLE_SHEETS, COMP_ORACLE_ACTIONS, COMP_ORACLE_ATTACH, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_CLOSEHOST, COMP_ORACLE_DEVICES, COMP_ORACLE_HOME, COMP_ORACLE_RECOMMEND, COMP_ORACLE_REVIEWACTIONS, COMP_ORACLE_REVIEWS, COMP_ORACLE_SCAN, COMP_ORACLE_STARTSESSION, COMP_CORE_ERRORS
 
    **Owns:** The page's confirm-first actions over ``actions``: the confirm view, the
    single-use nonce bound to device and row, the action re-derived from a fresh

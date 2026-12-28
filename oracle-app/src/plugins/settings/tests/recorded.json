@@ -6838,7 +6838,7 @@
    "can": true,
    "why_not": null,
    "key": "BPublicKeyOfThisMac",
-   "says": "They are on, but the last one did not arrive."
+   "says": "They are on, but the last one did not arrive. What the Mac wrote down: “the service did not answer”."
   },
   "lost": {
    "on": false,
@@ -6850,7 +6850,7 @@
   "unable": {
    "on": true,
    "can": false,
-   "why_not": "This Mac cannot send alerts: a part they need is missing there. Look at it on the Mac.",
+   "why_not": "This Mac cannot send alerts: a part they need is missing there. To see which, run on the Mac: invariant doctor.",
    "key": null,
    "says": "They are on, but this Mac can send none now."
   },
@@ -6859,7 +6859,7 @@
    "can": false,
    "why_not": "This page has no secure connection, so alerts cannot be turned on from here.",
    "key": null,
-   "says": "They are on, but the last one did not arrive."
+   "says": "They are on, but the last one did not arrive. What the Mac wrote down: “the service did not answer”."
   },
   "plain": {
    "on": false,

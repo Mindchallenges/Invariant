@@ -315,6 +315,7 @@ describe("taking a permission back", () => {
     expect(sheet().getByRole("heading", { level: 2 }).textContent).toBe("Ask me again for this?");
     expect(sheet().getByText((_, el) => el?.tagName === "CODE").textContent).toBe(LINE);
     expect(sheet().getByText("The agent asks you again before it runs this line in Billing. If you go back, the permission stays and the agent goes on using it.")).toBeTruthy();
+    expect(sheet().getByRole("button", { name: "Go back" })).toBeTruthy();
     at.mac.takeBack = () => answered(DEVICES["one-taken-back"]);
     await tap("Remove the permission");
     expect(bodies(at, "/devices/permission/remove")).toEqual([{ id: "p4", nonce: PERMISSIONS.newest.nonce }]);

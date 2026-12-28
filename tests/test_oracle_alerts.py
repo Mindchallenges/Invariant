@@ -5,6 +5,7 @@ last one ended is kept. ``oracle/alerts``, ``oracle/push``, ``cli/alerts_wiring`
 from __future__ import annotations
 
 import json
+import time
 
 import pytest
 from test_oracle_push import (
@@ -22,6 +23,7 @@ from invariant.cli import alerts_wiring as wiring
 from invariant.core.errors import StateError
 from invariant.oracle import alerts, push
 from invariant.oracle.devices import DeviceStore
+from invariant.oracle.hostcards import Unheard
 from invariant.oracle.notify import NobodyToNotify, NotifyError
 from invariant.oracle.webactions import AUDIT_FILE
 
@@ -252,6 +254,33 @@ def test_doctor_says_how_each_stands_and_warns_where_nobody_is_reached(home, mon
     assert warns and said.startswith("cannot be read")
 
 
+def test_how_they_stand_while_they_reach_nobody(home, monkeypatch):
+    """What the first screen says of it (DEC_ADR_045_I27B)."""
+    def said(secure=True):
+        return wiring.unheard(home, secure)
+
+    assert said() == Unheard()                      # no device is there to be told
+    phone, book = pair(home), wiring.book(home)
+    book.ensure_key()
+    assert said() == Unheard(none=True) and said(False) == Unheard(none=True, why="http")
+    on(book, phone.id)
+    assert said() == said(False) == Unheard()       # what is on arrives without a certificate too
+    monkeypatch.setattr(wiring, "unavailable", lambda: "no cryptography")
+    assert said() == Unheard(on=True, why="part")
+    monkeypatch.undo()
+    book.record([push.Delivery(APPLE, ok=False, error="the push service answered 503")])
+    assert said() == Unheard(failing=("iPhone",), on=True)
+    book.record([gone()])
+    (dropped,) = said().lost
+    assert (dropped.name, said()) == ("iPhone", Unheard(lost=(dropped,), none=True))
+    assert abs(dropped.since - time.time()) < 600
+    on(book, phone.id)
+    book.unsubscribe(phone.id, None)
+    assert said() == Unheard()                      # turned off everywhere: the user's own choice
+    (home / push.PUSH_FILE).write_text("[]")
+    assert said() == Unheard()                      # Settings says that it cannot be read
+
+
 # -- one channel at a time -----------------------------------------------------------------------------
 
 
@@ -332,3 +361,28 @@ def test_what_the_mac_cannot_do_or_read(home, two, monkeypatch):
             asked()
     monkeypatch.setattr(wiring, "unavailable", lambda: "web push needs the cryptography package")
     assert desk.can() is False
+
+
+# -- what the app's first screen asks of them (ADR-045 I27) ------------------------------------
+
+
+def test_who_lost_them_is_named_only_where_nobody_gets_any(home):
+    def lost() -> tuple[str, ...]:
+        return tuple(one.name for one in wiring.unheard(home, True).lost)
+
+    assert lost() == ()                                  # no device is there
+    phone, mac = pair(home, "Ada’s iPhone"), pair(home, "Ada’s Mac")
+    book = wiring.book(home)
+    book.ensure_key()
+    assert lost() == ()                                  # none had any, so none lost them
+    on(book, phone.id)
+    on(book, mac.id, GOOGLE)
+    book.record([gone()])
+    assert lost() == ()                                  # the other one still gets them
+    book.record([gone(GOOGLE)])
+    assert lost() == ("Ada’s iPhone", "Ada’s Mac")
+    on(book, mac.id, GOOGLE)
+    book.unsubscribe(mac.id, None)
+    assert lost() == ("Ada’s iPhone",)                   # turned off there: the user's choice
+    (home / push.PUSH_FILE).write_text("{not json")
+    assert lost() == ()                                  # nobody can say it: Settings does

@@ -110,6 +110,9 @@ in ADR-008. In short:
   ``oracle/appapi``, which is called only once the ``Host`` and the token have
   been checked here. Anyone else gets today's 401 or 421 for both, and the
   small body cap (:meth:`WebApp.body_cap`).
+* **What stands before and beside the pages** is ``oracle/frontdoor``'s (ADR-045 I27): the
+  page of a device that is not trusted, a plain message, the policy of both, the manifest,
+  the icons and the worker. This module decides who gets each.
 * **A connection is kept between requests** (ADR-045 I4): HTTP/1.1, by the
   rules of ``oracle/keepalive``. The token, the ``Host`` and the origin are
   asked on every request, never once a connection. One whose request was
@@ -146,7 +149,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import parse_qs, urlsplit
 
 from ..core.errors import InvariantError, StateError
-from . import panel, reviewactions, talkreads, webpage
+from . import frontdoor, panel, reviewactions, talkreads, webpage
 from .alerts import Standing
 from .appapi import AppFront, Offered
 from .appfiles import AppFiles
@@ -251,13 +254,6 @@ MAX_HEADERS = 40
 
 #: Connections served at once; one more is closed without an answer.
 MAX_CONNECTIONS = 32
-
-#: Why a code was not taken, on the page it was typed on (ADR-045 I19B).
-_CODE_REFUSED = ("This code does not work. It is wrong, it was used before, or it has ended. "
-                 "Make a new one on a device that is trusted, or at the Mac.")
-_CODE_FROM_ELSEWHERE = ("This code did not come from this page, so nothing was changed. "
-                        "Type it here.")
-_NOT_KEPT = ("The Mac could not keep this device. Nothing was changed. Look at it on the Mac.")
 
 #: A paired cookie lasts as long as browsers let one (400 days, Chrome's cap).
 COOKIE_MAX_AGE = 400 * 24 * 3600
@@ -623,18 +619,21 @@ def _csp(nonce: str) -> str:
     )
 
 
-#: The service worker's own policy: it fetches nothing, and a notification's
-#: icon is the page's own.
-WORKER_CSP = "default-src 'none'; img-src 'self'"
-
-
-def _html(status: int, text: str, nonce: str, extra: list[tuple[str, str]] | None = None):
+def _html(status: int, text: str, policy: str,
+          extra: list[tuple[str, str]] | None = None) -> Response:
+    """A page under the policy it is served with: today's page's (:func:`_csp`), or that of
+    what stands before and beside the app (``frontdoor.policy``)."""
     return Response(
         status,
         text.encode("utf-8"),
         [("Content-Type", "text/html; charset=utf-8"),
-         ("Content-Security-Policy", _csp(nonce)), *BASE_HEADERS, *(extra or [])],
+         ("Content-Security-Policy", policy), *BASE_HEADERS, *(extra or [])],
     )
+
+
+def _message(status: int, nonce: str, title: str, text: str,
+             extra: list[tuple[str, str]] | None = None) -> Response:
+    return _html(status, frontdoor.message(nonce, title, text), frontdoor.policy(nonce), extra)
 
 
 def _encoded(body: dict[str, Any]) -> bytes:
@@ -852,16 +851,15 @@ class WebApp:
         if self.signing is not None and target.path in SIGNING_PATHS:
             return self._signing(request, headers, target.path, device)
         if request.method not in ("GET", "HEAD"):
-            return _html(HTTPStatus.METHOD_NOT_ALLOWED, webpage.message(
-                nonce, "not allowed", "Only a confirmed action is sent here."), nonce,
-                [("Allow", "GET")])
+            return _message(HTTPStatus.METHOD_NOT_ALLOWED, nonce, "not allowed",
+                            "Only a confirmed action is sent here.", [("Allow", "GET")])
         if self.front.has_file(target.path):
-            return self.front.file(target) or _html(HTTPStatus.NOT_FOUND, webpage.message(
-                nonce, "not found", "There is no such page."), nonce)
+            return self.front.file(target) or _message(
+                HTTPStatus.NOT_FOUND, nonce, "not found", "There is no such page.")
         if target.path == "/":
             return _html(HTTPStatus.OK, webpage.page(nonce, panel.WORDS, warning=self.insecure,
                                                      app=self.front.files is not None),
-                         nonce)
+                         _csp(nonce))
         if target.path == "/api/state":
             return self._state(device)
         if self.talk is not None and target.path == SESSION_PATH:
@@ -872,15 +870,14 @@ class WebApp:
             return _json(HTTPStatus.OK, self.rules.listing(device))
         if self.reviews is not None and target.path == REVIEW_PATH:
             return self._review(target.query)
-        if target.path == webpage.MANIFEST_PATH:
-            return _asset("application/manifest+json",
-                          webpage.manifest(panel.WORDS).encode("utf-8"))
-        if target.path in webpage.ICONS:
-            return _asset("image/png", webpage.icon(webpage.ICONS[target.path]))
-        if target.path == webpage.WORKER_PATH and self._push_state()["available"]:
-            return Response(HTTPStatus.OK, webpage.service_worker().encode("utf-8"), [
+        if target.path == frontdoor.MANIFEST_PATH:
+            return _asset("application/manifest+json", frontdoor.manifest().encode("utf-8"))
+        if target.path in frontdoor.ICONS:
+            return _asset("image/png", frontdoor.icon(frontdoor.ICONS[target.path]))
+        if target.path == frontdoor.WORKER_PATH and self._push_state()["available"]:
+            return Response(HTTPStatus.OK, frontdoor.worker().encode("utf-8"), [
                 ("Content-Type", "text/javascript; charset=utf-8"),
-                ("Content-Security-Policy", WORKER_CSP), *BASE_HEADERS])
+                ("Content-Security-Policy", frontdoor.WORKER_POLICY), *BASE_HEADERS])
         query = parse_qs(target.query, keep_blank_values=True)
         if acting and target.path == "/api/confirm":
             row = (query.get("row") or [""])[0]
@@ -902,8 +899,7 @@ class WebApp:
             if job is None:
                 return _json(HTTPStatus.NOT_FOUND, {"error": "no such action for this device"})
             return _json(HTTPStatus.OK, job)
-        return _html(HTTPStatus.NOT_FOUND, webpage.message(nonce, "not found", target.path),
-                     nonce)
+        return _message(HTTPStatus.NOT_FOUND, nonce, "not found", target.path)
 
     def _misdirected(self, header: str | None, name: str | None) -> Response:
         """421. Over HTTPS, the one place the page is: its name, on this port."""
@@ -1264,8 +1260,8 @@ class WebApp:
 
     def _not_trusted(self, status: int, nonce: str, code: str = "",
                      said: str | None = None) -> Response:
-        return _html(status, webpage.not_trusted(nonce, code, warning=self.insecure, said=said),
-                     nonce)
+        return _html(status, frontdoor.not_trusted(nonce, code, warning=self.insecure, said=said),
+                     frontdoor.policy(nonce))
 
     def _pair(self, request: Request, headers: Mapping[str, str], query: str,
               nonce: str) -> Response:
@@ -1273,23 +1269,23 @@ class WebApp:
             return self._not_trusted(HTTPStatus.OK, nonce,
                                      (parse_qs(query).get("code") or [""])[0])
         if request.method != "POST":
-            return _html(HTTPStatus.METHOD_NOT_ALLOWED,
-                         webpage.message(nonce, "not allowed", "GET or POST only."), nonce,
-                         [("Allow", "GET, POST")])
+            return _message(HTTPStatus.METHOD_NOT_ALLOWED, nonce, "not allowed",
+                            "GET or POST only.", [("Allow", "GET, POST")])
         content_type = headers.get("content-type", "").split(";", 1)[0].strip().lower()
         if content_type != "application/x-www-form-urlencoded":
             return self._not_trusted(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, nonce,
-                                     said=_CODE_FROM_ELSEWHERE)
+                                     said=frontdoor.CODE_FROM_ELSEWHERE)
         if not _same_origin(headers, self.scheme):
-            return self._not_trusted(HTTPStatus.FORBIDDEN, nonce, said=_CODE_FROM_ELSEWHERE)
+            return self._not_trusted(HTTPStatus.FORBIDDEN, nonce,
+                                     said=frontdoor.CODE_FROM_ELSEWHERE)
         code = (parse_qs(request.body.decode("utf-8", "replace")).get("code") or [""])[0]
         try:
             _, token = self.devices.redeem(code, headers.get("user-agent", ""))
         except PairingError:
-            return self._not_trusted(HTTPStatus.FORBIDDEN, nonce, said=_CODE_REFUSED)
+            return self._not_trusted(HTTPStatus.FORBIDDEN, nonce, said=frontdoor.CODE_REFUSED)
         except (StateError, OSError) as exc:
             print(f"a new device could not be kept: {exc}", file=sys.stderr, flush=True)
-            return self._not_trusted(HTTPStatus.SERVICE_UNAVAILABLE, nonce, said=_NOT_KEPT)
+            return self._not_trusted(HTTPStatus.SERVICE_UNAVAILABLE, nonce, said=frontdoor.NOT_KEPT)
         cookie = (f"{COOKIE_NAME}={token}; Path=/; Max-Age={COOKIE_MAX_AGE}; "
                   f"HttpOnly; SameSite=Strict")
         if self.served is not None:

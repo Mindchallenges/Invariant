@@ -10,15 +10,15 @@ functions over the reads, so no pattern is named.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
 from . import budget, slots
 from .contract.lines import Line, Lines, Project
-from .contract.shared import Action, Card
+from .contract.shared import Action, Card, Detail
 from .linecards import cards, counts
 from .linehalts import call_of, first_ready, halt_after, said_of, to_come
 from .lines import line
-from .linewords import many
+from .linewords import at, many
 from .reads import Project as Machine
 from .reads import Reads, Usage
 from .stopkinds import Case, Kind, judged_stops
@@ -81,7 +81,23 @@ def project(reads: Reads, key: str,
                if (offered := found.offer(action)) is not None]
     return Project(line(reads, found, PROJECT_AROUND, tasks=slots.there(features, TASK)),
                    _asked(found, reads.usage, judged, waits),
-                   _parts(judged), waits, tuple(actions))
+                   _parts(judged), waits, tuple(actions), tuple(_technical(reads, found)))
+
+
+def _technical(reads: Reads, project: Machine) -> Iterable[Detail]:
+    """Who paused it, what holds it, why it or a record of its tasks cannot be read, and what
+    Oracle runs while that is older than what is installed, each in the engine's own words."""
+    pause, idle, older = project.pause, project.idle, reads.older
+    unread = [f"{call.session}: {call.error}" if call.session else call.error
+              for call in reads.calls if call.project == project.key and call.error is not None]
+    named = (
+        *((("Paused by", "you" if pause.by == "user" else pause.by), ("Paused since", at(pause.since)),
+           ("Why it is paused", pause.reason)) if pause is not None else ()),
+        ("What holds it", idle.withheld if idle is not None else None),
+        *(("Cannot be read", why) for why in dict.fromkeys((project.error, *unread))),
+        *((("Oracle was started from", older.started), ("Installed now", older.installed),
+           ("Rules it does not know", ", ".join(older.lacks))) if older is not None else ()))
+    return (Detail(name, value) for name, value in named if value)
 
 
 def _parts(judged: Sequence[tuple[Case, Kind]]) -> str | None:

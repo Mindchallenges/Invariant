@@ -301,15 +301,41 @@ describe("the sheet of an action", () => {
     await tap("Done");
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+  it("says what the Mac could not write down of one that worked too", async () => {
+    await start({
+      "GET /api/v1/confirm?key=k": answered(confirm),
+      "POST /api/v1/act": answered({ ...job, state: "done", ok: true, headline: "Closed", why: "The Mac could not write down how this ended." }),
+    });
+    await tap("Close it");
+    expect(screen.getByRole("dialog", { name: "Closed" }).textContent).toContain("The Mac could not write down how this ended.");
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
   it("says where it is done, that nothing happens by itself, and can be gone back from", async () => {
     const host = await start({ "GET /api/v1/confirm?key=k": answered(confirm) });
     const dialog = screen.getByRole("dialog");
     expect(screen.getByRole("heading", { name: "Close the window?" }).previousSibling?.textContent).toBe("In Billing");
     expect(screen.getByText("Exact command and folder").closest("details")?.open).toBe(false);
     expect(dialog.textContent).toContain("Nothing happens unless you confirm it.");
+    expect(screen.getByText("Its session stays unfinished.")).toBeTruthy();
+    expect(screen.getByText("It closes or deletes:").nextSibling?.textContent).toBe("One window");
     expect([...dialog.querySelectorAll("button")].map((one) => one.textContent)).toEqual(["", "Close it", "Go back"]);
     await tap("Go back");
     expect([screen.queryByRole("dialog"), host.sent]).toEqual([null, []]);
+  });
+  it("copies the exact command, which runs nothing", async () => {
+    const write = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: write } });
+    const LINE = "invariant session close --task a-1";
+    const host = await start({
+      "GET /api/v1/confirm?key=k": answered({ ...confirm, technical: [{ name: "Command", value: LINE }, ...confirm.technical] }),
+    });
+    const exact = screen.getByText("Exact command and folder").closest("details")!;
+    expect([...exact.querySelectorAll("dd")].map((one) => one.textContent)).toEqual([`${LINE}Copy: Command`, "billing"]);
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Copy: Command" })));
+    expect(write.mock.calls).toEqual([[LINE]]);
+    expect(screen.getByText("Copied.")).toBeTruthy();
+    expect([host.actions.state().step, host.sent]).toEqual(["asked", []]);
+    vi.unstubAllGlobals();
   });
   it("counts down how long it can be confirmed, and then only looks again", async () => {
     const host = await start({ "GET /api/v1/confirm?key=k": answered({ ...confirm, expires: 1000 + 120 }) });
@@ -349,6 +375,16 @@ describe("the sheet of an action", () => {
     expect(screen.getByRole("dialog", { name: "It is not known how it ended" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Look again" })).toBeNull();
     await tap("Done");
+  });
+  it("says where the record of one is that the Mac has forgotten, and only of such a one", async () => {
+    const host = await start({ "GET /api/v1/confirm?key=k": answered(confirm), "GET /api/v1/job?id=j": failed({ kind: "refused", says: "x", status: 404 }) });
+    await act(async () => host.actions.look("j"));
+    expect(screen.getByRole("dialog", { name: "It is not known how it ended" })).toBeTruthy();
+    expect(screen.getByText("web/actions.log, in Oracle’s own folder").tagName).toBe("DD");
+    await tap("Done");
+    await act(() => host.actions.ask("k"));
+    await tap("Close it");
+    expect(screen.queryByText(/actions\.log/)).toBeNull();
   });
   it("offers it where the question was not answered", async () => {
     await start({ "GET /api/v1/confirm?key=k": failed({ kind: "refused", says: "Nobody knows it.", status: 404 }) });

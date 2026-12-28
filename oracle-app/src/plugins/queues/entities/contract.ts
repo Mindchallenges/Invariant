@@ -1,6 +1,6 @@
 /*
  * Written by scripts/generate.mjs, never by hand. Made from, each with its SHA-256:
- * oracle-app/contract/lines.schema.json bcdb65ee140bb45364139b51ece35b878ec0d2f5e1487201823d0eb61edf7b12
+ * oracle-app/contract/lines.schema.json 0f55a9bf47b4073bf21d34b1e4b10eccbb80f7823ace313a44bbe2b22ac22cfe
  * oracle-app/scripts/lib/schema.mjs 1455ef915bd3c2d00dd95be15cbdfbf9e3dcb3a8cf91e7f4c7c24cd0ee86f8a8
  */
 import type { Route } from "../../../sdk/entities";
@@ -228,12 +228,13 @@ export type PlannedStep = {
   readonly refused: string | null;
 };
 
-/** One project's screen: its line, whether anything is asked there, how far the running task is, or null, what waits, and what may be done. */
+/** One project's screen: its line, whether anything is asked there, how far the running task is, or null, what waits, and what may be done. ``technical`` is empty where there is nothing technical to say of it. */
 export type Project = {
   readonly actions: ReadonlyArray<Action>;
   readonly asked: string;
   readonly line: Line;
   readonly parts: string | null;
+  readonly technical: ReadonlyArray<Detail>;
   readonly waits: ReadonlyArray<Card>;
 };
 

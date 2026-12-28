@@ -90,7 +90,7 @@ project's house rules cannot be read at all, "a house rule", since nobody knows 
      - its title, "Billing, 2 hours ago", and "11 pass, 3 not applicable" or "No house rule applied to it."
 
 *What the numbers leave out:* "5 of these landings had no rule to judge."; "2 of these landings do not say which change they are." (its commit was not kept); "The house rules of Website cannot be read, so its findings
-go without their names."; "The line of Website cannot be read, so what you sent back may be missing here." *How long:* "Landings are kept here for 14 days.", or, where the projects differ, "Landings are kept here for 7 to 30 days, as each project has it."
+go without their names."; "The line of Website cannot be read, so what you sent back may be missing here." *How long:* "Landings are kept here for 14 days.", or, where the projects differ, "Landings are kept here for 7 to 30 days, as each project has it." By what a project sets that stands under the technical details: "Set for each project with", "oracle.reviews.days".
 
 .. _oracle-app-landing:
 
@@ -104,7 +104,7 @@ One landing
 5. **Passed, 11,** a row each with "Pass", three and then "8 more". One opened says what was found, who inspected it, then the field "Disagree? Say why, for the agent" (1 to 280 letters) and "Send it back". Under it: "Sending it back
    files a follow-up with your note and puts it first on Billing's line. The work that landed stays as it is."
 6. **Not applicable, 3,** a row each with why, and the same when it is opened.
-7. Technical details: the landing's commit and task, and of each finding its rule's id, who inspected it on what, what it cites and its text.
+7. Technical details: the landing's commit and task, and of each finding its rule's id, who inspected it on what, what it cites, what was read for it and its text; and of each time it was judged before, the same (:need:`DEC_ADR_045_I27B`).
 
 .. list-table:: The first line of a landing
    :header-rows: 1
@@ -193,7 +193,7 @@ One landing
 
 Each of these reasons has "Nothing was done." beside it, once: before the yes it is the sheet's own sentence.
 
-*What was looked at* has no line: the engine keeps which files and tests a finding cites, which are technical, and nothing else of what an agent read.
+*What was looked at* has no line: which files and tests a finding cites, and which were read for it, are technical, and stand there.
 
 *Where the board says nothing* (*design readings*): the note stands in the page's memory alone, so it is kept while the sheet is open and gone with a reload, which the app does not do by itself while something is typed. "Show it on the line" of the board is the row of the
 stop on the line itself; the sheet has "Done" alone. A landing without a commit on record says so under Technical details.

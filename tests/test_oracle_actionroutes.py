@@ -9,6 +9,7 @@ import re
 from http import HTTPStatus
 
 import pytest
+from app_words import old_words
 from test_oracle_reads import BILLING, NOW, billing, entry, idle, row, start, state
 
 from invariant.core.plainwords import plain
@@ -270,7 +271,8 @@ class TestTheConfirmAsTheAppReadsIt:
         assert (shown.refused, shown.ends) == (None, ("A branch",))
         assert [(d.name, d.value) for d in shown.technical] == [
             ("Command", "invariant queue remove Q7"), ("Folder", "/work/billing"),
-            ("With", "A=b"), ("Names", "one")]
+            ("With", "A=b"), ("Names", "one"),
+            ("Runs as", "you on the Mac, without the marks of another conversation")]
 
     @pytest.mark.parametrize("why, said, technical", [
         ("Queued work waits on it.", "Queued work waits on it.", []),
@@ -292,20 +294,20 @@ class TestTheConfirmAsTheAppReadsIt:
 def test_a_title_stays_as_it_was_written():
     """Only our own sentences have the app's marks."""
     title = "Read the bank's \"new\" file"
-    own = actionroutes.confirm("/b|chain:move_up:Q1", {
-        "nonce": "n", "words": WORDS, "expires_in": 1, "subject": "Billing", "task": title}, NOW)
-    assert own.title == f"Move “{title}” up?"
     words = {**WORDS, "title": f"Try “{title}” again?", "sentence": f"It's “{title}”."}
-    other = actionroutes.confirm("/b|chain:retry:Q1", {
+    shown = actionroutes.confirm("/b|chain:retry:Q1", {
         "nonce": "n", "words": words, "expires_in": 1, "subject": "Billing", "task": title}, NOW)
-    assert (other.title, other.sentence) == (f"Try “{title}” again?", f"It’s “{title}”.")
+    assert (shown.title, shown.sentence) == (f"Try “{title}” again?", f"It’s “{title}”.")
 
 
 class TestTheJobAsTheAppReadsIt:
     def body(self, **more) -> dict:
-        words = {"headline": "Done in 2 s", "line": "Take it off", "tone": "ok", "why": "",
-                 "outcome": "", **more.pop("words", {})}
-        return {"id": "j1", "row": "k", "argv": [], "state": "done", "ok": True, "output": "ok\n", "words": words, **more}
+        """A job in the app's words, as ``RemoteActions`` hands it out, with what ``words``
+        its command said."""
+        said = {"why": "", "outcome": "", **more.pop("words", {})}
+        job = {"id": "j1", "row": "k", "argv": [], "state": "done", "ok": True, "elapsed": 1.2,
+               "output": "ok\n", **more}
+        return {**job, "words": {**stepwords.WORDING.told(job), **said}}
 
     def test_each_state(self):
         done = held(actionroutes.job(self.body()), Job)
@@ -338,6 +340,38 @@ class TestTheJobAsTheAppReadsIt:
     def test_a_failure_is_said_in_the_apps_words(self, why, said):
         assert actionroutes.job(self.body(ok=False, words={"why": why})).why == said
 
+    @pytest.mark.parametrize("status, ends", [
+        (3, " The command ended with the number 3."), (-9, " The command ended with the number -9."),
+        (None, "")])
+    def test_the_number_a_failed_command_ended_with_is_in_its_reason(self, status, ends):
+        job = held(actionroutes.job(self.body(ok=False, status=status)), Job)
+        assert job.why == f"{deedwords.NOT_DONE}{ends}"
+        assert plain(job.why) and old_words([job.why]) == []
+        assert actionroutes.job(self.body(status=0)).why is None
+
+    def test_what_a_reopened_conversation_goes_by_in_the_agents_own_app(self):
+        """Only once it is open: of one that failed or is under way nothing is there to be found."""
+        argv = ["invariant", "session", "resume", "--id", "s1"]
+        named = {"argv": argv, "kind": "terminal", "action": None, "remote_control": "round-the-sums"}
+        done = stepwords.STEPS["resume"].done
+        assert actionroutes.job(self.body(**named)).line == (
+            f"{done} In the agent’s own app it is called “round-the-sums”.")
+        assert actionroutes.job(self.body(**{**named, "remote_control": None})).line == done
+        for more in ({"ok": False}, {"ok": None, "state": "running"}):
+            assert "round-the-sums" not in actionroutes.job(self.body(**named, **more)).line
+
+    @pytest.mark.parametrize("ok, why, said", [
+        (True, "", "The Mac could not write down how this ended."),
+        (False, "invariant said: refused: not signed",
+         ("Its sign-off did not come in time. Nothing was done. The Mac could not write down how "
+          "this ended."))])
+    def test_an_end_the_mac_could_not_write_down_is_said_whatever_it_was(self, ok, why, said):
+        job = held(actionroutes.job(self.body(
+            ok=ok, words={"why": why},
+            audit_error="the audit line for its end could not be written: disk full")), Job)
+        assert job.why == said and (job.ok, job.state) == (ok, "done")
+        assert old_words([job.why]) == [] and plain(job.why)
+
     @pytest.mark.parametrize("line, said", [
         (closehost.OUTCOMES["closed_tab"], deedwords.CLOSED),
         (closehost.OUTCOMES["self_closing"], deedwords.CLOSED),
@@ -355,7 +389,7 @@ class TestTheJobAsTheAppReadsIt:
         """As the job has it: cut for its length."""
         job = self.body(argv=["invariant", "oracle", "close-host", "h1"],
                         words={"outcome": webactions._clip(line)})
-        assert actionroutes.job(job).line == said
+        assert actionroutes.job(job).line == f"{said} It took 2 s."
 
     def test_no_sentence_stands_twice_where_a_step_failed(self):
         for step in stepwords.STEPS.values():
@@ -365,14 +399,15 @@ class TestTheJobAsTheAppReadsIt:
 
     @pytest.mark.parametrize("more", [{"state": "running", "ok": None}, {"ok": False}])
     def test_until_it_is_done_it_is_called_by_its_action(self, more):
-        assert actionroutes.job(self.body(action="first", **more)).line == "Make it next"
-        assert actionroutes.job(self.body(action="move_up", **more)).line == "Move it up"
-        assert actionroutes.job(self.body(action=None, **more)).line == "Take it off"
+        after = ". It stopped after 2 s." if more["ok"] is False else ""
+        assert actionroutes.job(self.body(action="first", **more)).line == f"Make it next{after}"
+        assert actionroutes.job(self.body(action="move_up", **more)).line == f"Move it up{after}"
+        assert actionroutes.job(self.body(action=None, **more)).line == f"This step{after}"
 
     def test_once_it_is_done_it_says_what_happened(self):
         assert actionroutes.job(self.body(action="first")).line == "It is next to depart now."
         assert actionroutes.job(self.body(action="close")).line == deedwords.CLOSED
-        assert actionroutes.job(self.body(action=None)).line == "Take it off"
+        assert actionroutes.job(self.body(action=None)).line == "This step"
 
     def test_every_action_says_what_happened_and_not_its_buttons_words(self):
         actions = {**deedwords.SHEETS, **deeds.DEEDS}
@@ -392,10 +427,10 @@ class TestWhatIsReadAfterAChange:
                 "words": {"headline": "Done", "line": "", "why": "", "outcome": ""}}
 
         class Remote:
-            def job(self, device, job_id):
+            def job(self, device, job_id, wording):
                 return body
 
-            def act(self, device, key, nonce):
+            def act(self, device, key, nonce, wording):
                 return Answer(HTTPStatus.CONFLICT, {"error": "It moved."})
 
         return actionroutes.group(Remote(), lambda: self.dropped.append("job"))
@@ -425,7 +460,7 @@ def test_a_job_says_whose_it_was():
     class Remote:
         at = ""
 
-        def job(self, device, job_id):
+        def job(self, device, job_id, wording):
             return {"id": "j1", "row": self.at, "argv": [], "state": "running", "ok": None,
                     "output": "", "words": {"headline": "", "line": "", "why": "", "outcome": ""}}
 

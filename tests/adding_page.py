@@ -284,7 +284,8 @@ class Page:
     def ask(self, method, path, request=None, device=None, **query):
         endpoint, parts = self.router.find(method, path)
         answer = endpoint.answer(SimpleNamespace(
-            device=SimpleNamespace(id=device or self.device), query=query, parts=parts,
+            device=SimpleNamespace(id=device or self.device, name="Ada’s iPhone"), query=query,
+            parts=parts,
             request=request, clock=self.clock, rp_id=self.served))
         if isinstance(answer, Data):
             told = json.loads(json.dumps(to_json(answer.value)))

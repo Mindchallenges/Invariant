@@ -7,6 +7,7 @@ says is held to that. No process, no git and no window of this Mac is asked.
 
 from __future__ import annotations
 
+import dataclasses
 from datetime import datetime, timezone
 
 import pytest
@@ -14,7 +15,7 @@ from app_words import in_the_source_of, old_words
 from tasks_page import HOST, TaskMac
 from test_git import repo, sh, write  # noqa: F401 - the fixture is used by its name
 from test_oracle_conversations import said as talked
-from test_oracle_reads import BILLING, NOW, entry, idle, state
+from test_oracle_reads import BILLING, NOW, entry, idle, iso, start, state
 
 from invariant.cli import task_wiring
 from invariant.core.plainwords import plain
@@ -38,6 +39,7 @@ from invariant.oracle.scan import (
     ROW_SESSION,
     ROW_WORKTREE,
     HostView,
+    PipelineView,
     ProjectSnapshot,
     Row,
 )
@@ -45,8 +47,12 @@ from invariant.oracle.scan import (
 HOUR, DAY = 3600.0, 86400.0
 WEBSITE = "/work/website/.git"
 NAMES = {BILLING: "Billing", WEBSITE: "Website", "/work/shop/.git": "Shop"}
+BY_1 = "The command ended with the number 1."
 QUIET = "Still open on the Mac, quiet for 2 days."
-FIRST = "No calls for you here. These things outlived their task, and nothing happens if you leave them."
+FIRST = "No calls for you here. These things stayed behind, and nothing happens if you leave them."
+#: The tail of a row whose conversation has to be opened from Terminal anew.
+ANEW = ("It may be drawn wrong and not be kept whole on the Mac. Once nothing is under way in Terminal there, "
+        "quit it and open it again.")
 
 
 def talk(host="h-1", project=WEBSITE, quiet=2 * DAY, name=None, owned=True, **more) -> Row:
@@ -63,6 +69,34 @@ def folder(path="/work/billing-old", project=BILLING, branch="session/old") -> R
     return Row(ROW_WORKTREE, project, project_name=NAMES[project], path=path, branch=branch)
 
 
+def ended(ago: float) -> dict:
+    """What a conversation's record says once it was closed."""
+    return {"ended": True, "turn": "ended", "turn_since": iso(NOW - ago)}
+
+
+def task(session="s1", project=WEBSITE, name="a-menu-for-the-shop", alive=False, closed=2 * DAY,
+         quiet=2 * DAY, hosts=None, **more) -> Row:
+    """A task whose conversation was closed ``closed`` seconds ago, unless ``more`` says else;
+    ``closed`` is ``None`` for one that never said so."""
+    facts = {"worktree": f"/work/{session}", "branch": f"session/{session}",
+             "host_ended": closed is not None, "state": "implementing", "stage": "working", **more}
+    if hosts is None:
+        hosts = [HostView(f"h-{session}", current=True, alive=alive, pid=None if alive is None else 5,
+                          attention={"turn": "ended"} if closed is None else ended(closed))]
+    return Row(ROW_SESSION, project, project_name=NAMES[project], root="/x", session_id=session,
+               name=name, hosts=hosts, last_activity=None if quiet is None else NOW - quiet, **facts)
+
+
+def landed(session="s2", project=BILLING, name="round-the-totals", **more) -> Row:
+    """A task that has landed, with its folder and its branch."""
+    return task(session, project, name, **{"state": "merged", "stage": "landed", **more})
+
+
+def on_the_line(session, project) -> dict:
+    """The line has it as under way."""
+    return {project: {"entries": [entry("Q1", session=session, state="started")]}}
+
+
 def asking(host="h-asks", project=WEBSITE) -> Row:
     """A conversation without a task that asks for a permission."""
     row = talk(host, project)
@@ -75,7 +109,9 @@ def asking(host="h-asks", project=WEBSITE) -> Row:
 class Mac:
     """Some projects with their rows, read by the reader every screen has."""
 
-    def __init__(self, *rows, projects=(BILLING, WEBSITE), unread=(), chain=None) -> None:
+    def __init__(self, *rows, projects=(BILLING, WEBSITE), unread=(), chain=None,
+                 landings=None) -> None:
+        self.landings = landings or {}
         self.snapshots = [ProjectSnapshot(
             ProjectEntry(key, key.removesuffix("/.git"), NAMES[key], "x"),
             [row for row in rows if row.project == key and key not in unread],
@@ -89,7 +125,8 @@ class Mac:
 
     def reads(self):
         return Reader(lambda: recommend.assess(self.snapshots, NOW), lambda _: self.chains,
-                      ended=lambda _: {}, titles=lambda _: {}, clock=lambda: NOW).read()
+                      ended=lambda _: {}, titles=lambda _: {}, landed=lambda _: self.landings,
+                      clock=lambda: NOW).read()
 
     def look(self) -> Leftovers:
         def never(path):
@@ -125,7 +162,8 @@ class TestHowAConversationStands:
         row = talk(owned=False)
         row.adoptable = ["s4"]
         found = one(row)
-        assert found.says == f"{QUIET} One task in Website has no conversation; this may be it."
+        assert found.says == (f"{QUIET} It never had a task. One task in Website has no conversation; "
+                              "this may be it.")
         assert (found.action.id, found.action.words, found.action.confirm) == (
             "adopt", "Give the conversation its task", found.key)
 
@@ -266,6 +304,170 @@ class TestAFolder:
         assert mac.asked == []
 
 
+def closed(row=None, **more):
+    """The one task of the first list."""
+    (found,) = Mac(row or task(), **more).look().closed
+    return found
+
+
+def put_away(row=None, **more):
+    """The one task of the second."""
+    (found,) = Mac(row or landed(), **more).look().landed
+    return found
+
+
+class TestATaskWhoseConversationIsClosed:
+    def test_when_it_was_closed_how_much_is_done_and_its_button(self):
+        found = closed(task(plan_done=3, plan_total=5))
+        assert (found.title, found.says) == (
+            "“A menu for the shop”, a task in Website",
+            "Its conversation was closed 2 days ago. 3 of 5 parts of its plan are done.")
+        assert (found.project, found.name, found.tint) == (WEBSITE, "Website", 1)
+        assert found.opens == Opens("screen", "task", {"key": f"{WEBSITE}|stop:session:s1"})
+        assert (found.action.id, found.action.words, found.action.confirm, found.action.opens) == (
+            "next", "Reopen the conversation", f"{WEBSITE}|s1", None)
+
+    def test_one_that_ended_without_a_word(self):
+        found = closed(task(closed=None, quiet=5 * HOUR))
+        assert found.says == (
+            "Its conversation ended without a word. It was last active 5 hours ago.")
+        assert found.action.words == "Reopen the conversation"
+        assert closed(task(closed=None, quiet=None)).says == "Its conversation ended without a word."
+
+    def test_one_of_which_nobody_knows_when_it_was_closed(self):
+        row = task()
+        row.hosts[0].attention = None
+        assert closed(row).says == "Its conversation is closed."
+
+    def test_one_that_left_no_record_at_all(self):
+        """Nobody knows how it ended then, and the engine recommends nothing."""
+        row = task(closed=None)
+        row.hosts[0].attention = None
+        found = closed(row)
+        assert found.says == ("Its conversation is closed. Go on with it in a new conversation on the "
+                              "Mac.")
+        assert found.action is None
+
+    def test_one_with_no_conversation_on_record(self):
+        found = closed(task(hosts=[], closed=None))
+        assert found.says == ("No conversation of it is known. Go on with it in a new conversation on "
+                              "the Mac.")
+        assert found.action is None
+
+    @pytest.mark.parametrize("said, button, says", [
+        (2 * DAY, "Reopen the conversation", "Look on the Mac before you reopen it."),
+        (None, None, "To know, look on the Mac.")])
+    def test_one_of_which_nobody_can_tell(self, said, button, says):
+        found = closed(task(alive=None, closed=said))
+        assert found.says == (
+            f"It cannot be told whether its conversation is still open. {says}")
+        assert (found.action.words if found.action else None) == button
+
+    def test_another_step_than_to_reopen_it_is_its_button_and_the_way_on_is_said(self):
+        """Its record says that it still works; the engine then shows what it was told."""
+        row = task(alive=None, closed=None, quiet=None,
+                   pipeline=PipelineView("tdd", "green", last_test={"passed": False, "failed": 2},
+                                         last_scoped={"selectors": ["a"], "recorded": True}))
+        row.hosts[0].attention = {"turn": "running"}
+        found = closed(row)
+        assert found.says == ("It cannot be told whether its conversation is still open. To know, look "
+                              "on the Mac.")
+        assert found.action.words == "Run the tests again"
+
+    def test_the_line_brings_it_back(self):
+        """A start that follows it though no task on the line has it any more."""
+        for paused, says in ((None, "it reopens by itself."),
+                             ({"reason": "x", "by": "user"}, "it reopens once you resume the project.")):
+            mac = Mac(task(), chain={WEBSITE: {"current": [start(None, "s1")], "paused": paused}})
+            found = mac.look()
+            assert found.closed[0].says == f"Its conversation closed, and {says}"
+            assert found.closed[0].action is None
+            assert found.says == (f"{FIRST} One task’s conversation reopens once you resume Website." if paused else (
+                "No calls for you here. These things stayed behind. If you do nothing, one task’s "
+                "conversation reopens by itself."))
+
+    def test_a_name_that_is_no_plain_word_is_not_said(self):
+        assert closed(task(name="src/app.py")).title == "A task in Website"
+
+    @pytest.mark.parametrize("row, chain", [
+        (task(alive=True, closed=None, quiet=60), {}),
+        (task(), on_the_line("s1", WEBSITE)),
+        (task(asks=1), {}), (task(stranded=True), {}),
+        (task(alive=True, closed=None, quiet=60, state="merged", stage="landed"), {})],
+        ids=["it is open", "its stop leads to it", "it asks something", "its folder is gone",
+             "it has landed and is open"])
+    def test_one_that_something_else_leads_to_is_not_listed(self, row, chain):
+        mac = Mac(row, chain=chain)
+        assert mac.look().closed == mac.look().landed == ()
+        assert leftovers.count(mac.reads()) is None
+
+
+class TestATaskThatHasLanded:
+    def test_when_what_is_left_and_its_button(self):
+        found = put_away(landings={f"{BILLING}|s2": NOW - DAY})
+        assert (found.title, found.says) == (
+            "“Round the totals”, a task in Billing",
+            "It landed yesterday. Its folder and branch are still on the Mac.")
+        assert (found.action.words, found.action.confirm) == (
+            "Remove its folder and branch", f"{BILLING}|s2")
+        assert found.opens == Opens("screen", "task", {"key": f"{BILLING}|stop:session:s2"})
+
+    @pytest.mark.parametrize("ago, says", [
+        (HOUR, "It landed today."), (5 * DAY, "It landed 5 days ago."), (None, "It has landed.")])
+    def test_when_is_said_as_far_as_it_is_known(self, ago, says):
+        landings = {} if ago is None else {f"{BILLING}|s2": NOW - ago}
+        assert put_away(landings=landings).says.startswith(f"{says} Its folder")
+
+    def test_its_folder_is_gone(self):
+        assert put_away(landed(stranded=True)).says == (
+            "It has landed. Its folder is gone from the Mac already; its branch may still be there.")
+
+    def test_one_that_never_had_a_folder_has_nothing_to_remove(self):
+        found = put_away(landed(worktree=None, branch=None))
+        assert found.says == ("It has landed. It has no folder of its own, so nothing of it is to be "
+                              "removed here.")
+        assert found.action is None
+
+    def test_nobody_can_tell_whether_its_conversation_is_open(self):
+        found = put_away(landed(alive=None))
+        assert found.says.endswith(
+            "still on the Mac. It cannot be told whether its conversation is still open.")
+        assert found.action.words == "Remove its folder and branch"
+
+    def test_it_is_listed_on_its_line_too(self):
+        """Its stop is among the finished ones then, not around now."""
+        assert put_away(chain=on_the_line("s2", BILLING)).action is not None
+
+    def test_where_nothing_here_removes_it_where_is_said(self):
+        tests = PipelineView("tdd", "green", last_test={"passed": False, "failed": 2})
+        for more, button in (({}, None), ({"last_scoped": {"selectors": ["a"], "recorded": True}},
+                                         "Run the tests again")):
+            found = put_away(landed(pipeline=dataclasses.replace(tests, **more)))
+            assert found.says == ("It has landed. Its folder and branch are still on the Mac. Remove "
+                                  "them on the Mac.")
+            assert (found.action.words if found.action else None) == button
+        gone = put_away(landed(pipeline=tests, stranded=True))
+        assert gone.says.endswith("may still be there. Put it away on the Mac.")
+
+
+def test_every_sentence_of_a_task_is_plain_and_none_is_an_old_word():
+    rows = [task(), task("s3", alive=None), task("s4", hosts=[], closed=None), landed(),
+            landed("s5", stranded=True), landed("s6", worktree=None)]
+    found = Mac(*rows).look()
+    said = [text for one in (*found.closed, *found.landed) for text in (one.title, one.says)]
+    assert len(said) == 12 and all(map(plain, said)) and old_words(said) == []
+
+
+class TestTerminalHasToBeStartedAnew:
+    def test_a_conversation_says_so_while_it_is_open(self):
+        assert one(talk(inherited_env=["COLORTERM"])).says == f"{QUIET} {ANEW}"
+        assert one(talk(inherited_env=[])).says == QUIET
+
+    def test_after_why_it_cannot_be_closed_too(self):
+        found = one(talk(inherited_env=["COLORTERM"], rooted_here=False))
+        assert found.says.endswith(f"Close it on the Mac. {ANEW}")
+
+
 class TestTheFirstLine:
     def test_something_is_left(self):
         found = Mac(talk(), folder()).look()
@@ -342,6 +544,19 @@ class TestTheFirstLine:
         assert found.says == "No calls for you here. Nothing is left over in the other project."
         assert found.unread == "What is left over in Billing cannot be read now."
 
+    def test_a_project_whose_tasks_alone_cannot_be_read(self):
+        """Its line is torn; what outlived a task is read all the same."""
+        torn = {BILLING: {"error": "torn", "error_from": "queue"}}
+        found = Mac(folder(), landed(), chain=torn).look()
+        assert (found.says, len(found.folders), found.landed) == (FIRST, 1, ())
+        assert found.unread == "Which tasks of Billing stayed behind cannot be read now."
+        assert Mac(chain=torn).look().says == (
+            "No calls for you here. Nothing is left over in the other project.")
+        both = Mac(chain=torn, unread=[WEBSITE]).look()
+        assert both.says == "No calls for you here. Nothing is left over in what can be read."
+        assert both.unread == ("What is left over in Website cannot be read now. Which tasks of Billing "
+                               "stayed behind cannot be read now.")
+
     def test_several_that_cannot_be_read(self):
         found = Mac(unread=[BILLING, WEBSITE], projects=NAMES).look()
         assert found.unread == "What is left over in Billing and Website cannot be read now."
@@ -365,16 +580,28 @@ class TestTheLists:
     @pytest.mark.parametrize("many, more", [(1, None), (3, None), (4, "1 more"), (5, "2 more")])
     def test_three_and_then_how_many_more(self, many, more):
         rows = [talk(f"h-{n}") for n in range(many)] + [folder(f"/work/f{n}") for n in range(many)]
+        rows += [task(f"s{n}") for n in range(many)] + [landed(f"t{n}") for n in range(many)]
         found = Mac(*rows).look()
+        assert (len(found.closed), len(found.landed)) == (many, many)
+        assert (found.more_closed, found.more_landed) == (more, more)
         assert (found.shown, len(found.conversations), len(found.folders)) == (3, many, many)
         assert (found.more_conversations, found.more_folders) == (more, more)
 
+    def test_the_tasks_something_can_be_done_with_first_then_the_longest_quiet(self):
+        rows = [task("s1", quiet=HOUR), task("s2", quiet=3 * DAY), task("s3", hosts=[], closed=None),
+                task("s4", quiet=None)]
+        assert [row.key.rpartition("|")[2] for row in Mac(*rows).look().closed] == [
+            "s2", "s1", "s4", "s3"]
+
     @pytest.mark.parametrize("rows, how", [
-        ((talk(), folder()), "Folders are removed at the Mac. {closing}"),
-        ((talk(),), "{closing}"), ((folder(),), "Folders are removed at the Mac.")])
+        ((talk(), folder(), landed()), "{folder} Closing and removing always ask first."),
+        ((talk(), folder()), "{folder} Closing always asks first."),
+        ((talk(),), "Closing always asks first."), ((landed(),), "Removing always asks first."),
+        ((folder(),), "{folder}"), ((talk(alive=False),), None), ((task(),), None),
+        ((landed(worktree=None),), None)])
     def test_how_each_kind_goes(self, rows, how):
-        how = how.replace("{closing}", "Closing always asks first, and looks again whether anybody "
-                                       "uses the conversation.")
+        """Each only where there is such a thing."""
+        how = how and how.replace("{folder}", "A folder without a task is removed at the Mac.")
         assert Mac(*rows).look().how == how
 
     def test_ids_and_branches_stand_in_the_technical_details_alone(self):
@@ -385,8 +612,14 @@ class TestTheLists:
         for row in (*found.conversations, *found.folders):
             assert plain(row.title) and plain(row.says)
 
+    def test_a_tasks_id_and_branch_stand_there_too(self):
+        found = Mac(task(), landed(branch=None)).look()
+        assert [(d.name, d.value) for d in found.technical] == [
+            ("“A menu for the shop”, a task in Website", "s1, session/s1"),
+            ("“Round the totals”, a task in Billing", "s2")]
+
     def test_a_folder_with_no_branch_goes_by_its_name(self):
-        assert [d.value for d in Mac(folder(branch=None)).look().technical] == ["billing-old"]
+        assert [d.value for d in Mac(folder(branch=None)).look().technical] == ["billing-old, on no branch"]
 
 
 class TestTheCount:
@@ -394,6 +627,10 @@ class TestTheCount:
         found = leftovers.count(Mac(*(talk(f"h-{n}") for n in range(5)), folder("/a"), folder("/b")).reads())
         assert (found.id, found.says, found.opens) == (
             "leftovers", "7 leftovers, nothing is asked", Opens("screen", "leftovers", {}))
+
+    def test_it_counts_the_tasks_of_both_lists(self):
+        reads = Mac(task(), landed(), folder()).reads()
+        assert leftovers.count(reads).says == "3 leftovers, nothing is asked"
 
     def test_there_is_none_where_nothing_is_left_or_all_that_is_calls(self):
         assert leftovers.count(Mac().reads()) is None
@@ -464,7 +701,8 @@ class TestTheRoute:
         assert asked["place"].startswith("In Billing")
         assert asked["sentence"] == (
             "The agent ends, and then its place on the Mac closes. The conversation is kept there "
-            "and can be opened again.")
+            "and can be opened again. No task uses it, and that is looked at once more when you "
+            "confirm.")
         assert [d["name"] for d in asked["technical"]][:2] == ["Command", "Folder"]
         status, _ = self.yes(mac, asked)
         assert status == 200
@@ -494,12 +732,12 @@ class TestTheRoute:
         ((0, closehost.OUTCOMES["not_allowed"]), "Done",
          deedwords.LEFT_OPEN, None),
         ((1, "nothing was done: a live invariant session uses this Claude window now (B, session s)"),
-         "It did not close", None, "A task uses it now, so it was left open. Nothing was done."),
+         "It did not close", None, "A task uses it now, so it was left open. Nothing was done. " + BY_1),
         ((1, "nothing was done: process 3 now belongs to another Claude session"), "It did not close",
-         None, "Another conversation is in its place now, so it was left alone. Nothing was done."),
+         None, "Another conversation is in its place now, so it was left alone. Nothing was done. " + BY_1),
         ((1, "Claude did not exit within 10 s of being asked to; nothing else was done."),
          "It did not close", None,
-         "The agent did not end in time, so the conversation is still open.")],
+         "The agent did not end in time, so the conversation is still open. " + BY_1)],
         ids=["closed", "its tab is still open", "a task uses it", "another is in its place",
              "it did not end in time"])
     def test_what_became_of_it(self, mac, ends, headline, line, why):
@@ -507,7 +745,7 @@ class TestTheRoute:
         _, begun = self.yes(mac, self.asks(mac))
         status, job = mac.ask_app("/job", id=begun["id"])
         assert (status, job["headline"], job["why"]) == (200, headline, why)
-        assert line is None or job["line"] == line
+        assert line is None or job["line"].startswith(f"{line} It took ")
 
 # -- what is asked of git -------------------------------------------------------------------
 

@@ -60,7 +60,9 @@ the ones the words say otherwise of:
            REV["reviews, reviewactions: the landings, and sending a finding back"]
            CV["chainview, deeds: what may be done"]
            TALK["talk: Talker, the SessionTalk seam"]
-           PANEL["panel: today's page's words"]
+           PANEL["panel, webpage: today's page"]
+           DOOR["frontdoor: what stands before the app"]
+           SHEETS["sheets: what a command is on a sheet"]
            SCAN["scan, signals"]
            HIST["history"]
            CHN["chain: what starts next, and why not"]
@@ -101,6 +103,11 @@ the ones the words say otherwise of:
        APPFILES --> DATA
        CONTRACT -- "writes the schemas the app's types are made from" --> AEN
        WEB -- "today's page" --> PANEL
+       WEB --> DOOR
+       PANEL --> DOOR
+       PANEL --> SHEETS
+       AR -- "stepwords" --> SHEETS
+       WACT --> SHEETS
        WEB --> WACT
        WEB --> TREADS
        SLOTS --> READS
@@ -167,8 +174,7 @@ the ones the words say otherwise of:
        CLI -. "the line, a scan, a project's course, lent" .-> DOCS
        CLI -. "a signature, checked by the page's own desk" .-> SIGNP
 
-One part of the app's half still asks today's page (``oracle/panel``): ``stepwords``, what a step's sheet holds beside
-its words. What of a task calls for the user is said in ``callreads``, for the app alone. What it asks moves when that page goes.
+What a step's sheet holds beside its words is ``oracle/sheets``', which both pages ask, and what stands before the app is ``oracle/frontdoor``'s (:need:`DEC_ADR_045_I27B`), so nothing of the app asks today's page. What of a task calls for the user is said in ``callreads``, for the app alone.
 
 How a feature is handed in
 --------------------------
@@ -225,4 +231,4 @@ What waits
    * - The app's folders in this project's own map of layers
      - ESLint holds the layers of the app
    * - The swap (:need:`DEC_ADR_045_I27`)
-     - both pages are served
+     - both pages are served. What today's page can do is held against the app by ``tests/oracle_parity`` (:need:`DEC_ADR_045_I27B`)

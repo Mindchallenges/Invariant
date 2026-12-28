@@ -30,7 +30,7 @@ export function Next({ step, isMain }: { step: Step | null; isMain: boolean }) {
 export function Last({ task: { says, answer, step, last, conversation, closed, stopped, why_not: whyNot } }: { task: Task }) {
   const hasWay = [answer, step].some(opensTalk);
   /** Said once: the first line has it, or a way past what stops it, where its button would be. */
-  const isSaid = closed === says || (stopped.length > 0 && closed === whyNot);
+  const isSaid = (closed !== null && says.includes(closed)) || (stopped.length > 0 && closed === whyNot);
   return (
     <Part title={WORDS.last}>
       {last.length === 0 && <p>{WORDS.nothingSaid}</p>}

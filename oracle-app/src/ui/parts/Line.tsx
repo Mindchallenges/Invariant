@@ -11,6 +11,8 @@ import styles from "./Line.module.css";
 interface LineProps {
   /** What it does, where it is one of several. */
   readonly name?: string;
+  /** The same, where it stands beside the line already: only its button is heard with it. */
+  readonly about?: string;
   readonly line: string;
   /** What its button says, where "Copy" is too little. */
   readonly button?: string;
@@ -19,7 +21,7 @@ interface LineProps {
 }
 
 /** A line to run at the Mac or to open elsewhere, and a button that copies it. */
-export function Line({ name, line, button = WORDS.line.copy, main = false }: LineProps) {
+export function Line({ name, about = name, line, button = WORDS.line.copy, main = false }: LineProps) {
   const code = useRef<HTMLElement>(null);
   const [came, setCame] = useState<"copied" | "marked" | null>(null);
   const take = async () => {
@@ -36,7 +38,7 @@ export function Line({ name, line, button = WORDS.line.copy, main = false }: Lin
       <div className={styles.foot}>
         <Button main={main} onClick={() => void take()}>
           {button}
-          {name !== undefined && <Heard>: {name}</Heard>}
+          {about !== undefined && <Heard>: {about}</Heard>}
         </Button>
         <p role="status">{came !== null && WORDS.line[came]}</p>
       </div>

@@ -201,7 +201,10 @@ class ConversationPage:
         new, joins = since(shown.pieces, call.query.get("after"), call.query.get("mark"))
         may = words.allowed(found.stands, found.offered, filed_dialog(window.row))
         prompt = found.asked
-        line = words.first(self._standing(window, session, found, may, waits, back))
+        # Nobody has to go on with one that has landed, or that nobody started from the line.
+        rests = session is not None and (
+            session.landed or project is not None and session in project.stayed)
+        line = words.first(self._standing(window, session, found, may, waits, back, not rests))
         return Data(contract.Conversation(
             of=window.key,
             task=session_stop(window.project, window.session) if window.session else None,
@@ -223,7 +226,8 @@ class ConversationPage:
 
     @staticmethod
     def _standing(window: Window, session: Session | None, found: WindowRead, may: contract.May,
-                  waits: Sequence[tuple[str, Step | None]], back: str | None) -> words.Standing:
+                  waits: Sequence[tuple[str, Step | None]], back: str | None,
+                  missed: bool) -> words.Standing:
         """What the first line is chosen by. One no task belongs to calls by its own row."""
         calls = session.calls if session is not None else calling(window.row)
         if session is None and not waits and any(asked(one) is None for one in calls):
@@ -242,7 +246,7 @@ class ConversationPage:
             silent=any(map(silent, calls)), back=back, dialog=filed_dialog(window.row),
             answered=any(asked(one) == WAITING_ANSWERED for one in calls),
             asked_before=any(map(untold, calls)),
-            missed=session is None or not session.landed,
+            missed=missed,
             behind=window.row.get("turn_state") == "background",
             outside=kind, way=way is not None)
 
