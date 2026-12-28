@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { policyOf, wrongIn } from "../scripts/lib/pages.mjs";
 import { placesOf } from "../scripts/lib/places.mjs";
 import { recordOf } from "../scripts/lib/record.mjs";
-import { BASE_PATH } from "../src/ui/base-path";
+import { BASE_PATH, TODAY } from "../src/ui/base-path";
 import { aFolder } from "./a-copy";
 
 const hashOf = (text: string) => `'sha256-${createHash("sha256").update(text).digest("base64")}'`;
@@ -13,7 +13,7 @@ const hashOf = (text: string) => `'sha256-${createHash("sha256").update(text).di
 describe("a page's policy", () => {
   it("allows the page's own origin and its inline scripts, each once", () => {
     const html =
-      '<script src="/app/a.js"></script><script>one()</script><script>two("é &amp;")</script>' +
+      '<script src="/a.js"></script><script>one()</script><script>two("é &amp;")</script>' +
       '<script>one()</script><script type="application/ld+json">{}</script>';
     const scripts = `script-src 'self' ${hashOf("one()")} ${hashOf('two("é &amp;")')}`;
     const parts = policyOf(html).split("; ");
@@ -74,7 +74,7 @@ describe("what a page may not hold", () => {
     expect(wrongIn(html)).toEqual([says]);
   });
   it("is nothing in a page of plain markup", () => {
-    expect(wrongIn('<a href="/app/">a</a><img src="/a.png"><div hidden></div>')).toEqual([]);
+    expect(wrongIn('<a href="/task/">a</a><img src="/a.png"><div hidden></div>')).toEqual([]);
   });
 });
 
@@ -91,7 +91,8 @@ describe("the build's record", () => {
       "build.json": "{}",
     });
     const record = recordOf(folder, made);
-    expect(record).toMatchObject({ format: 1, digest: "d", base: BASE_PATH, plugins: ["oracle-queues"] });
+    expect(record).toMatchObject({ format: 2, digest: "d", base: "", plugins: ["oracle-queues"] });
+    expect(record.base).toBe(BASE_PATH);
     expect(Object.entries(record.pages).map(([path, page]) => [path, page.file])).toEqual([
       ["404", "404.html"],
       ["documents", "documents/index.html"],
@@ -105,6 +106,24 @@ describe("the build's record", () => {
       "index.html": { type: "text/html; charset=utf-8", keep: false },
       "index.txt": { type: "text/plain; charset=utf-8", keep: false },
     });
+  });
+  it.each([
+    "api/index.html",
+    "api/v1/a.txt",
+    "app/index.html",
+    "app/task/index.html",
+    "app.html",
+    `${TODAY.slice(1)}/index.html`,
+    "pair/index.html",
+    "sw.js",
+    "manifest.webmanifest",
+    "icon-192.png",
+  ])("is not written where the web agent has something of its own: %s", (path) => {
+    expect(() => recordOf(aFolder({ "index.html": "<p>", [path]: "<p>" }), made)).toThrow(`${path}: the web agent answers there itself`);
+  });
+  it("is written for what only begins like it", () => {
+    const { pages, files } = recordOf(aFolder({ "apple/index.html": "<p>", "older/index.html": "<p>", "icons/icon-1.png": "" }), made);
+    expect([Object.keys(pages), Object.keys(files).length]).toEqual([["apple", "older"], 3]);
   });
   it("is not written for a page a browser would refuse, nor for a file of no known type", () => {
     expect(() => recordOf(aFolder({ "a/index.html": '<p style="x">' }), made)).toThrow(

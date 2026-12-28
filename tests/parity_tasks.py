@@ -14,6 +14,9 @@ _FOUND = "tests/test_oracle_parity_found.py"
 _APP = "oracle-app/src/plugins"
 _SESSIONS = f"{_APP}/sessions/sessions.test.tsx"
 _BEHIND = f"{_APP}/sessions/leftovers.test.tsx"
+#: The way to a screen, gone from the one before it through the app's own frame and router: what no
+#: test of one screen, and none of the engine's, can see (DEC_ADR_045_I27C).
+_WAYS = "oracle-app/src/app/ways.test.tsx"
 
 _CARD = f"{_TASKS}::test_each_recorded_task_gives_its_one_card"
 _SCREEN = f"{_TASKS}::test_each_recorded_task_gives_its_screen_and_its_step"
@@ -40,37 +43,44 @@ SCREENS: dict[str, Place] = {
                f"{_TASKS}::test_a_stop_with_a_conversation_opens_the_task_and_any_other_its_sheet")),
     "chain": Place(
         route="GET /line", screen="project", component="plugins/queues/ui/ProjectScreen.tsx",
-        tests=(f"{_APP}/queues/queues.test.tsx::says whose it is, how it stands and whether anything is asked",)),
+        tests=(f"{_APP}/queues/queues.test.tsx::says whose it is, how it stands and whether anything is asked",
+               f"{_WAYS}::a project, from its name over its line")),
     "detail": Place(
         route="GET /task", screen="task", component="plugins/sessions/ui/TaskScreen.tsx",
-        tests=(f"{_SESSIONS}::is said in the board's order", _SCREEN, _WHOLE)),
+        tests=(f"{_SESSIONS}::is said in the board's order", _SCREEN, _WHOLE,
+               f"{_WAYS}::a task, from its card", f"{_WAYS}::a task, from its stop on the line")),
     "conversation": Place(
         route="GET /conversation", screen="conversation",
         component="plugins/sessions/ui/ConversationScreen.tsx",
         tests=(f"{_APP}/sessions/conversation.test.tsx::says whose it is and who waits for whom, and opens where it ends",
-               "tests/test_oracle_conversations.py::test_it_is_what_was_said_with_whose_it_is")),
+               "tests/test_oracle_conversations.py::test_it_is_what_was_said_with_whose_it_is",
+               f"{_WAYS}::a conversation, from its task", f"{_WAYS}::a conversation, from a stop's sheet")),
     "leftovers": Place(
         route="GET /leftovers", screen="leftovers",
         component="plugins/sessions/ui/LeftoversScreen.tsx",
         tests=(f"{_BEHIND}::has the board's order: the way back, the first line, the conversations, the folders, how they go",
-               f"{_ITEMS}::test_item_12")),
+               f"{_ITEMS}::test_item_12", f"{_WAYS}::the leftovers, from their count")),
     "reviews": Place(
         route="GET /inspections", screen="inspections",
         component="plugins/reviews/ui/InspectionsScreen.tsx",
-        tests=(f"{_APP}/reviews/reviews.test.tsx::begins with the way back, its name and whether anything is asked",)),
+        tests=(f"{_APP}/reviews/reviews.test.tsx::begins with the way back, its name and whether anything is asked",
+               f"{_WAYS}::the inspections, from their count")),
     "landing": Place(
         route="GET /landing", screen="landing", component="plugins/reviews/ui/LandingScreen.tsx",
-        tests=(f"{_APP}/reviews/reviews.test.tsx::begins with the way back, whose it is and when it landed, and that nothing is asked",)),
+        tests=(f"{_APP}/reviews/reviews.test.tsx::begins with the way back, whose it is and when it landed, and that nothing is asked",
+               f"{_WAYS}::a landing, from its card under the inspections")),
     "rules": Place(
         route="GET /devices", screen="devices", component="plugins/settings/ui/DevicesScreen.tsx",
-        tests=(f"{_APP}/settings/devices.test.tsx::are listed with this one first, then the alerts, the permissions and who can sign",)),
+        tests=(f"{_APP}/settings/devices.test.tsx::are listed with this one first, then the alerts, the permissions and who can sign",
+               f"{_WAYS}::the trusted devices, from their row in the settings")),
     "settings": Place(
         route="GET /settings", screen="settings", component="plugins/settings/ui/SettingsScreen.tsx",
-        tests=(f"{_ITEMS}::test_item_04_a_loosened_setting_opens_at_its_place",)),
+        tests=(f"{_ITEMS}::test_item_04_a_loosened_setting_opens_at_its_place",
+               f"{_WAYS}::the settings, from their tab")),
     "signature": Place(
         route="GET /signing/request", screen="signoff",
         component="plugins/signing/ui/SignoffScreen.tsx",
-        tests=(f"{_ITEMS}::test_item_04_a_sign_off",)),
+        tests=(f"{_ITEMS}::test_item_04_a_sign_off", f"{_WAYS}::a sign-off, from its card")),
 }
 
 #: What a session waits for: its card, with the way to give it.
@@ -85,7 +95,8 @@ ASKS: dict[str, Place] = {
         tests=(_ANSWERED, _WAY)),
     "waiting/filed": Place(route="GET /questions/<id>", screen="question",
                            engine="oracle.questions:contribution",
-                           tests=(_FILED, f"{_ITEMS}::test_item_04_a_question_and_one_put_off")),
+                           tests=(_FILED, f"{_ITEMS}::test_item_04_a_question_and_one_put_off",
+                                  f"{_WAYS}::a question, from its card")),
     "stuck/window": Place(engine="oracle.linecards:_lost_card", tests=(_RUN, _CARD, _REASONS)),
 }
 
@@ -177,8 +188,9 @@ PARTS: dict[str, Place] = {
         f"{_APP}/queues/queues.test.tsx::says since when a card waits, as the stops do",
         f"{_TASKS}::test_the_most_pressing_cause_is_the_card")),
     "card.answer": Place(engine="oracle.taskcards:_opens",
-                         tests=(f"{_TASKS}::test_where_a_card_leads", _RUN)),
-    "card.button": Place(engine="oracle.taskcards:_card", tests=(_RUN,)),
+                         tests=(f"{_TASKS}::test_where_a_card_leads", _RUN, f"{_WAYS}::a task, from its card")),
+    "card.button": Place(engine="oracle.taskcards:_card", tests=(
+        _RUN, *(f"{_WAYS}::{one}, from its card" for one in ("a task", "a question", "a sign-off")))),
     "card.chips": Place(engine="oracle.taskwords:CAUSES", tests=(_CARD,)),
     # A card says what is asked. What was said last is on the screen it opens.
     "card.excerpt": Place(screen="task", component=_STANDS, tests=(

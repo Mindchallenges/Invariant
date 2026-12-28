@@ -82,3 +82,17 @@ list of what they tapped; one of the small counts, notes or links. What goes:
 - moving a suggestion before it is accepted, and a task that is held past one: it is accepted first.
 
 It belongs to :need:`DEC_ADR_045_I27B`.
+
+.. _adr-045-ruling-49:
+
+**Ruling 49 — the app takes the front, and the old page stays behind a button** (2026-12-28). On their phone the
+buttons "Look at it" and "Answer" on the app's first screen did nothing when tapped, so the user went to sign on the old page
+and wrote: "Do the swap, but do not delete the old page and keep it beyond and bottom, similar to what we have for
+loading the new design."
+
+It is read as: behind a button, as the old page has had its button to the new app. So the app moves to ``/``, and the
+old page keeps all it can do at an address of its own, one tap away in the app's header.
+
+It changes the order of :ref:`ruling 38 <adr-045-ruling-38>`, whose yes was to a swap that deletes: the deletion is
+a landing of its own, on a new word of the user, after the app's buttons are proven on their phone. What
+:ref:`ruling 48 <adr-045-ruling-48>` lets go goes with it. It belongs to :need:`DEC_ADR_045_I27C`.

@@ -1,13 +1,12 @@
 # The oracle's app
 
-The new page of the oracle, beside the one you know. It shows every project as a
+What opens on your phone and in your browser. It shows every project as a
 line of tasks, puts your agents' questions in front of you, lets you change every
-setting, and holds every project's documents. Open it with "New app" at the top of
-today's page, or at the page's address with `/app/` behind it. Your phone is
-already paired; there is nothing to install.
+setting, and holds every project's documents. The icon on your home screen opens it.
+Your phone is already paired; there is nothing to install.
 
-Everything the app cannot do yet opens today's page at the right place:
-sign-offs, a conversation, a landing, the leftovers.
+**The page you had before** is still there, whole: tap "Old page" at the top. Its
+"New app" leads back. An address you kept from before still works.
 
 ## Lines
 

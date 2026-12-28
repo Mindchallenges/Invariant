@@ -1,4 +1,4 @@
-"""The new app's built files and how they are served (ADR-045 D1, I4).
+"""The app's built files and how they are served, at the front (ADR-045 D1, I4, I27C).
 
 The build here is a made-up one, a page or two in a temporary folder: what is
 served is what its ``build.json`` lists, and nothing beside it, however the
@@ -34,7 +34,7 @@ FILES = {
 
 def record(**changes) -> dict:
     return {
-        "format": 1, "digest": "ab" * 32, "base": "/app", "plugins": ["oracle-queues", "oracle-documents"],
+        "format": 2, "digest": "ab" * 32, "base": "", "plugins": ["oracle-queues", "oracle-documents"],
         "pages": {"": {"file": "index.html", "policy": POLICY},
                   "documents": {"file": "documents/index.html", "policy": DOCUMENTS_POLICY}},
         "files": {name: {"type": kind, "keep": keep}
@@ -105,7 +105,8 @@ class TestReadingTheBuild:
         assert files.at("documents").body == b"<p>documents</p>"
 
     @pytest.mark.parametrize("change", [
-        {"format": 2}, {"base": "/"}, {"digest": ""}, {"digest": 7}, {"plugins": ["a\r\nb"]},
+        {"format": 1}, {"format": 1, "base": "/app"}, {"base": "/app"}, {"base": "/"},
+        {"format": 3}, {"digest": ""}, {"digest": 7}, {"plugins": ["a\r\nb"]},
         {"pages": {"": {"file": "gone.html", "policy": POLICY}}},
         {"pages": {"": {"file": "index.html", "policy": "a\r\nSet-Cookie: b"}}},
         {"pages": {"../x": {"file": "index.html", "policy": POLICY}}},
@@ -138,7 +139,7 @@ class TestWhatIsShipped:
     def test_none_where_there_is_no_build(self, tmp_path):
         said = []
         assert shipped(tmp_path, say=said.append) is None
-        assert said == ["the new app was never built here, so it is not served"]
+        assert said == ["the app was never built here, so the old page stands in its place"]
 
     def test_the_build(self, folder):
         assert shipped(folder, say=pytest.fail).digest == "ab" * 32
@@ -146,7 +147,14 @@ class TestWhatIsShipped:
     def test_one_that_cannot_be_read_is_said_and_not_served(self, folder, capsys):
         (folder / "build.json").write_text("<<<<<<< ours\n{}")
         assert shipped(folder) is None
-        assert "not served until it is built again" in capsys.readouterr().err
+        assert ("the old page stands in its place until the app is built again"
+                in capsys.readouterr().err)
+
+    def test_one_built_for_the_address_the_app_had_is_refused_whole(self, tmp_path):
+        said = []
+        assert shipped(build(tmp_path / "b", record(format=1, base="/app")), say=said.append) is None
+        (line,) = said
+        assert "format 1 at '/app'" in line and "the old page stands in its place" in line
 
     def test_it_is_looked_for_in_the_package(self):
         assert appfiles.FOLDER.parent.name == "data"
@@ -159,22 +167,22 @@ class TestServingIt:
         return app_over(store, AppFiles.read(folder))
 
     def test_a_page(self, app, token):
-        answer = get(app, "/app/", token)
+        answer = get(app, "/", token)
         assert (answer.status, answer.body) == (200, b"<p>queues</p>")
         assert dict(answer.headers) == {
             "Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": POLICY,
             "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
             "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY"}
 
-    @pytest.mark.parametrize("path", ["/app/documents/", "/app/documents",
-                                      "/app/documents/?project=billing&page=a%2Fb"])
+    @pytest.mark.parametrize("path", ["/documents/", "/documents",
+                                      "/documents/?project=billing&page=a%2Fb"])
     def test_another_page_by_its_address(self, app, token, path):
         answer = get(app, path, token)
         assert (answer.status, answer.body) == (200, b"<p>documents</p>")
         assert answer.header("Content-Security-Policy") == DOCUMENTS_POLICY
 
     def test_a_file_named_by_its_content_is_kept(self, app, token):
-        answer = get(app, "/app/_next/static/chunks/%5B%5B...screen%5D%5D-1a2b.js", token)
+        answer = get(app, "/_next/static/chunks/%5B%5B...screen%5D%5D-1a2b.js", token)
         assert (answer.status, answer.body) == (200, b"go()")
         assert answer.header("Cache-Control") == "private, max-age=31536000, immutable"
         assert answer.header("Content-Type") == "text/javascript; charset=utf-8"
@@ -182,22 +190,24 @@ class TestServingIt:
         assert [k for k, _ in answer.headers].count("Cache-Control") == 1
 
     def test_another_file_is_not(self, app, token):
-        answer = get(app, "/app/index.txt", token)
+        answer = get(app, "/index.txt", token)
         assert answer.status == 200 and answer.header("Cache-Control") == "no-store"
         assert answer.header("Content-Security-Policy") == NOTHING
 
-    def test_without_the_slash_it_leads_to_the_app(self, app, token):
-        answer = get(app, "/app", token)
-        assert (answer.status, answer.header("Location")) == (307, "/app/")
-        assert answer.header("Cache-Control") == "no-store"
-        assert get(app, "/app?a=1", token).header("Location") == "/app/?a=1"
+    def test_the_address_it_had_leads_to_the_one_it_has(self, app, token):
+        for path, to in (("/app", "/"), ("/app/", "/"), ("/app?a=1", "/?a=1"),
+                         ("/app/documents/?page=a%2Fb", "/documents/?page=a%2Fb"),
+                         (f"/app/{SCRIPT}", f"/{SCRIPT}")):
+            answer = get(app, path, token)
+            assert (answer.status, answer.header("Location"), answer.body) == (307, to, b"")
+            assert answer.header("Cache-Control") == "no-store"
 
     @pytest.mark.parametrize("path", [
-        "/app/../secret", "/app/%2e%2e/secret", "/app/%2E%2E%2Fsecret", "/app/..%2fsecret",
-        "/app/documents%2Findex.html", "/app/documents%5Cindex.html", "/app/index.html%00",
-        "/app/index.html\x00.js", "/app/%252e%252e/secret", "/app//index.html",
-        "/app/./index.html", "/app/index.html/", "/app/%ff", "/app/build.json", "/app/gone",
-        "/app/documents//", "/app/_next/", "/app/_next/static"])
+        "/../secret", "/%2e%2e/secret", "/%2E%2E%2Fsecret", "/..%2fsecret",
+        "/documents%2Findex.html", "/documents%5Cindex.html", "/index.html%00",
+        "/index.html\x00.js", "/%252e%252e/secret", "//index.html",
+        "/./index.html", "/index.html/", "/%ff", "/build.json", "/gone",
+        "/documents//", "/_next/", "/_next/static"])
     def test_what_the_build_does_not_list_is_not_there(self, app, token, folder, path):
         (folder.parent / "secret").write_text("secret")
         answer = get(app, path, token)
@@ -207,7 +217,7 @@ class TestServingIt:
     def test_the_not_found_page_has_its_own_policy_if_it_is_a_page(self, store, token, tmp_path):
         pages = {**record()["pages"], "404": {"file": "404.html", "policy": "img-src 'self'"}}
         app = app_over(store, AppFiles.read(build(tmp_path / "b", record(pages=pages))))
-        answer = get(app, "/app/gone", token)
+        answer = get(app, "/gone", token)
         assert (answer.status, answer.header("Content-Security-Policy")) == (404,
                                                                              "img-src 'self'")
 
@@ -215,35 +225,86 @@ class TestServingIt:
         files = record()["files"]
         del files["404.html"]
         app = app_over(store, AppFiles.read(build(tmp_path / "b", record(files=files))))
-        answer = get(app, "/app/<b>gone", token)
+        answer = get(app, "/<b>gone", token)
         assert answer.status == 404 and b"There is no such page." in answer.body
         assert b"gone" not in answer.body
 
     def test_head_and_what_is_no_read(self, app, token):
-        assert get(app, "/app/", token, method="HEAD").status == 200
-        refused = get(app, "/app/", token, method="POST")
+        assert get(app, "/", token, method="HEAD").status == 200
+        refused = get(app, "/", token, method="POST")
         assert refused.status == 405 and refused.header("Allow") == "GET"
 
-    @pytest.mark.parametrize("path", ["/app", "/app/", "/app/gone", f"/app/{SCRIPT}"])
+    @pytest.mark.parametrize("path", ["/", "/gone", f"/{SCRIPT}", "/app", "/app/gone", "/old",
+                                      "/?open=detail&key=x"])
     def test_an_unpaired_device_learns_nothing(self, app, path):
         answers = [get(app, path), get(app, path, token="wrong"), get(app, "/elsewhere")]
         assert {(a.status, a.body) for a in answers} == {(401, answers[0].body)}
         assert b"not trusted yet" in answers[0].body
 
     def test_another_host_gets_nothing(self, app, token):
-        assert get(app, "/app/", token, host="evil.example").status == 421
+        assert get(app, "/", token, host="evil.example").status == 421
 
-    def test_an_address_that_only_begins_like_it_is_not_the_apps(self, app, token):
-        assert b"nothing here" not in get(app, "/application", token).body
+    @pytest.mark.parametrize("path", ["/application", "/apple/", "/apix", "/older"])
+    def test_an_address_that_only_begins_like_another_is_none(self, app, token, path):
+        answer = get(app, path, token)
+        assert (answer.status, answer.body) == (404, b"<p>nothing here</p>")
 
-    def test_without_a_build_it_is_not_there(self, store, token):
-        for path in ("/app", "/app/"):
-            answer = get(app_over(store, None), path, token)
-            assert answer.status == 404 and b"not found" in answer.body
+    def test_the_old_page_has_its_own_address_beside_it(self, app, token):
+        for path in ("/old", "/old/", "/old?open=detail&key=x"):
+            answer = get(app, path, token)
+            assert answer.status == 200 and b'<main id="screen">' in answer.body, path
 
-    def test_todays_page_leads_to_it_and_is_else_the_same(self, store, token, app):
-        with_it, without = get(app, "/", token), get(app_over(store, None), "/", token)
-        link = b'<a id="newapp" class="iconbtn" href="/app/">New app</a>'
-        assert (with_it.status, with_it.headers) == (200, without.headers)
-        assert link in with_it.body and with_it.body.replace(link, b"") == without.body
-        assert web.webpage.page("N0NCE", web.panel.WORDS).encode() == without.body
+    def test_nothing_a_build_holds_takes_an_address_of_the_servers_own(self, store, token, tmp_path):
+        """The build stops over such a name; one that has it all the same changes nothing."""
+        taken = ("api/index.html", "api/state", "api/gone", "old/index.html", "app/index.html",
+                 "pair", "sw.js", "manifest.webmanifest", "icon-192.png")
+        folder = tmp_path / "b"
+        files = {**record()["files"], **{name: {"type": "text/html", "keep": False} for name in taken}}
+        pages = {**record()["pages"], **{name: {"file": f"{name}/index.html", "policy": POLICY}
+                                         for name in ("api", "old", "app")}}
+        for name in taken:
+            (folder / name).parent.mkdir(parents=True, exist_ok=True)
+            (folder / name).write_bytes(b"<p>taken</p>")
+        app = app_over(store, AppFiles.read(build(folder, record(files=files, pages=pages))))
+        for path in ("/api", "/api/", "/api/gone", "/api/gone/", "/old", "/old/", "/app", "/app/",
+                     "/pair", "/manifest.webmanifest", "/icon-192.png"):
+            answer = get(app, path, token)
+            assert b"taken" not in answer.body, path
+        assert [get(app, path, token).status for path in ("/api", "/api/", "/api/gone")] == [404] * 3
+        assert b"There is no such page." in get(app, "/api/gone", token).body
+
+    def test_what_is_no_address_is_no_page(self, app, token):
+        for path in ("//documents", "", "?a=1"):
+            assert get(app, path, token).status == 404, path
+
+
+class TestWithoutABuild:
+    @pytest.fixture
+    def app(self, store):
+        return app_over(store, None)
+
+    def test_the_old_page_stands_at_the_front_without_a_button_to_what_is_not_there(self, app, token):
+        front = get(app, "/", token)
+        assert front.status == 200 and b'id="newapp"' not in front.body
+        assert front.body == web.webpage.page("N0NCE", web.panel.WORDS).encode()
+        for path in ("/old", "/old/"):
+            other = get(app, path, token)
+            assert (other.status, other.headers, other.body) == (200, front.headers, front.body)
+
+    def test_the_apps_other_addresses_are_not_there(self, app, token):
+        for path in ("/task/", "/documents/", "/index.html", "/index.txt", f"/{SCRIPT}"):
+            answer = get(app, path, token)
+            assert answer.status == 404 and b"not found" in answer.body, path
+
+    def test_the_address_the_app_had_still_leads_to_something_that_works(self, app, token):
+        answer = get(app, "/app/", token)
+        assert (answer.status, answer.header("Location")) == (307, "/")
+        assert get(app, "/?open=detail&key=x", token).header("Location") == "/old?open=detail&key=x"
+
+
+def test_the_old_page_leads_to_the_app_and_is_else_the_same(store, token, folder):
+    with_it = get(app_over(store, AppFiles.read(folder)), "/old", token)
+    without = get(app_over(store, None), "/old", token)
+    link = b'<a id="newapp" class="iconbtn" href="/">New app</a>'
+    assert (with_it.status, with_it.headers) == (200, without.headers)
+    assert link in with_it.body and with_it.body.replace(link, b"") == without.body

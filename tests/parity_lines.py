@@ -23,6 +23,7 @@ _OPENS = f"{_FOUND}::test_one_whose_conversation_opens_and_one_that_is_open_and_
 _TOOK = (f"{_FOUND}::test_a_step_that_ran", f"{_FOUND}::test_one_that_failed")
 _QUEUES = f"{_APP}/queues/queues.test.tsx"
 _ACTION = "oracle-app/src/ui/parts/parts.test.tsx"
+_WAYS = "oracle-app/src/app/ways.test.tsx"
 
 _STEP_RUNS = f"{_ITEMS}::test_item_06_it_is_confirmed_and_runs_as_its_sheet_says"
 _STEP_MOVED = f"{_ITEMS}::test_item_06_once_the_state_moved_nothing_runs_and_it_says_so"
@@ -48,7 +49,8 @@ def _gone(why: str) -> Place:
 STEPS: dict[str, Place] = each(
     "tests gates context review merge teardown reap resume resume_force adopt doctor close attach "
     "overturn", route="GET /confirm", engine="oracle.stepwords:STEPS[{}]",
-    tests=(_STEP_RUNS, _STEP_MOVED, _STEP_FAILED, _STEP_AGAIN))
+    # The step stands on its task's own screen, so somebody has to come there first.
+    tests=(_STEP_RUNS, _STEP_MOVED, _STEP_FAILED, _STEP_AGAIN, f"{_WAYS}::a task, from its card"))
 
 ACTIONS: dict[str, Place] = {
     **each("remove dismiss accept add_item start start_item pause resume renew greenlight",
@@ -102,6 +104,7 @@ CARDS: dict[str, Place] = {
     "proposal": Place(engine="oracle.linecards:_offer_card", tests=(
         f"{_LINES}::test_an_offer", f"{_LINES}::test_an_offer_only_the_sheet_can_take", _OFFERED)),
     "signing": Place(engine="oracle.signoffs:Signoffs", screen="signoff", tests=(
+        f"{_WAYS}::a sign-off, from its card",
         "tests/test_oracle_signoffs.py::test_a_request_is_the_first_card_and_opens_its_screen",
         f"{_APP}/signing/signing.test.tsx::stands in the board's order, with nothing to open before what follows is read")),
     "start": _gone("The card of a conversation that is being opened: the sheet it is opened on says it."),

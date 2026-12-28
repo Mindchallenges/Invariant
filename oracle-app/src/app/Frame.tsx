@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
+import { type ReactNode, Suspense, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { hrefOf, pathOf } from "../entities/screens";
 import { Header } from "../ui/Header";
 import { BUILD } from "../ui/generated/build";
@@ -12,12 +12,13 @@ import { compose } from "./compose";
 import type { TabPlace } from "./pages";
 
 /**
- * Hands the query on. Apart, because an exported page knows none, and Next.js
- * leaves out of it all that asks, up to the next Suspense.
+ * Hands on where the router stands. Apart, because an exported page knows no query,
+ * and Next.js leaves out of it all that asks, up to the next Suspense. In a layout
+ * effect, so that a screen has its query before the browser paints it.
  */
-function Query({ path, moved }: { path: string; moved: (query: string) => void }) {
+function Query({ path, moved }: { path: string; moved: (path: string, query: string) => void }) {
   const query = useSearchParams().toString();
-  useEffect(() => moved(query), [moved, path, query]);
+  useLayoutEffect(() => moved(path, query), [moved, path, query]);
   return null;
 }
 

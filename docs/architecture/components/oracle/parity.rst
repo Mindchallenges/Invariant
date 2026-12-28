@@ -31,4 +31,4 @@ How it works
 
 A collector reads one form of the code. Where that form changes, its own test says so: each group has names it is known to have. The page's script is a text and no module, so its taps, its screens and its addresses are found by how they are written there.
 
-After the swap the collectors go with the page they read. The right-hand side stays as the list of what the app must have.
+When the old page is deleted (:need:`DEC_ADR_045_I27C`) the collectors go with it. The right-hand side stays as the list of what the app must have. Until then the address of the old page, ``/old``, is one of the paths, and stands beside the app.

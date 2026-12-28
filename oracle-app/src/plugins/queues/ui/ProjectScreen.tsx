@@ -19,10 +19,10 @@ const SETTINGS = "settings";
 /** One project, top to bottom (board 4). The address says which. */
 export function ProjectScreen() {
   const query = useQuery();
-  // An exported page knows no address yet, and would ask for a project without a name.
+  // The address is not told yet, and this would ask for a project without a name.
   if (query === null) return <p role="status">{WORDS.reading}</p>;
   const { project } = query;
-  // So it is for a moment on the way here, before the address is told.
+  // An address that names none shows the way to all of them.
   if (project === undefined) return <Back />;
   return <OneProject key={project} project={project} query={query} />;
 }

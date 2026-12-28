@@ -6,7 +6,8 @@ tailnet, with the TUI's confirm-first actions, each confirmed on the page
 (increment 2), and ``oracle install --web`` keeps it served by a second
 LaunchAgent (increment 3, "The page, always on" below). The decisions are
 ADR-008's. The person-facing setup is the guide's
-:doc:`The oracle on your phone </guide/oracle-web>`.
+:doc:`The oracle on your phone </guide/oracle-web>`. This page is the old one: since the app took the front it stands at ``/old``
+(:need:`DEC_ADR_045_I27C`), with its interface under ``/api/`` where it was.
 
 +----------------+-------------------------------------+--------------------------+
 | Module         | Owns                                | Never does               |
@@ -141,13 +142,13 @@ are served.
        CHAINS["ChainReader.read: ledger, queues, usage hold (ADR-027 inc 3)"] --> PV
        REV["Reviews.read: the landings, newest first (ADR-040 inc 3); each one's standing counts, why it is named, its commit kept (ADR-043 inc 3)"] --> PV
        PV --> STATE["/api/state: view"]
-       WORDS["panel.WORDS"] --> PAGE["GET /: the page, WORDS embedded"]
+       WORDS["panel.WORDS"] --> PAGE["GET /old: the page, WORDS embedded"]
        STATE --> SCRIPT["ORACLE.screen: overview, detail, leftovers, chain, reviews (ADR-043 inc 3), a landing (inc 4) or another screen"]
        PAGE --> SCRIPT
 
 **The page holds no vocabulary** (ADR-009 D3). The fixed strings are
-``panel.WORDS``, embedded in the script as JSON when ``GET /`` is served (with
-``<``, ``>`` and ``&`` escaped, so no word can end the script). Every other word,
+``panel.WORDS``, embedded in the script as JSON when ``GET /old`` is served,
+and ``GET /`` where no app is built (with ``<``, ``>`` and ``&`` escaped, so no word can end the script). Every other word,
 the chips, sentences, button labels, ages and the leftovers' lines, arrives
 in ``view``. The default view, the strip, the cards and the "Nothing here needs you" list,
 holds no path, argv, pid, host id or engine state name, which a test checks

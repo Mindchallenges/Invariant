@@ -14,10 +14,10 @@ it("hands on the address a tapped notice names, until it is left", () => {
   const then = vi.fn();
   const leave = onCalled(then);
   expect(worker.startMessages).toHaveBeenCalledOnce();
-  say({ opens: "/app/task/?key=a" });
+  say({ opens: "/task/?key=a" });
   leave();
-  say({ opens: "/app/" });
-  expect(then.mock.calls).toEqual([["/app/task/?key=a"]]);
+  say({ opens: "/" });
+  expect(then.mock.calls).toEqual([["/task/?key=a"]]);
 });
 
 it("passes over what is no address", () => {

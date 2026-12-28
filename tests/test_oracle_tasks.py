@@ -917,15 +917,15 @@ def test_the_conversation_that_holds_the_line_leads_to_its_task(make):
 
 
 THERE = Addresses(lambda: {"task", "conversation", "project", "signoff"})
-TALK_AT = "/app/conversation/?of=%2Fwork%2Fbilling%2F.git%7C"
-TASK_AT = "/app/task/?key=%2Fwork%2Fbilling%2F.git%7Cstop%3Asession%3As1"
-PROJECT_AT = "/app/project/?project=%2Fwork%2Fbilling%2F.git"
+TALK_AT = "/conversation/?of=%2Fwork%2Fbilling%2F.git%7C"
+TASK_AT = "/task/?key=%2Fwork%2Fbilling%2F.git%7Cstop%3Asession%3As1"
+PROJECT_AT = "/project/?project=%2Fwork%2Fbilling%2F.git"
 
 
 def test_an_address_is_written_in_one_way_and_leads_only_to_a_screen_that_is_there():
     assert THERE.task(BILLING, "s1") == TASK_AT and THERE.project(BILLING) == PROJECT_AT
     assert THERE.conversation(OF) == f"{TALK_AT}s1"
-    assert THERE.of("signoff", id="a1") == "/app/signoff/?id=a1"
+    assert THERE.of("signoff", id="a1") == "/signoff/?id=a1"
     assert THERE.of("budget") == appaddress.FRONT == "/"
     assert Addresses(frozenset).task(BILLING, "s1") == "/"
 
@@ -985,7 +985,7 @@ def test_a_sign_off_that_is_asked_for_opens_its_own_screen(monkeypatch):
     monkeypatch.setattr(cli_main, "_oracle_notifier", lambda: sent)
     monkeypatch.setattr(cli_main, "_app_addresses", lambda: THERE)
     cli_main._signing_announce(SimpleNamespace(id="a1", plan={"project": "x"}))
-    assert sent.sent[0].opens == "/app/signoff/?id=a1"
+    assert sent.sent[0].opens == "/signoff/?id=a1"
 
 
 # -- the words ---------------------------------------------------------------------------------

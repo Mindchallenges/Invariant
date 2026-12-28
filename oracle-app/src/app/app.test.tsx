@@ -6,6 +6,7 @@ import { registry } from "../plugins/registry";
 import { hrefOf, pathOf } from "../entities/screens";
 import { type Plugin, definePlugin, useHasScreen, useHere, useHost, useQuery } from "../sdk";
 import { BUILD } from "../ui/generated/build";
+import { ScreenPath } from "../ui/host";
 import { Frame } from "./Frame";
 import Broken from "./error";
 import BrokenFrame from "./global-error";
@@ -106,7 +107,11 @@ describe("the one route", () => {
     expect(page.dynamicParams).toBe(false);
     expect(page.generateStaticParams()).toEqual([{ screen: [] }, { screen: ["books", "all"] }]);
     expect(await page.generateMetadata(at("books", "all"))).toEqual({ title: "books" });
-    expect((await page.default(at())).type).toBe(View);
+    for (const [path, stands] of [["", await page.default(at())], ["books/all", await page.default(at("books", "all"))]] as const) {
+      // The screen is told its own path, which its query is asked by.
+      expect(stands.props.value).toBe(path);
+      expect(stands.props.children.type).toBe(View);
+    }
     await expect(page.default(at("nowhere"))).rejects.toThrow("not found");
   });
   it("says that nothing is installed where there is no plug-in", async () => {
@@ -191,13 +196,22 @@ describe("the frame", () => {
     };
     render(
       <Frame tabs={tabs} installed={installed}>
-        <Reader />
+        <ScreenPath value="documents">
+          <Reader />
+        </ScreenPath>
       </Frame>,
     );
     await screen.findByText(recorded.data.warning);
     expect(seen[0]).toBeNull();
     expect(seen.at(-1)).toEqual({ project: "a b", page: "3" });
     query = "";
+  });
+  it("tells no query to what stands in no screen", () => {
+    const Lost = () => <>{JSON.stringify(useQuery())}</>;
+    // React says it on the console too.
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(() => render(<Frame tabs={tabs} installed={installed}><Lost /></Frame>)).toThrow("no path around this screen");
+    vi.restoreAllMocks();
   });
   it("finds an action again that ran when the page was loaded again", async () => {
     sessionStorage.setItem("oracle.action", "j1");
@@ -217,10 +231,10 @@ describe("the frame", () => {
     const called = (opens: string) => act(async () => void worker.dispatchEvent(new MessageEvent("message", { data: { opens } })));
     const { rerender } = render(<Frame tabs={tabs} installed={installed}><textarea aria-label="Note" /></Frame>);
     await screen.findByText(recorded.data.warning);
-    await called("/app/?stop=a");
+    await called("/?stop=a");
     expect(router.push.mock.calls).toEqual([["/?stop=a"]]);
     act(() => screen.getByLabelText("Note").focus());
-    await called("/app/?stop=b");
+    await called("/?stop=b");
     expect(router.push).toHaveBeenCalledOnce();
     expect(screen.getByText("Something else asks for you").closest('[role="status"]')).toBeTruthy();
     // It is reached in another way: what asked for it asks no more.
@@ -230,10 +244,10 @@ describe("the frame", () => {
     expect(screen.queryByText("Something else asks for you")).toBeNull();
     window.history.replaceState(null, "", "/");
     query = "";
-    await called("/app/?stop=b");
+    await called("/?stop=b");
     fireEvent.click(screen.getByRole("button", { name: "Not now" }));
     expect(screen.queryByText("Something else asks for you")).toBeNull();
-    await called("/app/?stop=b");
+    await called("/?stop=b");
     fireEvent.click(screen.getByRole("button", { name: "Look at it" }));
     expect(router.push.mock.calls.at(-1)).toEqual(["/?stop=b"]);
     expect(screen.queryByText("Something else asks for you")).toBeNull();
@@ -283,7 +297,7 @@ describe("the pages of the host", () => {
     fireEvent.click(screen.getByRole("button", { name: "Load it again" }));
     expect(reset).toHaveBeenCalledOnce();
     const html = renderToStaticMarkup(<BrokenFrame reset={reset} />) + renderToStaticMarkup(<NotFound />);
-    expect(html).toContain('href="/app/"');
+    expect(html).toContain('href="/"');
     expect(html).not.toMatch(/style/);
   });
 });

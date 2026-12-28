@@ -10,7 +10,7 @@ The oracle
    chain that starts the next task, and the page on the phone. It never imports a
    host: the command line hands it what it needs.
 
-Its new page, a Next.js app served beside today's, is a subsystem of its own:
+Its page on the phone, a Next.js app at ``/`` with the old page behind it at ``/old``, is a subsystem of its own:
 :doc:`oracle-app`. The halves of its features are modules of ``oracle/`` and drawn there.
 
 ``oracle/`` is the newest layer and the only one whose state is not a

@@ -1,0 +1,1754 @@
+{
+ "/lines": [
+  {
+   "asked": [
+    {}
+   ],
+   "data": {
+    "nothing": null,
+    "waits": [
+     {
+      "key": "card:signature",
+      "kind": "signature",
+      "project": "/work/billing/.git",
+      "name": "Billing",
+      "tint": 0,
+      "says": "Billing asks for your sign-off.",
+      "still": null,
+      "since": null,
+      "action": {
+       "id": "signoff Look at it",
+       "words": "Look at it",
+       "confirm": null,
+       "note": null,
+       "opens": {
+        "kind": "screen",
+        "to": "signoff",
+        "query": {
+         "id": "000000000001"
+        }
+       }
+      },
+      "where": null,
+      "session": null,
+      "holds": []
+     },
+     {
+      "key": "card:question",
+      "kind": "question",
+      "project": "/work/billing/.git",
+      "name": "Billing",
+      "tint": 0,
+      "says": "Billing asks you something.",
+      "still": null,
+      "since": null,
+      "action": {
+       "id": "question Answer",
+       "words": "Answer",
+       "confirm": null,
+       "note": null,
+       "opens": {
+        "kind": "screen",
+        "to": "question",
+        "query": {
+         "id": "q1"
+        }
+       }
+      },
+      "where": null,
+      "session": null,
+      "holds": []
+     },
+     {
+      "key": "card:stuck",
+      "kind": "stuck",
+      "project": "/work/billing/.git",
+      "name": "Billing",
+      "tint": 0,
+      "says": "Billing does not get on.",
+      "still": null,
+      "since": null,
+      "action": {
+       "id": "task Open the task",
+       "words": "Open the task",
+       "confirm": null,
+       "note": null,
+       "opens": {
+        "kind": "screen",
+        "to": "task",
+        "query": {
+         "key": "/work/billing/.git|stop:Q1"
+        }
+       }
+      },
+      "where": null,
+      "session": null,
+      "holds": []
+     }
+    ],
+    "lines": [
+     {
+      "project": "/work/billing/.git",
+      "name": "Billing",
+      "tint": 0,
+      "says": "One is at work",
+      "tone": "plain",
+      "totals": "1 to do, 1 finished",
+      "past": [
+       {
+        "key": "/work/billing/.git|stop:Q0",
+        "kind": "finished",
+        "count": 1,
+        "title": "Landed",
+        "says": "finished",
+        "opens": "sheet"
+       }
+      ],
+      "now": [
+       {
+        "key": "/work/billing/.git|stop:Q1",
+        "kind": "running",
+        "count": 1,
+        "title": "Under way",
+        "says": "at work",
+        "opens": "task"
+       }
+      ],
+      "next": [
+       {
+        "key": "/made/up/billing|stop:Q7",
+        "kind": "ready",
+        "count": 1,
+        "title": "Still to come",
+        "says": "next",
+        "opens": "sheet"
+       }
+      ],
+      "earlier": null,
+      "later": null,
+      "rests": false,
+      "unread": null
+     }
+    ],
+    "resting": null,
+    "counts": [
+     {
+      "id": "budget",
+      "says": "62 % of the week is used",
+      "opens": {
+       "kind": "screen",
+       "to": "budget",
+       "query": {}
+      }
+     },
+     {
+      "id": "inspections",
+      "says": "5 landings were inspected",
+      "opens": {
+       "kind": "screen",
+       "to": "inspections",
+       "query": {}
+      }
+     },
+     {
+      "id": "leftovers",
+      "says": "9 things stayed behind",
+      "opens": {
+       "kind": "screen",
+       "to": "leftovers",
+       "query": {}
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "/line": [
+  {
+   "asked": [
+    {
+     "project": "/work/billing/.git"
+    }
+   ],
+   "data": {
+    "line": {
+     "project": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "says": "One is at work",
+     "tone": "plain",
+     "totals": "1 to do, 1 finished",
+     "past": [
+      {
+       "key": "/work/billing/.git|stop:Q0",
+       "kind": "finished",
+       "count": 1,
+       "title": "Landed",
+       "says": "finished",
+       "opens": "sheet"
+      }
+     ],
+     "now": [
+      {
+       "key": "/work/billing/.git|stop:Q1",
+       "kind": "running",
+       "count": 1,
+       "title": "Under way",
+       "says": "at work",
+       "opens": "task"
+      }
+     ],
+     "next": [
+      {
+       "key": "/made/up/billing|stop:Q7",
+       "kind": "ready",
+       "count": 1,
+       "title": "Still to come",
+       "says": "next",
+       "opens": "sheet"
+      }
+     ],
+     "earlier": null,
+     "later": null,
+     "rests": false,
+     "unread": null
+    },
+    "asked": "No calls for you here.",
+    "parts": null,
+    "waits": [],
+    "actions": [],
+    "technical": []
+   }
+  }
+ ],
+ "/stop": [
+  {
+   "asked": [
+    {
+     "key": "/made/up/billing|stop:Q7"
+    }
+   ],
+   "data": {
+    "key": "/made/up/billing|stop:Q7",
+    "kind": "ready",
+    "project": "/work/billing/.git",
+    "name": "Billing",
+    "tint": 0,
+    "title": "A stop",
+    "stands": "Its sheet is read.",
+    "means": [
+     "Nothing holds it."
+    ],
+    "actions": [
+     {
+      "id": "model Change model or effort",
+      "words": "Change model or effort",
+      "confirm": null,
+      "note": null,
+      "opens": {
+       "kind": "screen",
+       "to": "model",
+       "query": {
+        "stop": "/made/up/billing|stop:Q7"
+       }
+      }
+     },
+     {
+      "id": "conversation Open the conversation",
+      "words": "Open the conversation",
+      "confirm": null,
+      "note": null,
+      "opens": {
+       "kind": "screen",
+       "to": "conversation",
+       "query": {
+        "of": "/work/billing/.git|s1"
+       }
+      }
+     }
+    ],
+    "facts": [],
+    "technical": [],
+    "opens": "sheet"
+   }
+  },
+  {
+   "asked": [
+    {
+     "key": "/work/billing/.git|stop:Q0"
+    }
+   ],
+   "data": {
+    "key": "/work/billing/.git|stop:Q0",
+    "kind": "finished",
+    "project": "/work/billing/.git",
+    "name": "Billing",
+    "tint": 0,
+    "title": "A stop",
+    "stands": "Its sheet is read.",
+    "means": [
+     "Nothing holds it."
+    ],
+    "actions": [
+     {
+      "id": "landing Look at its inspection",
+      "words": "Look at its inspection",
+      "confirm": null,
+      "note": null,
+      "opens": {
+       "kind": "screen",
+       "to": "landing",
+       "query": {
+        "id": "/k/Billing|s1"
+       }
+      }
+     }
+    ],
+    "facts": [],
+    "technical": [],
+    "opens": "sheet"
+   }
+  }
+ ],
+ "/budget": [
+  {
+   "asked": [
+    {}
+   ],
+   "data": {
+    "stands": "normal",
+    "says": "No calls for you. Nothing waits for this budget while it can be read and less than 80 % is used. Once it cannot be read, Oracle asks you.",
+    "used": 62.0,
+    "share": "62 %",
+    "limit": 80.0,
+    "stops": "80 %",
+    "begins": "The week starts anew on Saturday, in 3 days.",
+    "goes": null,
+    "last": null,
+    "line": null,
+    "action": null,
+    "then": null,
+    "hours": {
+     "used": 12.0,
+     "share": "12 %",
+     "says": "A second limit of your plan. It starts anew in 2 hours. The lines do not wait for it."
+    },
+    "read": 1797422160.0,
+    "reads": "A reading counts for half an hour, and a conversation used on the Mac brings a new one.",
+    "counts": "It counts everything on your plan, also what you do outside Oracle. How much one project used is not known, so it is not shown.",
+    "setting": {
+     "kind": "screen",
+     "to": "settings",
+     "query": {
+      "project": "/work/billing/.git",
+      "key": "chain.weekly_usage_max"
+     }
+    }
+   }
+  }
+ ],
+ "/documents": [
+  {
+   "asked": [
+    {}
+   ],
+   "data": {
+    "asked": "No calls for you here.",
+    "searching": "Search the project",
+    "searchable": true,
+    "fresh": [
+     {
+      "project": "billing",
+      "page": "bill",
+      "name": "Billing",
+      "tint": 0,
+      "title": "One bill a month",
+      "when": null,
+      "what": "New"
+     }
+    ],
+    "more": null,
+    "books": []
+   }
+  }
+ ],
+ "/documents/page": [
+  {
+   "asked": [
+    {
+     "project": "billing",
+     "page": "bill"
+    }
+   ],
+   "data": {
+    "project": "billing",
+    "name": "Billing",
+    "tint": 0,
+    "page": "bill",
+    "over": "Billing, decisions",
+    "title": "One bill a month",
+    "line": "Accepted. Last changed yesterday.",
+    "asked": "No calls for you here.",
+    "edition": "e1",
+    "contents": [],
+    "before": null,
+    "after": null,
+    "parts": 1,
+    "shown": {
+     "number": 0,
+     "blocks": [
+      {
+       "node": {
+        "kind": "paragraph",
+        "text": "The first words.",
+        "has": {},
+        "nodes": []
+       },
+       "changes": [],
+       "mark": "m",
+       "place": null,
+       "section": null
+      }
+     ],
+     "needs": {},
+     "ending": []
+    },
+    "older": null,
+    "missing": null,
+    "view": null,
+    "draft": null
+   }
+  }
+ ],
+ "/documents/looked": [
+  {
+   "asked": [
+    {}
+   ],
+   "data": null
+  }
+ ],
+ "/documents/tasks": [
+  {
+   "asked": [
+    {
+     "project": "billing",
+     "page": "bill"
+    }
+   ],
+   "data": {
+    "more": null,
+    "shown": 3,
+    "tasks": []
+   }
+  }
+ ],
+ "/notes": [
+  {
+   "asked": [
+    {
+     "project": "billing",
+     "page": "bill"
+    }
+   ],
+   "data": {
+    "agents": [],
+    "asked": "No calls for you here. Read it; nothing changes if you do not.",
+    "becomes": "It becomes an item in Billing’s backlog, with a link back to this section. An agent sorts it first and gives it a place on the line by how important it is.",
+    "most": 2000,
+    "most_quoted": 300,
+    "notes": [],
+    "told": [],
+    "why_no_agent": null,
+    "why_not": null
+   }
+  }
+ ],
+ "/settings": [
+  {
+   "asked": [
+    {
+     "project": null
+    },
+    {
+     "project": "/made/up/billing"
+    }
+   ],
+   "data": {
+    "asked": "No calls for you here, and nothing changes by itself.",
+    "projects": [
+     {
+      "key": "/made/up/billing",
+      "name": "Billing",
+      "tint": 0,
+      "unread": null
+     },
+     {
+      "key": "/made/up/website",
+      "name": "Website",
+      "tint": 1,
+      "unread": null
+     }
+    ],
+    "project": "/made/up/billing",
+    "lock": "A lock means: making it safer is free, making it looser asks for your passkey.",
+    "unread": null,
+    "groups": [
+     {
+      "id": "queue",
+      "title": "Line",
+      "more": null,
+      "rows": [
+       {
+        "key": "oracle.chain.queue",
+        "name": "Start the next task by itself",
+        "value": "By itself",
+        "others": null,
+        "lock": "looser",
+        "mac": false,
+        "first": true,
+        "opens": null
+       }
+      ]
+     },
+     {
+      "id": "rules",
+      "title": "House rules",
+      "more": null,
+      "rows": [
+       {
+        "key": "door.rules",
+        "name": "House rules in force",
+        "value": "42",
+        "others": null,
+        "lock": "none",
+        "mac": false,
+        "first": true,
+        "opens": {
+         "kind": "screen",
+         "to": "rules",
+         "query": {
+          "project": "/made/up/billing"
+         }
+        }
+       }
+      ]
+     },
+     {
+      "id": "phones",
+      "title": "Trusted devices and passkeys",
+      "more": null,
+      "rows": [
+       {
+        "key": "door.devices",
+        "name": "Trusted devices",
+        "value": "2",
+        "others": null,
+        "lock": "always",
+        "mac": false,
+        "first": true,
+        "opens": {
+         "kind": "screen",
+         "to": "devices",
+         "query": {}
+        }
+       },
+       {
+        "key": "door.signers",
+        "name": "Passkeys that can sign",
+        "value": "1",
+        "others": null,
+        "lock": "always",
+        "mac": false,
+        "first": true,
+        "opens": {
+         "kind": "screen",
+         "to": "signers",
+         "query": {}
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "/setting": [
+  {
+   "asked": [
+    {
+     "project": "/made/up/billing",
+     "key": "oracle.chain.queue"
+    }
+   ],
+   "data": {
+    "project": "/made/up/billing",
+    "name": "Billing",
+    "key": "oracle.chain.queue",
+    "title": "Start the next task by itself",
+    "says": "When a task is done, the next one on the line starts without you.",
+    "value": "By itself",
+    "typed": "auto",
+    "by": "choices",
+    "choices": [
+     {
+      "value": "off",
+      "says": "Off",
+      "now": false,
+      "locked": false
+     },
+     {
+      "value": "propose",
+      "says": "Asks you first",
+      "now": false,
+      "locked": false
+     },
+     {
+      "value": "auto",
+      "says": "By itself",
+      "now": true,
+      "locked": false
+     }
+    ],
+    "unit": null,
+    "source": "Comes with invariant.",
+    "allowed": null,
+    "fixed": null,
+    "everywhere": "Change it in both projects",
+    "lock": "looser",
+    "technical": [
+     {
+      "name": "Setting",
+      "value": "oracle.chain.queue"
+     },
+     {
+      "name": "File",
+      "value": "invariant.yaml"
+     }
+    ]
+   }
+  }
+ ],
+ "/settings/task": [
+  {
+   "asked": [
+    {
+     "stop": "/made/up/billing|stop:Q7"
+    }
+   ],
+   "data": {
+    "stop": "/made/up/billing|stop:Q7",
+    "project": "/made/up/billing",
+    "name": "Billing",
+    "tint": 0,
+    "title": "Send the invoice again",
+    "more": null,
+    "joined": [],
+    "says": "What this task works with once its turn comes.",
+    "models": [
+     {
+      "value": null,
+      "says": "As the project has it: Opus",
+      "more": null,
+      "now": true,
+      "locked": false
+     },
+     {
+      "value": "sonnet",
+      "says": "Sonnet",
+      "more": "Smaller and faster.",
+      "now": false,
+      "locked": false
+     },
+     {
+      "value": "fable",
+      "says": "Fable",
+      "more": "Bigger. It spends more of the week’s budget.",
+      "now": false,
+      "locked": true
+     }
+    ],
+    "efforts": [
+     {
+      "value": null,
+      "says": "As the project has it: High",
+      "more": null,
+      "now": true,
+      "locked": false
+     },
+     {
+      "value": "low",
+      "says": "Low",
+      "more": null,
+      "now": false,
+      "locked": false
+     },
+     {
+      "value": "medium",
+      "says": "Medium",
+      "more": null,
+      "now": false,
+      "locked": false
+     },
+     {
+      "value": "xhigh",
+      "says": "Extra high",
+      "more": null,
+      "now": false,
+      "locked": true
+     },
+     {
+      "value": "max",
+      "says": "Highest",
+      "more": null,
+      "now": false,
+      "locked": true
+     }
+    ],
+    "fixed": null,
+    "technical": [
+     {
+      "name": "Queue entry",
+      "value": "Q7"
+     },
+     {
+      "name": "Work",
+      "value": "IDEA_007"
+     }
+    ]
+   }
+  }
+ ],
+ "/alerts": [
+  {
+   "asked": [
+    {}
+   ],
+   "data": {
+    "on": false,
+    "can": true,
+    "why_not": null,
+    "key": "BPublicKeyOfThisMac",
+    "says": "They are off."
+   }
+  }
+ ],
+ "/devices": [
+  {
+   "asked": [
+    {}
+   ],
+   "data": {
+    "asked": "No calls for you here, and nothing changes by itself.",
+    "devices": [
+     {
+      "id": "phone",
+      "name": "Ada’s iPhone",
+      "here": true,
+      "says": "In your hand now. Trusted since 2 December.",
+      "leaves": "The 1 permission it gave stays. If you do not want that, remove it in the list first."
+     },
+     {
+      "id": "tablet",
+      "name": "Ada’s iPad",
+      "here": false,
+      "says": "Here a moment ago. Trusted since 20 November.",
+      "leaves": "The 2 permissions it gave stay. You can remove them in the list."
+     }
+    ],
+    "permissions": [
+     {
+      "id": "p4",
+      "line": "Bash(make test)",
+      "project": "Billing",
+      "says": "In Billing, from Ada’s iPhone, today."
+     }
+    ],
+    "unlisted": "What was allowed at the Mac is not listed here. Left alone, each permission stays.",
+    "signing": "1 passkey, Ada’s.",
+    "signers": {
+     "kind": "screen",
+     "to": "signers",
+     "query": {}
+    },
+    "technical": [
+     {
+      "name": "Show the trusted devices",
+      "value": "invariant oracle web devices"
+     }
+    ]
+   }
+  }
+ ],
+ "/rulebook": [
+  {
+   "asked": [
+    {
+     "project": null
+    },
+    {
+     "project": "/made/up/billing"
+    }
+   ],
+   "data": {
+    "asked": "No calls for you here. The rules hold until you change one, and every change asks for your passkey.",
+    "projects": [
+     {
+      "key": "/made/up/billing",
+      "name": "Billing",
+      "tint": 0,
+      "unread": null
+     },
+     {
+      "key": "/made/up/website",
+      "name": "Website",
+      "tint": 1,
+      "unread": null
+     }
+    ],
+    "project": "/made/up/billing",
+    "unread": null,
+    "changed": [
+     {
+      "id": "code.sums",
+      "title": "Sums are round",
+      "says": "Your own words. By you, on 1 December."
+     }
+    ],
+    "topics": [
+     {
+      "id": "code",
+      "title": "How code is built",
+      "says": "1 only warns.",
+      "rules": [
+       {
+        "id": "code.floats",
+        "title": "No sum is a float",
+        "says": "It only warns."
+       },
+       {
+        "id": "code.sums",
+        "title": "Sums are round",
+        "says": "It stops the work."
+       },
+       {
+        "id": "code.names",
+        "title": "Names are whole words",
+        "says": "It stops the work."
+       }
+      ]
+     }
+    ],
+    "adding": {
+     "holds": [
+      {
+       "level": "blocker",
+       "says": "It stops the work",
+       "more": null,
+       "now": false,
+       "why_not": null
+      },
+      {
+       "level": "warn",
+       "says": "It only warns",
+       "more": "A good start for a new rule on old code.",
+       "now": false,
+       "why_not": null
+      }
+     ],
+     "warning": null,
+     "why_not": null
+    },
+    "technical": [
+     {
+      "name": "File",
+      "value": "docs/rules.yaml"
+     },
+     {
+      "name": "Show them all",
+      "value": "invariant guidelines show"
+     },
+     {
+      "name": "Add a rule",
+      "value": "invariant guidelines add <file with the rule> --by <your name> --reason <why>"
+     },
+     {
+      "name": "Show which page was changed by hand",
+      "value": "invariant check guidelines.generated_current"
+     }
+    ]
+   }
+  }
+ ],
+ "/rulebook/rule": [
+  {
+   "asked": [
+    {
+     "project": "/made/up/billing",
+     "id": "code.sums"
+    }
+   ],
+   "data": {
+    "id": "code.sums",
+    "project": "/made/up/billing",
+    "name": "Billing",
+    "tint": 0,
+    "topic": "How code is built",
+    "title": "Sums are round",
+    "says": "No calls for you. It holds as it is until you change it.",
+    "asks": "Every sum is rounded once, where it is shown.",
+    "facts": [
+     {
+      "name": "How it holds",
+      "value": "It stops the work."
+     },
+     {
+      "name": "Who checks it",
+      "value": "An agent judges each change."
+     },
+     {
+      "name": "Where",
+      "value": "In 1 place of Billing."
+     },
+     {
+      "name": "Since",
+      "value": "As it is now since 1 December, by you."
+     }
+    ],
+    "passes": [],
+    "acts": [
+     {
+      "id": "pass",
+      "title": "Give a pass",
+      "says": "One file.",
+      "about": "The rule stops asking there, from now on, until somebody takes the pass out.",
+      "warning": null,
+      "why_not": null
+     },
+     {
+      "id": "hold",
+      "title": "Make it looser",
+      "says": "Only warn, or switch it off and keep it.",
+      "about": "What lands in the meantime is never asked about.",
+      "warning": null,
+      "why_not": null
+     },
+     {
+      "id": "words",
+      "title": "Change its words",
+      "says": "What it asks, or where it holds.",
+      "about": "Every agent is held to the new words from the next task on. What was found by the old words is inspected again.",
+      "warning": null,
+      "why_not": null
+     },
+     {
+      "id": "remove",
+      "title": "Remove it",
+      "says": "For good, in this project.",
+      "about": "It goes to the list of removed rules, with your name, the date and your reason. It comes back only as a new rule.",
+      "warning": "No work is held to this rule any more.",
+      "why_not": null
+     }
+    ],
+    "holds": [
+     {
+      "level": "blocker",
+      "says": "It stops the work",
+      "more": null,
+      "now": true,
+      "why_not": null
+     },
+     {
+      "level": "warn",
+      "says": "It only warns",
+      "more": "It still looks and reports, but stops nothing.",
+      "now": false,
+      "why_not": null
+     },
+     {
+      "level": "off",
+      "says": "Switched off, but kept",
+      "more": "Nobody looks, and you can switch it on again.",
+      "now": false,
+      "why_not": null
+     }
+    ],
+    "places": [
+     "src/**"
+    ],
+    "one_line": false,
+    "technical": [
+     {
+      "name": "Rule",
+      "value": "code.sums"
+     }
+    ]
+   }
+  }
+ ],
+ "/signing/request": [
+  {
+   "asked": [
+    {
+     "id": "000000000001"
+    }
+   ],
+   "data": {
+    "id": "000000000001",
+    "project": "/work/billing/.git",
+    "name": "Billing",
+    "tint": 0,
+    "state": "open",
+    "title": "Give “Billing keeps to itself” a one-time pass?",
+    "says": "The agent waits for your yes or no. Nothing is written until you answer, and the request ends in 23 hours if you do not.",
+    "since": 1797422400.0,
+    "ends": 1797508800.0,
+    "does": "Lets this change pass this one rule, once. The rule stays as it is. This rule, in this one landing. Every other rule still holds.",
+    "follows": {
+     "permanent": true,
+     "says": "Permanent. Each change is asked about once. After this one lands, nobody is asked about it again, and later changes are inspected only on what they change themselves.",
+     "adds": null
+    },
+    "recorded": "With the task, on this Mac, and named under Inspections once the work lands. When you sign it, the project’s log of signed rulings keeps it too. The house rules do not show it.",
+    "more": [
+     {
+      "name": "When it is right",
+      "value": "Right when the rule is right and this one change has to go first."
+     },
+     {
+      "name": "What is not checked",
+      "value": "What this rule found, or its missing or failed inspection. What nobody could read or run is never let through."
+     },
+     {
+      "name": "How it is undone",
+      "value": "Before the landing it can be taken back. After it, only a new change repairs the work."
+     },
+     {
+      "name": "For",
+      "value": "It is the smallest step: one landing, and no rule changes."
+     },
+     {
+      "name": "Against",
+      "value": "The house rules do not show it. If the rule is wrong it stays wrong and stops the next change too."
+     }
+    ],
+    "who": "An agent working in Billing asks you to sign this as Ada.",
+    "reason": "The letters go out tonight.",
+    "warning": null,
+    "signs": [
+     {
+      "name": "Rule",
+      "value": "Billing keeps to itself"
+     },
+     {
+      "name": "Pass",
+      "value": "one-time, for this one landing"
+     },
+     {
+      "name": "Project",
+      "value": "Billing"
+     },
+     {
+      "name": "Signed by",
+      "value": "Ada"
+     }
+    ],
+    "lines": [
+     "override billing.no-leak: a guideline only the user rules on",
+     "  by: Ada"
+    ],
+    "signing": {
+     "can": true,
+     "why_not": null,
+     "line": "cd <the project’s folder> && invariant override billing.no-leak --by Ada --reason 'The letters go out tonight.'"
+    },
+    "ask": {
+     "request": "000000000001",
+     "challenge": "0000000000000000000000000000000000000000002",
+     "keys": [
+      "0000000000000000000003"
+     ],
+     "rp_id": "mac.example.ts.net"
+    },
+    "others": {
+     "open": [
+      {
+       "id": "fix",
+       "title": "Fix the cause",
+       "when": "The agent fixes it. You sign nothing.",
+       "recommended": true,
+       "at_mac": false,
+       "does": "The agent changes the work until the rule holds. Nothing is let through and no rule changes.",
+       "follows": null,
+       "reach": "This change.",
+       "skips": "Nothing.",
+       "recorded": "In the change itself. No ruling is needed.",
+       "undo": "Nothing to undo.",
+       "good": "The rule keeps its meaning, and the next change starts clean.",
+       "cost": "It takes the agent more time, and sometimes a change of design.",
+       "note": null,
+       "line": null,
+       "then": "This declines the request above. The agent then fixes it."
+      }
+     ],
+     "withheld": [
+      {
+       "title": "Switch every rule off for a while",
+       "why": "It would let through far more than this."
+      },
+      {
+       "title": "Make the checkpoint of all house rules only warn",
+       "why": "No rule would stop anything any more."
+      }
+     ]
+    },
+    "said": null,
+    "technical": [
+     {
+      "name": "Request",
+      "value": "000000000001"
+     },
+     {
+      "name": "Command",
+      "value": "override"
+     },
+     {
+      "name": "Project",
+      "value": "example.org/acme/Billing"
+     },
+     {
+      "name": "House rule",
+      "value": "billing.no-leak"
+     }
+    ]
+   }
+  }
+ ],
+ "/signing/signers": [
+  {
+   "asked": [
+    {}
+   ],
+   "data": {
+    "says": "No calls for you here, and nothing changes by itself.",
+    "here": {
+     "can": true,
+     "why_not": null,
+     "has": true
+    },
+    "waiting": [],
+    "keys": [
+     {
+      "signer": "0000000000000000000011",
+      "name": "Ada",
+      "devices": [
+       "Ada's iPhone"
+      ],
+      "here": true,
+      "added": "2 December",
+      "last": 1797422400.0
+     }
+    ],
+    "technical": [
+     {
+      "name": "To remove Ada’s passkey of 2 December at the Mac",
+      "value": "invariant guidelines signer revoke -- 0000000000000000000011"
+     }
+    ]
+   }
+  }
+ ],
+ "/questions/q1": [
+  {
+   "asked": [
+    {}
+   ],
+   "data": {
+    "id": "q1",
+    "project": "/work/billing/.git",
+    "name": "Billing",
+    "tint": 0,
+    "asked": 400,
+    "question": "How should the finished tasks be drawn?",
+    "asks": "Nothing else starts in Billing until you answer.",
+    "about": "The page draws each project as a line of tasks.",
+    "why_now": "The line is built next.",
+    "choices": [
+     {
+      "number": 1,
+      "title": "Smaller",
+      "leads_to": "More of them fit on a small screen.",
+      "picture": null,
+      "why": null,
+      "signs": null
+     },
+     {
+      "number": 2,
+      "title": "As large as the others",
+      "leads_to": "Easier to tap, and only two fit.",
+      "picture": null,
+      "why": null,
+      "signs": null
+     }
+    ],
+    "open": null,
+    "many": false,
+    "attached": [],
+    "talk": [],
+    "place": "1 of 2",
+    "following": "q2",
+    "lacks": [],
+    "state": "open",
+    "later": [
+     {
+      "when": "hour",
+      "words": "In one hour, at 11:00"
+     }
+    ],
+    "put_off": null,
+    "answer": null,
+    "taken_back": null,
+    "speaking": {
+     "can": true,
+     "why_not": null,
+     "language": "en"
+    },
+    "technical": [
+     {
+      "name": "Question",
+      "value": "q1"
+     }
+    ],
+    "turn": "t1"
+   }
+  }
+ ],
+ "/questions/q2": [
+  {
+   "asked": [
+    {}
+   ],
+   "data": {
+    "id": "q2",
+    "project": "/work/billing/.git",
+    "name": "Billing",
+    "tint": 0,
+    "asked": 400,
+    "question": "Which colour has a line that rests?",
+    "asks": "Nothing else starts in Billing until you answer.",
+    "about": "The page draws each project as a line of tasks.",
+    "why_now": "The line is built next.",
+    "choices": [
+     {
+      "number": 1,
+      "title": "Smaller",
+      "leads_to": "More of them fit on a small screen.",
+      "picture": null,
+      "why": null,
+      "signs": null
+     },
+     {
+      "number": 2,
+      "title": "As large as the others",
+      "leads_to": "Easier to tap, and only two fit.",
+      "picture": null,
+      "why": null,
+      "signs": null
+     }
+    ],
+    "open": null,
+    "many": false,
+    "attached": [],
+    "talk": [],
+    "place": "2 of 2",
+    "following": null,
+    "lacks": [],
+    "state": "open",
+    "later": [
+     {
+      "when": "hour",
+      "words": "In one hour, at 11:00"
+     }
+    ],
+    "put_off": null,
+    "answer": null,
+    "taken_back": null,
+    "speaking": {
+     "can": true,
+     "why_not": null,
+     "language": "en"
+    },
+    "technical": [
+     {
+      "name": "Question",
+      "value": "q2"
+     }
+    ],
+    "turn": "t1"
+   }
+  }
+ ],
+ "/task": [
+  {
+   "asked": [
+    {
+     "key": "/work/billing/.git|stop:Q1"
+    }
+   ],
+   "data": {
+    "key": "/work/billing/.git|stop:Q1",
+    "project": "/work/billing/.git",
+    "name": "Billing",
+    "tint": 0,
+    "title": "Round the sums",
+    "route": null,
+    "says": "The agent waits for your answer in its conversation. Nothing more happens here until you give it.",
+    "tone": "warn",
+    "going": [
+     "The agent has stopped and waits in its conversation on the Mac."
+    ],
+    "stopped": [],
+    "stopped_more": 0,
+    "signoff": null,
+    "answer": {
+     "title": "Answer the agent",
+     "says": "It asks for your permission in its conversation, where you see exactly what for.",
+     "action": {
+      "id": "conversation",
+      "words": "Open the conversation",
+      "confirm": null,
+      "opens": {
+       "kind": "screen",
+       "to": "conversation",
+       "query": {
+        "of": "/work/billing/.git|s1"
+       }
+      },
+      "note": null
+     }
+    },
+    "step": null,
+    "last": [
+     {
+      "by": "you",
+      "text": "Yes, the dates first.",
+      "at": 1797422400.0
+     },
+     {
+      "by": "agent",
+      "text": "The dates are right now.",
+      "at": 1797422400.0
+     }
+    ],
+    "conversation": "/work/billing/.git|s1",
+    "closed": null,
+    "can_tell": true,
+    "why_not": null,
+    "far": null,
+    "more": [
+     {
+      "title": "Show it on the line",
+      "says": "Where it stands on Billing’s line.",
+      "action": {
+       "id": "line",
+       "words": "Show it on the line",
+       "confirm": null,
+       "opens": {
+        "kind": "screen",
+        "to": "project",
+        "query": {
+         "project": "/work/billing/.git"
+        }
+       },
+       "note": null
+      }
+     }
+    ],
+    "recent": [
+     {
+      "says": "The agent asked for your permission",
+      "at": 1795168860.0,
+      "job": null
+     },
+     {
+      "says": "The agent finished its turn",
+      "at": 1795168800.0,
+      "job": null
+     }
+    ],
+    "facts": [
+     {
+      "name": "Runs on",
+      "value": "large"
+     },
+     {
+      "name": "Effort",
+      "value": "Extra high"
+     }
+    ],
+    "technical": [
+     {
+      "name": "Task",
+      "value": "s1"
+     },
+     {
+      "name": "Place on the line",
+      "value": "Q1"
+     },
+     {
+      "name": "Work",
+      "value": "BUG_1"
+     },
+     {
+      "name": "Conversation",
+      "value": "/work/billing/.git|s1"
+     },
+     {
+      "name": "Start",
+      "value": "C1, running"
+     },
+     {
+      "name": "Opened as",
+      "value": "x"
+     },
+     {
+      "name": "Conversation’s own id",
+      "value": "h-s1"
+     },
+     {
+      "name": "Last active",
+      "value": "2026-12-16T11:59:00+00:00"
+     },
+     {
+      "name": "Program",
+      "value": "4242"
+     }
+    ]
+   }
+  }
+ ],
+ "/conversation": [
+  {
+   "asked": [
+    {
+     "of": "/work/billing/.git|s1"
+    }
+   ],
+   "data": {
+    "answer": null,
+    "asks": {
+     "choices": [
+      {
+       "more": null,
+       "number": 1,
+       "says": "Yes, this once"
+      },
+      {
+       "more": "It adds the rule “python3 *”.",
+       "number": 2,
+       "says": "Yes, and do not ask again for this"
+      },
+      {
+       "more": "In its own words: “Yes, and switch to auto mode”.",
+       "number": 3,
+       "says": "Yes, until this conversation closes"
+      },
+      {
+       "more": null,
+       "number": 4,
+       "says": "No"
+      }
+     ],
+     "kind": "permission",
+     "line": "npm install date-tools",
+     "questions": [],
+     "says": "The agent asks to use the terminal",
+     "short": "Your call: it asks to use the terminal"
+    },
+    "boot": "made-up",
+    "commands": [
+     {
+      "command": "/clear",
+      "does": "Start the conversation anew"
+     },
+     {
+      "command": "/compact",
+      "does": "Make the conversation shorter"
+     }
+    ],
+    "earlier": null,
+    "joins": null,
+    "mark": "3b12c37b89f24469fc57cd80~k4",
+    "may": {
+     "answer": true,
+     "hint": "Message the agent, for when it is done",
+     "stop": false,
+     "why_not": null,
+     "write": true
+    },
+    "name": "Billing",
+    "of": "/work/billing/.git|s1",
+    "project": "/work/billing/.git",
+    "says": "The agent waits for your yes or no. Nothing more happens here until you answer.",
+    "sends": [],
+    "short": "Your call",
+    "task": "/work/billing/.git|stop:session:s1",
+    "tint": 0,
+    "title": "Round the sums",
+    "tone": "warn",
+    "turn": "made-up",
+    "turns": [
+     {
+      "at": 1797422000.0,
+      "by": "you",
+      "cut": false,
+      "going": false,
+      "key": "k1",
+      "steps": [],
+      "text": "Yes, the dates first."
+     },
+     {
+      "at": 1797422200.0,
+      "by": "steps",
+      "cut": false,
+      "going": false,
+      "key": "k2",
+      "steps": [
+       "Read sums.py",
+       "Ran npm test"
+      ],
+      "text": "2 steps on the Mac"
+     },
+     {
+      "at": 1797422300.0,
+      "by": "agent",
+      "cut": false,
+      "going": false,
+      "key": "k4",
+      "steps": [],
+      "text": "The dates are **right** now.\n\n- one\n- two"
+     }
+    ],
+    "unread": null
+   }
+  }
+ ],
+ "/leftovers": [
+  {
+   "asked": [
+    {}
+   ],
+   "data": {
+    "says": "No calls for you here. These things stayed behind, and nothing happens if you leave them.",
+    "unread": null,
+    "shown": 3,
+    "closed": [],
+    "more_closed": null,
+    "landed": [],
+    "more_landed": null,
+    "conversations": [
+     {
+      "key": "/work/website/.git|host:h-1",
+      "project": "/work/website/.git",
+      "name": "Website",
+      "tint": 1,
+      "title": "A conversation in Website",
+      "says": "Still open on the Mac, quiet for 2 days.",
+      "last": "Last said: “The contact form is live.”",
+      "opens": {
+       "kind": "screen",
+       "to": "conversation",
+       "query": {
+        "of": "/work/website/.git|host:h-1"
+       }
+      },
+      "action": {
+       "id": "close",
+       "words": "Close it",
+       "confirm": "/work/website/.git|host:h-1",
+       "opens": null,
+       "note": null
+      }
+     },
+     {
+      "key": "/work/billing/.git|host:h-2",
+      "project": "/work/billing/.git",
+      "name": "Billing",
+      "tint": 0,
+      "title": "“Mend the header”, a conversation in Billing",
+      "says": "Still open on the Mac, quiet for 5 hours.",
+      "last": "Last said: “Shall I change the footer too?”",
+      "opens": {
+       "kind": "screen",
+       "to": "conversation",
+       "query": {
+        "of": "/work/billing/.git|host:h-2"
+       }
+      },
+      "action": {
+       "id": "close",
+       "words": "Close it",
+       "confirm": "/work/billing/.git|host:h-2",
+       "opens": null,
+       "note": null
+      }
+     }
+    ],
+    "more_conversations": null,
+    "folders": [
+     {
+      "key": "/work/billing/.git|worktree:/work/billing-old",
+      "project": "/work/billing/.git",
+      "name": "Billing",
+      "tint": 0,
+      "title": "A folder in Billing",
+      "says": "No task uses it. Everything in it has landed."
+     }
+    ],
+    "more_folders": null,
+    "how": "A folder without a task is removed at the Mac. Closing always asks first.",
+    "technical": [
+     {
+      "name": "A conversation in Website",
+      "value": "h-1"
+     }
+    ]
+   }
+  }
+ ],
+ "/inspections": [
+  {
+   "asked": [
+    {}
+   ],
+   "data": {
+    "clear": [
+     {
+      "landings": [
+       {
+        "at": 1797400800.0,
+        "landing": "/k/Website|s5",
+        "name": "Website",
+        "project": "/k/Website",
+        "says": "1 pass, 1 not applicable",
+        "tint": 1,
+        "title": "A menu for the shop"
+       }
+      ],
+      "says": "1 landing, a pass",
+      "title": "Today"
+     }
+    ],
+    "kept": "Landings are kept here for 14 to 30 days, as each project has it.",
+    "more": null,
+    "notes": [
+     "1 of these landings had no rule to judge."
+    ],
+    "says": "No calls for you here, and you sign none of it. It is what the agents found on work that has already landed. If a finding looks wrong, send it back: a follow-up then goes first on its line.",
+    "shown": 3,
+    "technical": [
+     {
+      "name": "Set for each project with",
+      "value": "oracle.reviews.days"
+     }
+    ],
+    "worth": [
+     {
+      "at": 1797415200.0,
+      "landing": "/k/Billing|s1",
+      "more": "“A new test fails first” was not met. You gave “Each screen says what is asked” a one-time pass.",
+      "name": "Billing",
+      "project": "/k/Billing",
+      "tint": 0,
+      "title": "Round the sums",
+      "why": "Landed with 1 fail"
+     },
+     {
+      "at": 1797411600.0,
+      "landing": "/k/Billing|s2",
+      "more": "2 house rules were not met.",
+      "name": "Billing",
+      "project": "/k/Billing",
+      "tint": 0,
+      "title": "Print the letters",
+      "why": "Landed with 2 fails"
+     }
+    ]
+   }
+  }
+ ],
+ "/landing": [
+  {
+   "asked": [
+    {
+     "id": "/k/Billing|s1"
+    }
+   ],
+   "data": {
+    "at": 1797415200.0,
+    "counts": [
+     "1 fail",
+     "5 pass",
+     "1 not applicable"
+    ],
+    "groups": [
+     {
+      "findings": [
+       {
+        "back": null,
+        "before": null,
+        "by": "An agent inspected it.",
+        "found": "Found: “The test came after the code.”",
+        "rule": "tests.first",
+        "says": null,
+        "stands": "fail",
+        "technical": [
+         {
+          "name": "house rule",
+          "value": "tests.first"
+         },
+         {
+          "name": "inspected by",
+          "value": "guideline-judge on model-x"
+         },
+         {
+          "name": "what was written",
+          "value": "The test came after the code."
+         }
+        ],
+        "title": "A new test fails first",
+        "why_not": "A fail cannot be sent back: it already stands against the work."
+       }
+      ],
+      "id": "fail",
+      "more": null,
+      "shown": 1,
+      "title": "Did not pass, 1"
+     }
+    ],
+    "landing": "/k/Billing|s1",
+    "most": 280,
+    "name": "Billing",
+    "notes": [],
+    "passes": [
+     "You gave “Each screen says what is asked” a one-time pass."
+    ],
+    "project": "/k/Billing",
+    "says": "No calls for you here. The work has landed, and nothing changes if you do nothing.",
+    "sends": "Sending it back files a follow-up with your note and puts it first on Billing’s line. The work that landed stays as it is.",
+    "technical": [
+     {
+      "name": "Commit",
+      "value": "4f0c1a7be2d94c60a1b5d3e8f7a6c5b4d3e2f1a0"
+     },
+     {
+      "name": "Task",
+      "value": "s1"
+     }
+    ],
+    "tint": 0,
+    "title": "Round the sums"
+   }
+  }
+ ]
+}

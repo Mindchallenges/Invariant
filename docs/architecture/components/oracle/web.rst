@@ -30,9 +30,11 @@
    every state and handed to the panel; a read that fails costs its own part of the page alone
    (:need:`DEC_ADR_045_B236`, :need:`DEC_ADR_027_B237`)
 
-   The app beside this page (:need:`DEC_ADR_045_D2`, :need:`DEC_ADR_045_I4`):
-   ``/app/`` and ``/api/v1`` are answered by ``oracle/appapi``, which is called
-   only once the ``Host`` and the token have been checked here. It speaks HTTP/1.1
+   The app at the front (:need:`DEC_ADR_045_D2`, :need:`DEC_ADR_045_I4`, :need:`DEC_ADR_045_I27C`):
+   ``/api/v1`` and every address nobody else has are answered by ``oracle/appapi``, which is called
+   only once the ``Host`` and the token have been checked here. The old page is served at ``/old``,
+   and at ``/`` where no app is built; ``/app`` and below, and ``/?open=…``, lead on with their query.
+   The order in which an address is looked at is drawn in :need:`DEC_ADR_045_I27C`. It speaks HTTP/1.1
    and keeps a connection between requests by the rules of ``oracle/keepalive``;
    the token, the ``Host`` and the origin are asked on every one. A route's own
    body cap counts for a paired device only. A read of a conversation is

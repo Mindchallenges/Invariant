@@ -186,7 +186,7 @@ class TestThePayload:
 
     def test_where_a_tap_leads_is_said_only_when_it_is_not_the_front(self):
         assert "opens" not in json.loads(push.payload(_alert()))
-        assert json.loads(push.payload(Notification("a", "b", opens="/app/")))["opens"] == "/app/"
+        assert json.loads(push.payload(Notification("a", "b", opens="/task/")))["opens"] == "/task/"
 
     def test_long_text_is_cut_to_fit_one_record(self):
         sent = json.loads(push.payload(Notification(

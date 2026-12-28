@@ -12,7 +12,7 @@ import type { ChangeState } from "../use-cases/change";
 export const WORDS = {
   title: "Oracle",
   screens: "Screens",
-  today: "Today’s page",
+  today: "Old page",
   close: "Close",
   nothingInstalled:
     "No part of the oracle is installed in this page, so it cannot show your calls.",

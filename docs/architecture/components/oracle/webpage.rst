@@ -47,13 +47,12 @@
    action, wrapping as a queue row's controls do; an overview card's drawing
    is picked from a table by the card's kind, the full card the default
 
-   A button in its header, "New app", leads to ``/app/`` where a build is served,
-   and ``/`` takes ``?open=<screen>&key=<key>``, by which the app opens this page
-   at the right place: a session, its conversation, the chain, a landing, a
-   sign-off, the reviews, the leftovers or its settings (:need:`DEC_ADR_045_I7`, :need:`DEC_ADR_045_D17`)
+   It stands at ``/old`` since the app took the front (:need:`DEC_ADR_045_I27C`, :ref:`ruling 49 <adr-045-ruling-49>`), and at ``/``
+   where no app is built. A button in its header, "New app", leads to ``/`` where a build is served,
+   and it takes ``?open=<screen>&key=<key>``, which opens it at the right place: a session, its conversation, the chain, a landing, a
+   sign-off, the reviews, the leftovers or its settings (:need:`DEC_ADR_045_I7`, :need:`DEC_ADR_045_D17`). It lets go of that query at the address it stands at
 
-   What a device that is not trusted sees, one page with the field for the code and how to get one, is in the words of the app's board
-   (:need:`DEC_ADR_045_I19B`); the swap moves it out of here
+   It is deleted by a landing of its own, on a new word of the user. What a device that is not trusted sees is ``oracle/frontdoor``'s
 
    **Never does:** Load anything from another origin; turn a row's text, or a
    session's, into markup; ask, fetch or wait before a tap's credential call

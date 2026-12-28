@@ -302,7 +302,7 @@ def test_an_open_dialog_of_a_filed_question_is_one_wait_on_the_page_and_in_the_a
     desk.hook("notification", notification_type="permission_prompt", message="Claude needs you")
     assert desk.attention()["waiting"]["filed"] is True
     card = desk.card()
-    assert [link["href"] for link in card["links"]] == [f"/app/question/?id={made}"]
+    assert [link["href"] for link in card["links"]] == [f"/question/?id={made}"]
     assert card["answer"] is None and card["note"] == ASKED["question"]
     front = desk.page.read("/lines")
     asks = [one for one in front["waits"] if "asks" in one["says"]]

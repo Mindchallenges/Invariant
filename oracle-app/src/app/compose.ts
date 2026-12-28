@@ -1,4 +1,4 @@
-import { browserHere, createAddress, placeUnder } from "../adapters/address";
+import { browserHere, browserPlace, createAddress } from "../adapters/address";
 import { createApi } from "../adapters/api";
 import { browserPage, onReturn } from "../adapters/browser-page";
 import { browserClock } from "../adapters/clock";
@@ -15,7 +15,6 @@ import { createPlaces } from "../use-cases/places";
 import { type Poll, createPoll } from "../use-cases/poll";
 import type { Cancel, Navigation } from "../use-cases/ports";
 import { createRenewal } from "../use-cases/renew";
-import { BASE_PATH } from "../ui/base-path";
 import type { Host, Installed } from "../ui/host";
 
 /** The app put together: what the screens are lent, and what the host reads itself. */
@@ -24,8 +23,8 @@ export interface App {
   readonly meta: Poll<Meta>;
   /** What a tapped notice asks for. */
   readonly calls: Calls;
-  /** The router stands somewhere else now, at this query. */
-  moved(query: string): void;
+  /** The router stands somewhere else now: at this screen's path, with this query. */
+  moved(path: string, query: string): void;
   /** Starts reading, until what it gives back is called. */
   run(): Cancel;
 }
@@ -52,9 +51,8 @@ export function compose(build: string, navigation: Navigation, installed: Instal
     busy,
     page: browserPage,
     screens: installed.screens,
-    base: BASE_PATH,
     at() {
-      const { path, query } = placeUnder(BASE_PATH);
+      const { path, query } = browserPlace();
       return { screen: pathOf(path), query };
     },
     go: navigation.go,
@@ -77,8 +75,8 @@ export function compose(build: string, navigation: Navigation, installed: Instal
     },
     meta,
     calls,
-    moved(query) {
-      address.became(query);
+    moved(path, query) {
+      address.became(path, query);
       // Whatever way led here: what asked for this screen asks no more.
       calls.moved();
     },

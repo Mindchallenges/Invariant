@@ -1,7 +1,7 @@
 The oracle's app
 ================
 
-What a person meets at ``/app/``, and what the app and the Mac say to each other.
+What a person meets at ``/``, and what the app and the Mac say to each other.
 
 Built and served: the lines (:doc:`screens`, :doc:`line`), a question (:doc:`questions`), the
 library and the settings (:doc:`screens`), the notes on a document (:doc:`notes`), a sign-off and who can sign (:doc:`sign-off`), a task

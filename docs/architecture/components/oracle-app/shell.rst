@@ -53,7 +53,7 @@ features are :doc:`plug-ins <plug-ins>`; what stands here is the host's.
 
    **Owns:** the one client of ``/api/v1`` (``api.ts``, an Adapter,
    ``patterns.rst#gof.adapter``), the one place that compares ``build`` and ``boot``; the
-   browser's clock, its passkey, its store, its address, its clipboard; what the service worker says
+   browser's clock, its passkey, its store, its address with the path its query belongs to, its clipboard; what the service worker says
    (``worker.ts``); the page's colours as
    values for a canvas; and a recorded client for the tests. A passkey is made only while the
    browser says that somebody has just tapped.
@@ -76,7 +76,8 @@ features are :doc:`plug-ins <plug-ins>`; what stands here is the host's.
    begins), the
    colours and sizes made from the tokens, and, in ``app/``, the composition root:
    ``compose.ts`` gives every port its adapter, ``pages.ts`` reads which screens, tabs and
-   blocks the registry holds. There is one route of Next.js, a catch-all, so no file of the
+   blocks the registry holds. A page lends its screen its own path, and ``useQuery`` answers null until the address says
+   what is asked of that path, so no screen draws by the query of another (:need:`DEC_ADR_045_I27C`). What only a script gives the keyboard shows no ring (``base.css``). There is one route of Next.js, a catch-all, so no file of the
    host names a screen.
 
    **Never does:** write a style, a handler or another origin into a page's markup: the build

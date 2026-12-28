@@ -1,7 +1,7 @@
 import type { Cancel } from "../use-cases/ports";
 
 /**
- * Hears the service worker name an address, `{opens: "/app/…"}`: a notice was
+ * Hears the service worker name an address, `{opens: "/task/…"}`: a notice was
  * tapped while the app is open. Without a worker there are no notices either.
  */
 export function onCalled(then: (address: string) => void): Cancel {

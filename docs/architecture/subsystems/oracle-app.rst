@@ -13,11 +13,10 @@ The oracle's app
    no rule. The Python engine stays the only part that reads and changes projects
    (:need:`DEC_ADR_045_D1`), and no Node runs on the Mac.
 
-**Built, and served beside today's page.** The app is at ``/app/``, behind a button, "New
-app", in today's page's header, and its interface at ``/api/v1``. It has the lines, a task's
+**Built, and served at the front.** The app is at ``/`` and its interface at ``/api/v1``. The old page, which the code calls
+today's page, stays whole at ``/old``, behind the button "Old page" in the app's header, with a button back (:ref:`ruling 49 <adr-045-ruling-49>`). The app has the lines, a task's
 sheet and its screen, its conversation, a new one, questions, sign-offs with who can sign, the library with the user's notes, the settings, the house rules, the trusted devices, what the agents found on landed work, what is left over and the week's budget. Nothing of it
-leads to today's page but the button in its header, until the list in :need:`DEC_ADR_045_D17` is true; then the app takes ``/`` and
-today's page goes.
+leads to the old page but that button. The old page is deleted on a new word of the user, once the app is proven on their phone (:need:`DEC_ADR_045_I27C`).
 
 What calls what
 ---------------
@@ -60,7 +59,7 @@ the ones the words say otherwise of:
            REV["reviews, reviewactions: the landings, and sending a finding back"]
            CV["chainview, deeds: what may be done"]
            TALK["talk: Talker, the SessionTalk seam"]
-           PANEL["panel, webpage: today's page"]
+           PANEL["panel, webpage: the old page, at /old"]
            DOOR["frontdoor: what stands before the app"]
            SHEETS["sheets: what a command is on a sheet"]
            SCAN["scan, signals"]
@@ -102,7 +101,7 @@ the ones the words say otherwise of:
        ROUTES --> CONTRACT
        APPFILES --> DATA
        CONTRACT -- "writes the schemas the app's types are made from" --> AEN
-       WEB -- "today's page" --> PANEL
+       WEB -- "the old page" --> PANEL
        WEB --> DOOR
        PANEL --> DOOR
        PANEL --> SHEETS
@@ -185,7 +184,7 @@ its actions on a stop and its steps on a task's screen. In order: ``oracle-quest
 ``oracle-sessions``, ``host``, ``oracle-reviews``, ``oracle-documents``, ``oracle-settings``, ``oracle-signing``. A row also
 names the screens a notice may open (:need:`DEC_ADR_045_I14B`). The order decides which
 feature has a task's one card where two speak of it. A feature that cannot be made is said in
-the web agent's log and left out; today's page and the others are served all the same. What a
+the web agent's log and left out; the old page and the others are served all the same. What a
 feature does in the background is part of what it hands in, and what ``doctor`` says of it stands
 in the same row of the table, so without its row nothing of it is asked for. The
 host's own group, ``actions``, stands beside them, since every feature's actions are confirmed
@@ -230,5 +229,5 @@ What waits
        (:need:`DEC_ADR_046`)
    * - The app's folders in this project's own map of layers
      - ESLint holds the layers of the app
-   * - The swap (:need:`DEC_ADR_045_I27`)
-     - both pages are served. What today's page can do is held against the app by ``tests/oracle_parity`` (:need:`DEC_ADR_045_I27B`)
+   * - The deletion of the old page (:need:`DEC_ADR_045_I27C`)
+     - both pages are served. What the old one can do is held against the app by ``tests/oracle_parity`` (:need:`DEC_ADR_045_I27B`)

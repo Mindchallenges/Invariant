@@ -1503,7 +1503,7 @@ class TestAnswer:
 
 
 def _ask(*texts, opens=True):
-    return {("K", "w"): [{"text": text, "opens": f"/app/question/?id={n}" if opens else None}
+    return {("K", "w"): [{"text": text, "opens": f"/question/?id={n}" if opens else None}
                          for n, text in enumerate(texts, start=1)]}
 
 
@@ -1526,7 +1526,7 @@ class TestFiledQuestions:
         view = self._view(_ask(HOW))
         card = cards(view, "needs")[0]
         assert card["note"] == HOW and card["tap"] is False
-        assert card["links"] == [{"text": "Answer…", "href": "/app/question/?id=1"}]
+        assert card["links"] == [{"text": "Answer…", "href": "/question/?id=1"}]
         detail = view["details"]["K|w"]
         assert detail["going_on"] == [f"Claude asked you: {HOW}"]
         assert detail["step"] == {

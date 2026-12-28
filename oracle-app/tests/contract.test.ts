@@ -1,11 +1,28 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { placesOf } from "../scripts/lib/places.mjs";
 import { faultsOf, moduleOf, nameOfRoute, typeOf } from "../scripts/lib/schema.mjs";
 import recorded from "./recorded/meta.json";
+import screens from "./recorded/screens.json";
 
-const kept = JSON.parse(readFileSync(join(placesOf().app, "contract/meta.schema.json"), "utf8"));
+const contract = join(placesOf().app, "contract");
+const schemaOf = (file: string) => JSON.parse(readFileSync(join(contract, file), "utf8"));
+const kept = schemaOf("meta.schema.json");
+
+/** Every route of the contract with the definitions its answer is written in, whichever plug-in has it. */
+const routes = readdirSync(contract)
+  .filter((file) => file.endsWith(".schema.json"))
+  .flatMap((file) => {
+    const { $defs, "x-routes": own = [] } = schemaOf(file);
+    return (own as { path: string; answer: object | null }[]).map(({ path, answer }) => ({ path, answer, $defs }));
+  });
+/** The routes at an address below `/api/v1`: those that name it, else those with a part it fills. */
+function routesAt(below: string) {
+  const address = `/api/v1${below}`;
+  const named = routes.filter(({ path }) => path === address);
+  return named.length > 0 ? named : routes.filter(({ path }) => new RegExp(`^${path.replace(/<\w+>/g, "[^/]+")}$`).test(address));
+}
 
 describe("a schema as types", () => {
   it("has a type for all that the contract writes", () => {
@@ -62,6 +79,15 @@ describe("a recorded answer", () => {
   const Meta = kept.$defs.Meta;
   it("keeps to the schema of its route", () => {
     expect(faultsOf(recorded.data, kept["x-routes"][0].answer, kept.$defs)).toEqual([]);
+  });
+  it.each(Object.entries(screens))("keeps to it for every screen the host's own tests open: %s", (path, answers) => {
+    const at = routesAt(path);
+    expect(at.length).toBeGreaterThan(0);
+    for (const { data } of answers) {
+      const faults = at.map(({ answer, $defs }) => (answer === null ? (data === null ? [] : ["there is no answer"]) : faultsOf(data, answer, $defs)));
+      // Two routes may share an address, one that reads and one that changes: it is an answer of either.
+      expect(faults.sort((one, other) => one.length - other.length)[0]).toEqual([]);
+    }
   });
   it("is found out where it does not", () => {
     const { engine: _gone, ...less } = recorded.data;

@@ -50,3 +50,9 @@ body {
   outline: medium solid var(--color-ink);
   outline-offset: calc(var(--gap-tight) / 2);
 }
+
+/* What only a script gives the keyboard is a box that keeps it for whoever reads on, and nothing to
+   be tapped. Stronger than the rule above, since the build may write this sheet again after a screen's. */
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}

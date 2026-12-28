@@ -7,7 +7,7 @@ The app's files, and what runs beside them
    :decided_by: DEC_ADR_045_D1, DEC_ADR_045_D2, DEC_ADR_045_D17, DEC_ADR_045_I4
 
    The oracle's app lies in invariant's own package as built files, and the web agent that
-   serves today's page serves them too: no Node runs on the Mac, and nothing is installed for
+   serves the old page serves them too: no Node runs on the Mac, and nothing is installed for
    it.
 
 .. mermaid::
@@ -33,7 +33,7 @@ How the files are served
 ------------------------
 
 ``oracle/appfiles`` reads ``build.json`` and every file it lists once, when the web agent
-starts. A path under ``/app/`` is looked up in that list and never opened, so nothing outside
+starts. A path nobody else has is looked up in that list and never opened, so nothing outside
 it can be asked for. The agent starts again by itself on a new build, since the stamp it
 compares covers the package's data.
 
@@ -44,7 +44,7 @@ compares covers the package's data.
    * - File
      - Kept by a browser
      - Its policy
-   * - a page (``/app/``, ``/app/settings/`` and so on)
+   * - a page (``/``, ``/settings/`` and so on)
      - no: asked for anew
      - its own, from ``build.json``: nothing but this origin, scripts by their hash, no style
        or handler in the markup, shown in no other site's frame
@@ -59,8 +59,8 @@ compares covers the package's data.
      - the build's own ``404.html``, with 404
 
 Everybody who is not paired gets today's answer, before any of this is looked at. Where there
-is no build, or one that cannot be read, ``/app/`` is not there, the log says so, and today's
-page is as it was.
+is no build, or one that cannot be read or was made for another address, the log says so and the old page stands at ``/``
+(:need:`DEC_ADR_045_I27C`). The build itself stops where a file of it would take the place of one of the server's own addresses.
 
 What the app keeps
 ------------------

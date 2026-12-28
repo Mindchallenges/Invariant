@@ -185,7 +185,7 @@ describe("the first screen", () => {
       { id: "gone", says: "2 rules", opens: { kind: "screen", to: "rules", query: {} } },
       { id: "one", says: "1 stop", opens: { kind: "stop", to: keyOf("Q5"), query: {} } },
     ] }), { [STOP]: good(sheet()) }, {}, ["", "documents"]);
-    expect(screen.getByRole("link", { name: "4 landings" }).getAttribute("href")).toBe("/?open=reviews");
+    expect(screen.getByRole("link", { name: "4 landings" }).getAttribute("href")).toBe("/old?open=reviews");
     expect(screen.getByRole("link", { name: "3 pages" }).getAttribute("href")).toBe("/documents");
     for (const plain of ["15 % used", "2 rules"]) expect(screen.getByText(plain).tagName).toBe("SPAN");
     await tap("1 stop");
@@ -434,7 +434,7 @@ describe("a stop's sheet", () => {
     expect(dialog.getByText("Next to depart.")).toBeTruthy();
     expect(dialog.getByText("Nothing holds it. It starts when its turn comes.")).toBeTruthy();
     expect(dialog.getAllByRole("button").map((one) => one.textContent)).toEqual(["", "Make it next", "Move it up", "Move it down", "It is done already"]);
-    expect(dialog.getByRole("link", { name: "Open the conversation" }).getAttribute("href")).toBe("/?open=conversation&key=a+b");
+    expect(dialog.getByRole("link", { name: "Open the conversation" }).getAttribute("href")).toBe("/old?open=conversation&key=a+b");
     // The two ways of moving it stand beside each other, and nothing leads to a screen that is not there.
     expect(dialog.getByRole("button", { name: "Move it up" }).parentElement).toBe(dialog.getByRole("button", { name: "Move it down" }).parentElement);
     expect(dialog.queryByText("Read its design")).toBeNull();

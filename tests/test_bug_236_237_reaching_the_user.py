@@ -98,7 +98,7 @@ def test_every_filed_question_opens_from_its_card_and_from_its_sessions_screen(
     (card,) = needs["cards"]
     for shown in (card, view["details"][card["row"]]):
         for question in asked:
-            assert f'"/app/question/?id={question}"' in json.dumps(shown)
+            assert f'"/question/?id={question}"' in json.dumps(shown)
 
 
 # -- BUG_236: the host's own dialog ---------------------------------------------------------------

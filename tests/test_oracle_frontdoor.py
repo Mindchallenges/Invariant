@@ -2,8 +2,9 @@
 not trusted, a plain message, the policy of both, the manifest, the icons and the worker.
 
 What moved out of today's page is the same bytes: the digests here were taken from its code
-before anything moved. Who is served what is ``oracle/web``'s, and proven in
-``test_oracle_web`` and ``test_oracle_parity_door``.
+before anything moved. The worker is not among them any more: it knows the two pages by where
+they stand now (DEC_ADR_045_I27C), and ``test_oracle_web_push`` runs it. Who is served what is
+``oracle/web``'s, and proven in ``test_oracle_web`` and ``test_oracle_parity_door``.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ import ast
 import hashlib
 import inspect
 import re
+from urllib.parse import urljoin, urlsplit
 
 import pytest
 from app_words import old_words
@@ -25,7 +27,6 @@ BEFORE = {
     180: "23232f30763fa1fb2841b807f802fa161322573207da10c4ebc15aeb8c840651",
     192: "209f826dd2e60dbbd9988a50ea9bde20087c2dbdf8a106b6cd6f636f2e8720a9",
     512: "fddbc7b9eff115babeb305c4030cfaffc4280828576d9914bb151e1db7f9a764",
-    "worker": "5fcce26549eb343f58af9824d4a1019dd53168ca19b7949c04fbf0ad6c21df0c",
     # The pages without their style, of which only what they use came along.
     "message": "8fbe79d3a29a07e022da7dc28d5c250403aca022f0c2cc6f66b33bb98df4a181",
     "untrusted": "8ec9563bb4918ed98d2626af25bbe1d7e0837a24ce428488f54113d3fb264d1c",
@@ -58,7 +59,7 @@ def rules(style: str) -> list[str]:
 
 
 @pytest.mark.parametrize("what, now", [
-    ("manifest", frontdoor.manifest()), ("worker", frontdoor.worker()),
+    ("manifest", frontdoor.manifest()),
     *((size, frontdoor.icon(size)) for size in frontdoor.ICONS.values())])
 def test_what_moved_is_the_same_bytes(what, now):
     assert digest(now) == BEFORE[what]
@@ -76,10 +77,65 @@ def test_the_addresses_are_the_ones_a_home_screen_and_a_browser_hold():
     assert frontdoor.ICONS == {"/icon-180.png": 180, "/icon-192.png": 192, "/icon-512.png": 512}
 
 
-def test_until_the_swap_both_say_the_same_words():
+def test_both_pages_say_the_same_words():
     assert panel.WORDS["insecure"] == frontdoor.INSECURE
     assert panel.WORDS["app_name"] == frontdoor.APP_NAME
     assert panel.WORDS["app_short_name"] == frontdoor.APP_SHORT_NAME
+
+
+# -- the two addresses that moved ----------------------------------------------------------------
+
+HERE = "https://mac.example:7341"
+
+
+class TestWhereAnOldAddressLeads:
+    def test_the_old_page_has_an_address_of_its_own(self):
+        assert frontdoor.OLD_PAGE == "/old"
+
+    @pytest.mark.parametrize("path, query, to", [
+        ("/app", "", "/"), ("/app/", "", "/"), ("/app", "a=1", "/?a=1"),
+        ("/app/", "stop=a", "/?stop=a"), ("/app/task/", "", "/task/"), ("/app/task", "", "/task"),
+        # The query goes along byte for byte: a key is encoded once and stays so.
+        ("/app/task/", "key=a%2Fb&x=1", "/task/?key=a%2Fb&x=1"),
+        ("/app/page/", "at=a+b%20c&&=", "/page/?at=a+b%20c&&="),
+        ("/app/_next/static/chunks/%5B%5Bx%5D%5D.js", "", "/_next/static/chunks/%5B%5Bx%5D%5D.js"),
+    ])
+    def test_the_apps_old_address_leads_to_the_same_one_without_its_first_part(self, path, query, to):
+        assert frontdoor.leads_to(path, query) == to
+
+    @pytest.mark.parametrize("path", [
+        "/app//evil.example", "/app/\\evil.example", "/app///evil.example/x", "/app/\\/evil.example",
+        "/app//\\evil.example", "/app/\t/evil.example", "/app/\n\\evil.example",
+        "/app//https://evil.example", "/app/https://evil.example"])
+    def test_it_never_leads_to_another_origin(self, path):
+        to = frontdoor.leads_to(path, "")
+        assert re.match(r"/[^/\\\s]", to), to
+        # As a browser reads it: a stroke either way round is one, and a blank within is none.
+        read = re.sub(r"[\t\r\n]", "", to).replace("\\", "/")
+        assert urlsplit(urljoin(HERE, read))[:2] == urlsplit(HERE)[:2]
+
+    @pytest.mark.parametrize("query", [
+        "open=detail&key=K%7Ct1", "open=reviews", "x=1&open=settings", "open="])
+    def test_what_the_front_was_asked_to_open_is_the_old_pages(self, query):
+        assert frontdoor.leads_to("/", query) == f"/old?{query}"
+
+    @pytest.mark.parametrize("path, query", [
+        ("/", ""), ("/", "stop=a"), ("/", "stop=open"), ("/", "opened=x"), ("/settings/", "open=x"),
+        ("/old", "open=detail&key=x"), ("/old/", ""), ("/apple/", ""), ("/application", ""),
+        ("/apps/task/", ""), ("/task/app/", ""), ("/api/v1/app", ""), ("", ""), ("/sw.js", "")])
+    def test_every_other_address_is_where_it_was(self, path, query):
+        assert frontdoor.leads_to(path, query) is None
+
+    @pytest.mark.parametrize("path, query", [
+        ("/app/app/x", "a=1"), ("/app/app/app", ""), ("/app/", "open=detail"), ("/app//app//x", "")])
+    def test_whoever_follows_it_arrives(self, path, query):
+        """Each step is shorter than the one before, or ends at the old page."""
+        steps = 0
+        while (to := frontdoor.leads_to(path, query)) is not None:
+            path, _, query = to.partition("?")
+            steps += 1
+            assert steps < 4, to
+        assert not path.startswith("/app")
 
 
 # -- the pages -------------------------------------------------------------------------------

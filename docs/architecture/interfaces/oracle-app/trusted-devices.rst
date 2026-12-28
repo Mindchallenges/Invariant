@@ -3,8 +3,8 @@ Trusted devices and standing permissions
 
 Approved on 2026-12-23 (ADR-045 :ref:`ruling 36 <adr-045-ruling-36>`), in the words of :ref:`ruling
 37 <adr-045-ruling-37>`. The design behind it is :need:`DEC_ADR_045_I19`, and :need:`DEC_ADR_045_I19B` as it is built. What happens
-when one more is trusted is :doc:`/architecture/functions/oracle-app/a-device-is-trusted`. Today's page lists the permissions given from
-a phone too, until the swap.
+when one more is trusted is :doc:`/architecture/functions/oracle-app/a-device-is-trusted`. The old page lists the permissions given from
+a phone too, for as long as it is there.
 
 .. ui:: The app's screen for trusted devices
    :id: UI_APP_DEVICES

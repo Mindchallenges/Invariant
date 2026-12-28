@@ -64,9 +64,9 @@ The header, on every screen
 "Oracle" at the left and under it how old the page is, "Live, updated 2 s ago", in ``bad`` once it is
 stale; at the right, on a phone below, one rounded bar with **Lines**, **Library** and **Settings**. The
 current one is filled with ``ink``; a screen without a tab of its own lights the one it belongs to. What is
-wrong with the page itself stands under it, a sentence each. While the lines are open the tab's own name counts what calls, "(3) Lines · Oracle", and is plain without a call. The page of today is at the same address
-without ``/app/``, and has a button here; the app's header has a small link
-back, "Today's page", until the swap.
+wrong with the page itself stands under it, a sentence each. While the lines are open the tab's own name counts what calls, "(3) Lines · Oracle", and is plain without a call. At the right of the title is a small link, "Old page", for as long as the
+old page is there: it leads to ``/old``, whose header has "New app" to lead back
+(:ref:`ruling 49 <adr-045-ruling-49>`).
 
 Boards 1 and 2 · Every line, and scrolled back
 ----------------------------------------------

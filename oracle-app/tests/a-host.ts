@@ -27,10 +27,19 @@ function hereWith(moved: () => void): Here {
 
 const ALONE: Installed = { screens: [], documentBlocks: [], projectSheets: [] };
 
+/** The path of the one screen a test draws, on both sides: it stands alone, so none needs a name. */
+export const ALONE_AT = "";
+
+/** An address that is told its query alone. */
+function addressAlone() {
+  const address = createAddress();
+  return { ...address, became: (query: string) => address.became(ALONE_AT, query) };
+}
+
 /** A host with nothing real behind it: recorded answers, and a clock moved by hand. */
 export function aHost(recorded: Readonly<Record<string, Answer<unknown>>> = {}, running: string | null = null) {
   const { reader, files, sender, sent } = createRecordedApi(recorded);
-  const [clock, busy, address] = [createHandClock(), createBusy(), createAddress()];
+  const [clock, busy, address] = [createHandClock(), createBusy(), addressAlone()];
   const kept = createHandKept(running);
   const backs = new Set<() => void>();
   return {

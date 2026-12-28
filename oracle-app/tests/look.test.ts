@@ -69,3 +69,20 @@ describe("every other style sheet", () => {
     for (const [, name] of text.matchAll(/var\((--[\w-]+)/g)) expect(all).toContain(`${name}:`);
   });
 });
+
+describe("the ring of what has the keyboard", () => {
+  const base = readFileSync(join(app, "src/ui/base.css"), "utf8").replace(/\/\*[^]*?\*\//g, "");
+  const rules = [...base.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector = "", body = ""]) => ({ selector: selector.trim(), body: body.trim() }));
+  /** Classes, attributes and pseudo-classes. Between two rules without a name of an element, this alone decides. */
+  const weightOf = (selector: string) => (selector.match(/\.[\w-]+|\[[^\]]*\]|(?<!:):[\w-]+/g) ?? []).length;
+  const placeOf = (selector: string) => rules.findIndex((rule) => rule.selector === selector);
+
+  it("is not drawn around what only a script gives it to, wherever the build puts the rules", () => {
+    const [ring, none] = [":focus-visible", '[tabindex="-1"]:focus-visible'];
+    expect(rules[placeOf(ring)]?.body).toContain("outline: medium solid");
+    expect(rules[placeOf(none)]?.body).toBe("outline: none;");
+    // Stronger, and not only later: the build may write this sheet a second time, after a screen's own.
+    expect(weightOf(none)).toBeGreaterThan(weightOf(ring));
+    expect(placeOf(none)).toBeGreaterThan(placeOf(ring));
+  });
+});

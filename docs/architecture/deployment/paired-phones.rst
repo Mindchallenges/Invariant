@@ -12,8 +12,13 @@ Paired phones
 | origin)                        | 303 to ``/`` with    |                                                                     |
 |                                | the cookie, else 403 |                                                                     |
 +--------------------------------+----------------------+---------------------------------------------------------------------+
-| ``GET /``                      | 401, a minimal "not  | the page                                                            |
-|                                | paired" page         |                                                                     |
+| ``GET /`` and every address    | 401, a minimal "not  | the app's page or file, or its own 404. Where no app is built       |
+| nobody else has                | paired" page         | ``/`` is the old page (:need:`DEC_ADR_045_I27C`)                    |
++--------------------------------+----------------------+---------------------------------------------------------------------+
+| ``GET /old``                   | 401, the same page   | the old page                                                        |
++--------------------------------+----------------------+---------------------------------------------------------------------+
+| ``GET /app`` and below,        | 401, the same page   | 307 to the address without ``/app``, or to ``/old?open=…``, with    |
+| ``/?open=…``                   |                      | its query                                                           |
 +--------------------------------+----------------------+---------------------------------------------------------------------+
 | ``GET /api/state``             | 401, the same page   | ``{document, view, freshness, jobs}``; a read that raises is a 503  |
 |                                |                      | with its error, and the next read runs                              |
@@ -31,7 +36,7 @@ Paired phones
 |                                |                      | (IDEA_027 inc 4, ADR-009 D10); reads nothing                        |
 +--------------------------------+----------------------+---------------------------------------------------------------------+
 | ``GET /icon-180.png``,         | 401                  | the app's icon at that size, ``image/png``, drawn by                |
-| ``/icon-192.png``,             |                      | ``webpage.icon``; reads nothing                                     |
+| ``/icon-192.png``,             |                      | ``frontdoor.icon``; reads nothing                                   |
 | ``/icon-512.png``              |                      |                                                                     |
 +--------------------------------+----------------------+---------------------------------------------------------------------+
 | ``GET /sw.js``                 | 401                  | the service worker (ADR-027 inc 4), ``text/javascript``, under its  |
@@ -45,7 +50,7 @@ Paired phones
 | ``POST /api/push/unsubscribe`` | 401                  | needs a same-origin ``Origin``: drops ``endpoint``, or every one    |
 | (JSON ``{endpoint}``)          |                      | of this device's; 200 ``{removed}``, over HTTP too                  |
 +--------------------------------+----------------------+---------------------------------------------------------------------+
-| anything else                  | 401                  | 404, or 405 for a method that is not ``GET``                        |
+| another address below ``/api`` | 401                  | 404; any address: 405 for a method that is not ``GET``              |
 +--------------------------------+----------------------+---------------------------------------------------------------------+
 
 **A request that raises** (:need:`DEC_ADR_008_D25`). Whatever a route's
@@ -78,10 +83,10 @@ and ``img-src 'self'`` (ADR-009 D10), and, for web push, ``worker-src 'self'``
 browser sends the device's cookie with that fetch, and ``/icon-180.png`` as
 the ``apple-touch-icon``, and carries ``apple-mobile-web-app-capable``, a
 ``black-translucent`` status bar, the app's title and a ``theme-color``. The
-manifest (``webpage.manifest``) names the app from ``panel.WORDS`` ("Session
+manifest (``frontdoor.manifest``) names the app ("Session
 Oracle", short name "Oracle"), opens ``/`` standalone within scope ``/``, takes
 its background and theme colour from the ``bg`` token, and lists the 192- and
-512-pixel icons. The icons are PNGs ``webpage.icon`` writes with ``zlib`` from the
+512-pixel icons. The icons are PNGs ``frontdoor.icon`` writes with ``zlib`` from the
 tokens, the summary strip's four accents as a two-by-two grid on the page's
 ground, inside a maskable icon's safe circle; nothing is fetched or shipped
 as a file. All four routes sit behind the token like every other (ADR-008

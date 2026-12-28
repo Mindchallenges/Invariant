@@ -131,6 +131,7 @@ Decisions
 - :need:`I26B <DEC_ADR_045_I26B>`: ADR-045 increment 26, its first part as finished: inspections, leftovers and the week's budget have their screens, and no feature leads to today's page any more
 - :need:`I27 <DEC_ADR_045_I27>`: ADR-045 increment 27: a table that names every old thing's new place, the list shown on the phone and answered there, then the swap in one change
 - :need:`I27B <DEC_ADR_045_I27B>`: ADR-045 increment 27, its first part: what today's page can do is collected from its code, each thing names its place in the app or why it has none, and what the comparison found is built before the swap
+- :need:`I27C <DEC_ADR_045_I27C>`: ADR-045 increment 27, its second part: the app takes the front, and today's page stays whole behind a button at an address of its own
 - :need:`I26C <DEC_ADR_045_I26C>`: ADR-045 increment 26, adding a task: words first, one sentence to change the rest, one command that writes it, and a route of its own that the task is held to
 - :need:`I26D <DEC_ADR_045_I26D>`: ADR-045 increment 26, a new conversation: a sheet another feature draws the button for, one name from the plan to the last list, a bigger model signed, and followed until it can be opened
 - :need:`B236 <DEC_ADR_045_B236>`: BUG_236: a filed question has its way to it on today's page, and the host's own dialog is refused only where an alert reaches the user
@@ -160,6 +161,7 @@ Decisions
    ADR-045/I26C
    ADR-045/I26D
    ADR-045/I27
+   ADR-045/I27C
 
 .. _adr-045-increments:
 

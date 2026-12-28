@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { registry } from "../../plugins/registry";
+import { ScreenPath } from "../../ui/host";
 import { WORDS } from "../../ui/words";
 import { installedOf, pagesOf } from "../pages";
 
@@ -30,7 +31,13 @@ export async function generateMetadata(asked: Asked): Promise<Metadata> {
 
 export default async function Page(asked: Asked) {
   const { path, page } = await pageAt(asked);
-  if (page !== undefined) return <page.View />;
+  if (page !== undefined) {
+    return (
+      <ScreenPath value={path}>
+        <page.View />
+      </ScreenPath>
+    );
+  }
   if (path !== "") notFound();
   return <p>{WORDS.nothingInstalled}</p>;
 }

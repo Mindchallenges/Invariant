@@ -393,7 +393,8 @@ PARTS = {
         f"{INSPECTED}test_the_count_says_how_many_landed_and_how_many_stand_out",)),
     # -- a request to sign
     **_request("signature.does signature.title signature.lead signature.shown signature.why "
-               "signature.asks signature.technical signature.project", tests=(_BOARD_19, _WHOLE)),
+               "signature.asks signature.technical signature.project", tests=(
+                   _BOARD_19, _WHOLE, f"{SRC}/app/ways.test.tsx::a sign-off, from its card")),
     **_request(["signature.kicker", "signature.age"], tests=(
         _WHOLE, f"{SRC}/plugins/signing/signing.test.tsx::counts down in the unit a reader would use")),
     **_request("signature.chip signature.chips", tests=(f"{_ANSWERED}test_signed", f"{_ANSWERED}test_ended_with_no_answer")),

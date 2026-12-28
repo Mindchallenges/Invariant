@@ -61,9 +61,11 @@ _ASKS: dict[str, Place] = {
         f"{FRONT}::test_what_moved_is_the_same_bytes")),
 }
 
-#: What is no address of the script: the front, and what stands before and beside the app.
+#: What is no address of the script: the front, where today's page stands now, and what stands before and beside the app.
 _BESIDE: dict[str, Place] = {
     "/": Place(screen="", tests=(ITEM_02,)),
+    "/old": Place(stays="Today's page stands there, one tap from the app, until the user lets it go.",
+                  tests=(f"{DOOR}::test_where_each_page_stands_before_and_after_a_device_is_trusted",)),
     "/pair": Place(stays="It stands before the app: who is not trusted yet has none.",
                    tests=(ITEM_01, f"{FRONT}::test_a_page_has_the_markup_it_had")),
     "/manifest.webmanifest": Place(engine="oracle.frontdoor:MANIFEST_PATH", tests=(
@@ -161,6 +163,8 @@ _READERS: dict[str, Place] = {
                            tests=("tests/test_oracle_api_v1.py::TestTheRules",)),
     "oracle_composition": Place(stays="It serves both, and leaves one of them out.", tests=(
         f"{_T}oracle_composition.py::test_every_declared_feature_answers",)),
+    "oracle_appfiles": Place(stays="It holds the app and today's page to an address each.", tests=(
+        f"{_T}oracle_appfiles.py::test_the_old_page_leads_to_the_app_and_is_else_the_same",)),
     "oracle_reads_left": Place(stays="It looks for the warning on the page.", tests=(ITEM_01,)),
     # -- sign-offs --------------------------------------------------------------------------------
     "adr_037_oracle_signing": _held(

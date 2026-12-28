@@ -1,5 +1,5 @@
-"""ADR-045, put together: ``oracle web`` serves the new app's half beside
-today's page, ``invariant ask`` files a question the page and the watcher see,
+"""ADR-045, put together: ``oracle web`` serves the app at the front and the old
+page beside it, ``invariant ask`` files a question the page and the watcher see,
 and each part that is not there takes nothing else with it.
 
 Through the CLI as a person runs it, over projects made here; the server binds
@@ -196,7 +196,7 @@ def test_without_a_feature_the_rest_is_served(billing, oracle_web, monkeypatch, 
     page = Page(oracle_web)
     assert "is not served: ImportError" in capsys.readouterr().err
     assert page.read("/meta")["engine"]
-    assert page.get("/").status == 200 and page.get("/api/state").status == 200
+    assert page.get("/").status == page.get("/old").status == page.get("/api/state").status == 200
     front = page.get("/api/v1/lines")
     assert front.status == (404 if gone in ("oracle-queues", "all of them") else 200)
 
@@ -279,7 +279,8 @@ def test_without_a_built_app_todays_page_is_as_it_was(billing, oracle_web, monke
     monkeypatch.setattr(appfiles, "shipped", lambda: None)
     page = Page(oracle_web)
     shown = page.get("/").body.decode()
-    assert 'id="newapp"' not in shown and page.get("/app/").status == 404
+    assert '<main id="screen">' in shown and 'id="newapp"' not in shown
+    assert page.get("/task/").status == 404
     assert page.read("/lines")["lines"]
 
 
@@ -454,8 +455,8 @@ def test_a_question_is_offered_aloud_where_an_answer_can_be_spoken(
         step.steps.clock = lambda later=minutes * 60: filed + 1 + later
         step.step(idle, step.steps.clock())
     assert [sent.opens for sent in notifier.sent] == [
-        f"/app/question/?id={made}",
-        *([f"/app/question/?id={made}&speak=1"] if installed else [])]
+        f"/question/?id={made}",
+        *([f"/question/?id={made}&speak=1"] if installed else [])]
 
 
 def test_a_first_message_that_cannot_be_noted_opens_its_window_all_the_same(monkeypatch, capsys):
@@ -530,10 +531,14 @@ def test_what_the_address_asks_for():
 
 
 @needs_engine
-def test_it_opens_there_drops_the_address_and_goes_back_to_the_overview():
+@pytest.mark.parametrize("at", ["/old", "/old/", "/"])
+def test_it_opens_there_drops_the_address_and_goes_back_to_the_overview(at):
+    """What it was asked to open is let go, and the address it stands at is kept: at ``/``
+    the app stands, so a reload would lead there."""
     answers = {"/api/state": [200, _state()]}
     script = (_PRELUDE + f"answers = {json.dumps(answers)};\n"
               + 'location.search = "?open=detail&key=K%7Ct1";\n'
+              + f"location.pathname = {json.dumps(at)};\n"
               + "const replaced = [];\n"
               + "history.replaceState = (state, title, url) => { replaced.push(url); };\n"
               + _script() + _HELPERS + r"""
@@ -548,7 +553,7 @@ def test_it_opens_there_drops_the_address_and_goes_back_to_the_overview():
 """)
     out = subprocess.run([*ENGINE, script], capture_output=True, text=True, timeout=60, check=False)
     result = json.loads(out.stdout.strip().splitlines()[-1])
-    assert result["there"] == {"replaced": ["/"], "state": {"screen": "detail", "key": "K|t1"},
+    assert result["there"] == {"replaced": [at], "state": {"screen": "detail", "key": "K|t1"},
                                "tiles": 0}, result
     assert result["tiles"] > 0
 

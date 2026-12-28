@@ -23,7 +23,7 @@ interface HeaderProps {
 
 /**
  * The header, on every screen (interfaces/oracle-app/screens, "The header, on
- * every screen"). The way to today's page goes with the swap (ADR-045 D17).
+ * every screen"). The way to today's page goes when that page does (ADR-045 I27C).
  */
 export function Header({ tabs, state, clock }: HeaderProps) {
   return (

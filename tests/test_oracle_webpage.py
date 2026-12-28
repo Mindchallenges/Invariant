@@ -255,14 +255,14 @@ class TestTheOverview:
         state = _state()
         waiting = next(card for group in state["view"]["groups"] for card in group["cards"]
                        if card.get("tap"))
-        links = [{"text": f"Answer {n}…", "href": f"/app/question/?id=a{n}"} for n in (1, 2)]
+        links = [{"text": f"Answer {n}…", "href": f"/question/?id=a{n}"} for n in (1, 2)]
         waiting |= {"tap": False, "links": links}
         state["view"]["details"][waiting["row"]]["step"] = {
             "name": "Answer its questions", "sentence": "Each opens whole in the new app.",
             "button": None, "copy": None, "links": links}
         result = _run({"/api/state": [200, state]}, r"""
   const links = () => all(screen()).filter((n) => n.tagName === "A" && n.attrs.href
-                                                  && n.attrs.href.startsWith("/app/"));
+                                                  && n.attrs.href.startsWith("/question/"));
   const shown = (n) => [n.textContent, n.attrs.href, n.className];
   const card = links().map(shown);
   const row = withClass(screen(), "buttons").find((n) => n.children.includes(links()[0]));
@@ -273,8 +273,8 @@ class TestTheOverview:
   say({card: card, grid: grid, detail: links().map(shown), label: texts(step, "label"),
        stepGrid: withClass(step, "buttons")[0].className, square: withClass(step, "square").length,
        cards: texts(screen(), "label")});""")
-        assert result["card"] == [["Answer 1…", "/app/question/?id=a1", "btn primary"],
-                                  ["Answer 2…", "/app/question/?id=a2", "btn primary"]]
+        assert result["card"] == [["Answer 1…", "/question/?id=a1", "btn primary"],
+                                  ["Answer 2…", "/question/?id=a2", "btn primary"]]
         assert result["grid"] == "buttons grid"
         assert [one[:2] for one in result["detail"]] == [one[:2] for one in result["card"]]
         # The approved card, its button grid, and no Copy, since it runs no command.

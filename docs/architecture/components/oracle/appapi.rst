@@ -11,8 +11,8 @@ and which policy each has is :doc:`/architecture/deployment/the-app-s-files`.
    :uses: COMP_ORACLE_APPFILES, COMP_ORACLE_CONTRACT, COMP_ORACLE_ROUTES, COMP_ORACLE_EXCHANGE, COMP_ORACLE_DEVICES
 
    **Owns:** ``AppFront``, a Facade (``patterns.rst#gof.facade``) over the router, the
-   contract and the build's files. It answers ``/app/`` and everything below ``/api/v1`` once
-   ``oracle/web`` has checked the ``Host`` and the device's token. For a ``POST`` it asks the
+   contract and the build's files. It answers everything below ``/api/v1``, and as the last one asked
+   every address nobody else has, once ``oracle/web`` has checked the ``Host`` and the device's token. For a ``POST`` it asks the
    page's own origin, the route's body cap and the declared request before the route's group
    is called. Every answer to a paired device has one envelope: ``api``, ``build``, ``boot``
    and either ``data`` or ``error``, one sentence, for 404, 405, 413 and 500 too. It
@@ -30,8 +30,8 @@ and which policy each has is :doc:`/architecture/deployment/the-app-s-files`.
    **Owns:** the built app, read once when the web agent starts: ``build.json`` and every file
    it lists, each with its type, its policy, and whether a browser may keep it for good. A
    path is looked up in that list and never opened. A listed name that leads out of the
-   folder makes the whole build unreadable, and then ``/app/`` is not there and today's page
-   is served as before.
+   folder makes the whole build unreadable, and so does one made for another address than the front.
+   There is no app then, and the old page stands at ``/`` (:need:`DEC_ADR_045_I27C`).
 
    **Never does:** build the app; serve half of one: a build made while the agent runs is
    served after its next start.

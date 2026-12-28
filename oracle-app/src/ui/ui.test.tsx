@@ -34,8 +34,8 @@ describe("the header", () => {
   });
   it("has the way to today's page on every screen, apart from its own", () => {
     const { rerender } = render(<Header tabs={tabs} state={UNREAD} clock={createHandClock()} />);
-    const back = () => screen.getByRole("link", { name: "Today’s page" });
-    expect([back().getAttribute("href"), back().closest("nav")]).toEqual(["/", null]);
+    const back = () => screen.getByRole("link", { name: "Old page" });
+    expect([back().getAttribute("href"), back().closest("nav")]).toEqual(["/old", null]);
     rerender(<Header tabs={[]} state={UNREAD} clock={createHandClock()} />);
     expect(back()).toBeTruthy();
   });

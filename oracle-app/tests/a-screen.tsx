@@ -1,8 +1,8 @@
 import { act, render } from "@testing-library/react";
 import { onTestFinished } from "vitest";
 import type { Plugin } from "../src/sdk";
-import { type Host, HostProvider } from "../src/ui/host";
-import { aHost } from "./a-host";
+import { type Host, HostProvider, ScreenPath } from "../src/ui/host";
+import { ALONE_AT, aHost } from "./a-host";
 import { settled } from "./hand-clock";
 
 /** A host whose address a test can move. */
@@ -34,7 +34,9 @@ export async function showScreen<H extends Moved = ReturnType<typeof aHost>>(
   onTestFinished(() => window.removeEventListener("popstate", follow));
   const drawn = render(
     <HostProvider value={host}>
-      <screen.View />
+      <ScreenPath value={ALONE_AT}>
+        <screen.View />
+      </ScreenPath>
     </HostProvider>,
   );
   follow();

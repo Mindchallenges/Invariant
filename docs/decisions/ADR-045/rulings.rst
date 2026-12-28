@@ -428,7 +428,8 @@ the page of today keeps its words until it goes.
 app waits for their yes, the user wrote "so you have my yes". So nobody asks for it again.
 What :need:`DEC_ADR_045_D17` asks before it stays: all fifteen items of the parity list are
 true, and the list is shown to the user with what was checked and how. An item only a phone
-can prove waits for their look at it.
+can prove waits for their look at it. :ref:`Ruling 49 <adr-045-ruling-49>` parts the swap from the
+deletion of the old page, which waits for a new word of the user.
 
 .. _adr-045-ruling-39:
 

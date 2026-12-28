@@ -51,7 +51,7 @@ the page its text is on now.
 - _`User-level state`: :doc:`/architecture/system/kept-per-user`
 - _`The watcher's derived state`: :doc:`/architecture/components/oracle/watcher`
 - _`The chain ledger`: :doc:`/architecture/functions/queue/ledger`
-- _`The new app's files (ADR-045, accepted, not built)`: :doc:`/architecture/subsystems/oracle-app`
+- _`The app's files (ADR-045)`: :doc:`/architecture/subsystems/oracle-app`
 - _`What tasks side by side would keep (ADR-046, accepted, not built)`: :doc:`/architecture/functions/queue/side-by-side`
 - _`The plan's usage reading`: :doc:`/architecture/functions/queue/usage-hold`
 - _`The web page loop's report`: :doc:`/architecture/deployment/background-programs`

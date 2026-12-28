@@ -2,8 +2,8 @@
 
 What each screen and button of the page does, once your phone is paired. Setting
 it up, and what to do when it does not load, is in [The oracle on your
-phone](oracle-web.md). The new page beside it, opened with "New app" at the top, is
-[The oracle's app](oracle-app.md).
+phone](oracle-web.md). It is the page from before [the oracle's app](oracle-app.md), which
+opens now: tap "Old page" at the top of the app to get here, and "New app" to go back.
 
 **Sessions** is the first screen. Under its title, "Live · updated N s ago"
 says how fresh the rows are. It turns red and reads "Stale" once they are

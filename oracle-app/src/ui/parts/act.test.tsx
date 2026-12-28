@@ -39,7 +39,7 @@ describe("one thing that may be done", () => {
     );
     fireEvent.click(button("Open it"));
     expect(host.navigation.go).toHaveBeenCalledWith("page", { page: "a" });
-    expect(screen.getByRole("link", { name: "There" }).getAttribute("href")).toBe("/?open=conversation&key=a+b");
+    expect(screen.getByRole("link", { name: "There" }).getAttribute("href")).toBe("/old?open=conversation&key=a+b");
     fireEvent.click(button("Stop"));
     expect(onStop).toHaveBeenCalledWith("k");
   });

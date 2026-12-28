@@ -189,9 +189,9 @@ def test_each_question_of_a_session_is_listed_with_where_the_app_opens_it():
     project = question().project
     assert desk.filed_questions([desk.FEATURE]) == {
         (project, "s-1"): [
-            {"text": "Question 1?", "opens": f"/app/question/?id={1:012x}"},
-            {"text": "Question 0?", "opens": f"/app/question/?id={0:012x}"}],
-        (project, "s-2"): [{"text": "Question 3?", "opens": f"/app/question/?id={3:012x}"}]}
+            {"text": "Question 1?", "opens": f"/question/?id={1:012x}"},
+            {"text": "Question 0?", "opens": f"/question/?id={0:012x}"}],
+        (project, "s-2"): [{"text": "Question 3?", "opens": f"/question/?id={3:012x}"}]}
     without = desk.filed_questions(["oracle-queues"])
     assert [one["opens"] for one in without[(project, "s-1")]] == [None, None]
 

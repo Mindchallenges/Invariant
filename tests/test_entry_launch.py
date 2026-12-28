@@ -110,7 +110,7 @@ class TestTheLaunch:
         told = [n for n in _no_real_notifier.sent if n.subtitle == TOLD]
         key = cli._project_index().match("demo").key
         assert len(told) == 2 and (told[0].title, told[0].opens, told[0].message) == (
-            "invariant: demo", f"/app/project/?{urlencode({'project': key})}",
+            "invariant: demo", f"/project/?{urlencode({'project': key})}",
             ("“Send the invoice again” works with the project’s own model and effort, and not "
              "with what was picked for it: your signature for that does not hold any more."))
         assert plain(told[0].message)

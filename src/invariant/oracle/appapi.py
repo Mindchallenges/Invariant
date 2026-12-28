@@ -1,5 +1,6 @@
-"""What the new app asks of the Mac: its files, and its interface ``/api/v1``
-(ADR-045 D2, I4).
+"""What the app asks of the Mac: its files, and its interface ``/api/v1``
+(ADR-045 D2, I4). It stands at the front (I27C), so ``oracle/web`` asks here for a
+file only once an address is nobody else's.
 
 ``oracle/web`` has checked the ``Host`` and the device's token before anything
 here is called, so nothing here answers whoever is not paired. From then on
@@ -119,8 +120,8 @@ def _packed(response: Response, headers: Mapping[str, str]) -> Response:
 class AppFront:
     """The app's side of the web agent.
 
-    ``files`` is the build, ``None`` where there is none: ``/app/`` is then not
-    there and ``/api/v1`` still answers. ``offered`` says what the agent offers
+    ``files`` is the build, ``None`` where there is none: no file is then there
+    and ``/api/v1`` still answers. ``offered`` says what the agent offers
     when it is asked, ``own_page`` whether a request's headers name the page's
     own origin, and ``body_cap`` is the most a body may be where its route
     names no cap of its own.
@@ -146,10 +147,6 @@ class AppFront:
         """Whether ``path`` is under ``/api/v1``, a route there or not."""
         return _below(path, BASE)
 
-    def has_file(self, path: str) -> bool:
-        """Whether ``path`` is the app's, which nothing is without a build."""
-        return self.files is not None and _below(path, appfiles.BASE)
-
     def cap(self, method: str, path: str) -> int:
         """The most the body of a paired device's request may be."""
         found = self._routes.find(method, path[len(BASE):])
@@ -159,19 +156,17 @@ class AppFront:
         return self._refuse(HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
                             "That is too large to send. Nothing was done.")
 
-    def file(self, target: SplitResult) -> Response | None:
-        """``/app/`` and below: a page or a file of the build, else the build's
-        own "not found" page; ``None`` where it has none."""
-        files: AppFiles = self.files  # type: ignore[assignment]
-        if target.path == appfiles.BASE:
-            query = f"?{target.query}" if target.query else ""
-            return Response(HTTPStatus.TEMPORARY_REDIRECT, b"",
-                            [("Location", f"{appfiles.BASE}/{query}"), *BASE_HEADERS])
-        found = files.at(target.path[len(appfiles.BASE) + 1:])
+    def file(self, path: str) -> Response | None:
+        """What the build has at ``path``, a page or a file, else its own "not
+        found" page; ``None`` where it has none, or where there is no build."""
+        if self.files is None:
+            return None
+        # An address without a stroke is none, and must not be taken for the front.
+        found = self.files.at(path[1:]) if path.startswith("/") else None
         if found is not None:
             return _built(HTTPStatus.OK, found)
-        return (_built(HTTPStatus.NOT_FOUND, files.missing) if files.missing is not None
-                else None)
+        missing = self.files.missing
+        return _built(HTTPStatus.NOT_FOUND, missing) if missing is not None else None
 
     def answer(self, request: Request, headers: Mapping[str, str], target: SplitResult,
                device: Device) -> Response:

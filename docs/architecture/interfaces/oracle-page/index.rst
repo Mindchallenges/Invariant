@@ -1,7 +1,8 @@
 The page on the phone
 =====================
 
-Its screens, look and words.
+The old page: its screens, look and words. The code calls it today's page. It stands at ``/old`` since the app took the front, behind the
+button "Old page" in the app's header (:need:`DEC_ADR_045_I27C`), and is whole. These pages stay as long as it does.
 
 .. toctree::
    :maxdepth: 1

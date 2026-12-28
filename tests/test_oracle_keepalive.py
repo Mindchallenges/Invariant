@@ -125,10 +125,11 @@ class TestOneConnection:
             first = connection.sock
             for path, method, body, headers, status in [
                     ("/", "GET", None, {}, 200),
+                    ("/", "HEAD", None, {}, 200),
+                    ("/old", "GET", None, {}, 200),
                     ("/app", "GET", None, {}, 307),
-                    ("/app/", "GET", None, {}, 200),
-                    ("/app/", "HEAD", None, {}, 200),
-                    ("/app/gone", "HEAD", None, {}, 404),
+                    ("/app/gone", "HEAD", None, {}, 307),
+                    ("/gone", "HEAD", None, {}, 404),
                     ("/api/v1/meta", "GET", None, {}, 200),
                     ("/api/v1/gone", "GET", None, {}, 404),
                     ("/api/v1/notes", "POST", b"x" * 15_000, {"Origin": origin}, 200),
@@ -168,7 +169,7 @@ class TestOneConnection:
         server = serve()
         cookie = f"Cookie: {COOKIE_NAME}={token}"
         with raw(server) as sock:
-            sock.sendall(lines("GET /app/ HTTP/1.1", HOST, cookie)
+            sock.sendall(lines("GET / HTTP/1.1", HOST, cookie)
                          + lines("GET /gone HTTP/1.1", HOST, cookie, "Connection: close"))
             said = everything(sock)
         assert said.count(b"HTTP/1.1 ") == 2
@@ -218,7 +219,7 @@ class TestWhereAConnectionEnds:
             # The body is itself a request, which must never be answered.
             sock.sendall(lines(f"POST {path} HTTP/1.1", HOST, f"Cookie: {COOKIE_NAME}={token}",
                                f"Content-Length: {cap + 1}")
-                         + lines("GET /app/ HTTP/1.1", HOST))
+                         + lines("GET / HTTP/1.1", HOST))
             said = everything(sock)
         assert said.count(b"HTTP/1.1 ") == 1 and b" 413 " in said.split(b"\r\n", 1)[0]
         assert b"Connection: close" in said and b"Content-Length: " in said

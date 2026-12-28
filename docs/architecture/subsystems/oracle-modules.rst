@@ -52,7 +52,7 @@ What the oracle's modules call, each arrow with what it carries:
            OHIST["history: when each start ended (ADR-045 I5)"]
            ODEEDS["deeds, deedwords, actionroutes: what a task's sheet may do (ADR-045 I7)"]
            OSHEETS["sheets: what a command is on a sheet, for both pages (ADR-045 I27B)"]
-           OFRONT["frontdoor: what stands before and beside the app (ADR-045 I27B)"]
+           OFRONT["frontdoor: what stands before and beside the app, and what moved (ADR-045 I27B, I27C)"]
            OQSTEP["questionstep, typed: what a tick owes the questions (ADR-045 I8)"]
            OTREADS["talkreads: one read of a conversation, for both pages (ADR-045 I15)"]
        end
@@ -228,7 +228,7 @@ What the oracle's modules call, each arrow with what it carries:
        OPANEL -- "a command's line, its place, what goes" --> OSHEETS
        ODEEDS -- "the same, for a sheet of the app" --> OSHEETS
        OWEB -- "the page before trust, the manifest, the icons, the worker" --> OFRONT
-       OPAGE -- "the same, until the swap" --> OFRONT
+       OPAGE -- "the manifest, the touch icon, its own address" --> OFRONT
        OPANEL -- "the words of its commands" --> ODEEDS
        ODEEDS -- "window_of: may this window be closed?" --> OCLOSE
        ODEEDS -- "confirm, act, job: actionroutes" --> OWACT

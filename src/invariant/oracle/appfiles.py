@@ -1,4 +1,4 @@
-"""The app's built files, and how each may be served (ADR-045 D1, I4).
+"""The app's built files, and how each may be served (ADR-045 D1, I4, I27C).
 
 ``npm run build`` in ``oracle-app/`` leaves plain files in the package,
 ``data/oracle_app/``, with a ``build.json`` that lists them: the digest of
@@ -36,9 +36,9 @@ FOLDER = DATA_DIR / "oracle_app"
 RECORD = "build.json"
 
 #: The one layout of ``build.json`` this module reads, and the address its
-#: pages were built for.
-FORMAT = 1
-BASE = "/app"
+#: pages were built for: the front, so nothing stands before a path (ADR-045 I27C).
+FORMAT = 2
+BASE = ""
 
 #: The page the build has for an address that is none.
 MISSING = "404.html"
@@ -72,7 +72,7 @@ class AppFiles:
         self.digest = digest
         self.plugins = plugins
         self._files = dict(files)
-        #: Each page's address below ``/app/`` and the file it is.
+        #: Each page's address below the front and the file it is.
         self._pages = dict(pages)
 
     @classmethod
@@ -102,7 +102,7 @@ class AppFiles:
                    files, {name: file for name, (file, _) in pages.items()})
 
     def at(self, path: str) -> AppFile | None:
-        """What is at ``path``, the part of the address below ``/app/``, or
+        """What is at ``path``, an address without its first stroke, or
         ``None``. A page answers with and without a slash at its end."""
         if path == "":
             return self._page("")
@@ -163,14 +163,14 @@ def _say(text: str) -> None:
 def shipped(folder: Path = FOLDER, say: Callable[[str], None] = _say) -> AppFiles | None:
     """The build in the package, or ``None`` where there is none to serve.
 
-    Either is said to the web agent's log and takes ``/app/`` away alone:
-    today's page, which needs no build, must not go down with it.
+    Why there is none is said to the web agent's log. The old page, which needs no
+    build, then stands at the front in the app's place.
     """
     if not (folder / RECORD).is_file():
-        say("the new app was never built here, so it is not served")
+        say("the app was never built here, so the old page stands in its place")
         return None
     try:
         return AppFiles.read(folder)
     except AppFilesError as exc:
-        say(f"{exc}; the new app is not served until it is built again")
+        say(f"{exc}; the old page stands in its place until the app is built again")
         return None

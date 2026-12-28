@@ -1,5 +1,6 @@
 """The items of the parity list that stand at the door (ADR-045 I27): who is trusted, the
-home-screen app, how old what is shown is, the alerts, and the audit.
+home-screen app, how old what is shown is, the alerts, and the audit. And where the app and
+the old page stand (DEC_ADR_045_I27C): every address, before and after a device is trusted.
 
 ``oracle web`` runs as a person starts it, over a registered project and a certificate of the
 test's own; nothing is bound, sent or opened. What today's page did is asked over its own
@@ -8,10 +9,14 @@ addresses beside the app's, so each item shows that nothing got lost between the
 
 from __future__ import annotations
 
+import ast
+import importlib
 import json
 import os
 import re
 import time
+from functools import reduce
+from pathlib import Path
 from urllib.parse import urlencode
 
 import pytest
@@ -63,6 +68,7 @@ from invariant.oracle import (
     hostcards,
     push,
     questionstep,
+    slots,
     talk,
     watcher,
 )
@@ -170,7 +176,7 @@ def says(answer) -> str:
 
 #: What each address answers a trusted device that only looks: its status and its kind.
 ANSWERS = {
-    "/": (200, "text/html"), "/pair": (200, "text/html"), "/api/state": (200, "application/json"),
+    "/": (200, "text/html"), "/old": (200, "text/html"), "/pair": (200, "text/html"), "/api/state": (200, "application/json"),
     "/manifest.webmanifest": (200, "application/manifest+json"),
     "/icon-180.png": (200, "image/png"), "/icon-192.png": (200, "image/png"),
     "/icon-512.png": (200, "image/png"), "/sw.js": (200, "text/javascript"),
@@ -201,17 +207,82 @@ def test_every_address_answers_as_it_did(secure):
     assert set(ANSWERS) == {*collected()["path"], frontdoor.MANIFEST_PATH, *frontdoor.ICONS}
 
 
+#: What a page is known by: the app has a policy of the build's, the old page its own number.
+def _is_the_old_page(answer) -> bool:
+    return (b'<main id="screen">' in answer.body
+            and "script-src 'nonce-" in answer.header("content-security-policy"))
+
+
+#: Every address a home screen, a tab, a kept notice or a link may hold, and where it leads.
+MOVED = {
+    "/app": "/", "/app/": "/", "/app/?stop=a": "/?stop=a", "/app/task/?key=a%2Fb": "/task/?key=a%2Fb",
+    "/app/question/?id=x&speak=1": "/question/?id=x&speak=1", "/app//elsewhere.example": "/elsewhere.example",
+    "/?open=detail&key=K%7Cx": "/old?open=detail&key=K%7Cx", "/?open=reviews": "/old?open=reviews"}
+STAND = ("/", "/?stop=a", "/task/?key=x", "/old", "/old/", "/old?open=detail&key=x")
+
+
+@pytest.mark.parametrize("path", [*MOVED, *STAND])
+def test_where_each_page_stands_before_and_after_a_device_is_trusted(secure, path):
+    refused = secure.ask("GET", path, token="nobody's")
+    assert refused.status == 401 and refused.header("location") is None
+    assert b"This device is not trusted yet" in refused.body
+    answer = secure.ask("GET", path)
+    if path in MOVED:
+        assert (answer.status, answer.header("location"), answer.body) == (307, MOVED[path], b"")
+        assert answer.header("cache-control") == "no-store"
+    else:
+        assert answer.status == 200 and _is_the_old_page(answer) is path.startswith("/old")
+    # Neither page takes anything, wherever it stands or stood.
+    sent = secure.ask("POST", path, {})
+    assert (sent.status, sent.header("allow")) == (405, "GET")
+    assert secure.ask("HEAD", path).status == answer.status
+
+
+def test_an_address_below_the_old_pages_own_that_is_none_is_no_page_of_the_app(secure):
+    for path in ("/api/x", "/api/x/", "/api", "/api/v2/meta"):
+        answer = secure.ask("GET", path)
+        assert answer.status == 404, path
+        assert re.sub("nonce-[^']*", "nonce-n", answer.header(
+            "content-security-policy")) == frontdoor.policy("n"), path
+    assert json.loads(secure.ask("GET", "/api/v1/x").body)["error"]
+
+
+def test_a_device_stays_trusted_and_the_icon_opens_the_app_across_the_swap(plain):
+    """What a phone holds from before: a cookie for every path, and a home-screen app that
+    begins at the front and has every address within it."""
+    cookie = plain.pairs(plain.app.devices.issue().code).header("set-cookie")
+    assert "; Path=/;" in cookie
+    plain.token = cookie.split(";")[0].partition("=")[2]
+    plain.starts()                       # another start, over the devices as they were kept
+    for path in STAND:
+        assert plain.ask("GET", path).status == 200, path
+    manifest = json.loads(plain.ask("GET", frontdoor.MANIFEST_PATH).body)
+    assert [manifest[part] for part in ("id", "start_url", "scope")] == ["/"] * 3
+
+
+def test_where_the_old_page_stands_is_said_once_in_each_language_and_is_no_screen():
+    said = (appfiles.FOLDER.parents[3] / "oracle-app/src/ui/base-path.ts").read_text("utf-8")
+    assert re.findall(r'export const (\w+) = "([^"]*)"', said) == [
+        ("BASE_PATH", appfiles.BASE), ("TODAY", frontdoor.OLD_PAGE)]
+    record = json.loads((appfiles.FOLDER / appfiles.RECORD).read_text("utf-8"))
+    firsts = {name.split("/")[0] for name in (*record["pages"], *record["files"])}
+    assert not firsts & {"api", "app", "pair", frontdoor.OLD_PAGE[1:], frontdoor.WORKER_PATH[1:],
+                         frontdoor.MANIFEST_PATH[1:], *(icon[1:] for icon in frontdoor.ICONS)}
+    assert "task" in firsts
+
+
 def test_what_stands_before_and_beside_the_app_has_its_own_policy(secure):
     def policy(*asked, **more) -> str:
         return re.sub("nonce-[^']*", "nonce-n",
                       secure.ask(*asked, **more).header("content-security-policy"))
 
-    for path in ("/pair", "/nope", "/app/nope.js"):
+    for path in ("/pair", "/nope", "/nope.js"):
         found = policy("GET", path)
-        assert found == frontdoor.policy("n") or "script-src" in found and path.startswith("/app")
+        assert found == frontdoor.policy("n") or "script-src" in found and path.startswith("/nope")
     assert policy("GET", "/", token="nobody's") == policy("POST", "/nope") == frontdoor.policy("n")
     assert policy("PUT", "/pair") == frontdoor.policy("n")
-    assert "script-src 'nonce-n'" in policy("GET", "/")
+    assert "script-src 'nonce-n'" in policy("GET", "/old")
+    assert "script-src 'nonce-n'" not in policy("GET", "/")
 
 
 # -- 1. who is trusted -----------------------------------------------------------------------------
@@ -227,7 +298,7 @@ def test_item_01(plain, billing, oracle_certificates):  # noqa: F811
     assert store.devices() == [] and store.pending() == 1
 
     # Whoever is not trusted reads one page at every address, and of no project a word.
-    for path in ("/", "/app/", "/app/task/?key=x", "/api/v1/meta", "/api/v1/lines", "/api/state",
+    for path in ("/", "/task/?key=x", "/old", "/app/task/?key=x", "/api/v1/meta", "/api/v1/lines", "/api/state",
                  "/nope"):
         answer = plain.ask("GET", path)
         text = answer.body.decode()
@@ -253,7 +324,7 @@ def test_item_01(plain, billing, oracle_certificates):  # noqa: F811
     cookie = taken.header("set-cookie")
     assert "HttpOnly" in cookie and "SameSite=Strict" in cookie and "Path=/;" in cookie
     plain.token = cookie.split(";")[0].partition("=")[2]
-    for path in ("/", "/app/", "/api/v1/meta"):
+    for path in ("/", "/task/?key=x", "/old", "/api/v1/meta"):
         assert plain.ask("GET", path).status == 200
     assert plain.new("GET", "/meta")["warning"] == frontdoor.INSECURE
 
@@ -268,7 +339,7 @@ def test_item_01(plain, billing, oracle_certificates):  # noqa: F811
 
     # Removed, it is out with its next request, wherever it was.
     assert cli.main(["oracle", "web", "revoke", store.devices()[0].id]) == 0
-    for path in ("/", "/app/", "/api/v1/meta", "/api/state", frontdoor.MANIFEST_PATH):
+    for path in ("/", "/task/?key=x", "/old", "/app/", "/api/v1/meta", "/api/state", frontdoor.MANIFEST_PATH):
         assert plain.ask("GET", path).status == 401, path
 
     # Over HTTPS nothing is off, so nothing is said of it.
@@ -277,6 +348,7 @@ def test_item_01(plain, billing, oracle_certificates):  # noqa: F811
     plain.starts()
     assert 'id="insecure"' not in plain.ask("GET", "/").body.decode()
     plain.trusts()
+    assert 'id="insecure"' not in plain.ask("GET", "/old").body.decode()
     assert plain.new("GET", "/meta")["warning"] is None
 
 
@@ -301,8 +373,65 @@ def test_item_02(secure):
     assert {"", "task", "conversation", "project", "landing", "leftovers", "inspections",
             "settings", "signoff"} <= set(pages)          # those ?open= led to among them
     for name in pages:
-        answer = secure.ask("GET", f"/app/{name}/".replace("//", "/"))
+        answer = secure.ask("GET", f"/{name}/".replace("//", "/"))
         assert answer.status == 200 and "viewport-fit=cover" in answer.body.decode(), name
+
+
+# -- 4 to 7 and 10. the screens a tap leads to -----------------------------------------------------------
+
+
+def screens_opened(source: str, names: dict) -> tuple[set[str], set[str]]:
+    """Each screen a module's code opens, or gives a row to be opened by, as ``names`` has it;
+    and what is written where only a running program could tell it."""
+    found, untold = set(), set()
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.Call):
+            continue
+        given = {one.arg: one.value for one in node.keywords}
+        called = getattr(node.func, "id", getattr(node.func, "attr", ""))
+        if called == "Opens":
+            kind, to = [*node.args, given.get("kind"), given.get("to")][:2]
+            asked = to if isinstance(kind, ast.Constant) and kind.value == "screen" else None
+        else:
+            asked = given.get("screen")
+        if asked is None:
+            continue
+        said = ast.unparse(asked)
+        first, *rest = said.split(".")
+        value = asked.value if isinstance(asked, ast.Constant) else reduce(
+            lambda of, name: getattr(of, name, None), rest, names.get(first))
+        if isinstance(value, str):
+            found.add(value)
+        else:
+            untold.add(said)
+    return found, untold
+
+
+def test_what_a_module_opens_is_found_and_what_cannot_be_told_is_said():
+    source = ('Opens("screen", "moon", {})\nOpens("stop", key, {})\nRow(screen=FAR)\n'
+              'Opens("screen", self.screen, {})\nslots.SKY\n'
+              'Opens(kind="screen", to=slots.SKY)')
+    assert screens_opened(source, {"FAR": "mars", "slots": type("S", (), {"SKY": "sky"})}) == (
+        {"moon", "mars", "sky"}, {"self.screen"})
+
+
+def test_every_screen_the_engine_can_open_is_a_page_of_the_built_app():
+    """A card, a stop's sheet, a count, a step and a row name a screen by its name; one that is no
+    page would lead to the build's "not found". Where a notice leads is held below."""
+    root = Path(slots.__file__).parent
+    found, untold = set(), set()
+    for path in sorted((*root.rglob("*.py"), Path(cli.__file__))):
+        name = ".".join(path.relative_to(root.parent).with_suffix("").parts)
+        module = importlib.import_module(f"invariant.{name}")
+        opened, not_told = screens_opened(path.read_text("utf-8"), vars(module))
+        found |= opened
+        untold |= {f"{name}: {one}" for one in not_told}
+    # A row of the settings has its screen given to it, which is found where the row is made.
+    assert untold == {"oracle.settings: self.screen"}
+    assert {"task", "conversation", "question", "signoff", "model", "settings", "leftovers",
+            "landing", "inspections", "budget", "project", "page", "rules", "signers"} <= found
+    pages = json.loads((appfiles.FOLDER / appfiles.RECORD).read_text("utf-8"))["pages"]
+    assert found - set(pages) == set()
 
 
 # -- 3. how old it is, and what is wrong with the Mac ---------------------------------------------------
@@ -443,7 +572,7 @@ def test_each_notice_leads_to_a_page_of_the_app_or_to_the_front(
         answer = secure.ask("GET", where)
         assert answer.status == 200, (who, where)
         assert "<!doctype html" in answer.body[:200].decode().lower(), (who, where)
-    names = {where.split("/")[2] for where in led.values() if where != FRONT}
+    names = {where.split("/")[1] for where in led.values() if where != FRONT}
     assert names == {"conversation", "task", "project", "question", "signoff"}
 
 
@@ -452,7 +581,7 @@ def test_a_tap_takes_each_of_those_addresses_along():
     """The worker: what it shows is the alert's own text, and a tap leads the open app there,
     or opens it."""
     result = _worker(r"""
-  const at = "/app/task/?key=K%7Cs1";
+  const at = "/task/?key=K%7Cs1";
   const e = event({json: () => ({title: "Billing", subtitle: "Round the sums",
                                   message: "It waits for a permission", opens: at})});
   handlers.push(e);
@@ -464,14 +593,14 @@ def test_a_tap_takes_each_of_those_addresses_along():
     await Promise.all(t.waits);
   };
   await tap();
-  windows = [{url: "https://mac.example/app/", focus: async () => { focused.push("app"); },
+  windows = [{url: "https://mac.example/", focus: async () => { focused.push("app"); },
               postMessage: (told) => { focused.push(told); }}];
   await tap();
   say({body: shown[0].options.body, title: shown[0].title, opened, focused});""")
     assert result == {
         "title": "Billing", "body": "Round the sums\nIt waits for a permission",
-        "opened": ["/app/task/?key=K%7Cs1"],
-        "focused": ["app", {"opens": "/app/task/?key=K%7Cs1"}]}
+        "opened": ["/task/?key=K%7Cs1"],
+        "focused": ["app", {"opens": "/task/?key=K%7Cs1"}]}
 
 
 # -- 15. the audit --------------------------------------------------------------------------------------
@@ -668,7 +797,7 @@ def test_the_whole_machine_is_read_and_nothing_is_written_in_a_project(
     oracle.trusts()
     names = {line["name"] for line in oracle.new("GET", "/lines")["lines"]}
     assert names == {machine_world[name].root.name for name in ("alpha", "beta", "gamma")}
-    for path in ("/", "/app/", *(f"/api/v1{look}" for look in LOOKS)):
+    for path in ("/", "/old", *(f"/api/v1{look}" for look in LOOKS)):
         assert oracle.ask("GET", path).status in (200, 404), path
     assert tree_fingerprint(*roots) == before
 
@@ -762,7 +891,7 @@ def test_a_device_can_always_leave_the_alerts_without_a_certificate_too(plain):
 
 def test_the_apps_own_page_is_taken_by_the_origin_its_browser_sends(secure):
     """BUG_079: what a page's referrer policy makes of the origin of what it sends."""
-    policy = secure.ask("GET", "/app/").header("referrer-policy")
+    policy = secure.ask("GET", "/").header("referrer-policy")
     for mode in ("cors", "navigate"):
         origin = _browser_origin(policy, mode, secure.origin, secure.origin)
         answer = secure.ask("POST", "/api/v1/alerts/off", {"endpoint": None}, origin=origin,

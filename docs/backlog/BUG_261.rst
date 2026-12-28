@@ -209,3 +209,58 @@ Bugs from BUG_261
         now: medium
         reason: The nightly sweep files a bug without the element it affects. The test's list of modules is older than the feature's.
         date: '2026-12-28'
+
+.. bug:: In the new app a tap on a card opens nothing: five screens send themselves back to the lines
+   :id: BUG_269
+   :status: filed
+   :affects: COMP_APP_UI
+   :severity: high
+   :priority: high
+
+   Seen by the user on their phone on 2026-12-28: "Look at it" on a sign-off and "Answer" on a question did nothing, so nothing could be signed in the app. In a browser on the Mac it happens every time, for the screens signoff, question, task, conversation and model, opened from a card or a stop. A direct load of the same address works.
+
+   Cause: the screen that opens draws first with the query of the page before, since the frame hands the new one on only after the drawing. It finds no id and leads back to the lines. Screens that do not lead back stay open, but may read once with the wrong query.
+
+   Seen with it: after such a tap a white keyboard outline stands around the whole first screen.
+
+   Fixed when a tap on a card leads to each of the five and stays there, proven over the real frame, and an address without an id still leads back.
+
+.. bug:: A test of approve and revoke fails now and then: a made-up key id that begins with a dash is read as an option
+   :id: BUG_270
+   :status: filed
+   :affects: COMP_CLI_MAIN
+   :severity: low
+   :priority: low
+
+   tests/test_adr_037_approve_revoke.py, the case "does_not_hold_is_refused_exit_2[comments-comments]", failed once in a run of 5169 tests and passed alone and with its whole file afterwards. Likely cause, not caught in the act: the key id is random, and one that begins with "-" is taken for an option by the command line's reader, which is confirmed to do that. A real passkey's id can begin with "-" too, so the command itself should take one, not only the test avoid it.
+
+   Fixed when an id that begins with "-" is accepted by every command that takes a key id, with a test that uses one on purpose.
+
+.. bug:: The import check does not see import.meta.glob, so host code can take a plug-in's inside in unnoticed
+   :id: BUG_271
+   :status: filed
+   :affects: COMP_DOMAINS_GUIDELINES
+   :severity: medium
+   :priority: medium
+
+   `import.meta.glob(..., { eager: true })` of the Node toolchain is an import, and the reader behind `plugins.host-imports-entry-only` and the `imports-declared` rules lists nothing for it: a host test that took in files of every plug-in's inside was reported as clean. Seen by the judge on 2026-12-28; a plain import of one of the same files is seen.
+
+   Fixed when a glob import counts as an import of each file it matches, with a test for the eager and the lazy form.
+
+   .. invariant-history:
+      - field: affects
+        was: COMP_DOM_GUIDELINES
+        now: COMP_DOMAINS_GUIDELINES
+        reason: The element named before does not exist.
+        date: '2026-12-28'
+
+.. bug:: Building the app twice from the same source can give a not-found page with two tags the other way round
+   :id: BUG_272
+   :status: filed
+   :affects: COMP_APP_SCRIPTS
+   :severity: low
+   :priority: low
+
+   Seen on 2026-12-28: a second build of an unchanged source gave the same files but for `404.html`, where `<link rel="manifest">` and `<meta name="theme-color">` stood in the other order. Nothing a reader sees differs. It leaves the worktree changed after a build, which stops a landing that wants a clean one, and ADR-045 promises the same bytes from the same source.
+
+   Fixed when the order of the head's tags is settled by the build's own last step, with a test that gives it both orders.

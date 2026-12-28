@@ -6,7 +6,7 @@ The app's SDK
    :part_of: SUB_ORACLE_APP
    :uses: COMP_APP_ENTITIES, COMP_APP_USE_CASES, COMP_APP_ADAPTERS, COMP_APP_UI
 
-   **Owns:** all a plug-in may import of the host, version 0.10.0
+   **Owns:** all a plug-in may import of the host, version 0.10.1
    (:need:`DEC_ADR_045_D14`, :need:`DEC_ADR_045_I4`). ``definePlugin`` takes what a feature
    contributes: tabs, screens, each saying which tab is lit on it, blocks beside a
    document, and sheets on a project's screen (``projectSheets``, :need:`DEC_ADR_045_I26D`): the screen draws a button for each, in the registry's order (``ProjectSheetButtons``), and the one that is open

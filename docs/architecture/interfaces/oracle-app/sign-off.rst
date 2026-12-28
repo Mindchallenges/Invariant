@@ -4,7 +4,7 @@ A sign-off, and who can sign
 Approved on 2026-12-23 (ADR-045 :ref:`ruling 36 <adr-045-ruling-36>`), in the words of :ref:`ruling
 37 <adr-045-ruling-37>`, and built: the feature ``oracle-signing``. The design behind it is
 :need:`DEC_ADR_045_I13`, how an answer travels is
-:doc:`/architecture/functions/oracle-app/a-sign-off-is-answered`. Today's page has both too, until the swap.
+:doc:`/architecture/functions/oracle-app/a-sign-off-is-answered`. The old page has both too, for as long as it is there.
 
 .. ui:: The app's screens for a sign-off
    :id: UI_APP_SIGNOFF

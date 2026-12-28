@@ -24,8 +24,10 @@ watcher and the chain step are unchanged, and push has no filter of its own.
 |                  | and ``unsubscribe``; this device's     | HTTP or without           |
 |                  | push in ``/api/state``'s view          | ``cryptography``          |
 +------------------+----------------------------------------+---------------------------+
-| ``webpage``,     | the service worker; the Notifications  | Hold a word of its own    |
-| ``panel``        | row and its words                      |                           |
+| ``frontdoor``    | the service worker, for both pages     | Read a push's words       |
++------------------+----------------------------------------+---------------------------+
+| ``webpage``,     | the old page's Notifications row and   | Hold the worker           |
+| ``panel``        | its words                              |                           |
 +------------------+----------------------------------------+---------------------------+
 | CLI              | ``_oracle_notifier`` (the fan-out),    | Send a push itself        |
 |                  | ``_oracle_push_post`` (a seam);        |                           |
@@ -44,16 +46,16 @@ watcher and the chain step are unchanged, and push has no filter of its own.
        participant Fan as FanOutNotifier
        participant PS as push service (Apple, Google, Mozilla, Windows)
        Phone->>Web: GET /api/state: the VAPID key, made on first need
-       Phone->>Phone: register /sw.js; Turn on: pushManager.subscribe (the browser asks)
+       Phone->>Phone: register /sw.js, Turn on: pushManager.subscribe (the browser asks)
        Phone->>Web: POST /api/push/subscribe {endpoint, keys}, same origin
-       Web->>Book: check_subscription; keep it for this device
+       Web->>Book: check_subscription, keep it for this device
        W->>Fan: notify(title, subtitle, message): a rising edge or an owed notice
        Fan->>Fan: the Mac banner (osascript), first
        Fan->>Book: the subscriptions of devices still paired
        Fan->>PS: POST aes128gcm ciphertext, VAPID, TTL 12 h, 5 s timeout
-       PS-->>Fan: 201; 404 or 410 (pruned); a failure (reported, the endpoint rests 60 s)
+       PS-->>Fan: 201, 404 or 410 (pruned), a failure (reported, the endpoint rests 60 s)
        PS->>Phone: the ciphertext, which the browser decrypts
-       Phone->>Phone: showNotification(title, subtitle and message); a tap opens the panel
+       Phone->>Phone: showNotification(title, subtitle and message), a tap opens the app
 
 **What is sent** (:need:`DEC_ADR_027_D40`). The banner's own text, as JSON
 ``{title, subtitle, message, silent}``, cut to 120, 160 and 600 characters:
@@ -182,9 +184,9 @@ ruling left open:
 |                                  | ``/sw.js`` (scope ``/``). It shows a push's title,    |
 |                                  | its subtitle and message as the body, silent when the |
 |                                  | Mac's banner is, with the 192-pixel icon; a tap       |
-|                                  | focuses the open panel, else opens it. The address of |
-|                                  | a screen below ``/app/`` is told an open app, which   |
-|                                  | goes there itself (:need:`DEC_ADR_045_I14B`)          |
+|                                  | focuses the open app, which is told the address of a  |
+|                                  | screen and goes there itself, else opens it; the old  |
+|                                  | page is left alone (:need:`DEC_ADR_045_I27C`)         |
 +----------------------------------+-------------------------------------------------------+
 | A key the browser subscribed     | Subscribing again with the Mac's key fails; the       |
 | with before                      | script drops the old subscription and subscribes once |

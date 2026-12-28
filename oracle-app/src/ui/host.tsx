@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useReducer, useState, useSyncExternalStore } from "react";
 import type { Answer } from "../entities/answer";
 import { UNREAD, type PollState } from "../entities/poll";
 import type { ActionState, Actions } from "../use-cases/action";
@@ -71,10 +71,28 @@ export const useHasScreen = (screen: string): boolean => useInstalled().screens.
 /** To move about the screen that is open. What it shows then is in `useQuery`. */
 export const useHere = (): Here => useLent().here;
 
-/** The address's query; null until the page runs in a browser. */
+const AtPath = createContext<string | null>(null);
+
+/** Tells a screen its own path. Whoever draws the screen puts it around it. */
+export const ScreenPath = AtPath.Provider;
+
+/**
+ * The query of the address, for the screen that asks; null while the address is not
+ * this screen's, and until the page runs in a browser.
+ */
 export function useQuery(): Readonly<Record<string, string>> | null {
   const { address } = useLent();
-  return useSyncExternalStore(address.watch, address.query, () => null);
+  const path = useContext(AtPath);
+  if (path === null) throw new Error("no path around this screen");
+  const read = useCallback(() => address.query(path), [address, path]);
+  const query = useSyncExternalStore(address.watch, read, () => null);
+  const [, drawAgain] = useReducer((times: number) => times + 1, 0);
+  // A new screen draws before the frame has told the address of it, and React looks for what
+  // it missed only once the browser has painted. This looks before, so that null is never seen.
+  useLayoutEffect(() => {
+    if (read() !== query) drawAgain();
+  }, [read, query]);
+  return query;
 }
 
 const NONE: ActionState = { step: "none" };

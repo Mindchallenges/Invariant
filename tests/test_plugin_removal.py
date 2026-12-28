@@ -145,7 +145,7 @@ for wait in (False, True):
 
     served.append({
         "features": [feature.id for feature in made[-1]],
-        "today": app.handle(Request("GET", "/", {
+        "today": app.handle(Request("GET", "/old", {
             "host": "100.64.0.4:7341", "cookie": f"{COOKIE_NAME}={token}"}, b"")).status,
         "answering": sorted(feature.owner for feature in FEATURES
                             if feature.owner and all(map(answers, feature.routes))),
@@ -255,7 +255,7 @@ def served_with(left: list[str]) -> dict:
     no card doing so and a notice to the front, and nobody at work any more once it is over."""
     own = "oracle-sessions" in left
     return {"features": left, "today": 200, "at work": [], "left over": [],
-            "a conversation": ([True, "/app/conversation/?of=k"] if own else [False, "/"]),
+            "a conversation": ([True, "/conversation/?of=k"] if own else [False, "/"]),
             "answering": sorted(f.owner for f in FEATURES if f.owner in left)}
 
 

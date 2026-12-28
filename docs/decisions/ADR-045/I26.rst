@@ -215,6 +215,9 @@ ADR-045: I26 and I27
    *Amended by* :need:`DEC_ADR_045_I27B`: nobody asks for the yes, which was given (:ref:`ruling 38 <adr-045-ruling-38>`); the
    table has more groups; and what ``panel`` still lends is moved in part one.
 
+   *Amended by* :need:`DEC_ADR_045_I27C` (:ref:`ruling 49 <adr-045-ruling-49>`): the app takes ``/`` and today's page stays, at
+   ``/old``. What "Part two" says goes is a landing of its own, on a new word of the user.
+
    Designed before the code, within :need:`DEC_ADR_045_D17`. Each point is a *design reading*. It has two
    parts, a landing each.
 

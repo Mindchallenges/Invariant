@@ -14,11 +14,12 @@ the design is in [the oracle's architecture page](../architecture/oracle.rst).
 
 ## What is changing
 
-The page is being redesigned as a mobile control panel (IDEA_027, ADR-009).
-The setup on this page stays the same: Tailscale, the LaunchAgent, pairing,
-and confirm-first actions.
+What opens at your page's address is [the oracle's app](oracle-app.md) now. The
+setup on this page is the same for it: Tailscale, the LaunchAgent, pairing, the
+home screen, and confirm-first actions.
 
-Shipped so far, the plain-language panel ("Using the page" below):
+The page you had before stays, behind "Old page" at the top of the app. This is
+what it has ("Using the page" below):
 
 - The first screen leads with a strip of counts (need you, problems,
   working, leftovers), and each count jumps to its group. Sessions that need
@@ -226,7 +227,7 @@ On Android, Chrome's menu offers Install app or Add to Home screen on the
 same page.
 
 **If the app opens on "not paired".** On an iPhone the app added to the home
-screen kept Safari's pairing when this was checked, so it opens on the panel
+screen kept Safari's pairing when this was checked, so it opens Oracle
 straight away. If yours does open on "not paired" (another browser or
 device, or a pairing that was revoked), pair it from inside the app:
 
@@ -236,7 +237,7 @@ device, or a pairing that was revoked), pair it from inside the app:
    "Pair this device". Do not tap the pairing link in a message: a link
    opens in Safari, not in the app.
 
-The app then opens on the panel, and stays paired as Safari does. Revoking
+The app then opens Oracle, and stays paired as Safari does. Revoking
 it is the same as any device (step 5).
 
 **What has been checked.** On an iPhone (2026-10-25) the panel added to the home

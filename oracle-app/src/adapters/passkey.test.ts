@@ -113,15 +113,23 @@ describe("a new passkey", () => {
   });
 });
 
-it("tells the address's query when the router moved, and only then", () => {
+it("tells a screen the address's query when the router moved, and only then, and never another screen's", () => {
   const address = createAddress();
   const changed = vi.fn();
   address.watch(changed);
-  expect(address.query()).toBeNull();
-  address.became("");
-  expect(address.query()).toEqual({});
-  address.became("page=1&words=a+b");
-  address.became("page=1&words=a+b");
-  expect(address.query()).toEqual({ page: "1", words: "a b" });
+  expect(address.query("page")).toBeNull();
+  address.became("page", "");
+  expect(address.query("page")).toEqual({});
+  address.became("page", "page=1&words=a+b");
+  const told = address.query("page");
+  address.became("page", "page=1&words=a+b");
+  expect(told).toEqual({ page: "1", words: "a b" });
+  expect(address.query("page")).toBe(told);
+  expect(address.query("")).toBeNull();
   expect(changed).toHaveBeenCalledTimes(2);
+  // The same query at another path is another screen's.
+  address.became("", "page=1&words=a+b");
+  expect(address.query("page")).toBeNull();
+  expect(address.query("")).toEqual(told);
+  expect(changed).toHaveBeenCalledTimes(3);
 });

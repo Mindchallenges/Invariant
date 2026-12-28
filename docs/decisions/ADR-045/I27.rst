@@ -76,7 +76,7 @@ ADR-045: I27, the comparison
    - **What is not collected is listed,** in ``tests/parity_unread.py``: every table and every fixed sentence of ``panel`` that no collector reads, each with why not. Two of them, ``WORDS`` and ``_CHAIN``, are collected in part, so the rest of each is listed name by name. Where something else holds what a word says, the list names that entry, or the test itself where no entry has it, and each has to be there.
      A table, a word or a sentence of the script that is neither collected nor listed fails by its name, and so does one that is listed and is not there any more. The page's script has no sentence of its own: all it says is a name of ``WORDS``.
    - **Each lane has a file of entries,** ``tests/parity_{door,lines,tasks,rest}.py``, and whole groups in it (``OWNERS``), so no two write one.
-   - **After the swap** the collectors go with the code they read, and so does the list of what is not collected. The right-hand sides stay, as the list of what the app must have.
+   - **When today's page is deleted** the collectors go with the code they read, and so does the list of what is not collected. The right-hand sides stay, as the list of what the app must have. The swap itself deletes nothing (:need:`DEC_ADR_045_I27C`).
 
    *What the comparison found, and is built here.* Each is something today's page says or does and the app did not. The sentences are on the pages of the screens.
 
@@ -244,7 +244,12 @@ ADR-045: I27, the comparison
 The parity list, checked
 ------------------------
 
-One row for each item of :need:`DEC_ADR_045_D17`. "How it was checked" and "The look" are filled in when it was done, with the day; the list is then shown to the user. An item without a look is proven by its tests alone.
+One row for each item of :need:`DEC_ADR_045_D17`, shown to the user on 2026-12-28.
+
+**How it was checked.** The tests start the real web agent over the built app, with made-up projects, tasks and conversations; none touches the Mac's own data. The comparison names 691 things of today's page. To see that the tests notice a loss, about 125 of them were broken on purpose by the builder and about 100 by the judges, as samples, and what a test missed was mended. The rest was read, not broken.
+
+**The look on the phone.** On 2026-12-28 the user looked at the app on their phone, in general and not item by item: "In general, it looked fine. I did not check it in details, but just looked fine." Later that day two buttons of its first screen did nothing when tapped there, "Look at it" of a sign-off and "Answer" of a question (:need:`DEC_ADR_045_I27C` has the cause): the screen opened and led back at once, and the lines stood in a white outline. ``task``, ``conversation`` and ``model`` did the same from wherever they were tapped. So the tests of items 4, 5, 6, 7 and 10 were green while the app failed: none went from one screen to another. ``ways.test.tsx`` does.
+*Owed* below is what only a phone shows and nobody has confirmed yet.
 
 .. list-table::
    :header-rows: 1
@@ -258,75 +263,75 @@ One row for each item of :need:`DEC_ADR_045_D17`. "How it was checked" and "The 
    * - 1
      - A device is trusted by a link and by a code; a used, a late and a wrong one are refused; "not trusted"; the warning without a secure connection; one that was removed is out with its next request
      - ``test_oracle_parity_door``: ``test_item_01``
-     - *open*
-     - trust it anew from another device's link: *open*
+     - tests
+     - owed: trusted anew from another device's link
    * - 2
      - The app is a home-screen app: manifest, icons, full screen; every screen has an address and Back leads on; the edges of the screen are kept free
      - ``test_oracle_parity_door``: ``test_item_02``; ``app.test.tsx``
-     - *open*
-     - the icon opens the app, still trusted; Back; the edges: *open*
+     - tests, and a real browser on the Mac accepted it
+     - owed, after the swap: the icon opens the app over the whole screen, still trusted; Back; the edges
    * - 3
      - It says how old it is, turns red after three intervals, comes back after a start of the agent, loads itself again for a new build, and says when Oracle is older than what is installed, or nobody keeps watch
      - ``test_oracle_parity_door``: ``test_item_03``, what the Mac answers. That it is red after three intervals, comes back and loads itself again is the app's own: ``use-cases.test.ts``, ``ui.test.tsx``
-     - *open*
-     - the Mac is put to sleep and woken: *open*
+     - tests
+     - owed: the Mac put to sleep and woken
    * - 4
      - Every card, with its action run: a permission, a question, an input, a finished task, a sign-off, a suggestion, a stuck task, free documents, the week's budget, a failed check, a project or a record that cannot be read, no watch, lost alerts
-     - ``test_oracle_parity_tasks``: ``test_item_04``
-     - *open*
-     - one real permission or input: *open*
+     - ``test_oracle_parity_tasks``: ``test_item_04``; ``ways.test.tsx``, from a card
+     - tests, each kind of card once
+     - **failed** on 2026-12-28: "Look at it" of a sign-off and "Answer" of a question did nothing. Owed: both again, once mended
    * - 5
      - A task whole, for each kind of session the scan can find, and a way that leads to it
-     - ``test_oracle_parity_tasks``: ``test_item_05``
-     - *open*
-     - one task read from top to bottom: *open*
+     - ``test_oracle_parity_tasks``: ``test_item_05``; ``ways.test.tsx``, from a card and from a stop
+     - tests, every kind of task
+     - **failed** on 2026-12-28 as item 4 did, seen in a browser. Owed, once mended: one task opened from a card and read from top to bottom
    * - 6
      - Every step confirmed, run, and refused once the state moved; why it failed, with the whole output; its result after a reload
-     - ``test_oracle_parity_lines``: ``test_item_06``
-     - *open*
-     - the tests run again; Open in Terminal: *open*
+     - ``test_oracle_parity_lines``: ``test_item_06``; ``ways.test.tsx``, from a card to the task whose step it is
+     - tests, every step
+     - not reached from a card on 2026-12-28. Owed: the tests run again; Open in Terminal
    * - 7
      - The conversation: read, sent with Undo, queued, stopped, a command with a stroke, a question answered, a permission and "always"; every reason it does not go
-     - ``test_oracle_parity_tasks``: ``test_item_07``; ``test_oracle_conversations``
-     - *open*
-     - send, Undo, a queued one, Stop, ``/compact``, a permission: *open*
+     - ``test_oracle_parity_tasks``: ``test_item_07``; ``test_oracle_conversations``; ``ways.test.tsx``, from the task
+     - tests
+     - **failed** on 2026-12-28 as item 4 did, seen in a browser. Owed, once mended: opened from the task; send, Undo, a queued one, Stop, ``/compact``, a permission
    * - 8
      - Every action the chain offers is offered in the app where it does something, a circle with the wait to drop included
      - ``test_oracle_parity_lines``: ``test_item_08``
-     - *open*
-     - move one, take one off, pause, resume: *open*
+     - tests, every action the Mac offers
+     - owed: move one, take one off, pause, resume
    * - 9
      - A conversation is opened with a model and a first message; it appears; it never appears
      - ``test_oracle_parity_tasks``: ``test_item_09``
-     - *open*
-     - open one and write to it: *open*
+     - tests
+     - owed: open one and write to it
    * - 10
      - Signed, declined with a note, another way asked for; a passkey made, approved, refused; who can sign
-     - ``test_oracle_parity_signing``: ``test_item_10``
-     - *open*
-     - one real sign-off; "Another way" once: *open*
+     - ``test_oracle_parity_signing``: ``test_item_10``; ``ways.test.tsx``, from its card
+     - tests, with a made-up passkey
+     - **not reached** on 2026-12-28, since the card's button did nothing. Owed: one real sign-off in the app; "Another way" once
    * - 11
      - Every landing with what was found, one under the user's pass, and a finding sent back whose follow-up stands on the line
      - ``test_oracle_parity_reviews``: ``test_item_11``
-     - *open*
-     - one landing opened: *open*
+     - tests
+     - owed: one landing opened
    * - 12
      - What is left over, one closed, and the refusal where it is in use again
      - ``test_oracle_parity_tasks``: ``test_item_12``
-     - *open*
-     - close one: *open*
+     - tests, and seen in a browser against the approved drawing
+     - owed: close one
    * - 13
      - Alerts on and off for this device, a test, the worker's own text, and where each notice leads
      - ``test_oracle_parity_door``: ``test_item_13``
-     - *open*
-     - a test alert; a tap on a real one with the app closed and open: *open*
+     - tests
+     - owed, after the swap: a test alert; a tap on a real one with the app closed and open
    * - 14
      - The standing permissions with their device, one taken back, and one that was gone already
      - ``test_oracle_parity_signing``: ``test_item_14``
-     - *open*
-     - take one back: *open*
+     - tests
+     - owed: take one back
    * - 15
      - Every audit event today's page led to, written over the app's routes with each of its fields
      - ``test_oracle_parity_door``: ``test_item_15``
-     - *open*
+     - tests
      - none: the audit is read at the Mac

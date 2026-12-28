@@ -1,0 +1,136 @@
+ADR-045: I27, the swap, with the old page kept
+==============================================
+
+.. dec:: ADR-045 increment 27, its second part: the app takes the front, and today's page stays whole behind a button at an address of its own
+   :id: DEC_ADR_045_I27C
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_045_I27, DEC_ADR_045_I27B, DEC_ADR_045_D17
+   :affects: COMP_ORACLE_WEB, COMP_ORACLE_WEBPAGE, COMP_ORACLE_PANEL, COMP_ORACLE_FRONTDOOR, COMP_ORACLE_APPAPI, COMP_ORACLE_APPFILES, COMP_ORACLE_PARITY, COMP_APP_UI, COMP_APP_USE_CASES, COMP_APP_ADAPTERS, COMP_APP_SDK, COMP_APP_SCRIPTS
+
+   Designed before the code. It carries out :ref:`ruling 49 <adr-045-ruling-49>`: the two pages change places and
+   nothing is deleted. Every other point is a *design reading*. "The old page" is what the code calls today's page.
+
+   .. mermaid::
+
+      flowchart TD
+          R["a request"] --> H{"our Host?"}
+          H -- "no" --> E421["421"]
+          H -- "yes" --> P{"/pair?"}
+          P -- "yes" --> DOOR["the page with the field for the code"]
+          P -- "no" --> T{"a trusted device?"}
+          T -- "no" --> E401["401, the same page"]
+          T -- "yes" --> API{"below /api/v1?"}
+          API -- "yes" --> APP1["the app's interface"]
+          API -- "no" --> OLDAPI{"another address below /api/?"}
+          OLDAPI -- "yes" --> OLDR["the old page's own, as before; else 404"]
+          OLDAPI -- "no" --> GET{"GET or HEAD?"}
+          GET -- "no" --> E405["405"]
+          GET -- "yes" --> MOVED{"/app and below, or /?open=…?"}
+          MOVED -- "yes" --> R307["307 to where it is now"]
+          MOVED -- "no" --> OLD{"/old?"}
+          OLD -- "yes" --> PAGE["the old page"]
+          OLD -- "no" --> SIDE{"the manifest, an icon, /sw.js?"}
+          SIDE -- "yes" --> FD["frontdoor's"]
+          SIDE -- "no" --> BUILT{"is the app built here?"}
+          BUILT -- "yes" --> FILES["the app's page or file, else its own 404"]
+          BUILT -- "no" --> FRONT["/ is the old page, anything else 404"]
+
+   *Which address each has.*
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 24 76
+
+      * - Address
+        - What stands there
+      * - ``/`` and below
+        - the app: ``BASE_PATH`` of the browser's half and ``appfiles.BASE`` are empty, and ``appaddress`` writes a notice's address without ``/app``
+      * - ``/old``
+        - the old page, with and without a stroke at its end. It takes ``?open=<screen>&key=<key>`` as it did at ``/``. No screen of the app and no path of the web agent has that name, and a build that held one stops
+      * - ``/app`` and all below it
+        - 307 to the same path without ``/app``, its query kept, since home screens, tabs and kept notices hold them
+      * - ``/?open=…``
+        - 307 to ``/old?open=…``, its query kept: a notice from before the app had its screens may hold one. No screen at the front of the app takes ``open``
+      * - ``/api/…`` that is not ``/api/v1``
+        - the old page's, untouched
+
+   - **It leads nowhere else.** What the app's old address leads to is built from the path alone and begins with one stroke: ``/app//evil`` and ``/app/\evil`` stay on this origin.
+   - **One button each way.** The link that stands in the app's header already leads to ``/old`` and says "Old page"; "Today's page" would be untrue once the app is the front. The old page's button "New app" leads to ``/``. ``Opens.kind`` keeps ``today``, whose address is the same one. No screen, card or row is new.
+   - **The old page lets go of its query at its own address**: it wrote ``/`` into the history after ``?open=``, which is the app now.
+   - **Without a build** the old page itself stands at ``/``, as before the app was there, without the button to an app that is not there. So the icon on a home screen always opens something that works. A build made for ``/app`` is of the older format and is refused whole, which is said in the web agent's log.
+   - **A build stops where a file or a page would take the place of the server's own**: ``api``, ``app``, ``old``, ``pair``, ``sw.js``, the manifest and the icons, by the first part of its path.
+
+   *One worker and one manifest, for both pages.* The manifest does not change: its id, its start and its scope were ``/`` all along, so the icon opens the app. The worker keeps its address and its scope, and tells the windows apart by theirs:
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 40 60
+
+      * - A tap on a notice that names
+        - What happens
+      * - a screen of the app
+        - the open app comes forward and is told the address; where only the old page is open, or nothing, a new window opens there. The old page is never moved, since something may be typed in it
+      * - ``/``
+        - the open app comes forward, else the app opens at its front
+      * - ``/app/…``, kept from before
+        - the same as the address without ``/app``
+      * - ``/?open=…``, kept from before
+        - the old page, in a new window at ``/old?open=…``
+
+   It skips waiting and takes over the windows there are, so a phone has it with its next visit or its next notice. It keeps nothing, so nothing of an older one is lost.
+
+   *What a phone has across the swap.*
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 40 60
+
+      * - It has
+        - What happens
+      * - its cookie, its passkeys, its alerts
+        - they hold: the cookie is good for every path, the passkeys belong to the name, the subscription to the scope ``/``
+      * - the icon on the home screen
+        - opens the app, still trusted
+      * - the old page open at ``/``
+        - goes on working, since every address it asks is there. Loaded again it is the app. A notice brings it forward, and it shows the same call; it cannot be told where to go, and until it is loaded again nobody can tell it from the app by its address
+      * - the app open at ``/app/…``
+        - its next answer names another build, so it loads itself again once nothing is typed, and is led to the address without ``/app``. Until then the worker tells it an address in the form it knows
+      * - the worker from before
+        - opens a new notice's address in a new window, and one below ``/app/`` as it did, which leads on
+
+   *What stays.* ``oracle/panel``, ``oracle/webpage``, their routes in ``oracle/web``, ``webactions.TODAY``, ``today`` of ``Opens``, the comparison with its collectors, and their tests: they change where an address is written and nowhere else. ``API`` stays, since the contract has not changed. ``SDK_VERSION`` becomes 0.10.1: a plug-in is lent the same, and ``useQuery`` now keeps what it promised. ``Address.query``, whose type the SDK names too, takes a path now; no plug-in is lent an address, so none has to change.
+   The seven page rules keep their lists. ``oracle/frontdoor`` need not join them for this: it says no new word. It joins when ``webpage`` leaves them.
+
+   *Where the plan gave way.*
+
+   - **"The swap" and "the deletion" are two landings.** :need:`DEC_ADR_045_I27` made them one, so that nobody keeps two pages longer than needed. The user wants to have the old one at hand (:ref:`ruling 49 <adr-045-ruling-49>`).
+   - **The deletion waits for a new word of the user,** after the buttons of the app are proven on their phone. The yes of :ref:`ruling 38 <adr-045-ruling-38>` is spent on the swap. What goes then is what "Part two" of :need:`DEC_ADR_045_I27` lists; ``Session Oracle`` in the manifest, its colours and the colours nobody uses in ``frontdoor`` are looked at with it.
+   - **The comparison stays as it is** until then: what ``DEC_ADR_045_I27B`` says of it "after the swap" is true after the deletion.
+
+   **By name.** Nothing new stands between two others, so no pattern is named: two addresses are values, what leads on is a function of a path and a query in ``oracle/frontdoor`` (``leads_to``), and ``ScreenPath`` is one text a page lends its screen. The address was an Observer (``patterns.rst#gof.observer``) before and is one now.
+
+   **SOLID.** *Single responsibility:* where the old page stands is written once in Python (``frontdoor.OLD_PAGE``) and once in the app (``TODAY``); the names a build may not have (``scripts/lib/record.mjs``) hold it too, and a test holds each to the other. *Open/closed:* an address that moves is a row of ``leads_to``, and no route changes for it. *Liskov:* no implementation of an interface is new.
+   *Interface segregation:* ``AppFront`` is asked whether the app is built and for a file, and knows nothing of the old page. *Dependency inversion:* ``frontdoor`` imports nothing of the oracle, so ``web``, ``webpage`` and the worker's text all take the address from it.
+
+   **Going back** is the commit before it. No stored file changes, so nothing has to be put back; an address a notice was sent with in between, ``/task/…``, is then not there, and says so.
+
+   *Mended first,* before an address moves: :ref:`two buttons that did nothing on the phone <adr-045-dead-buttons>`, and the outline around the first screen.
+
+.. _adr-045-dead-buttons:
+
+Two buttons that did nothing on the phone
+-----------------------------------------
+
+What the user saw, why, and how it is mended. It is a design reading like the rest, and part of :need:`DEC_ADR_045_I27C`.
+
+- **What was seen.** On 2026-12-28 the user tapped "Look at it" on the card of a sign-off and "Answer" on the card of a question, both on the app's first screen on their phone. Nothing happened. No test had failed.
+- **The cause,** proven in a real browser over the built app. The tap did lead to the new screen. But ``useQuery`` still gave that screen the query of the one before, since the frame hands the new one on in an effect, after the screen has drawn. The screen saw no ``id``, took its address for one that names nothing, and led back to the lines at once. So did ``task``, ``conversation`` and
+  ``model``: every screen that leads back where its address names nothing. (``model`` did not where the page before had a ``stop`` in its address, which is what that screen calls its key too.) An address opened by itself worked, since nothing is known of it at first, which each screen waits for. The other screens did not lead back, but drew once by the wrong query, which may begin a wrong read.
+- **A screen is told only its own query.** The address keeps the query together with the path it belongs to, and answers for a path: null where it stands at another. The page that draws a screen lends it its own path (``ScreenPath``), so what is compared does not hang on when the router says where it is. ``useQuery`` keeps its form, and no plug-in changes.
+- **Nothing flashes.** The frame hands path and query on in a layout effect, and ``useQuery`` looks again in one of its own, since a new screen follows the address only after the paint. So the null of a screen's first drawing is gone before the browser paints; it needs both. Moves within one screen, and Back in it, keep their path, so nothing is null for them. Null is also what a screen saw at first when its address was opened by itself, so each knows it already.
+- *Not chosen:* the path from the router's hook in the frame, which is right only while the router changes both at the same moment; ``useSearchParams`` in each screen, which would take the screens out of the exported pages; a wait before a screen leads back, which would hide the wrong query and not mend it.
+- **Why no test saw it.** A plug-in's tests draw one screen at an address that is known before. The frame's tests had a router that never moved, and held that it was *asked* to. The engine's tests held that a card *names* the right screen. The looks in a browser opened each address by itself. So nobody went from one screen to another, though five items of the parity list claim that a way leads there.
+- **How the gap is closed.** ``src/app/ways.test.tsx`` draws the real frame, the real pages of the registry and the host's own recorded answers, held to the contract's schemas, over a router that moves, and goes to each screen from a card, a stop or a row. A screen of the registry without such a way in its table fails by its name, so a new screen cannot be forgotten.
+- **The outline around the whole first screen.** After an action the screen's box takes the keyboard, so that it is not lost, and it was drawn with a ring. Its own style says ``outline: none``, but no stronger than the rule for whatever has the keyboard, and the build writes that rule a second time, further down. ``base.css`` now says once, and stronger, that what only a script gives the keyboard
+  (``tabindex="-1"``) shows no ring. That holds for every such box: the first screen, a project, a stop's sheet, a screen opened from another. A stop on a line gets its ring as before, since it can be reached by the keyboard as soon as it has it.

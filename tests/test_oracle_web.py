@@ -2245,8 +2245,8 @@ class TestTheTalkerSeams:
                                "Look at its conversation.")
         assert old_words([UNCONFIRMED]) == []
         assert sent[1].title == "invariant"
-        assert [one.opens for one in sent] == ["/app/conversation/?of=K%7Cs1",
-                                               "/app/conversation/?of=K%7Chost%3Ah"]
+        assert [one.opens for one in sent] == ["/conversation/?of=K%7Cs1",
+                                               "/conversation/?of=K%7Chost%3Ah"]
 
     def test_a_revoked_device_is_not_paired(self, _no_real_notifier):
         index = cli_main._project_index()

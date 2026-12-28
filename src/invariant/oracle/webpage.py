@@ -3219,7 +3219,7 @@ if (typeof document !== "undefined") {
   // leads there, and the address is let go, so a reload does not go back to it.
   const place = ORACLE.asked(location.search);
   if (place) {
-    history.replaceState(null, "", "/");
+    history.replaceState(null, "", location.pathname);
     go(place.screen, place.key, true);
   }
   loop.tick();
@@ -3286,7 +3286,7 @@ def page(nonce: str, words: Mapping[str, str], interval: float = DEFAULT_INTERVA
     With ``app`` the header has the way to the new app (DEC_ADR_045_D17), which
     is there only when this server serves it.
     """
-    new_app = (f'<a id="newapp" class="iconbtn" href="/app/">{escape(words["new_app"])}</a>'
+    new_app = (f'<a id="newapp" class="iconbtn" href="/">{escape(words["new_app"])}</a>'
                if app else "")
     body = (
         '<header id="top"><div class="headrow"><div class="headtext">'

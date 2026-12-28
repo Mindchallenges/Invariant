@@ -18,13 +18,12 @@ from urllib.parse import urlencode
 from .titles import session_stop
 
 FRONT = "/"
-_APP = "/app"
 
 
 def screen(name: str, /, **query: str) -> str:
     """The address of the app's screen ``name``, told ``query``, whether or not it is there."""
     asked = f"?{urlencode(query)}" if query else ""
-    return f"{_APP}/{name}/{asked}"
+    return f"/{name}/{asked}"
 
 
 class Addresses:

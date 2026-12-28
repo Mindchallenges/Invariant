@@ -586,54 +586,105 @@ class TestTheServiceWorker:
   say({opened: opened, focused: focused});""")
         assert result == {"opened": ["/"], "focused": [1]}
 
-    def test_a_tap_on_a_notice_that_opens_something_opens_that(self):
-        """ADR-045 I9: a question's notice opens the question, in its own window
-        unless one shows it already; no address of another place is opened."""
+    def test_a_notice_leads_to_an_address_of_this_origin_or_to_the_front(self):
+        """ADR-045 I9: no address of another place is ever kept with a notice."""
         result = _worker(r"""
-  const pushes = [{opens: "/app/question/?id=a1"}, {opens: "//elsewhere.example"},
-                  {opens: "/\\elsewhere.example"}, {opens: "https://elsewhere.example"}];
+  const pushes = [{opens: "/question/?id=a1"}, {opens: "//elsewhere.example"},
+                  {opens: "/\\elsewhere.example"}, {opens: "https://elsewhere.example"},
+                  {opens: ""}, {opens: 7}];
   for (const data of pushes) {
     const e = event({json: () => data});
     handlers.push(e);
     await Promise.all(e.waits);
   }
-  const urls = shown.map((s) => s.options.data.url);
-  windows = [{url: "https://mac.example/app/", focus: async () => { focused.push("front"); },
-              postMessage: () => {}}];
-  const tap = async () => {
-    const e = event(null);
-    e.notification.data = {url: urls[0]};
-    handlers.notificationclick(e);
-    await Promise.all(e.waits);
-  };
-  await tap();
-  windows.push({url: "https://mac.example" + urls[0],
-                focus: async () => { focused.push("question"); }});
-  await tap();
-  say({urls: urls, opened: opened, focused: focused});""")
-        assert result == {"urls": ["/app/question/?id=a1", "/", "/", "/"], "opened": [],
-                          "focused": ["front", "front"]}
+  say(shown.map((s) => s.options.data.url));""")
+        assert result == ["/question/?id=a1", "/", "/", "/", "/", "/"]
 
-    def test_a_tap_takes_the_open_app_along_and_leaves_todays_page_alone(self):
-        """ADR-045 I14: the app decides where it goes, since it alone knows what is
-        being typed in it; a window of today's page is never moved."""
+    #: Windows as they may stand open, by the address each is at.
+    APP, LINES, BEFORE = "/line/?project=x", "/", "/app/line/?project=x"
+    OLD, OLD_AT = "/old", "/old?open=x"
+
+    @pytest.mark.parametrize("url, windows, opened, focused, told", [
+        # A screen of the app: the open app comes forward and is told; the old page is never moved.
+        (AT := "/task/?key=K%7Cs1", [], [AT], [], []),
+        (AT, [APP], [], [APP], [AT]),
+        (AT, [LINES], [], [LINES], [AT]),
+        (AT, [OLD], [AT], [], []),
+        (AT, [OLD_AT], [AT], [], []),
+        (AT, ["/old/"], [AT], [], []),
+        (AT, [OLD, APP], [], [APP], [AT]),
+        (AT, [APP, OLD], [], [APP], [AT]),
+        (AT, ["/older/"], [], ["/older/"], [AT]),
+        ("/?stop=a", [OLD], ["/?stop=a"], [], []),
+        ("/?stop=a", [LINES], [], [LINES], ["/?stop=a"]),
+        # Where only the field for a code stands, nobody would hear it.
+        (AT, ["/pair?code=x"], [AT], [], []),
+        # The front.
+        ("/", [], ["/"], [], []),
+        ("/", [APP], [], [APP], []),
+        ("/", [OLD], ["/"], [], []),
+        ("/", [OLD, LINES], [], [LINES], []),
+        # Kept from before the app was the front.
+        ("/app" + AT, [], [AT], [], []),
+        ("/app" + AT, [APP], [], [APP], [AT]),
+        ("/app" + AT, [OLD], [AT], [], []),
+        ("/app/", [OLD], ["/"], [], []),
+        ("/app/", [APP], [], [APP], []),
+        ("/app//elsewhere.example", [], ["/elsewhere.example"], [], []),
+        ("/app/\\elsewhere.example", [], ["/elsewhere.example"], [], []),
+        ("/apple/", [], ["/apple/"], [], []),
+        # An app that was not loaded again knows its addresses in their old form alone.
+        (AT, [BEFORE], [], [BEFORE], ["/app" + AT]),
+        ("/app" + AT, [BEFORE], [], [BEFORE], ["/app" + AT]),
+        (AT, ["/app"], [], ["/app"], ["/app" + AT]),
+        ("/", [BEFORE], [], [BEFORE], []),
+        # What the old page was to show, in a window of its own.
+        ("/?open=detail&key=k", [], ["/old?open=detail&key=k"], [], []),
+        ("/?open=detail&key=k", [APP, OLD], ["/old?open=detail&key=k"], [], []),
+        ("/?x=1&open=reviews", [LINES], ["/old?x=1&open=reviews"], [], []),
+        ("/old?open=detail&key=k", [APP, OLD], ["/old?open=detail&key=k"], [], []),
+    ])
+    def test_a_tap_leads_there_and_never_to_nothing(self, url, windows, opened, focused, told):
+        """The table of DEC_ADR_045_I27C: the app decides where it goes, since it alone knows
+        what is being typed in it; and something may be typed in the old page, too."""
+        result = _worker(f"const url = {json.dumps(url)}, open = {json.dumps(windows)};" + r"""
+  const told = [];
+  windows = open.map((at) => ({url: "https://mac.example:7341" + at,
+    focus: async () => { focused.push(at); }, postMessage: (said) => { told.push(said); }}));
+  const e = event(null);
+  e.notification.data = {url: url};
+  handlers.notificationclick(e);
+  await Promise.all(e.waits);
+  say({opened, focused, told});""")
+        assert result == {"opened": opened, "focused": focused,
+                          "told": [{"opens": at} for at in told]}
+        assert len(opened) + len(focused) == 1
+
+    def test_a_window_that_cannot_come_forward_is_no_way(self):
         result = _worker(r"""
-  const at = "/app/task/?key=a1";
-  const page = (name, url) => ({url: url, focus: async () => { focused.push(name); },
-                                postMessage: (told) => { focused.push([name, told]); }});
-  const tap = async (url) => {
+  windows = [{url: "https://mac.example/line/"}];
+  const e = event(null);
+  e.notification.data = {url: "/task/?key=a"};
+  handlers.notificationclick(e);
+  await Promise.all(e.waits);
+  say(opened);""")
+        assert result == ["/task/?key=a"]
+
+    def test_a_new_one_is_at_work_at_once(self):
+        """A phone has it with its next visit: it neither waits for the windows of the one
+        before to close, nor leaves them to it."""
+        result = _worker(r"""
+  const did = [];
+  self.skipWaiting = async () => { did.push("skipped"); };
+  self.clients.claim = async () => { did.push("claimed"); };
+  for (const name of ["install", "activate"]) {
     const e = event(null);
-    e.notification.data = {url: url};
-    handlers.notificationclick(e);
+    handlers[name](e);
     await Promise.all(e.waits);
-  };
-  windows = [page("today", "https://mac.example/"), page("other", "https://mac.example/apple/")];
-  await tap(at);
-  windows.push(page("app", "https://mac.example/app/line/?project=x"));
-  await tap(at);
-  say({opened: opened, focused: focused});""")
-        assert result == {"opened": ["/app/task/?key=a1"], "focused": [
-            "app", ["app", {"opens": "/app/task/?key=a1"}]]}
+    did.push(name);
+  }
+  say(did);""")
+        assert result == ["skipped", "install", "claimed", "activate"]
 
 
 # -- the CLI ----------------------------------------------------------------------------

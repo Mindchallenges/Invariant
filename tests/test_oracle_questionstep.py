@@ -70,17 +70,17 @@ def test_a_new_question_is_told_once_and_opens_itself(tick, asked):
     (sent,) = tick.notifier.sent
     assert sent.title == "Billing asks you something."
     assert sent.message == questionstep.ON_THE_PAGE and sent.sound
-    assert sent.opens == f"/app/question/?id={asked.id}"
+    assert sent.opens == f"/question/?id={asked.id}"
     assert asked.question not in f"{sent}"
     assert tick() == [] and len(tick.notifier.sent) == 1 and tick.world.shelf.swept == 2
 
 
 def test_its_addresses_are_the_ones_a_kept_notice_holds(tick, asked):
-    assert questionstep.address("7f3a") == "/app/question/?id=7f3a"
-    assert questionstep.spoken_address("7f3a") == "/app/question/?id=7f3a&speak=1"
+    assert questionstep.address("7f3a") == "/question/?id=7f3a"
+    assert questionstep.spoken_address("7f3a") == "/question/?id=7f3a&speak=1"
     there = Addresses(lambda: {"question"})
     assert there.of("question", id="7f3a") == questionstep.address("7f3a")
-    assert screen("question") == "/app/question/"
+    assert screen("question") == "/question/"
 
 
 def test_with_no_page_to_open_it_says_where_to_answer(tick, asked):
@@ -256,7 +256,7 @@ def test_a_standstill_is_offered_aloud_once_and_opens_the_spoken_screen(tick, st
     sent = tick.notifier.sent[-1]
     assert sent.title == "Billing asks you something."
     assert sent.message == "Everything there stands still. Tap to hear it."
-    assert sent.opens == f"/app/question/?id={still.id}&speak=1" and sent.sound
+    assert sent.opens == f"/question/?id={still.id}&speak=1" and sent.sound
     assert still.question not in f"{sent}"
     assert tick(idle()) == [] and len(tick.notifier.sent) == 2
 

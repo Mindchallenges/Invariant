@@ -65,7 +65,7 @@ describe("a drawing", () => {
     const [frame] = frames();
     expect(frame?.getAttribute("sandbox")).toBe("allow-scripts");
     expect(frame?.title).toBe("Drawing 0");
-    expect(frame?.getAttribute("src")).toMatch(/^\/app\/drawing\/mermaid-[0-9a-f]{16}\.html$/);
+    expect(frame?.getAttribute("src")).toMatch(/^\/drawing\/mermaid-[0-9a-f]{16}\.html$/);
   });
   it("is given one end of a channel, the source and the look, and draws again in a new look", () => {
     show();

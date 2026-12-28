@@ -29,8 +29,8 @@ export function Button({ main = false, submit = false, pressed, children, ...beh
 }
 
 /**
- * A button that leaves the app, to today's page. It takes the address as it is:
- * Next.js's own link would put the app's path before it.
+ * A button that leaves the app, to today's page, or loads it anew. It is the browser's
+ * own link: Next.js's would look for a page of the app at the address.
  */
 export function LinkButton({ main = false, href, children }: Look & { readonly href: string }) {
   return (

@@ -34,7 +34,7 @@ def about(place: Place) -> list[str]:
 
 class TestWhatIsCollected:
     @pytest.mark.parametrize("group, names", [
-        ("path", {"/", "/pair", "/sw.js", "/manifest.webmanifest", "/icon-192.png",
+        ("path", {"/", "/old", "/pair", "/sw.js", "/manifest.webmanifest", "/icon-192.png",
                   "/api/state", "/api/confirm", "/api/act", "/api/start", "/api/start/confirm",
                   "/api/job", "/api/session", "/api/talk", "/api/talk/cancel",
                   "/api/talk/confirm", "/api/rules", "/api/rules/remove", "/api/review",

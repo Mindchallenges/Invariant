@@ -2,7 +2,9 @@
 
 The page of a device that is not trusted, with the field for its code; a plain message; the
 manifest of the home-screen app, its icons and the worker that shows an alert, each with its
-address; and the words of a page without a secure connection and of a code that was refused.
+address; the words of a page without a secure connection and of a code that was refused; and
+where the two addresses are that moved (I27C): the old page's, and what an address from before
+leads to.
 
 Every page is whole in itself: its style is in it, it has no script, and :func:`policy` lets
 it ask for nothing. It names no project, no task and nobody. The icons are drawn here from the
@@ -22,6 +24,33 @@ import struct
 import zlib
 from functools import cache
 from html import escape
+from urllib.parse import parse_qs
+
+# -- the addresses that moved ------------------------------------------------------------------
+
+#: Where the old page stands. The app's own name for it is ``TODAY`` in ``ui/base-path.ts``.
+OLD_PAGE = "/old"
+
+#: Where the app stood until it took the front. Home screens, tabs and kept notices hold it.
+_BEFORE = "/app"
+
+
+def leads_to(path: str, query: str) -> str | None:
+    """Where an address from before the app took the front is now, its query kept as it came;
+    ``None`` for one that did not move.
+
+    It is built from the path alone and begins with one stroke, so it stays on this origin:
+    a browser takes ``//`` and ``/\\`` for the start of another one, and overlooks a tab or a
+    line break between them. Each step is shorter or ends at the old page, so none leads in
+    a circle.
+    """
+    asked = f"?{query}" if query else ""
+    if path == _BEFORE or path.startswith(f"{_BEFORE}/"):
+        return "/" + path[len(_BEFORE):].lstrip("/\\\t\r\n") + asked
+    if path == "/" and "open" in parse_qs(query, keep_blank_values=True):
+        return OLD_PAGE + asked
+    return None
+
 
 # -- what is said ----------------------------------------------------------------------------
 
@@ -261,8 +290,28 @@ WORKER_POLICY = "default-src 'none'; img-src 'self'"
 
 #: The service worker (ADR-027 increment 4). It reads nothing and fetches
 #: nothing: a push carries the banner's own text, sealed for this browser,
-#: and the worker shows it; a tap focuses an open window, else opens one.
-_WORKER = """// The oracle's service worker: shows a push, opens the panel on a tap.
+#: and the worker shows it. A tap leads to one of two pages (ADR-045 I27C), which
+#: it tells apart by where their windows stand; no tap ends with nothing.
+_WORKER = """// The oracle's service worker: shows a push, and leads to the app on a tap.
+const OLD = "__OLD__";
+const BEFORE = "__BEFORE__";
+// It keeps nothing, so a new one takes over at once and nothing is lost with the one before.
+self.addEventListener("install", (event) => { event.waitUntil(self.skipWaiting()); });
+self.addEventListener("activate", (event) => { event.waitUntil(self.clients.claim()); });
+// Whether an address of this origin is `root` or below it, not merely spelled like it.
+const below = (at, root) => (at.replace(/[?#].*$/, "") + "/").startsWith(root + "/");
+// Where an address leads that was kept from before the app took the front: to the same one
+// without its first part, begun with one stroke so that it stays on this origin; and what the
+// front was asked to open is the old page's.
+const leadsTo = (at) => {
+  const now = below(at, BEFORE) ? "/" + at.slice(BEFORE.length).replace(/^[\\/\\\\\\s]+/, "") : at;
+  return /^\\/\\?(.*&)?open(?=[=&]|$)/.test(now) ? OLD + now.slice(1) : now;
+};
+// Where a window stands on this origin.
+const place = (client) => (client.url || "").replace(/^[a-z]+:\\/\\/[^\\/?#]*/i, "");
+// The app is wherever neither the old page nor the field for a code is.
+const isApp = (client) => "focus" in client
+  && !below(place(client), OLD) && !below(place(client), "/pair");
 self.addEventListener("push", (event) => {
   let data = {};
   try {
@@ -272,35 +321,29 @@ self.addEventListener("push", (event) => {
   }
   const body = [data.subtitle, data.message].filter((part) => part).join("\\n");
   // An address on this page's own origin, or the front.
-  const opens = /^\\/(?![\\/\\\\])/.test(data.opens || "") ? data.opens : "/";
+  const opens = /^\\/(?![\\/\\\\\\s])/.test(data.opens || "") ? data.opens : "/";
   event.waitUntil(self.registration.showNotification(data.title || "invariant", {
     body: body, silent: data.silent === true, icon: "/icon-192.png", data: {url: opens}}));
 });
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = (event.notification.data || {}).url || "/";
+  const url = leadsTo((event.notification.data || {}).url || "/");
   event.waitUntil(self.clients.matchAll({type: "window", includeUncontrolled: true})
     .then((windows) => {
-      // A screen of the app: the open app is told, and goes there itself, or not while
-      // something is typed or signed in it.
-      if (url.startsWith("/app/")) {
-        const app = windows.find((client) => "focus" in client && client.url
-          && /^\\/app(\\/|$)/.test(new URL(client.url).pathname));
-        if (app) {
-          return Promise.resolve(app.focus()).then(() => app.postMessage({opens: url}));
-        }
-      }
-      // The front is any open window; another screen is the window that shows it,
-      // so nothing typed in one is lost under it.
-      for (const client of windows) {
-        if ("focus" in client && (url === "/" || (client.url || "").endsWith(url))) {
-          return client.focus();
-        }
-      }
-      return self.clients.openWindow(url);
+      // The old page is never moved, since something may be typed in it: what it is to show
+      // opens in a window of its own, and so does the app where only the old page is open.
+      const app = below(url, OLD) ? undefined : windows.find(isApp);
+      if (!app) return self.clients.openWindow(url);
+      // The open app is told, and goes there itself, or not while something is typed or
+      // signed in it. One that was not loaded since it stood elsewhere knows its addresses
+      // in their form from then.
+      const told = below(place(app), BEFORE) ? BEFORE + url : url;
+      return Promise.resolve(app.focus()).then(() => {
+        if (url !== "/") app.postMessage({opens: told});
+      });
     }));
 });
-"""
+""".replace("__OLD__", OLD_PAGE).replace("__BEFORE__", _BEFORE)
 
 
 def worker() -> str:

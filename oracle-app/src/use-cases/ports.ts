@@ -50,8 +50,12 @@ export interface Sender {
 
 /** The query of the address the app stands at, which says what a screen shows. */
 export interface Address {
-  /** Null until the page runs in a browser: an exported page knows no query. */
-  query(): Readonly<Record<string, string>> | null;
+  /**
+   * The query of the screen at `path`. Null while the address stands at another, so
+   * that no screen is told what another one is to show; and until the page runs in a
+   * browser, since an exported page knows no query.
+   */
+  query(path: string): Readonly<Record<string, string>> | null;
   watch(changed: () => void): Cancel;
 }
 

@@ -33,12 +33,10 @@ export interface CallsParts {
   readonly screens: readonly string[];
   /** What the app shows now. */
   readonly at: () => Call;
-  /** Where the app is served. What follows it in an address is a screen and its query. */
-  readonly base: string;
   readonly go: Navigation["go"];
 }
 
-export function createCalls({ busy, page, screens, at, base, go }: CallsParts): Calls {
+export function createCalls({ busy, page, screens, at, go }: CallsParts): Calls {
   const kept = createWatched<Call | null>(null);
 
   function isHere(call: Call): boolean {
@@ -48,8 +46,9 @@ export function createCalls({ busy, page, screens, at, base, go }: CallsParts): 
 
   function callOf(address: string): Call | null {
     const [path = "", asked = ""] = address.split("?");
-    if (path !== base && !path.startsWith(`${base}/`)) return null;
-    const call = { screen: pathOf(path.slice(base.length)), query: Object.fromEntries(new URLSearchParams(asked)) };
+    // Two strokes begin the name of another origin.
+    if (!path.startsWith("/") || path.startsWith("//")) return null;
+    const call = { screen: pathOf(path), query: Object.fromEntries(new URLSearchParams(asked)) };
     return screens.includes(call.screen) && !isHere(call) ? call : null;
   }
 

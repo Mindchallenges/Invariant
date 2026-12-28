@@ -13,8 +13,8 @@ in ADR-008. In short:
   one, every path answers one page, with the field for a code, and reads nothing.
   The ``Host`` header must name a bound address or a MagicDNS
   name, which keeps a DNS-rebinding page from talking to the server.
-* **It reads, and acts only on a confirm.** ``GET /`` is the page and ``GET
-  /api/state`` the ``oracle list --json`` document, with the view the page
+* **It reads, and acts only on a confirm.** ``GET /old`` is the old page and ``GET
+  /api/state`` the ``oracle list --json`` document, with the view that page
   draws (``oracle/panel``'s) and how fresh it is. ``GET /api/confirm`` shows
   a row's step as the TUI's confirm does, with a nonce and the sheet's words;
   ``POST /api/act`` runs it, carrying only the row key and that nonce, from
@@ -105,11 +105,14 @@ in ADR-008. In short:
 * **Every request gets an answer** (ADR-008 D25). One whose handling raises
   is a 500 whose ``error`` names the exception, its traceback goes to the web
   log without the request, and a client gone mid-answer is let go quietly.
-* **The new app is served beside this page** (ADR-045 increment 4): its files
-  under ``/app/`` and its interface under ``/api/v1``, both by
+* **The app is at the front** (ADR-045 I4, I27C): its interface under ``/api/v1``
+  and, where an address is nobody else's, its files, both by
   ``oracle/appapi``, which is called only once the ``Host`` and the token have
-  been checked here. Anyone else gets today's 401 or 421 for both, and the
+  been checked here. Anyone else gets the same 401 or 421 for both, and the
   small body cap (:meth:`WebApp.body_cap`).
+* **The old page stands whole beside it**, at ``frontdoor.OLD_PAGE`` with every
+  address it asks, and at ``/`` too where no app is built. What an address from
+  before leads to is ``frontdoor.leads_to``'s.
 * **What stands before and beside the pages** is ``oracle/frontdoor``'s (ADR-045 I27): the
   page of a device that is not trusted, a plain message, the policy of both, the manifest,
   the icons and the worker. This module decides who gets each.
@@ -801,7 +804,7 @@ class WebApp:
         #: What each session filed and waits on, each question with its address in the
         #: app or none (BUG_236); without it a card says where to answer.
         self.asked = asked
-        #: The new app: its files and its interface (ADR-045 increment 4).
+        #: The app: its files and its interface (ADR-045 increment 4).
         self.front = AppFront(app, groups, offered=self._offered, body_cap=MAX_BODY, clock=clock,
                               own_page=lambda sent: _origin_required(sent, self.scheme),
                               rp_id=self._rp_id)
@@ -853,13 +856,15 @@ class WebApp:
         if request.method not in ("GET", "HEAD"):
             return _message(HTTPStatus.METHOD_NOT_ALLOWED, nonce, "not allowed",
                             "Only a confirmed action is sent here.", [("Allow", "GET")])
-        if self.front.has_file(target.path):
-            return self.front.file(target) or _message(
-                HTTPStatus.NOT_FOUND, nonce, "not found", "There is no such page.")
-        if target.path == "/":
+        moved = frontdoor.leads_to(target.path, target.query)
+        if moved is not None:
+            return Response(HTTPStatus.TEMPORARY_REDIRECT, b"",
+                            [("Location", moved), *BASE_HEADERS])
+        built = self.front.files is not None
+        if (target.path.removesuffix("/") == frontdoor.OLD_PAGE
+                or target.path == "/" and not built):
             return _html(HTTPStatus.OK, webpage.page(nonce, panel.WORDS, warning=self.insecure,
-                                                     app=self.front.files is not None),
-                         _csp(nonce))
+                                                     app=built), _csp(nonce))
         if target.path == "/api/state":
             return self._state(device)
         if self.talk is not None and target.path == SESSION_PATH:
@@ -899,7 +904,12 @@ class WebApp:
             if job is None:
                 return _json(HTTPStatus.NOT_FOUND, {"error": "no such action for this device"})
             return _json(HTTPStatus.OK, job)
-        return _message(HTTPStatus.NOT_FOUND, nonce, "not found", target.path)
+        # Whatever is left is the app's, but for what is below ``/api``: a page's script asks
+        # there, and no page of the build is an answer to it.
+        found = (None if f"{target.path}/".startswith("/api/")
+                 else self.front.file(target.path))
+        return found or _message(HTTPStatus.NOT_FOUND, nonce, "not found",
+                                 "There is no such page.")
 
     def _misdirected(self, header: str | None, name: str | None) -> Response:
         """421. Over HTTPS, the one place the page is: its name, on this port."""
@@ -910,7 +920,7 @@ class WebApp:
         return Response(HTTPStatus.MISDIRECTED_REQUEST, text.encode(),
                         [("Content-Type", "text/plain"), *BASE_HEADERS])
 
-    # -- the new app (ADR-045 increment 4) ---------------------------------------
+    # -- the app (ADR-045 increment 4) -------------------------------------------
 
     def _offered(self) -> Offered:
         """What the app is told it may offer. Signing is where today's page

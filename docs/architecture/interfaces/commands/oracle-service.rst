@@ -88,7 +88,7 @@ Serve the page
        this Mac's Tailscale addresses, found with `tailscale ip`, else on
        ifconfig's tunnel interfaces, and never on the wildcard. With no
        Tailscale address it exits 1, unless --allow-loopback, which then serves
-       on loopback alone. GET / is the page; GET /api/state is {"document":
+       on loopback alone. GET /old is the old page; GET /api/state is {"document":
        <oracle list --json>, "view", "freshness": {"source", "age", "interval",
        "stale_after", "stale", "text", "served_at", "banner"}, "jobs"}. A
        request without a paired device's token gets only a "not paired" page
@@ -112,14 +112,15 @@ Serve the page
        timeout and at most 40 headers (431), and at most 32 are served at once.
 
        The oracle's app is served by the same process, to the same paired
-       devices (ADR-045 D2, DEC_ADR_045_I4): its built files under /app/, read
-       once at the start, and its interface under /api/v1, a route group per
-       feature. A feature that cannot be made is named on stderr and left out;
-       with no built app /app/ is not there and this page is as it was. While
+       devices (ADR-045 D2, DEC_ADR_045_I4, DEC_ADR_045_I27C): its built files at
+       the front, /, read once at the start, and its interface under /api/v1, a
+       route group per feature. A feature that cannot be made is named on stderr
+       and left out; with no built app the old page stands at /. While
        it serves, a thread of it builds each registered project's documents,
        one at a time at low priority. A connection is kept between requests
-       for 15 idle seconds. GET / takes ?open=<screen>&key=<key>, by which the
-       app opens this page at the right place.
+       for 15 idle seconds. GET /old takes ?open=<screen>&key=<key>, which opens
+       the old page at the right place. /app and below, and /?open=..., lead on
+       with their query (307).
        A --port outside 1-65535 exits 2; an address it cannot bind exits 1.
        macOS may ask once for Local Network permission for the Python that
        serves it.

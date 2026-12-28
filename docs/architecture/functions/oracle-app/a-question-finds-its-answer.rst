@@ -75,7 +75,7 @@ The watcher sends one notice for questions filed together, at once or, under
 ``oracle.questions.where: window_first``, after ``window_minutes``. It names the project,
 never the question, and a tap opens it. This Mac shows it once. It counts as told when a
 paired device received it: with alerts on nowhere it stays owed, and goes to the devices as
-soon as one has them, if the question is still open (:need:`DEC_ADR_045_B237`). Today's page
+soon as one has them, if the question is still open (:need:`DEC_ADR_045_B237`). The old page
 has it on its session's card, with a button that opens it. The question's card stands second on the first
 screen, after a sign-off, and its stop on the line says "asks you". The session waits on
 purpose: it is not called stuck, and the oracle's health check leaves it alone.

@@ -301,7 +301,7 @@ def test_what_called_before_the_agent_went_on_calls_no_more(mac, turn):
 
 
 THERE = Addresses(lambda: {"task", "conversation"})
-AT = "/app/conversation/?of=%2Fwork%2Fbilling%2F.git%7C"
+AT = "/conversation/?of=%2Fwork%2Fbilling%2F.git%7C"
 
 
 @pytest.mark.parametrize("cause", ["permission", "question", "input"])
