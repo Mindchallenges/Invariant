@@ -246,7 +246,6 @@ Bugs from BUG_261
    :affects: COMP_APP_UI
    :severity: high
    :priority: high
-   :residue: The user's own tap on their phone: a sign-off and a question opened from a card
 
    Seen by the user on their phone on 2026-12-28: "Look at it" on a sign-off and "Answer" on a question did nothing, so nothing could be signed in the app. In a browser on the Mac it happens every time, for the screens signoff, question, task, conversation and model, opened from a card or a stop. A direct load of the same address works.
 
