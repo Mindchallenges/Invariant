@@ -92,7 +92,7 @@ Bugs from BUG_261
 
 .. bug:: Sweep: tests/test_dogfood_ruleset.py::TestThisRepositorysRuleset::test_the_oracle_page_rules_are_signed_user_owned_design_blockers fails
    :id: BUG_265
-   :status: filed
+   :status: fixed
    :sweep_key: test:tests/test_dogfood_ruleset.py::TestThisRepositorysRuleset::test_the_oracle_page_rules_are_signed_user_owned_design_blockers
    :sweep_range: 30139262ff70..2d0a4bb80af8
    :affects: COMP_CORE_GUIDELINES
@@ -119,6 +119,16 @@ Bugs from BUG_261
         now: medium
         reason: 'The sweep files a bug without the element it affects; this test reads the house rules of this repository, which the ruleset''s core part loads. The test is out of date, not the rules: more places were signed for seven rules.'
         date: '2026-12-28'
+      - from: filed
+        to: reproduced
+        reason: Red in the nightly sweep, in the whole run and alone
+        forced: false
+        evidence: 55217e9e3111168350296a243cfd9117f6079b9f
+      - from: reproduced
+        to: fixed
+        reason: 'The test passes: run again after the landing'
+        forced: false
+        evidence: 55217e9e3111168350296a243cfd9117f6079b9f
 
 .. bug:: Sweep: tests/test_idea_042_session_id_arg.py::TestTheParserWalk::test_the_shared_id_is_on_no_command_that_resolves_nothing fails
    :id: BUG_266
@@ -152,7 +162,7 @@ Bugs from BUG_261
 
 .. bug:: Sweep: tests/test_plugin_removal.py::test_the_settings_are_proven_absent_and_locked_with_all_their_subjects fails
    :id: BUG_267
-   :status: filed
+   :status: fixed
    :sweep_key: test:tests/test_plugin_removal.py::test_the_settings_are_proven_absent_and_locked_with_all_their_subjects
    :sweep_range: 30139262ff70..2d0a4bb80af8
    :affects: COMP_APP_SETTINGS
@@ -179,10 +189,20 @@ Bugs from BUG_261
         now: medium
         reason: The nightly sweep files a bug without the element it affects. The test's list of modules is older than the feature's.
         date: '2026-12-28'
+      - from: filed
+        to: reproduced
+        reason: Red in the nightly sweep, in the whole run and alone
+        forced: false
+        evidence: 55217e9e3111168350296a243cfd9117f6079b9f
+      - from: reproduced
+        to: fixed
+        reason: 'The test passes: run again after the landing'
+        forced: false
+        evidence: 55217e9e3111168350296a243cfd9117f6079b9f
 
 .. bug:: Sweep: tests/test_plugin_removal.py::test_the_tasks_and_their_conversations_are_proven_absent_and_locked fails
    :id: BUG_268
-   :status: filed
+   :status: fixed
    :sweep_key: test:tests/test_plugin_removal.py::test_the_tasks_and_their_conversations_are_proven_absent_and_locked
    :sweep_range: 30139262ff70..2d0a4bb80af8
    :affects: COMP_APP_SESSIONS
@@ -209,13 +229,24 @@ Bugs from BUG_261
         now: medium
         reason: The nightly sweep files a bug without the element it affects. The test's list of modules is older than the feature's.
         date: '2026-12-28'
+      - from: filed
+        to: reproduced
+        reason: Red in the nightly sweep, in the whole run and alone
+        forced: false
+        evidence: 55217e9e3111168350296a243cfd9117f6079b9f
+      - from: reproduced
+        to: fixed
+        reason: 'The test passes: run again after the landing'
+        forced: false
+        evidence: 55217e9e3111168350296a243cfd9117f6079b9f
 
 .. bug:: In the new app a tap on a card opens nothing: five screens send themselves back to the lines
    :id: BUG_269
-   :status: filed
+   :status: fixed
    :affects: COMP_APP_UI
    :severity: high
    :priority: high
+   :residue: The user's own tap on their phone: a sign-off and a question opened from a card
 
    Seen by the user on their phone on 2026-12-28: "Look at it" on a sign-off and "Answer" on a question did nothing, so nothing could be signed in the app. In a browser on the Mac it happens every time, for the screens signoff, question, task, conversation and model, opened from a card or a stop. A direct load of the same address works.
 
@@ -224,6 +255,18 @@ Bugs from BUG_261
    Seen with it: after such a tap a white keyboard outline stands around the whole first screen.
 
    Fixed when a tap on a card leads to each of the five and stays there, proven over the real frame, and an address without an id still leads back.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'Red before the fix: ways.test.tsx, and 0 of 3 for each of the five screens in a real browser'
+        forced: false
+        evidence: 82f3962026e9a99eb9b2f3aaf5cfe1ab57980895
+      - from: reproduced
+        to: fixed
+        reason: Each of the five opens from a card and stays, in the tests, in Chrome and in Safari's engine
+        forced: false
+        evidence: 82f3962026e9a99eb9b2f3aaf5cfe1ab57980895
 
 .. bug:: A test of approve and revoke fails now and then: a made-up key id that begins with a dash is read as an option
    :id: BUG_270

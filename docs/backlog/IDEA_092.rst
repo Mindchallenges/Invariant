@@ -151,7 +151,7 @@ Ideas from IDEA_092
 
 .. idea:: Oracle becomes a Next.js app: queue lines, all settings, all docs
    :id: IDEA_097
-   :status: accepted
+   :status: done
    :priority: high
    :effort: XL
    :tier: T3
@@ -240,6 +240,17 @@ Ideas from IDEA_092
         now: DEC_ADR_045
         reason: 'the design record is written: ADR-045, proposed'
         date: '2026-12-22'
+      - from: accepted
+        to: in_progress
+        reason: Built in stages, of which the last has landed
+        forced: false
+        evidence: 82f3962026e9a99eb9b2f3aaf5cfe1ab57980895
+      - from: in_progress
+        to: done
+        reason: The app stands at the front address. The old page stays behind a button; its deletion is IDEA_114.
+        forced: false
+        ruling: Mindchallenges, 2026-12-28 (rulings 38 and 49 of ADR-045)
+        evidence: 82f3962026e9a99eb9b2f3aaf5cfe1ab57980895
 
 .. idea:: A project's queue can run tasks in parallel for a batch, when safe
    :id: IDEA_098

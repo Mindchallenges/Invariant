@@ -292,3 +292,29 @@ Ideas from IDEA_104
    **Source:** the judge's point 8 of increment 24.
 
    **Found:** while session 2 of ADR-045 was built and judged (:need:`IDEA_097 <IDEA_097>`, :need:`DEC_ADR_045`); checked in the code on 2026-12-27.
+
+.. idea:: Delete the old Oracle page
+   :id: IDEA_114
+   :status: proposed
+   :area: oracle
+   :priority: low
+   :effort: M
+   :tier: T4
+
+   **Need:** The old page stands whole at ``/old``, behind a button of the app (ruling 49 of :need:`DEC_ADR_045`, the user, 2026-12-28: "Do the swap, but do not delete the old page"). Two pages have to be kept true for as long as both are there.
+
+   **Waits for:** a new word of the user, after the app's buttons are proven on their phone. Nothing starts before it.
+
+   **Scope:** ``oracle/panel``, ``oracle/webpage``, their routes and tests, the button, and the eight small things ruling 48 lets go. The seven page rules' lists of files change with it, which the user signs. :need:`BUG_170` and :need:`BUG_199` speak of the old page and are looked at then.
+
+.. idea:: Alerts speak the words of the Oracle app
+   :id: IDEA_115
+   :status: proposed
+   :area: oracle
+   :priority: medium
+   :effort: S
+   :tier: T3
+
+   **Need:** Ruling 37 of :need:`DEC_ADR_045` gives Oracle its own words (line, task, conversation, sign-off). The app has them; the alerts on the phone and the Mac still say session, chain and window. They are written in ``oracle/watcher`` and ``oracle/chainstep``.
+
+   **Done when:** every text of an alert uses the app's words, held by the same test that holds the app's.
