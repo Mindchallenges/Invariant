@@ -332,15 +332,23 @@ class AuditLog:
     that is the ``claude`` line, so it carries the first message the new
     window was started with: the message is part of what ran, and nothing
     else records it.
+
+    ``told`` is called after each line, one that could not be written too: something was done,
+    or is about to be, so what was read of the machine may be so no more (DEC_ADR_050_D4).
     """
 
-    def __init__(self, home: Path, clock: Callable[[], float] = time.time) -> None:
+    def __init__(self, home: Path, clock: Callable[[], float] = time.time,
+                 told: Callable[[], None] = lambda: None) -> None:
         self.path = Path(home) / AUDIT_FILE
         self.clock = clock
+        self._told = told
 
     def record(self, entry: dict[str, Any]) -> None:
         line = {"at": _iso(self.clock()), **entry}
-        append_private(self.path, json.dumps(line, sort_keys=True) + "\n")
+        try:
+            append_private(self.path, json.dumps(line, sort_keys=True) + "\n")
+        finally:
+            self._told()
 
     def last(self) -> dict[str, Any] | None:
         """The last whole line of an action, or ``None`` when there is none to

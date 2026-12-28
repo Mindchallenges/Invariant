@@ -12,7 +12,7 @@ features are :doc:`plug-ins <plug-ins>`; what stands here is the host's.
 
    **Owns:** values with nothing behind them: an ``Answer``, which is the answer or why there
    is none and never an exception; the envelope of ``/api/v1``; a route's address; what
-   reading again and again has come to, and from when it is stale (the figures of today's
+   reading again and again has come to, how old that is by the Mac's own word (:need:`DEC_ADR_050_D3`), and from when it is stale (the figures of today's
    page); what a passkey is asked, to sign and to be made; the first sentence of what follows
    (``follows.ts``); the host's own types, generated from the contract, those of a change and
    of a way through among them (:need:`DEC_ADR_045_I13`).
@@ -33,7 +33,7 @@ features are :doc:`plug-ins <plug-ins>`; what stands here is the host's.
    (``patterns.rst#gof.command``): planned, said yes to once, signed where it is locked, and
    followed until it is over (``change.ts``, :need:`DEC_ADR_045_I13`); holding off a reload while
    something is typed or signed (``busy``, ``renew``); a few frames for many drawings
-   (``places``); an address a tapped notice names, gone to at once or kept while something is half
+   (``places``); how old the open page is, the oldest of all polls that run (``ageing.ts``); an address a tapped notice names, gone to at once or kept while something is half
    done (``calls.ts``, :need:`DEC_ADR_045_I14`).
 
    What a use case hands its screen (``Signing``, ``Renewal``, ``Busy``, ``Place``, ``Calls``, and the host's

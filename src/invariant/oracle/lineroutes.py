@@ -8,6 +8,9 @@ of each are ``lines``', ``linescreens``' and ``stopsheet``', the budget is
 them, and what is no longer there is said in one sentence.
 It is the feature's entry in the engine: :func:`contribution` is all the
 command line takes of it.
+The first screen and the cards every feature brings are made once for each read, by the
+``once`` this is handed (``ahead.ReadAhead.screen``): some of them ask a conversation or a
+file what it says, and no tap may wait for that (DEC_ADR_050_D1).
 Pure routing over the reads, so no pattern is named.
 """
 
@@ -16,6 +19,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from http import HTTPStatus
+from typing import Any
 
 from . import budget, lines, linescreens, slots, stopsheet
 from .adding import AddingTasks, Lent
@@ -29,26 +33,34 @@ NO_STOP = "This task is not on the line any more."
 MOVED = "The line has changed since you looked. Look again."
 NO_SIDE = "What was asked for could not be read."
 
+#: Makes a screen, a function of a read, one that is made once for each read.
+Once = Callable[[Callable[[Reads], Any]], Callable[[], Any]]
+
 
 def contribution(read: Callable[[], Reads],
                  features: Callable[[], Sequence[slots.Contribution]],
-                 lent: Lent) -> slots.Contribution:
+                 lent: Lent, *, once: Once | None = None) -> slots.Contribution:
     """The feature as the host is handed it: its cards, its counts and its routes."""
-    return replace(linescreens.contribution(), routes=group(read, features, lent))
+    return replace(linescreens.contribution(), routes=group(read, features, lent, once=once))
 
 
 def group(read: Callable[[], Reads],
           features: Callable[[], Sequence[slots.Contribution]],
-          lent: Lent) -> RouteGroup:
+          lent: Lent, *, once: Once | None = None) -> RouteGroup:
     """The routes. ``features`` are all that are handed to the host, this one
     among them, since each adds its cards to the first screen and its actions to
     a stop; it is asked at each request, because they are put together after the
-    routes they bring. ``lent`` is what adding a task needs of the Mac."""
+    routes they bring. ``lent`` is what adding a task needs of the Mac. Without ``once`` each
+    request makes what it shows."""
+    made: Once = once or (lambda make: lambda: make(read()))
+    cards = made(lambda reads: slots.cards(features(), reads))
+    first = made(lambda reads: linescreens.front(reads, features(), cards()))
+
     def front(call: Call) -> Answer:
-        return Data(linescreens.front(read(), features()))
+        return Data(first())
 
     def one(call: Call) -> Answer:
-        found = linescreens.project(read(), call.query.get("project", ""), features())
+        found = linescreens.project(read(), call.query.get("project", ""), features(), cards())
         return Data(found) if found is not None else Refused(HTTPStatus.NOT_FOUND, NO_PROJECT)
 
     def more(call: Call) -> Answer:

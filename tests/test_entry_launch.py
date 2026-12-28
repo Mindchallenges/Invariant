@@ -35,6 +35,7 @@ from invariant.core.signingstore import signing_home
 from invariant.core.store import JsonStore
 from invariant.oracle import settings, slots, stopsheet
 from invariant.oracle.home import oracle_home
+from invariant.oracle.webactions import AuditLog
 
 #: What a notice about a task's own model and effort is headed.
 TOLD = "Model and effort"
@@ -177,8 +178,8 @@ class TestTheCommands:
 
 def reader():
     index = cli._project_index()
-    return cli._oracle_reader(index, cli._LastRead(lambda: cli._oracle_scan_document(
-        index, cli._oracle_cache(), cli._oracle_gates())), cli._oracle_review_reader(index))
+    return cli._oracle_ahead(index, lambda: cli._oracle_scan_document(
+        index, cli._oracle_cache(), cli._oracle_gates()), cli._oracle_review_reader(index), build="")
 
 
 @pytest.fixture
@@ -186,6 +187,7 @@ def lent(project):  # noqa: F811
     """The settings' feature as the web agent makes it, with the ports it is handed."""
     made, whole = [], settings.SettingsPage.contribution
     parts = SimpleNamespace(
+        audit=AuditLog(oracle_home()),
         index=SimpleNamespace(list=cli._project_index().list, home=oracle_home()),
         signing=SimpleNamespace(desk=None, looked_at=lambda run: False), devices=SimpleNamespace(devices=list),
         reader=reader())

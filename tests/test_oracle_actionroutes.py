@@ -23,11 +23,11 @@ from invariant.oracle import (
     stopsheet,
     webactions,
 )
-from invariant.oracle.contract.actions import Act, Confirm, Job
+from invariant.oracle.contract.actions import Confirm, Job
 from invariant.oracle.contract.check import check
 from invariant.oracle.contract.core import schema_of, to_json
 from invariant.oracle.deeds import Deed, derive, offered
-from invariant.oracle.routes import Call, Data, Refused, Router
+from invariant.oracle.routes import Call, Router
 from invariant.oracle.webactions import Answer
 
 RUNNING = entry("Q1", state="started", session="s1")
@@ -444,13 +444,22 @@ class TestWhatIsReadAfterAChange:
         self.call(self.groups(state), "GET", "/job")
         assert self.dropped == dropped
 
-    def test_whatever_is_sent_in_any_group_and_nothing_that_only_reads(self):
-        (group,) = actionroutes.dropping([self.groups("running")],
-                                         lambda: self.dropped.append("sent"))
-        assert isinstance(self.call(group, "GET", "/job"), Data) and self.dropped == []
-        # Refused too: it was, because the line is another by now.
-        assert isinstance(self.call(group, "POST", "/act", Act("k", "n")), Refused)
-        assert self.dropped == ["sent"]
+    def test_a_job_is_named_before_what_was_read_is_let_go_of(self):
+        """Else its first look would wait for a new read, for a name (DEC_ADR_050_D4)."""
+        told = []
+
+        class Remote:
+            def job(self, device, job_id, wording):
+                return {"id": "j1", "row": "k|x", "argv": [], "state": "done", "ok": True, "output": "",
+                        "words": {"headline": "Done", "line": "", "why": "", "outcome": ""}}
+
+        class Nothing:
+            projects = ()
+
+        group = actionroutes.group(Remote(), lambda: told.append("dropped"),
+                                   lambda: told.append("read") or Nothing())
+        self.call(group, "GET", "/job")
+        assert told == ["read", "dropped"]
 
 
 def test_a_job_says_whose_it_was():

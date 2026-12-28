@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import pytest
 import yaml
 from adding_page import TITLE, WORDS, Projects, Works
+from fresh_reader import FreshReader
 from settings_page import Clock, Held, a_signer
 from test_oracle_scan import make_project
 from webauthn_fake import RP_ID
@@ -30,7 +31,6 @@ from invariant.oracle.contract.adding import NewTask
 from invariant.oracle.contract.shared import RunSignature, RunTurn
 from invariant.oracle.home import oracle_home
 from invariant.oracle.index import ProjectIndex
-from invariant.oracle.reads import Reader
 from invariant.oracle.routes import Data, Router
 from invariant.oracle.signing import SigningPage
 
@@ -234,7 +234,7 @@ class Mac:
         signing = SigningPage(signing_home(), lambda: signers_of(load_user_config()), self.clock)
         self.lent = lineroutes.Lent(**adding_wiring.lent(
             oracle_home(), signing=signing, audit=self.audit.append, clock=self.clock,
-            fresh=self.reader.drop, queue_of=cli._queue_at, root_of=lambda key: (
+            fresh=lambda: None, queue_of=cli._queue_at, root_of=lambda key: (
                 self.manifest.root if key == self.name else None)))
         self.router = Router([lineroutes.group(self.reader.read, tuple, self.lent)])
 
@@ -244,7 +244,7 @@ class Mac:
                 {"project": {"key": one.key, "name": one.name, "root": str(one.root)}, "rows": [],
                  "unread": None} for one in index.list()]}
 
-        return Reader(document, cli._oracle_chain_reader(index).read, ended=lambda key: {},
+        return FreshReader(document, cli._oracle_chain_reader(index).read, ended=lambda key: {},
                       clock=self.clock)
 
     def _start(self, argv, env):

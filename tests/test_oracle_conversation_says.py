@@ -119,7 +119,6 @@ def put(mac, asks="nothing", window_="open", turn="idle", off="on", beside="noth
     if beside == "a question":
         mac.features.append(slots.Contribution(
             "oracle-questions", screens=("question",), steps=lambda *_: (QUESTION,)))
-    mac.reader.drop()
     return read(Conversation, mac.read())
 
 
@@ -213,7 +212,6 @@ def test_the_way_to_what_waits_beside_it_is_the_other_features_own(mac):
     mac.asked.append({"id": "b2", "session": "s1"})
     mac.features.append(slots.Contribution(
         "oracle-questions", screens=("question",), steps=lambda *_: (QUESTION,)))
-    mac.reader.drop()
     assert read(Conversation, mac.read()).answer.action.id == "signoff", "a sign-off comes first"
 
 
@@ -290,7 +288,6 @@ def test_what_called_before_the_agent_went_on_calls_no_more(mac, turn):
     assert mac.look().tone == "warn" and len(mac.cards()) == 1
     mac.row["turn_state"] = "busy"
     mac.row["hosts"][0]["attention"]["turn"] = "running"
-    mac.reader.drop()
     assert mac.look().says == f"{NOTHING} The agent is at work." and mac.cards() == ()
     assert mac.read()["says"].startswith(f"{NOTHING} The agent is under way")
     _, front = mac.ask_app("/lines")
@@ -379,7 +376,6 @@ def test_a_conversation_no_task_belongs_to_says_the_same(mac):
     mac.rows.append(alone)
     mac.talk.permissions["h-9"] = PERMISSION
     try:
-        mac.reader.drop()
         of = f"{BILLING}|host:h-9"
         found = read(Conversation, mac.read(of=of))
         assert found.task is found.answer is None and found.may.answer
@@ -392,14 +388,12 @@ def test_a_conversation_no_task_belongs_to_says_the_same(mac):
         for sign, says in ((signal("stuck"), "Nothing has happened here for a while"),
                            (signal("error", "degraded"), "Something went wrong here.")):
             alone.update(signals=[sign], turn_state="busy")
-            mac.reader.drop()
             (card,) = [one for one in mac.cards() if one.session is None]
             assert card.action.opens == Opens("screen", "conversation", {"of": of})
             found = read(Conversation, mac.read(of=of))
             assert found.says.startswith(says) and found.short == "Your call"
         alone["hosts"][0]["alive"] = None
         alone["signals"] = [signal("waiting", "permission")]
-        mac.reader.drop()
         (card,) = [one for one in mac.cards() if one.session is None]
         assert (card.action, card.where) == (None, "Look at it on the Mac."), "it cannot be read"
     finally:
@@ -424,7 +418,6 @@ def dialog_stands(mac, beside="nothing", answered=False, status="waiting"):
     host["attention"]["waiting"] = {"kind": "question", "filed": True,
                                     "since": "2026-11-20T10:01:00+00:00"}
     host["dialog"] = "answered" if answered else "open"
-    mac.reader.drop()
     return read(Conversation, mac.read())
 
 
@@ -458,7 +451,6 @@ def test_a_dialog_nobody_knows_the_question_of_is_said_as_any_dialog(mac):
     host = mac.row["hosts"][0]
     usual = read(Conversation, mac.read())
     host["attention"]["waiting"]["filed"] = True
-    mac.reader.drop()
     found = read(Conversation, mac.read())
     assert (found.says, found.asks) == (usual.says, usual.asks) and found.asks is not None
     assert found.says.startswith("The agent waits for your answer.")

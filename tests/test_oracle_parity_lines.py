@@ -13,6 +13,7 @@ from collections.abc import Iterable
 
 import parity_lines
 import pytest
+from fresh_reader import FreshReader
 from test_oracle_lines import STATES
 from test_oracle_reads import (
     BILLING,
@@ -47,7 +48,6 @@ from invariant.oracle import (
 )
 from invariant.oracle.contract.actions import Act
 from invariant.oracle.contract.shared import Action, Card
-from invariant.oracle.reads import Reader
 from invariant.oracle.routes import Call, Refused
 from invariant.oracle.stopkinds import judged_stops
 
@@ -207,7 +207,7 @@ def test_item_08_the_wait_that_ends_a_circle_is_dropped_and_it_is_gone(begin):  
     mac = begin("circle")
 
     def reads():
-        return Reader(mac.document, mac.reader.read, ended=lambda _: {}, titles=lambda _: {},
+        return FreshReader(mac.document, mac.reader.read, ended=lambda _: {}, titles=lambda _: {},
                       clock=lambda: NOW).read()
 
     before = reads()

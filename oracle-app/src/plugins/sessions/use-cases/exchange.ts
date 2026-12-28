@@ -93,11 +93,11 @@ function createExchange(of: string, { reader, sender, clock, presence }: Exchang
     if (!answer.ok) return answer;
     const now = { ...answer.data, sends: [...answer.data.sends.filter(({ id }) => !undone.has(id)), ...undone.values()] };
     // It was under way when all texts were let go: whoever asked may look at it, and nothing of it stays here.
-    if (times !== presence.times() || presence.isBare()) return answered(now);
+    if (times !== presence.times() || presence.isBare()) return answered(now, answer.age);
     const key = now.turns.at(-1)?.key ?? asked["after"];
     known = key === undefined ? {} : { after: key, mark: now.mark };
     [newest, isSpent, readAt] = [{ ...now, turns: [] }, false, clock.now()];
-    return answered(now);
+    return answered(now, answer.age);
   }
 
   const isGood = () => newest !== null && newest.turn !== null && !isSpent && clock.now() - readAt < GOOD_FOR;

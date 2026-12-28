@@ -11,6 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from fresh_reader import FreshReader
 from opening_page import NAME, SAID, WINDOW, WORDS, Talks, Works
 from settings_page import Clock, Held, a_signer
 from test_adding_wiring import has
@@ -35,7 +36,6 @@ from invariant.oracle.contract.opening import Opening
 from invariant.oracle.contract.shared import RunSignature, RunTurn
 from invariant.oracle.home import oracle_home
 from invariant.oracle.index import ProjectIndex
-from invariant.oracle.reads import Reader
 from invariant.oracle.routes import Data, Refused, RouteGroup, Router
 from invariant.oracle.signing import SigningPage
 
@@ -289,13 +289,13 @@ class Mac:
         patched.setattr(cli, "_oracle_names_in_use", lambda: {one.name for one in launcher.plans})
         index = ProjectIndex(oracle_home())
         self.last: dict = {}
-        self.reader = Reader(self._document, cli._oracle_chain_reader(index).read,
+        self.reader = FreshReader(self._document, cli._oracle_chain_reader(index).read,
                              ended=lambda key: {}, clock=self.clock)
         signing = SigningPage(signing_home(), lambda: signers_of(load_user_config()), self.clock)
         self.held = Really
         self.lent = newtalk.Lent(**talk_wiring.lent(
             oracle_home(), signing=signing, audit=self.audit.append, clock=self.clock,
-            fresh=self.reader.drop, starter=cli._oracle_starter(index), talk=ClaudeCodeTalk(),
+            fresh=lambda: None, starter=cli._oracle_starter(index), talk=ClaudeCodeTalk(),
             can_start=cli._can_start, scanned=lambda: (self.reader.read(), self.last)[1],
             root_of=lambda key: self.manifest.root if key == self.key else None))
         self.router = Router([RouteGroup(
@@ -397,7 +397,6 @@ class TestOverTheRealCommand:
     def test_its_key_once_its_agent_has_begun_a_task(self, mac):
         plan, _ = mac.put()
         mac.task = "s7"
-        mac.reader.drop()
         assert mac.opened(plan).conversation == f"{mac.key}|s7"
 
     def test_until_the_scan_has_it(self, mac):

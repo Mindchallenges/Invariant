@@ -24,20 +24,22 @@ def task_page(tasks: Any, *, document: Callable[[], Mapping[str, Any]],
               last: Callable[[], Mapping[str, Any]], reads: Callable[[], Any], talk: Any,
               sender: Any, remote: Any,
               features: Callable[[], Sequence[Any]], opening: Any,
-              unlanded: Callable[[str], int | None] | None = None) -> Any:
+              glance: Any = None, unlanded: Callable[[str], int | None] | None = None) -> Any:
     """The feature ``oracle-sessions`` as the host is handed it. ``tasks`` is its entry,
     ``oracle/tasks``, which puts its two pages together; ``document`` scans anew, as a sending
-    needs it, and ``last`` is the scan the reads were made of. ``opening`` is what a new conversation
+    needs it, and ``last`` is the scan the reads were made of. ``glance`` is what a screen of many tasks
+    reads their conversations through. ``opening`` is what a new conversation
     is lent (``cli/talk_wiring``), handed on as it is. ``unlanded`` says how much in a folder
     never landed; without one git does (:func:`never_landed`)."""
     return tasks.contribution(
         reads, features, talk, sender, document=document, last=last, step=stepwords.of,
         ran=lambda device, key: actionroutes.ran(remote, device, key),
         declared=gates.declared, ways=way_words(), unlanded=unlanded or never_landed(),
-        opening=opening)
+        opening=opening, glance=glance)
 
 
-#: For how long what git said of a folder is not asked again: a screen asks every few seconds.
+#: For how long what git said of a folder is not asked again: a screen asks every few seconds. An answer's
+#: age does not say this (DEC_ADR_050_D3).
 LANDED_SECONDS = 60.0
 
 

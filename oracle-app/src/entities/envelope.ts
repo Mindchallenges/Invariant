@@ -13,13 +13,15 @@ export interface Origin {
   readonly boot: string;
 }
 
-export type Envelope = Origin & ({ readonly data: unknown } | { readonly error: string });
+/** `age` is how many seconds ago the read began that the data rests on, or null. */
+export type Envelope = Origin & ({ readonly data: unknown; readonly age: number | null } | { readonly error: string });
 
 /** What came over the wire as an envelope, or null where it is none. */
 export function opened(raw: unknown): Envelope | null {
   if (typeof raw !== "object" || raw === null) return null;
-  const { api, build, boot, data, error } = raw as Record<string, unknown>;
+  const { api, build, boot, data, error, age } = raw as Record<string, unknown>;
   if (typeof api !== "number" || typeof build !== "string" || typeof boot !== "string") return null;
   if (typeof error === "string") return { api, build, boot, error };
-  return data === undefined ? null : { api, build, boot, data };
+  if (data === undefined) return null;
+  return { api, build, boot, data, age: typeof age === "number" && age >= 0 ? age : null };
 }

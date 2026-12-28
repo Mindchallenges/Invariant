@@ -35,7 +35,7 @@ beforeEach(() => {
   told.length = 0;
   sessionStorage.clear();
   localStorage.clear();
-  vi.stubGlobal("fetch", vi.fn(mac.fetch));
+  vi.stubGlobal("fetch", vi.fn(mac.fetch.bind(mac)));
   // What jsdom has none of. A phone's width, and nothing is ever near or grown.
   class Watching {
     observe() {}
@@ -202,6 +202,23 @@ describe("a way leads to", () => {
 
 /** The screens that lead back to the lines where their address names nothing. */
 const NAMED = ["signoff", "question", "task", "conversation", "model"] as const;
+
+/** A page of the Library is read once, so it is not counted. */
+const READ_ONCE: readonly string[] = ["page"];
+
+const SHOWN = (Object.keys(SHOWS) as Screen[]).filter(has);
+
+// An app without any plug-in shows no screen that could be old.
+describe.runIf(SHOWN.length > 0)("the header says how old what is shown is", () => {
+  it.each(SHOWN)("on the screen at /%s", async (path) => {
+    mac.age = 11;
+    const query = path in KEYS ? `?${new URLSearchParams(KEYS[path as keyof typeof KEYS])}` : "";
+    await open(`${hrefOf(path)}${query}`);
+    expect(main()).toContain(SHOWS[path]);
+    const age = Number(/updated (\d+) s ago/.exec(document.body.textContent ?? "")?.[1]);
+    expect(age >= 11).toBe(!READ_ONCE.includes(path));
+  });
+});
 
 describe("a screen that shows one thing", () => {
   it.each(NAMED.filter((path) => has(path) && has("")))("leads to the lines where its address names none: %s", async (path) => {

@@ -803,6 +803,20 @@ class TestOwnerOnlyFromCreation:
             AuditLog(tmp_path).record({"event": "start"})
         assert (tmp_path / "elsewhere").read_text() == ""
 
+    def test_the_audit_log_tells_that_something_was_done_also_where_it_cannot_be_written(self, tmp_path):
+        """Whoever keeps what was read lets go of it then (DEC_ADR_050_D4)."""
+        from invariant.core.errors import StateError
+
+        told = []
+        log = AuditLog(tmp_path, told=lambda: told.append((tmp_path / AUDIT_FILE).exists()))
+        log.record({"event": "start"})
+        assert told == [True]
+        (tmp_path / AUDIT_FILE).unlink()
+        (tmp_path / AUDIT_FILE).symlink_to(tmp_path / "elsewhere")
+        with pytest.raises(StateError):
+            log.record({"event": "done"})
+        assert len(told) == 2
+
 
 # -- over HTTP, without a socket ---------------------------------------------------------
 

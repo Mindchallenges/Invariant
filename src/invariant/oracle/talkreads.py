@@ -45,6 +45,7 @@ from .talk import (
     Conversation,
     Entry,
     Fingerprint,
+    Glance,
     QuestionRead,
     Reply,
     SessionTalk,
@@ -158,7 +159,7 @@ class WindowRead:
     stands: str
 
 
-def asked(window: Window, talk: SessionTalk) -> QuestionRead | None:
+def asked(window: Window, talk: Glance) -> QuestionRead | None:
     """The question or permission prompt the window waits on, read now; ``None``
     when its record says neither waits (ADR-029 D44, D51)."""
     fp = window.fp
@@ -172,7 +173,7 @@ def answered(asked: QuestionRead | None) -> bool:
     return asked is not None and asked.nothing
 
 
-def seen(row: Mapping[str, Any], talk: SessionTalk, talker: Talker) -> Mapping[str, Any]:
+def seen(row: Mapping[str, Any], talk: Glance, talker: Talker) -> Mapping[str, Any]:
     """The scan's row as its conversation shows it now, for ``reads.Reader``.
 
     A record that names a prompt is written later than an answer given at the Mac: where
@@ -223,7 +224,7 @@ def stands(window: Window, asked: QuestionRead | None, left: bool) -> str:
     return STILL if status is None and window.row.get("turn_state") == TURN_IDLE else BUSY
 
 
-def read(window: Window, talk: SessionTalk, talker: Talker | None = None) -> WindowRead:
+def read(window: Window, talk: Glance, talker: Talker | None = None) -> WindowRead:
     """The window read now. A read that raises, for any reason, is unreadable and
     shows nothing (ADR-029 ruling 11). Without a ``talker`` nothing may be sent,
     and what the window waits for is not asked."""

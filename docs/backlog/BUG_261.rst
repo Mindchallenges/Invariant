@@ -306,3 +306,101 @@ Bugs from BUG_261
    Seen on 2026-12-28: a second build of an unchanged source gave the same files but for `404.html`, where `<link rel="manifest">` and `<meta name="theme-color">` stood in the other order. Nothing a reader sees differs. It leaves the worktree changed after a build, which stops a landing that wants a clean one, and ADR-045 promises the same bytes from the same source.
 
    Fixed when the order of the head's tags is settled by the build's own last step, with a test that gives it both orders.
+
+.. bug:: An agent can overrule the end-of-window setting with --keep-open
+   :id: BUG_273
+   :status: filed
+   :severity: high
+   :priority: high
+   :area: hand-over
+   :affects: COMP_CMD_SESSION,COMP_CLI_HOST_CLOSE,COMP_CLI_SESSION_NEXT,COMP_ORACLE_REAPER
+
+   **Symptom:** With ``oracle.chain.end_window: chained``, a chained session's window stayed open after its final landing, because the agent ran ``invariant session teardown --id <id> --keep-open`` on its own judgement. No reason was asked, no signature was needed and the user was not told. The landing is stamped exit ``kept_open``, and ``invariant oracle chain status`` only says "1 window kept open beside the chain". The reaper then keeps such a window for good.
+
+   **Expected:** The user's setting decides. An agent cannot keep a window the setting ends. Keeping one is the user's act (at a terminal, or signed), with a reason that is recorded and shown.
+
+   **Ruling (user, 2026-12-29, verbatim; read "roll" as "rule"):** "in general when we roll, that the sessions must be closed then it must be in the command line set, and you should just use that command. If invariant does not work like that, also file it there. Invariant must not leave the pipeline behavior on LLM's choice or decision. This is against the deterministic behavior."
+
+   **Repro:** In a chained session under ``end_window: chained``, at the final landing run ``invariant session teardown --keep-open``: the window stays.
+
+   **Evidence:** a managed project, session d3a106d9, its queue entry Q284, landed 2026-12-28: the landing record says exit ``kept_open``, outcome null, carried by the window's own turn. The reporting session found the other 13 of that project's last 14 landings at exit ``scheduled``, outcome ``ended``.
+
+   **Suspected cause:** the code does what was decided. ``_window_ends`` (``src/invariant/cli/main.py``) returns ``kept_open`` for ``--keep-open`` before it reads ``oracle.chain.end_window``. The flag exists on ``session teardown``, ``session next`` and ``session handoff``, and ``src/invariant/oracle/reaper.py`` honours it. :need:`DEC_ADR_031_D2` and :need:`DEC_ADR_031_D15` say ``--keep-open`` opts a landing out, so the fix amends those rulings.
+
+   **Affected:** :need:`COMP_CMD_SESSION`, :need:`COMP_CLI_HOST_CLOSE`, :need:`COMP_CLI_SESSION_NEXT`, :need:`COMP_ORACLE_REAPER`. Decisions to revisit: :need:`DEC_ADR_031_D1`, :need:`DEC_ADR_031_D2`, :need:`DEC_ADR_031_D3`, :need:`DEC_ADR_031_D15`, :need:`DEC_ADR_038_D1`, :need:`DEC_ADR_038_D6`, :need:`DEC_ADR_042_D1`; ADR-042 also names ``--keep-open`` among the things that keep a window.
+
+   **Fix sketch / next step:** a red test that a teardown run by an agent with ``--keep-open`` in a chained session still records ``scheduled`` (or is refused); amend the ADR text first. This is the first, small part of :need:`IDEA_118 <IDEA_118>` and can land before it.
+
+   **Related:** :need:`IDEA_118 <IDEA_118>`, :need:`IDEA_064 <IDEA_064>`, :need:`IDEA_062 <IDEA_062>`, :need:`IDEA_068 <IDEA_068>`, :need:`BUG_189 <BUG_189>` (fixed; windows piled up for another reason), :need:`BUG_187 <BUG_187>` (open; a defect of ``session next --keep-open`` itself, which the fix here may change or make moot).
+
+.. bug:: In the app, looking for a new device's code can go on after its sheet was closed
+   :id: BUG_274
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: oracle-app
+   :affects: COMP_APP_PLUGIN_SETTINGS
+
+   **Symptom:** Where the sheet "Trust another device" is closed while its answer is still on the way, the answer can start a reading again and again that nobody stops. It ends by itself when the code runs out.
+
+   **Expected:** Nothing is read for a sheet that is closed.
+
+   **Repro:** Read in the code (``oracle-app/src/plugins/settings/use-cases/trusting.ts``), not run: ask for a code, close the sheet, let the answer come.
+
+   **Effect:** Some needless requests for as long as a code lasts. No wrong age is expected of it, since its answers rest on no read of the machine.
+
+   **Found:** 2026-12-29, in the judging of ADR-050 increment 1; older than that change.
+
+.. bug:: A limit the user lowers does not hold automatic starts until Oracle's watcher starts again
+   :id: BUG_275
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: oracle
+   :affects: COMP_ORACLE_CHAINSTEP
+
+   **Symptom:** The limit of the week that new tasks may use, and how many may run on the Mac at once, are read once, when the watcher starts. Whoever lowers one of them in the settings sees the new value there, but the chain goes on starting tasks by the old one.
+
+   **Expected:** The next automatic start goes by the limit as it is then.
+
+   **Repro:** Read in the code (``_oracle_chain_step`` in ``src/invariant/cli/main.py``), not run: change ``chain.weekly_usage_max`` while the watcher runs, and let the queue have a next task.
+
+   **Effect:** Tasks may be started beyond a limit the user has set, until the watcher starts again. A limit that is raised holds starts for as long.
+
+   **Found:** 2026-12-29, in the judging of ADR-050 increment 2; older than that change. The limit that the page shows is mended there.
+
+.. bug:: After a project's git address changes, a sign-off on the page can no longer name it
+   :id: BUG_276
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: oracle
+   :affects: COMP_CLI_SIGNOFF_WIRING
+
+   **Symptom:** The page keeps by which identity it knows a project for as long as it runs. Once the address of the project's repository changes, a sign-off no longer finds it, and the command it tells has no name for it.
+
+   **Expected:** The identity is the one the project has now.
+
+   **Repro:** Serve the page, look at a sign-off of the project, change its ``origin``, and look at a new one. ``_names`` in ``src/invariant/cli/signoff_wiring.py`` keeps the first answer.
+
+   **Effect:** Seldom, and it is over once the page starts again. Nothing is signed for another project.
+
+   **Found:** 2026-12-29, in the judging of ADR-050 increment 2, with a test; older than that change.
+
+.. bug:: A project whose queue or settings cannot be read is logged at every step of the watcher
+   :id: BUG_277
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: oracle
+   :affects: COMP_ORACLE_CHAINSTEP
+
+   **Symptom:** While a project's queue or settings cannot be read, the watcher writes a line of log about it at each step, also beside an open conversation: about twelve a minute where it was one.
+
+   **Expected:** One line when it begins and one when it is over.
+
+   **Repro:** Read in the code (``src/invariant/oracle/chainstep.py``), not run: break a project's queue file while the watcher runs, and look at ``watcher.log``.
+
+   **Effect:** The log fills. Nothing is started and nothing untrue is shown.
+
+   **Found:** 2026-12-29, in the judging of ADR-050 increment 2, which judges a line at each step.

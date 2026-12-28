@@ -76,7 +76,7 @@ class Front(TaskMac):
         if usage is not None:
             self.chains["usage"].update(usage)
             self.chains["offered"] = [chainview._offer(chainview.MACHINE, chainview.GREENLIGHT)]
-        self.reader._loosened = lambda: loosened
+        self.reader.reader._loosened = lambda: loosened
         self.features.append(SCREENS)
         self.remote.chains = SimpleNamespace(  # type: ignore[assignment]
             read=lambda document, only=None: self.chains, home=tmp_path,
@@ -101,7 +101,6 @@ class Front(TaskMac):
         return self.ran[-1][1:]
 
     def front(self) -> dict:
-        self.reader.drop()
         status, found = self.ask_app("/lines")
         assert status == 200, found
         return found

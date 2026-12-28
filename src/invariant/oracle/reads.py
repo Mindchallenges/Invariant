@@ -2,8 +2,8 @@
 
 The reads there are (the scan's assessed rows, the chain as ``oracle/chainview``
 reads it, the history, the backlog's titles) are documents made for other
-pages. :class:`Reader` turns them into the frozen values below, once for every
-device and route, and a feature is given those. So a feature decides what it
+pages. :class:`Reader` turns them into the frozen values below, and a feature is
+given those. When that is done, and which read a request gets, is ``oracle/ahead``'s. So a feature decides what it
 shows without knowing a document's keys, and this module, which knows them,
 decides nothing: it says what is so, and never what that means for the user.
 
@@ -21,7 +21,6 @@ through what it is given, writes nothing, and imports nothing from ``hosts/``.
 from __future__ import annotations
 
 import re
-import threading
 from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -94,9 +93,7 @@ from .titles import (  # noqa: F401 - session_stop and stop_key are handed on to
 )
 from .waits import Waiting, never_behind
 
-#: One read serves every device and route for this long, and the titles longer:
-#: a backlog is many files and its titles seldom change.
-READ_SECONDS = 2.0
+#: The backlog is kept this long: it is many files, and its titles seldom change.
 TITLE_SECONDS = 60.0
 
 #: A session's window: seen alive, seen gone, or neither can be told.
@@ -559,11 +556,9 @@ def item_titles(root: str) -> dict[str, str]:
 
 
 class Reader:
-    """Reads the machine for the app, one read at a time and kept for
-    :data:`READ_SECONDS`.
+    """Makes the app's values of one document of the machine, one at a time.
 
-    ``document`` is the scan's assessed document and ``chains`` the chain over
-    it (``chainview.ChainReader.read``); ``ended`` a project's newest end by
+    ``chains`` is the chain over the scan's assessed document (``chainview.ChainReader.read``); ``ended`` a project's newest end by
     entry (``history.History.of``); ``lost_words`` what is said of each reason
     a window is gone, with where to act; ``landings`` the keys of the landings the reviews
     still show, each with its commit where that is a mapping, and ``landed`` when each was, in
@@ -576,10 +571,8 @@ class Reader:
     for the user's signature, by the session each is for.
     """
 
-    def __init__(self, document: Callable[[], Mapping[str, Any]],
-                 chains: Callable[[Mapping[str, Any]], Mapping[str, Any]], *,
+    def __init__(self, chains: Callable[[Mapping[str, Any]], Mapping[str, Any]], *,
                  ended: Callable[[str], Mapping[str, Ended]],
-                 clock: Callable[[], float],
                  lost_words: Mapping[str, tuple[str, str]] = LOST_WORDS,
                  titles: Callable[[str], Mapping[str, str]] | None = None,
                  items: Callable[[str], Mapping[str, Item]] | None = None,
@@ -590,11 +583,9 @@ class Reader:
                  signoffs: Callable[[], Mapping[str, str]] = dict,
                  effort_words: Callable[[str], str] = str,
                  route_words: Callable[[str], str] = str) -> None:
-        self._document = document
         self._chains = chains
         self._ended = ended
         self._lost_words = lost_words
-        self._clock = clock
         self._titles = titles
         self._items = items or (backlog if titles is None else lambda root: {})
         self._landings = landings
@@ -604,28 +595,13 @@ class Reader:
         self._signoffs = signoffs
         self._effort_words = effort_words
         self._route_words = route_words
-        self._lock = threading.Lock()
-        self._kept: Reads | None = None
-        self._changes = self._kept_of = 0
         self._kept_items: dict[
             str, tuple[Mapping[str, Item], Mapping[str, str], float]] = {}
 
-    def read(self) -> Reads:
-        with self._lock:
-            now = self._clock()
-            if (self._kept is None or self._kept_of != self._changes
-                    or not 0 <= now - self._kept.at < READ_SECONDS):
-                self._kept_of = self._changes
-                self._kept = self._read(now)
-            return self._kept
-
-    def drop(self) -> None:
-        """What was read may be so no more: something was done from the app. Nobody
-        waits here for a read that is under way; it is only not kept."""
-        self._changes += 1
-
-    def _read(self, now: float) -> Reads:
-        document = self._document()
+    def read(self, document: Mapping[str, Any], now: float) -> Reads:
+        """What ``document`` says, whose scan began at ``now``. What is read beside it is no older, but for
+        what is kept for a minute: the backlog here, and the settings and standings its readers keep
+        (DEC_ADR_050_D3, "What the age does not say")."""
         chains = self._chains(document)
         landings, landed = self._landings(document), self._landed(document)
         document = {**document, "projects": [

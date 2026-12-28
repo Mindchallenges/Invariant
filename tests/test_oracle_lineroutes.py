@@ -51,6 +51,32 @@ def test_the_first_screen_has_every_features_cards_and_each_line(machine):
     assert front.nothing is None and [line.name for line in front.lines] == ["Billing"]
 
 
+def test_the_cards_are_made_once_a_read_for_every_screen_that_has_them(machine):
+    """Some ask a conversation or a file what they say, so no tap may wait for them (DEC_ADR_050_D1)."""
+    asked = []
+
+    def cards(reads):
+        asked.append(reads)
+        return _card(reads)
+
+    reads, kept = machine.read(), {}
+
+    def once(make):
+        return lambda: kept[make] if make in kept else kept.setdefault(make, make(reads))
+
+    features = [slots.Contribution("oracle-questions", cards=cards, screens=("question",))]
+    features.append(lineroutes.contribution(lambda: reads, lambda: features, LENT, once=once))
+    router = Router([features[-1].routes])
+
+    def ask(path, **query):
+        endpoint, parts = router.find("GET", path)
+        return endpoint.answer(Call(None, parts, query, None, b"", lambda: NOW)).value
+
+    front = ask("/lines")
+    assert ask("/lines") is front and ask("/line", project=BILLING).waits == front.waits
+    assert asked == [reads]
+
+
 def test_one_project_and_more_of_its_line(machine):
     found = _ask(machine, "/line", project=BILLING).value
     assert found.line.project == BILLING and len(found.line.past) == 12

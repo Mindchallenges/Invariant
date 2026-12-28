@@ -4,7 +4,7 @@ The interface under ``/api/v1``
 .. iface:: The app's interface
    :id: IF_APP_API
    :uses: COMP_ORACLE_CONTRACT, COMP_ORACLE_APPAPI, COMP_ORACLE_ROUTES
-   :decided_by: DEC_ADR_045_D2, DEC_ADR_045_I4, DEC_ADR_045_I5, DEC_ADR_045_I7, DEC_ADR_045_I9, DEC_ADR_045_I13, DEC_ADR_045_I15, DEC_ADR_045_I18, DEC_ADR_045_I18B, DEC_ADR_045_I19B, DEC_ADR_045_I21, DEC_ADR_045_I24B, DEC_ADR_045_I26B, DEC_ADR_045_I26C, DEC_ADR_045_I26D
+   :decided_by: DEC_ADR_045_D2, DEC_ADR_045_I4, DEC_ADR_045_I5, DEC_ADR_045_I7, DEC_ADR_045_I9, DEC_ADR_045_I13, DEC_ADR_045_I15, DEC_ADR_045_I18, DEC_ADR_045_I18B, DEC_ADR_045_I19B, DEC_ADR_045_I21, DEC_ADR_045_I24B, DEC_ADR_045_I26B, DEC_ADR_045_I26C, DEC_ADR_045_I26D, DEC_ADR_050_D3
 
    Where the app asks the Mac: HTTP on the web agent's own port, JSON in one envelope, every
    type declared once in ``oracle/contract`` and written as a JSON Schema into
@@ -21,7 +21,7 @@ The interface under ``/api/v1``
        P -- "yes" --> O["our own origin, within the cap, as declared"]
        P -- "no" --> G["the feature's group"]
        O --> G
-       G --> ENV["api, build, boot, and data or error"]
+       G --> ENV["api, build, boot, and data with its age, or error"]
 
 Who may call it
 ---------------
@@ -41,7 +41,8 @@ The answer
 ----------
 
 ``{"api": 1, "build": "…", "boot": "…"}`` with either ``data``, the declared type, or
-``error``, one sentence shown as it is: for 404, 405, 409, 413 and 500 too. ``build`` is the
+``error``, one sentence shown as it is: for 404, 405, 409, 413 and 500 too. Beside ``data`` stands ``age``: how many seconds ago the
+oldest read of the machine began that the answer rests on, null where it rests on none. ``build`` is the
 digest of the built app, ``boot`` one a start of the web agent: the app loads itself again when
 the first is another than its own, once nothing is being typed or signed. A picture or a file
 comes without the envelope. Every field of a type is always there and says null where there is

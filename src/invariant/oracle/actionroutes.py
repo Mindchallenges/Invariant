@@ -15,8 +15,7 @@ and ``/job``. The nonce, one action at a time and the audit lines stay
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable, Mapping
-from dataclasses import replace
+from collections.abc import Callable, Mapping
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
@@ -116,32 +115,12 @@ def ran(remote: RemoteActions, device: Device, key: str) -> tuple[Happened, ...]
     return tuple(found)
 
 
-def dropping(groups: Iterable[RouteGroup], drop: Callable[[], None]) -> tuple[RouteGroup, ...]:
-    """The groups, with ``drop`` called after whatever is sent to one: what the app's
-    reads kept (``reads.Reader.drop``) may be so no more. After a refusal too, which
-    often says that the line is another by now. A Decorator
-    (``patterns.rst#gof.decorator``), so no feature has to think of it."""
-    def told(endpoint: Endpoint) -> Endpoint:
-        if endpoint.route.method == "GET":
-            return endpoint
-
-        def answer(call: Call) -> Answer:
-            try:
-                return endpoint.answer(call)
-            finally:
-                drop()
-        return replace(endpoint, answer=answer)
-
-    return tuple(replace(group, endpoints=tuple(map(told, group.endpoints)))
-                 for group in groups)
-
-
 def group(remote: RemoteActions, drop: Callable[[], None] = lambda: None,
           reads: Callable[[], Reads] | None = None) -> RouteGroup:
     """The host's own routes, since every feature's actions are confirmed here.
     ``drop`` lets go of what the app's reads kept once an action has ended: the
     app looks at the line in the same moment as it hears of the end. ``reads`` say
-    whose an action was."""
+    whose an action was, by a name that decides nothing, so any read will do."""
     def over(row: str) -> str | None:
         """A job's project and task, "Billing, Round the sums", while it is there; of a
         landing, whose task has ended, its project."""
@@ -168,9 +147,11 @@ def group(remote: RemoteActions, drop: Callable[[], None] = lambda: None,
         found = remote.job(call.device, call.query.get("id", ""), stepwords.WORDING)
         if found is None:
             return Refused(HTTPStatus.NOT_FOUND, NO_JOB)
+        # Named first: what is read next waits for a read that begins now.
+        said = Data(job(found, over(found["row"])))
         if found["state"] == "done":
             drop()
-        return Data(job(found, over(found["row"])))
+        return said
 
     return RouteGroup(FEATURE.id, (
         Endpoint(GET_CONFIRM, ask), Endpoint(POST_ACT, act), Endpoint(GET_JOB, look)))

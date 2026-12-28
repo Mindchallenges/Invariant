@@ -820,7 +820,6 @@ def test_nothing_todays_page_shows_is_missing_and_nothing_is_drawn_twice(make):
     document = mac.document()
     shown = {card["row"] for group in panel.view(document)["groups"]
              if group["id"] in (panel.NEEDS, panel.PROBLEMS) for card in group["cards"]}
-    mac.reader.drop()
     reads = mac.reader.read()
     assert {call.key for call in reads.calls} == shown == {
         call.key for call in callreads.calls(document)}

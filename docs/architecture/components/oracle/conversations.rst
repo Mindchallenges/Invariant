@@ -15,7 +15,7 @@ to the features (:ref:`ruling 42 <adr-045-ruling-42>`); the page and its words a
    **Owns:** what a read of one conversation finds, as values: whose window a key names
    (``find``; a conversation that got a task while it was open answers to the key it had before, too, by ``scan.conversation_row``), with the name it was opened with and whether its agent's turn waits, what its transcript says and what it waits for (``read``, ``asked``), what may
    be sent and what a sending is bound to (``bind``, ``confirm``). ``stands`` is how it is: closed, not known, left by
-   its program, asking, ready, busy or still (:need:`DEC_ADR_045_I15B`). A record that names a prompt asks nothing once the prompt was looked for and is gone. ``seen`` gives a row of the scan as its conversation shows it now, which is lent to ``reads``. ``pieces`` makes of the
+   its program, asking, ready, busy or still (:need:`DEC_ADR_045_I15B`). A record that names a prompt asks nothing once the prompt was looked for and is gone. ``seen`` gives a row of the scan as its conversation shows it now, which is lent to ``reads``. It and ``read`` ask a ``Glance`` alone, the part of the talk seam a read needs, so that a read of many windows can be given one with less patience (:need:`COMP_ORACLE_GLANCES`). ``pieces`` makes of the
    host's entries a text each and puts tool calls next to each other together; ``since``
    answers only what a reader who has some already still needs, from the key and the digest
    that reader brings.
@@ -44,7 +44,8 @@ to the features (:ref:`ruling 42 <adr-045-ruling-42>`); the page and its words a
    **Owns:** the eight routes under ``/conversation``, ``ConversationPage``, a Facade
    (``patterns.rst#gof.facade``) over the reads, the talk seam and the talker. The nonce, the
    hold with its Undo, the wait for a turn's end, the typing, the receipt and the audit line
-   are ``Talker``'s, untouched. What a message is about is named by the app and worded here,
+   are ``Talker``'s, untouched. A look takes whose window it is and how that stands from the shared read, a message about something and the sheet
+   of a permission from a scan of their own (:need:`DEC_ADR_050_D4`). What a message is about is named by the app and worded here,
    and one that does not hold any more is not sent.
 
    It is made by the feature's entry and served in its one group. ``about`` is lent to it: the

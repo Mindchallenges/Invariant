@@ -12,6 +12,11 @@ describe("the poll's state", () => {
     expect(bad).toEqual({ data: "lines", readAt: 1000, failures: 2, problem: { kind: "unpaired" } });
     expect(after(bad, answered("new"), 4000)).toEqual({ data: "new", readAt: 4000, failures: 0, problem: null });
   });
+  it("is as old as the Mac's own read, by the seconds the answer says, and not by when it came", () => {
+    expect(after(UNREAD, answered("lines", 4.5), 10_000).readAt).toBe(5500);
+    expect(answered("lines", 0)).toEqual({ ok: true, data: "lines", age: 0 });
+    expect(answered("lines", null)).toEqual({ ok: true, data: "lines" });
+  });
   it("waits longer after each failure, and never longer than a minute", () => {
     expect([0, 1, 2, 3, 4, 50].map(pauseAfter)).toEqual([5, 10, 20, 40, 60, 60]);
   });
@@ -28,8 +33,12 @@ describe("the poll's state", () => {
 
 describe("the envelope", () => {
   const origin = { api: 1, build: "b", boot: "t" };
+  it("says how old the read is, and null where the Mac says nothing of it that is an age", () => {
+    const ages = [3.5, null, undefined, "3", -1].map((age) => opened({ ...origin, data: 1, age }));
+    expect(ages).toEqual([3.5, null, null, null, null].map((age) => ({ ...origin, data: 1, age })));
+  });
   it("is opened with its data or its error", () => {
-    expect(opened({ ...origin, data: null })).toEqual({ ...origin, data: null });
+    expect(opened({ ...origin, data: null })).toEqual({ ...origin, data: null, age: null });
     expect(opened({ ...origin, error: "No." })).toEqual({ ...origin, error: "No." });
   });
   it("is none where anything is missing", () => {

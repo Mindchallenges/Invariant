@@ -857,7 +857,7 @@ def test_when_a_task_landed_is_read_with_its_commit(plain):
         def read(self, document):
             return {"landings": [{"id": "/k|s1", "commit": "c", "at": 5.0}]}
 
-    reader = cli._oracle_reader(cli._project_index(), dict, Reviews())
+    reader = cli._oracle_reader(cli._project_index(), Reviews())
     assert (reader._landings({}), reader._landed({})) == ({"/k|s1": "c"}, {"/k|s1": 5.0})
 
 

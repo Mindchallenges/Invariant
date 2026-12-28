@@ -56,9 +56,11 @@ class Call:
 
 @dataclass(frozen=True)
 class Data:
-    """An answer: a value of the route's declared type."""
+    """An answer: a value of the route's declared type, and when the oldest read of the
+    machine began that it rests on (``ahead.over``), ``None`` where it rests on none."""
 
     value: Any
+    at: float | None = None
 
 
 @dataclass(frozen=True)

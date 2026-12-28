@@ -114,7 +114,8 @@ def opened(app, answer) -> dict:
     assert answer.header("Cache-Control") == "no-store"
     body = json.loads(answer.body)
     assert body["api"] == 1 and body["boot"] == app.front.boot and isinstance(body["build"], str)
-    (key,) = set(body) - {"api", "build", "boot"}
+    assert ("age" in body) == (answer.status == 200)
+    (key,) = set(body) - {"api", "build", "boot", "age"}
     assert key == ("data" if answer.status == 200 else "error")
     if key == "error":
         assert body["error"].endswith(".") and "\n" not in body["error"]

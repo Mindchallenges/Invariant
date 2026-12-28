@@ -1,0 +1,134 @@
+ADR-050: I1, the machine is read ahead
+======================================
+
+.. dec:: ADR-050 increment 1: a thread that reads ahead, the watcher's look as its source, an age on every answer, and the test of the budget
+   :id: DEC_ADR_050_I1
+   :status: accepted
+   :part_of: DEC_ADR_050
+   :affects: COMP_ORACLE_AHEAD, COMP_ORACLE_LASTLOOK, COMP_ORACLE_GLANCES, COMP_ORACLE_READS, COMP_ORACLE_REVIEWS, COMP_ORACLE_APPAPI, COMP_ORACLE_LINES, COMP_ORACLE_CONVERSATIONS, COMP_APP_ENTITIES, COMP_APP_USE_CASES
+
+   Designed before the code. It builds :need:`DEC_ADR_050_D1` to :need:`DEC_ADR_050_D6`.
+
+   - **Who does what.** ``oracle/reads`` turns one document into values and keeps nothing of when. ``oracle/lastlook`` says where the
+     document is from. ``oracle/ahead`` decides when it is read and who gets which read.
+     ``oracle/glances`` looks into a window with patience. Before, ``Reader`` did the first and the third.
+   - **A request knows its read without being told.** The composition root puts ``ahead.over`` around every route, as it put
+     ``dropping`` around those that change something, which it replaces: it opens the request, so that all of it gets one read, stamps the answer with
+     that read's time, and lets go of what was read after a ``POST``. No feature thinks of it.
+   - **The first screen** is handed in as a function of a read (``ReadAhead.screen``), and is made in the thread once
+     somebody asked for it. ``lineroutes`` does not know which: it asks for its screen.
+   - **What a poll is, the app knows.** Every running poll is on one list (``use-cases/poll.ts``), from its start to its stop, and the header
+     goes by the oldest of them. That is one list for the page and not a value each feature is lent, so none can forget to join it.
+   - **The audit tells.** ``AuditLog`` is handed what to call after each line, written or not; the web agent hands the same log to
+     the talker, the actions, the passkeys and every feature.
+   - **The landings** are read once for each document (``reviews.OnceALook``), and three times before.
+   - **SOLID.** *Single responsibility:* the four above, one question each. *Open/closed:* another screen is made
+     ahead by one more call of ``screen``; another source of the document is another function. *Liskov
+     substitution:* ``Glances`` answers its two questions as the talk seam does, a failure included; ``OnceALook`` is a
+     ``Reviews``. *Interface segregation:* ``talkreads`` asks a ``Glance`` for two functions, not the whole seam. *Dependency
+     inversion:* ``ahead`` is handed the source, the maker and the clocks, and imports neither the scan nor the
+     watcher.
+   - **Patterns.** ``ReadAhead`` is a Proxy (``patterns.rst#gof.proxy``) for a read of the machine: it answers in its place and decides when the
+     real one is made; its avoid-when, a cost that surprises, is answered by the age. ``Glances`` and
+     ``OnceALook`` are Proxies too. ``ahead.over`` is a Decorator (``patterns.rst#gof.decorator``). ``LastLook`` and the app's ``Ageing`` name none: a choice between two
+     sources, and the state of one figure. ``Look`` is a value object (``patterns.rst#domain.value-object``).
+     ``Source`` is the shape ``ahead`` asks its document from, a port with one adapter, ``LastLook``; it names no pattern, since nothing is
+     adapted: both speak of a ``Look``. ``Glance`` is the part of the talk seam a read of many windows asks, a narrower face of one interface
+     and no pattern; ``Glances`` is the Proxy behind it. The list of running polls is the subject of an Observer (``patterns.rst#gof.observer``).
+   - **Plug-ins:** all of it is the host's; ``oracle-queues`` and ``oracle-sessions`` are handed what they ask. No entry of the map changes.
+   - **Not changed:** the old page and its ``/api/state``, the contract's types, what the watcher writes, how often the app asks.
+
+   *What it came to,* measured as before it, on 2026-12-28 and 29. The load was between 5 and 15, so the Mac was not always quiet. A
+   program that only looks, as the watcher does, ran over the same copied records.
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 34 22 22 22
+
+      * - What
+        - Before
+        - After
+        - Budget
+      * - The app opens at the lines
+        - 2565 ms
+        - 640 to 683 ms
+        - 1500 ms: met
+      * - A project
+        - 1945 ms
+        - 162 to 187 ms
+        - 700 ms: met
+      * - A question
+        - 1708 ms
+        - 187 to 196 ms
+        - 700 ms: met
+      * - A task
+        - not taken
+        - 153 to 182 ms
+        - 700 ms: met
+      * - A conversation
+        - 9654 ms
+        - 155 to 484 ms
+        - 1000 ms: met
+      * - The lines, on the Mac alone
+        - 1600 to 2450 ms
+        - 2 to 3 ms
+        - 100 ms: met
+      * - A conversation, on the Mac alone
+        - 3580 ms
+        - 54 to 260 ms
+        - 400 ms: met
+      * - A stop's sheet
+        - not taken
+        - 90 to 167 ms
+        - 700 ms: met
+      * - Inspections
+        - not taken
+        - 209 to 252 ms
+        - 700 ms: met
+      * - The week's budget
+        - not taken
+        - 145 to 155 ms
+        - 700 ms: met
+      * - A project and a stop's sheet, on the Mac alone
+        - 1556 and 1335 to 1577 ms
+        - 6 to 8 and 6 to 76 ms, one kind of stop 175 ms
+        - 250 ms: met
+      * - A task, on the Mac alone
+        - 1417 ms
+        - 24 to 197 ms
+        - 250 ms: met
+      * - A question, on the Mac alone
+        - 1581 ms
+        - 2 to 5 ms
+        - 100 ms: met
+      * - Inspections, on the Mac alone
+        - 1757 ms
+        - 10 to 11 ms, 199 ms the first time since Oracle began
+        - 150 ms: **not met** that first time
+      * - The week's budget, on the Mac alone
+        - 1391 ms
+        - 1 to 2 ms
+        - 150 ms: met
+      * - The lines after something was done
+        - not taken by itself
+        - twelve looks: 1362 to 2907 ms in ten, 3218 and 4565 ms in two. Twelve before the judge's mends: 1409 to 2984 ms in ten, 5227 and 7503 ms in two
+        - 3000 ms: **not met** in two of twelve, both times
+      * - The first look after nobody looked for close to six minutes
+        - not taken by itself
+        - 3012 ms once, 37 ms twice
+        - 2000 ms: **not met** in one of three
+
+   - **The first look after a pause can miss its budget.** Once a minute the Library looks for tasks under way, whoever looks, and that makes a
+     read where none is young enough; twice that read was still young enough to be given. The third time the new read took longer than the three seconds a look
+     waits, so an older read was given, with its age. The next look was answered in 4 ms. Most of that read is the backlog
+     and the settings, parsed again after their minute, which is increment 2's.
+   - **The slow ones after something was done:** a read that is under way is finished before the next begins, and once a minute
+     each takes longer. Which it was each time was not looked at. Increment 2 makes both shorter.
+   - **How old what is shown is,** over 80 looks a second apart: 4.9 s at the median, 7.6 s at the 90th percentile, 10.8 s at worst. A look
+     of the watcher took 0.9 s there. The real one took 2.7 s at the median, so on the Mac as it is used the ages will be higher.
+   - **What it costs:** 12 s of processor time in 80 s with the app open, about a seventh of one processor.
+   - **The two sources** were compared once: the watcher's document and a scan of the web agent differed in when each was made and how long it
+     took, and in nothing else. No task there had an answer about its checkpoints, so that part rests on its tests alone.
+   - **What was taken before the judge's mends** and not again after them: the taps on the lines, a project, a question, a task and a conversation, the lines
+     and a conversation on the Mac alone, the ages and the cost. Since then each line of the page's audit begins a read too, which is not in the cost.
+   - **Not measured:** the first look since Oracle began, a phone in the hand, and the page with this increment's own build of the app.

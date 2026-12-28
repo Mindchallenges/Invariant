@@ -77,7 +77,7 @@ export function createApi({ fetch, onSeen, onMoved }: ApiParts): Api {
       return failed({ kind: "refused", says: envelope.error, status: response.status });
     }
     // The engine's own tests hold every answer to the schema this type is from.
-    return answered(envelope.data as T);
+    return answered(envelope.data as T, envelope.age);
   }
 
   const ask = <T>(address: string, patience: number, how: RequestInit) => reach<T>(address, patience, how, unwrap);

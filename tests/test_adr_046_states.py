@@ -14,6 +14,7 @@ import re
 from dataclasses import dataclass, field
 
 import pytest
+from fresh_reader import FreshReader
 from test_adr_027_inc3 import NOW, _doc, _entries, _reader, _usage
 from test_adr_046_ledger import (  # noqa: F401
     DUE,
@@ -27,7 +28,6 @@ from test_oracle_reads import row as app_row
 
 from invariant.oracle import batch, batchstep, chainstep, linescreens, panel, stopsheet
 from invariant.oracle.index import HomeStore
-from invariant.oracle.reads import Reader
 
 ON, OFF = True, False
 
@@ -173,7 +173,7 @@ def _read(home, runs: tuple[str, ...], state: Batch) -> Said:  # noqa: F811
     chains = _reader(home, queue, reading=reading).read(document)
     view = panel.view(document, acting=True, jobs=[], starting=True, chains=chains)
     screen = view["chain"]["projects"][PAGE_KEY]
-    reads = Reader(lambda: document, lambda _d: chains, ended=lambda key: {}, titles=lambda root: {},
+    reads = FreshReader(lambda: document, lambda _d: chains, ended=lambda key: {}, titles=lambda root: {},
                    clock=lambda: NOW,
                    loosened=lambda: ("chain.weekly_usage_max",) if _loose(state) else ()).read()
     shown = linescreens.project(reads, PAGE_KEY, (linescreens.contribution(),))

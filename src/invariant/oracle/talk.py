@@ -205,6 +205,16 @@ class Look(Protocol):
     def refused(self) -> str | None: ...
 
 
+class Glance(Protocol):
+    """What a read asks of the seam, two functions of :class:`SessionTalk`: what was said in a
+    window, and which prompt it waits on. A read of many windows is handed one with less patience
+    (``oracle/glances``)."""
+
+    def conversation(self, host: TalkHost) -> Conversation: ...
+
+    def pending(self, host: TalkHost) -> Any: ...
+
+
 class SessionTalk(Protocol):
     """What the oracle asks a host about a live window (ADR-029 D4).
 
@@ -1951,7 +1961,7 @@ class QuestionRead:
         return self.question is None and not self.unreadable and not self.other
 
 
-def read_prompt(talk: SessionTalk, host: TalkHost, kind: str) -> QuestionRead:
+def read_prompt(talk: Glance, host: TalkHost, kind: str) -> QuestionRead:
     """The prompt of ``kind`` the window waits on now, read through the host;
     a read that raises or answers ``Unreadable``, or a value nobody knows, is
     unreadable (ruling 11), and a prompt of another kind is said to be there."""

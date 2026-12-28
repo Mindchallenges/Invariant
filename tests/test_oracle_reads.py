@@ -12,6 +12,7 @@ from __future__ import annotations
 import datetime
 
 import pytest
+from fresh_reader import FreshReader
 
 from invariant.cli.setting_facts import route_words
 from invariant.core.errors import StateError
@@ -26,7 +27,6 @@ from invariant.oracle.reads import (
     UNALLOWED,
     UNTOLD,
     Pause,
-    Reader,
     Wait,
 )
 from invariant.oracle.startsession import open_windows
@@ -129,7 +129,7 @@ class Machine:
             "usage": {"hold": None, "weekly": None, "why": None, "age": None, **(usage or {})},
             "projects": {s["key"]: s for s in states if s["key"] not in (unread or {})}}
 
-    def reader(self, **more) -> Reader:
+    def reader(self, **more) -> FreshReader:
         def document():
             self.reads += 1
             return self.document
@@ -139,7 +139,7 @@ class Machine:
             return TITLES
 
         more.setdefault("titles", titles)
-        return Reader(document, lambda document: self.chains, ended=lambda key: self.ends,
+        return FreshReader(document, lambda document: self.chains, ended=lambda key: self.ends,
                       landings=lambda document: self.landings,
                       loosened=lambda: self.loosened, clock=lambda: self.at, **more)
 
@@ -473,32 +473,6 @@ class TestAProject:
 
 
 class TestTheReader:
-    def test_one_read_is_shared_for_two_seconds(self):
-        machine = billing([entry("Q1")])
-        reader = machine.reader()
-        first = reader.read()
-        machine.at += 1.9
-        assert reader.read() is first and machine.reads == 1
-        machine.at += 0.2
-        assert reader.read() is not first and machine.reads == 2
-
-    def test_what_was_changed_is_read_again_at_once(self):
-        machine = billing([entry("Q1")])
-        reader = machine.reader()
-        first = reader.read()
-        reader.drop()
-        assert reader.read() is not first and (machine.reads, machine.titled) == (2, 1)
-        assert reader.read() is reader.read() and machine.reads == 2
-
-    def test_a_read_that_began_before_a_change_is_not_kept(self):
-        machine = billing([entry("Q1")])
-        reader = machine.reader()
-        read, reader._document = reader._document, lambda: (reader.drop(), read())[1]
-        reader.read()
-        reader._document = read
-        reader.read()
-        assert machine.reads == 2
-
     def test_the_titles_are_read_once_a_minute(self):
         machine = billing([entry("Q1")])
         reader = machine.reader()
@@ -509,14 +483,6 @@ class TestTheReader:
         machine.at += 5
         reader.read()
         assert machine.titled == 2
-
-    def test_a_clock_set_back_reads_again(self):
-        machine = billing()
-        reader = machine.reader()
-        reader.read()
-        machine.at -= DAY
-        reader.read()
-        assert machine.reads == 2
 
     def test_the_machines_own(self):
         reads = billing(usage={"hold": "unknown", "weekly": 15.0},

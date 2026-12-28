@@ -66,6 +66,10 @@ describe("the client of the Mac", () => {
     await make(fetch).files.read(getFile, { parts: { name: "a" } });
     expect(fetch.mock.calls[0]?.[1]).toMatchObject({ cache: "default", credentials: "same-origin", redirect: "manual" });
   });
+  it("hands on how old the Mac's read is, where it says so", async () => {
+    expect((await answerTo(json({ ...origin, data: 1, age: 4.2 }))).answer).toEqual({ ok: true, data: 1, age: 4.2 });
+    expect((await answerTo(json({ ...origin, data: 1, age: null }))).answer).toEqual({ ok: true, data: 1 });
+  });
   it("knows a device that is not paired any more", async () => {
     const { answer } = await answerTo(new Response("no", { status: 401 }));
     expect(answer).toEqual({ ok: false, problem: { kind: "unpaired" } });

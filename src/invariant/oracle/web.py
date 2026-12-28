@@ -771,6 +771,7 @@ class WebApp:
         *,
         groups: Iterable[RouteGroup] = (),
         app: AppFiles | None = None,
+        opened: Callable[[], None] = lambda: None,
         asked: Callable[[], Mapping[tuple[str, str], Sequence[Mapping[str, Any]]]] | None = None,
     ) -> None:
         self.devices = devices
@@ -807,7 +808,7 @@ class WebApp:
         #: The app: its files and its interface (ADR-045 increment 4).
         self.front = AppFront(app, groups, offered=self._offered, body_cap=MAX_BODY, clock=clock,
                               own_page=lambda sent: _origin_required(sent, self.scheme),
-                              rp_id=self._rp_id)
+                              rp_id=self._rp_id, opened=opened)
         self.scheme = "https" if served is not None else "http"
         # One read at a time: a phone and a laptop open at once share it.
         self._reading = threading.Lock()

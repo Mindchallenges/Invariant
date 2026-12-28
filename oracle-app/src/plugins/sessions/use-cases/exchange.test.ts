@@ -47,6 +47,14 @@ describe("one conversation as the Mac has it", () => {
     expect(turnsOf(at.sent)).toEqual(["turn-2", "turn-3"]);
     expect(at.looks.filter((one) => one.startsWith("/conversation"))).toHaveLength(3);
   });
+  it("hands on how old the Mac's read is, also while no text may stay here", async () => {
+    const at = open();
+    at.mac["/conversation"] = () => answered(conversation([], { turn: "turn-1" }), 7);
+    expect(await at.exchange.read({})).toMatchObject({ ok: true, age: 7 });
+    at.looked(false);
+    await at.clock.pass(61_000);
+    expect(await at.exchange.look()).toMatchObject({ ok: true, age: 7 });
+  });
   it("reads first where the turn is too old to be taken", async () => {
     const at = open();
     await at.exchange.read({});

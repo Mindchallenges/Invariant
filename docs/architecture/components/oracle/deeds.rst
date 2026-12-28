@@ -42,9 +42,8 @@ what the app's sheets need (:need:`DEC_ADR_045_I7`).
    action at a time and audit lines stay as they are: an Adapter
    (``patterns.rst#gof.adapter``) from its documents to the contract's values, the chain's own
    actions in ``deedwords``' words and every step in ``stepwords``'. Behind "Exact command and folder" stands the line a terminal is opened with too, and why a command failed ends with the number it gave (:need:`DEC_ADR_045_I27B`). A job says whose it was, and ``ran`` lists what a
-   device ran on one row (:need:`DEC_ADR_045_I14B`). ``dropping``, a
-   Decorator (``patterns.rst#gof.decorator``) the composition root puts around every
-   feature's routes, lets go of what the app's reads kept once something was sent, a
-   refusal too; ``/job`` does so once an action has ended.
+   device ran on one row (:need:`DEC_ADR_045_I14B`). ``/job`` lets go of
+   what was read of the machine once an action has ended, after it has named whose it was; what is sent does so by
+   :need:`COMP_ORACLE_AHEAD`'s ``over``.
 
    **Never does:** decide what may run.

@@ -205,12 +205,17 @@ def _fold(kind: str, project: str | None, cards: list[Card]) -> list[Card]:
 # -- the features together ------------------------------------------------------------------
 
 
-def waiting(features: Sequence[Contribution], reads: Reads,
-            project: str | None = None) -> tuple[Card, ...]:
-    """What waits for the user, from every feature in the order they are handed
-    in; of one project alone where ``project`` names it."""
-    return arranged(_actable(card, features) for feature in features if feature.cards is not None
-                    for card in feature.cards(reads)
+def cards(features: Sequence[Contribution], reads: Reads) -> tuple[Card, ...]:
+    """Every feature's cards, in the order they are handed in."""
+    return tuple(_actable(card, features) for feature in features if feature.cards is not None
+                 for card in feature.cards(reads))
+
+
+def waiting(features: Sequence[Contribution], reads: Reads, project: str | None = None,
+            made: Iterable[Card] | None = None) -> tuple[Card, ...]:
+    """What waits for the user, of one project alone where ``project`` names it. ``made`` are
+    the :func:`cards` where they were made of these reads already."""
+    return arranged(card for card in (cards(features, reads) if made is None else made)
                     if project is None or card.project == project)
 
 

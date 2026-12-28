@@ -20,7 +20,7 @@ A line is made
        K --> F["lines: neighbours with one cause fold, the rest is counted"]
        R --> C["every feature's cards"]
        C --> S["slots: order, one a session, alike ones fold"]
-       F --> API["GET /api/v1/lines"]
+       F --> API["GET /api/v1/lines, made with the read"]
        S --> API
        API --> P["plugins/queues: a list the browser scrolls"]
        P -- "a stop is tapped" --> SHEET["GET /stop: how it stands, what may be done"]
@@ -29,8 +29,8 @@ A line is made
 Step by step
 ------------
 
-1. **The machine is read once** for every device and route, and that read is kept for two
-   seconds, or until something is sent from the app or an action has ended. A task goes by a title in plain words and never by an id; a project that cannot
+1. **The machine is read once** for every device and route, ahead of who asks for it (:doc:`a-tap-finds-its-answer-ready`), and
+   anew once something was sent from the app or an action has ended. A task goes by a title in plain words and never by an id; a project that cannot
    be read keeps its place and says why.
 2. **Each task and each open session is judged** by the first entry of ``KINDS`` that holds.
    A followed job is "under way" only with a window that is open or opening. One whose

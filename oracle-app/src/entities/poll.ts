@@ -17,7 +17,7 @@ export const FIGURES = {
 
 export interface PollState<T> {
   readonly data: T | null;
-  /** When the last good answer came, in milliseconds; null before the first. */
+  /** From when the last good answer is, in milliseconds; null before the first. */
   readonly readAt: number | null;
   /** Failures in a row. */
   readonly failures: number;
@@ -30,9 +30,14 @@ export type Freshness =
 
 export const UNREAD: PollState<never> = { data: null, readAt: null, failures: 0, problem: null };
 
-/** The state after one more answer. A failure keeps the last good data. */
-export function after<T>(state: PollState<T>, answer: Answer<T>, now: number): PollState<T> {
-  if (answer.ok) return { data: answer.data, readAt: now, failures: 0, problem: null };
+/**
+ * The state after one more answer to what was asked at `asked`. A failure keeps the last good data.
+ *
+ * It is from when it was asked, less the age the Mac gives its read (DEC_ADR_050_D3): the clocks of the
+ * two differ, and the way back, or a phone that slept meanwhile, makes nothing newer.
+ */
+export function after<T>(state: PollState<T>, answer: Answer<T>, asked: number): PollState<T> {
+  if (answer.ok) return { data: answer.data, readAt: asked - (answer.age ?? 0) * 1000, failures: 0, problem: null };
   return { ...state, failures: state.failures + 1, problem: answer.problem };
 }
 

@@ -13,6 +13,10 @@ needs (``talkreads.since``); what is further back is read when it is asked
 for. Neither is written anywhere, nor packed: a compressed answer's length
 tells what in it is alike, and these hold a nonce and what others wrote.
 
+**A look takes the scan that was made,** whose age its answer says; a message about something
+and the sheet of a permission begin with a scan of their own, as every sending does
+(DEC_ADR_050_D4).
+
 **What a message is about** is named and never worded by the app: a rule and
 the way past it, or a note. ``about`` turns that into the sentence, or finds
 that it does not hold any more, and then nothing is sent. What waits for the user outside
@@ -57,6 +61,7 @@ from .talk import (
     NONCE_TTL,
     PROMPT_KINDS,
     ROLE_TOOL,
+    Glance,
     Reply,
     SessionTalk,
     Talker,
@@ -107,17 +112,22 @@ class ConversationPage:
     """The conversations of this Mac for the app.
 
     ``document`` is the scan's assessed document, whose rows say what window a
-    key names and how it stands, and ``reads`` the same machine as the app's
+    key names and how it stands, scanned anew, and ``last`` the one ``reads`` are made
+    of, for a look; without it a look scans too. ``reads`` is the machine as the app's
     other screens see it, for a title, a colour and a filed question. ``talk``
-    is the host's seam and ``talker`` the one today's page sends through, so
+    is the host's seam, ``glance`` its reads for a screen that shows many tasks (``talk``
+    without one), and ``talker`` the one today's page sends through, so
     that the two share each conversation's order and its limits. ``about`` and
     ``outside`` are what the feature's tasks know of it (``tasks``).
     """
 
     def __init__(self, document: Callable[[], Mapping[str, Any]], reads: Callable[[], Reads],
-                 talk: SessionTalk, talker: Talker, *, about: Abouts = _none,
-                 outside: Outside = _nothing) -> None:
+                 talk: SessionTalk, talker: Talker, *,
+                 last: Callable[[], Mapping[str, Any]] | None = None, glance: Glance | None = None,
+                 about: Abouts = _none, outside: Outside = _nothing) -> None:
         self._document = document
+        self._last = last or document
+        self._glance = glance or talk
         self._reads = reads
         self._talk = talk
         self._talker = talker
@@ -143,12 +153,13 @@ class ConversationPage:
     # -- whose it is -----------------------------------------------------------------
 
     def _window(self, call: Call) -> Window | Refused:
-        """The conversation the query names, in the machine as it is now."""
-        return self._named(call, call.query.get("of", ""))
+        """The conversation the query names, for a look."""
+        return self._named(call, call.query.get("of", ""), self._last)
 
-    def _named(self, call: Call, of: str) -> Window | Refused:
+    def _named(self, call: Call, of: str,
+               document: Callable[[], Mapping[str, Any]]) -> Window | Refused:
         try:
-            window = find(self._document(), of)
+            window = find(document(), of)
         except Exception:  # noqa: BLE001 - said to the page, which asks again
             return Refused(HTTPStatus.SERVICE_UNAVAILABLE, words.MAC_UNREAD)
         if window is not None:
@@ -174,7 +185,7 @@ class ConversationPage:
         window = find(document, key)
         if window is None:
             return (), False, False
-        found = read(window, self._talk, self._talker)
+        found = read(window, self._glance, self._talker)
         last: dict[str, Said] = {}
         for piece in pieces(found.conversation).pieces:
             if piece.role != ROLE_TOOL and piece.text:
@@ -277,7 +288,7 @@ class ConversationPage:
         sending: contract.Sending = call.request
         text = sending.text
         if sending.about is not None:
-            window = self._named(call, sending.of)
+            window = self._named(call, sending.of, self._document)
             if isinstance(window, Refused):
                 return window
             said = self._about(window, sending.about)
@@ -296,7 +307,7 @@ class ConversationPage:
         return self._posted(call, call.request.of, call.request.turn, KIND_QUESTION, answers=given)
 
     def _ask(self, call: Call) -> Answer:
-        window = self._window(call)
+        window = self._named(call, call.query.get("of", ""), self._document)
         if isinstance(window, Refused):
             return window
         number = call.query.get("choice", "")

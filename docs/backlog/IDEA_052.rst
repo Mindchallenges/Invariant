@@ -214,6 +214,7 @@ Ideas from IDEA_052
    :tier: 2
    :area: cli/main, core/manifest
    :affects: COMP_CMD_SETUP, COMP_CORE_MANIFEST, COMP_CLI_MAIN
+   :requires: IDEA_116
 
    **Problem:** invariant changes quickly: most landings add a command, a gate, a doctor row or a manifest key (the onboarding questionnaire of :need:`ADR-017 <DEC_ADR_017>`, the store of :need:`ADR-014 <DEC_ADR_014>` and :need:`ADR-020 <DEC_ADR_020>`, the sweep cadence, the rulings). After an update nothing tells the user what arrived. A new feature goes unused and a new configuration key keeps its default until the user happens to read the docs, so a project falls behind the tool it runs. On 2026-11-18 the user asked: "I also want the invariant to inform user after an invariant update to tell about the new features are available and new configurations that can be configured, so user will never fall behind."
 
@@ -244,6 +245,11 @@ Ideas from IDEA_052
         now: cli/main, core/manifest
         reason: drop an area name no other entry uses; the setup commands live in cli/main
         date: '2026-11-18'
+      - field: requires
+        was: null
+        now: IDEA_116
+        reason: what is new since a version needs versions that move; filed as its own item 2026-12-28
+        date: '2026-12-28'
 
 .. idea:: invariant tells the user a newer release exists and offers to update
    :id: IDEA_059
@@ -253,6 +259,8 @@ Ideas from IDEA_052
    :tier: 2
    :area: cli/main, oracle/build
    :affects: COMP_CMD_SETUP, COMP_CLI_MAIN, COMP_ORACLE_BUILD
+   :requires: IDEA_116
+   :residue: user 2026-12-28, asked again with high priority: invariant checks on each run whether an update is available and tells the user to update. Open for design: where the newer version is looked up (a git checkout install, no known package index)\; what happens offline\; a run of any command or hook must not be slowed\; --json and hook output stay clean\; it can be switched off\; nothing about the user or their project is sent in the lookup.
 
    **Problem:** nothing tells a user that a newer invariant exists. An installed copy stays at whatever it was installed at until the user thinks to reinstall, so fixes and gates that have landed never reach them, and they cannot tell whether a defect they hit is already fixed. On 2026-11-18 the user asked: "I want invariant to check its own Git repo and according to its semantic versioning to inform user that there is a newer version of invariant and if they want to update to."
 
@@ -284,6 +292,11 @@ Ideas from IDEA_052
         now: cli/main, oracle/build
         reason: drop an area name no other entry uses; the setup commands live in cli/main
         date: '2026-11-18'
+      - field: requires
+        was: null
+        now: IDEA_116
+        reason: the update check needs a version to compare; the versioning is its own item, filed 2026-12-28
+        date: '2026-12-28'
 
 .. idea:: The oracle page talks to running sessions: read, send, interrupt and answer prompts
    :id: IDEA_060

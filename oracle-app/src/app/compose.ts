@@ -9,10 +9,11 @@ import { DRAWING } from "../entities/drawing";
 import { getMeta, type Meta } from "../entities/contract/meta";
 import { pathOf } from "../entities/screens";
 import { createActions } from "../use-cases/action";
+import { type Ageing, createAgeing } from "../use-cases/ageing";
 import { createBusy } from "../use-cases/busy";
 import { type Calls, createCalls } from "../use-cases/calls";
 import { createPlaces } from "../use-cases/places";
-import { type Poll, createPoll } from "../use-cases/poll";
+import { createPoll } from "../use-cases/poll";
 import type { Cancel, Navigation } from "../use-cases/ports";
 import { createRenewal } from "../use-cases/renew";
 import type { Host, Installed } from "../ui/host";
@@ -20,7 +21,8 @@ import type { Host, Installed } from "../ui/host";
 /** The app put together: what the screens are lent, and what the host reads itself. */
 export interface App {
   readonly host: Host;
-  readonly meta: Poll<Meta>;
+  /** What the Mac says of itself, as old as the open page. */
+  readonly meta: Ageing<Meta>;
   /** What a tapped notice asks for. */
   readonly calls: Calls;
   /** The router stands somewhere else now: at this screen's path, with this query. */
@@ -39,7 +41,8 @@ export function compose(build: string, navigation: Navigation, installed: Instal
     onSeen: (seen) => renewal.saw(seen.build),
     onMoved: () => renewal.moved(),
   });
-  const meta = createPoll(() => reader.read(getMeta), browserClock);
+  const own = createPoll(() => reader.read(getMeta), browserClock);
+  const meta = createAgeing(own);
   const actions = createActions({
     reader,
     sender,
@@ -81,12 +84,12 @@ export function compose(build: string, navigation: Navigation, installed: Instal
       calls.moved();
     },
     run() {
-      meta.start();
+      own.start();
       actions.resume();
-      const leaves = [onReturn(() => void meta.wake()), onCalled(calls.came)];
+      const leaves = [onReturn(() => void own.wake()), onCalled(calls.came)];
       return () => {
         for (const leave of leaves) leave();
-        meta.stop();
+        own.stop();
       };
     },
   };

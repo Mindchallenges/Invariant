@@ -47,7 +47,8 @@ at a time. A tick does these things in order:
 2. **Assess** it with ``assess``, the same document ``oracle list --json`` prints.
 3. **Write the snapshot**, ``<oracle home>/oracle/snapshot.json``. It is that
    document plus ``home``, ``version``, ``generated``, ``watcher_pid`` and
-   ``interval``, written atomically, so a reader never sees half of one.
+   ``interval``, written atomically, so a reader never sees half of one. The old page and the
+   app's reads take it from there (:need:`DEC_ADR_050_D2`), so ``now`` is when the scan began.
 4. **De-duplicate and notify** through the ledger,
    ``<oracle home>/oracle/alerts.json``.
 5. **The chain step**, unless ``--no-chain``: follow, decide and start the

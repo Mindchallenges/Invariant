@@ -45,11 +45,12 @@ def contribution() -> slots.Contribution:
 # -- the screens -------------------------------------------------------------------------------
 
 
-def front(reads: Reads, features: Sequence[slots.Contribution]) -> Lines:
-    """The first screen."""
+def front(reads: Reads, features: Sequence[slots.Contribution],
+          made: Iterable[Card] | None = None) -> Lines:
+    """The first screen. ``made`` are every feature's cards, where they were made already."""
     tasks = slots.there(features, TASK)
     lines = tuple(line(reads, project, tasks=tasks) for project in reads.projects)
-    waits = slots.waiting(features, reads)
+    waits = slots.waiting(features, reads, made=made)
     resting = sum(1 for found in lines if found.rests)
     return Lines(None if waits else _nothing(reads, lines), waits, lines,
                  f"{resting} projects have nothing to do" if resting > RESTING else None,
@@ -68,13 +69,14 @@ def _nothing(reads: Reads, lines: Sequence[Line]) -> str:
 
 
 def project(reads: Reads, key: str,
-            features: Sequence[slots.Contribution]) -> Project | None:
+            features: Sequence[slots.Contribution],
+            made: Iterable[Card] | None = None) -> Project | None:
     """One project's screen; ``None`` when no such project is registered."""
     found = reads.project(key)
     if found is None:
         return None
     judged = judged_stops(found, reads.usage, reads.at)
-    waits = slots.waiting(features, reads, key)
+    waits = slots.waiting(features, reads, key, made)
     actions = [Action(action, words, offered, None, None)
                for action, words in (("pause", "Pause"), ("resume", "Resume"),
                                      ("renew", "Try to reopen the conversation"))

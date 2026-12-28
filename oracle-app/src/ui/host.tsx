@@ -110,7 +110,7 @@ export function useBusy(on: boolean): void {
 }
 
 /** The state of a poll, drawn again on every change. */
-export function usePoll<T>(poll: Poll<T>): PollState<T> {
+export function usePoll<T>(poll: Pick<Poll<T>, "state" | "watch">): PollState<T> {
   return useSyncExternalStore(poll.watch, poll.state, () => UNREAD);
 }
 

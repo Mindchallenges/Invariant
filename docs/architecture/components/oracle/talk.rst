@@ -21,6 +21,9 @@
    and an always's rule handed to ``phonerules`` (:need:`DEC_ADR_029_D50`
    to :need:`DEC_ADR_029_D53`)
 
+   ``Glance`` is the part of ``SessionTalk`` a read asks: what was said, and which prompt waits
+   (:need:`DEC_ADR_050_D5`)
+
    ``SessionTalk`` has ``earlier`` and ``commands``; ``capped`` is the one place an
    entry's text is cut, for both pages; and a queued send whose window's process
    has ended is refused rather than kept for ever, where the CLI hands in

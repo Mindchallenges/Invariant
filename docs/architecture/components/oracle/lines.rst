@@ -104,7 +104,8 @@ What the screens look like is :doc:`/architecture/interfaces/oracle-app/line`; h
    :uses: COMP_ORACLE_LINES, COMP_ORACLE_LINESCREENS, COMP_ORACLE_STOPSHEET, COMP_ORACLE_BUDGET, COMP_ORACLE_ADDING, COMP_ORACLE_SLOTS, COMP_ORACLE_ROUTES, COMP_ORACLE_READS, COMP_ORACLE_CONTRACT
 
    **Owns:** the five routes ``/lines``, ``/line``, ``/stops``, ``/stop`` and ``/budget`` (:doc:`the-week-s-budget`), those below ``/adding`` (:doc:`adding`), and the sentence
-   for what is no longer there. It asks every feature's contribution at each request. It is the
+   for what is no longer there. It asks every feature for its cards once for each read of the machine, and makes the first screen as often
+   (``once``, :need:`DEC_ADR_050_D1`). It is the
    plug-in's entry in the engine: ``contribution`` is the feature as the host is handed it, its
    routes with it.
 

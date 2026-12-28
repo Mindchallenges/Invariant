@@ -124,14 +124,17 @@ class AppFront:
     and ``/api/v1`` still answers. ``offered`` says what the agent offers
     when it is asked, ``own_page`` whether a request's headers name the page's
     own origin, and ``body_cap`` is the most a body may be where its route
-    names no cap of its own.
+    names no cap of its own. ``opened`` is told that the app
+    is open somewhere: one of its files was asked for, or ``meta``, which it asks while it is.
     """
 
     def __init__(self, files: AppFiles | None, groups: Iterable[RouteGroup], *,
                  offered: Callable[[], Offered], own_page: Callable[[Mapping[str, str]], bool],
                  body_cap: int, clock: Callable[[], float],
-                 rp_id: Callable[[], str | None] = lambda: None) -> None:
+                 rp_id: Callable[[], str | None] = lambda: None,
+                 opened: Callable[[], None] = lambda: None) -> None:
         self.files = files
+        self._opened = opened
         self._rp_id = rp_id
         self.boot = BOOT
         self._offered = offered
@@ -164,6 +167,7 @@ class AppFront:
         # An address without a stroke is none, and must not be taken for the front.
         found = self.files.at(path[1:]) if path.startswith("/") else None
         if found is not None:
+            self._opened()
             return _built(HTTPStatus.OK, found)
         missing = self.files.missing
         return _built(HTTPStatus.NOT_FOUND, missing) if missing is not None else None
@@ -205,6 +209,7 @@ class AppFront:
 
     def _meta(self, call: Call) -> Data:
         """``GET /api/v1/meta``, the host's own route."""
+        self._opened()
         now = self._offered()
         return Data(meta.Meta(
             signing=now.signing, push=now.push, warning=now.warning,
@@ -236,15 +241,17 @@ class AppFront:
         if (not isinstance(answer, Data) or declared is bytes
                 or not isinstance(answer.value, declared or type(None))):
             raise TypeError(f"{endpoint.route.path} did not answer what it declares")
-        return self._envelope(HTTPStatus.OK, "data", to_json(answer.value))
+        age = None if answer.at is None else round(max(0.0, self._clock() - answer.at), 1)
+        return self._envelope(HTTPStatus.OK, "data", to_json(answer.value), age=age)
 
     def _refuse(self, status: int, sentence: str) -> Response:
         return self._envelope(status, "error", sentence)
 
-    def _envelope(self, status: int, key: str, value: Any) -> Response:
-        """``{"api", "build", "boot"}`` with ``data`` or ``error``: the app
+    def _envelope(self, status: int, key: str, value: Any, **more: Any) -> Response:
+        """``{"api", "build", "boot"}`` with ``error``, or with ``data`` and its ``age``: how long
+        ago the read began that it rests on, in seconds (DEC_ADR_050_D3). The app
         tells from the first three that it is older than this server."""
         body = {"api": API, "build": self.files.digest if self.files is not None else "",
-                "boot": self.boot, key: value}
+                "boot": self.boot, key: value, **more}
         return Response(status, json.dumps(body, sort_keys=True, allow_nan=False).encode("utf-8"),
                         [("Content-Type", "application/json"), *BASE_HEADERS])

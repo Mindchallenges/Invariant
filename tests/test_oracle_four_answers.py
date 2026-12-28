@@ -186,7 +186,6 @@ class Four:
         self._line(LINES[line])
         self._talk(self.looked[waits[2]] if isinstance(waits[2], str) else waits[2], off)
         self._others(beside)
-        mac.reader.drop()
         return self
 
     def _line(self, how):

@@ -19,6 +19,7 @@ from urllib.parse import urlencode
 
 import pytest
 from app_words import in_the_source_of, old_words
+from fresh_reader import FreshReader
 from test_oracle_reads import BILLING, NOW, billing, entry, row, start, window
 from test_oracle_talk import HUE, TOPPINGS, Asked, RecordedLook, World, _host, _iso
 from test_oracle_talk_permission import LOCAL, Prompt
@@ -29,7 +30,6 @@ from invariant.oracle.contract import sessions as contract
 from invariant.oracle.conversations import ConversationPage
 from invariant.oracle.dashboard import SOURCE_SCAN, Loaded
 from invariant.oracle.devices import COOKIE_NAME, DeviceStore
-from invariant.oracle.reads import Reader
 from invariant.oracle.talk import RecordedReceipt, RecordedRules
 from invariant.oracle.web import Request, WebApp
 
@@ -104,6 +104,7 @@ class Mac(World):
         machine = billing([entry("Q1", session="s1", state="started")], [start()], self.rows)
         self.machine = machine.document
         reader = replace_document(machine, self.document, lambda: self.wall)
+        self.reads = reader.read
         page = ConversationPage(self.document, reader.read, self.talk, self.sender,
                                 about=lambda window, about: self.about.get((about.rule, about.way)))
         self.app = WebApp(self.store, lambda: Loaded(self.document(), SOURCE_SCAN, 60.0),
@@ -166,9 +167,9 @@ class Mac(World):
         return json.loads(self.ask("GET", f"/api/session?{urlencode({'row': OF})}").body)
 
 
-def replace_document(machine, document, clock) -> Reader:
+def replace_document(machine, document, clock) -> FreshReader:
     """The machine's reader over rows that a test may still change."""
-    return Reader(document, lambda _: machine.chains, ended=lambda _: {}, clock=clock,
+    return FreshReader(document, lambda _: machine.chains, ended=lambda _: {}, clock=clock,
                   titles=lambda _: {"BUG_1": "Import the invoices"})
 
 
@@ -268,6 +269,18 @@ class TestAConversation:
         mac.talk.conversations = None
         found = mac.read()
         assert found["turns"] == [] and found["unread"] and not found["may"]["write"]
+
+    def test_a_look_takes_the_scan_that_was_made_and_what_is_sent_one_of_its_own(self, mac):
+        """DEC_ADR_050_D4: a permission is asked about in the machine as it is now, too."""
+        scans, looks = [], []
+        page = ConversationPage(lambda: scans.append(1) or mac.document(), mac.reads, mac.talk, mac.sender,
+                                last=lambda: looks.append(1) or mac.document())
+        mac.app = WebApp(mac.store, lambda: None, [ADDRESS], clock=lambda: mac.wall, talk=mac.talk,
+                         sender=mac.sender, groups=(page.routes(),))
+        assert mac.get()[0] == 200 and mac.get("/earlier", before="k0")[0] in (200, 409)
+        assert (scans, len(looks)) == ([], 2)
+        mac.get("/choice", choice="1")
+        assert len(scans) == 1
 
     def test_a_key_nobody_has(self, mac):
         assert mac.get(of="nobody") == (404, "This conversation is not here any more.")

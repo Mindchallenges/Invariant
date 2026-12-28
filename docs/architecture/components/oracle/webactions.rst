@@ -9,7 +9,8 @@
    **Owns:** The page's confirm-first actions over ``actions``: the confirm view, the
    single-use nonce bound to device and row, the action re-derived from a fresh
    scan, one at a time per row, its polled result, and the audit log
-   ``web/actions.log``. Since ADR-027 increment 3, a chain action on the same
+   ``web/actions.log``, which calls whoever it is handed after each line, written or not
+   (``told``, :need:`DEC_ADR_050_D4`). Since ADR-027 increment 3, a chain action on the same
    path: named by its chain key, derived by ``chainview`` from a fresh read
    through the injected ``ChainReader``, one per project at a time. A start's
    nonce binds the model and the effort level its confirm showed

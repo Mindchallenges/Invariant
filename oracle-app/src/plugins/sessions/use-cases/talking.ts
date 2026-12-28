@@ -127,7 +127,7 @@ export function createTalking({ of, exchange, reader, clock, presence, handing, 
       picks: isNew ? freshPicks(asks) : picks,
       ...(talk.earlier === before?.earlier ? {} : { further: RESTS }),
     });
-    return answered(true);
+    return answered(true, answer.age);
   }
 
   /** Sooner than the poll's own pause: here somebody reads along. */

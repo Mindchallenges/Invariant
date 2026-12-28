@@ -226,7 +226,6 @@ def test_taken_back_in_time_nothing_is_typed(make):
 def test_a_choice_that_does_not_hold_any_more_sends_nothing(make, change, rule, way):
     mac = make(**STOPPED)
     mac.row.update(change)
-    mac.reader.drop()
     assert mac.choose(rule, way) == (409, CHANGED)
     mac.goes()
     assert mac.talk.typed == [] and mac.read()["sends"] == []

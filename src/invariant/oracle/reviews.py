@@ -123,6 +123,25 @@ class Reviews(Protocol):
         project's window."""
 
 
+class OnceALook:
+    """``Reviews`` that reads the landings once for each document it is given, the same one
+    (DEC_ADR_050_I1): a read of the machine asks for them, and so does the screen made with
+    it. A Proxy (``patterns.rst#gof.proxy``). It keeps the last alone, and no read that failed."""
+
+    def __init__(self, reviews: Reviews) -> None:
+        self._reviews = reviews
+        self._last: tuple[Mapping[str, Any], dict[str, Any]] | None = None
+
+    def read(self, document: Mapping[str, Any]) -> dict[str, Any]:
+        last = self._last
+        if last is None or last[0] is not document:
+            last = self._last = (document, self._reviews.read(document))
+        return last[1]
+
+    def verdicts(self, document: Mapping[str, Any], landing: str) -> list[dict[str, Any]] | None:
+        return self._reviews.verdicts(document, landing)
+
+
 @dataclass(frozen=True)
 class ProjectSettings:
     """Where a project's state lives, how far back its reviews reach, its

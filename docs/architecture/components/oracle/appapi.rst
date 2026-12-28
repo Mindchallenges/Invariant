@@ -15,7 +15,9 @@ and which policy each has is :doc:`/architecture/deployment/the-app-s-files`.
    every address nobody else has, once ``oracle/web`` has checked the ``Host`` and the device's token. For a ``POST`` it asks the
    page's own origin, the route's body cap and the declared request before the route's group
    is called. Every answer to a paired device has one envelope: ``api``, ``build``, ``boot``
-   and either ``data`` or ``error``, one sentence, for 404, 405, 413 and 500 too. It
+   and either ``data`` or ``error``, one sentence, for 404, 405, 413 and 500 too. Beside ``data`` stands ``age``, how old
+   the read is that the answer rests on (:need:`DEC_ADR_050_D3`). That the app is open somewhere, by one of its files or by ``/meta``, it tells whoever
+   reads ahead (``opened``). It
    compresses only what its endpoint says may be, never an answer with a nonce.
    ``/api/v1/meta`` is its own route.
 

@@ -50,6 +50,8 @@ export function aWholeMac() {
   const { api, boot, data: meta } = recordedMeta;
   const from = { api, boot, build: BUILD };
   return {
+    /** How old its read is that an answer to a screen rests on, in seconds; what it says of itself rests on none. */
+    age: null as number | null,
     asked,
     unknown,
     async fetch(address: string): Promise<Response> {
@@ -57,7 +59,7 @@ export function aWholeMac() {
       const { pathname, searchParams } = new URL(address, "http://mac");
       const path = pathname.slice(BELOW.length);
       const answer = path === "/meta" ? { data: meta } : answerTo(path, searchParams);
-      if (answer !== undefined) return Response.json({ ...from, data: answer.data });
+      if (answer !== undefined) return Response.json({ ...from, data: answer.data, age: path === "/meta" ? null : this.age });
       unknown.push(address);
       return Response.json({ ...from, error: "The Mac knows nothing of it." }, { status: 404 });
     },

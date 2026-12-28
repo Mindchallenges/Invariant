@@ -30,6 +30,7 @@ import {
   type Route,
   type Sender,
   answered,
+  type Poll,
   createPoll,
   createWatched,
 } from "../../../sdk/use-cases";
@@ -141,12 +142,12 @@ export function createAnswering({ id, reader, sender, clock, kept }: AnsweringPa
   /** What was not sent when the answer was opened again. */
   let before: Draft = EMPTY;
 
-  const poll = createPoll(async () => {
+  const poll: Poll<Question> = createPoll(async () => {
     const asked = era;
     const answer = await reader.read(getQuestionsId, { parts: { id } });
     const { question } = state.get();
-    // Too old to be shown, but proof that the Mac is there.
-    if (answer.ok && asked !== era && question !== null) return answered(question);
+    // Too old to be shown, but proof that the Mac is there. What stands there stays as old as it was.
+    if (answer.ok && asked !== era && question !== null) return answered(question, (clock.now() - (poll.state().readAt ?? clock.now())) / 1000);
     if (answer.ok) saw(answer.data);
     // Refused to be shown at all, it holds nothing of ours either.
     else if (answer.problem.kind === "refused" || answer.problem.kind === "unpaired") looking?.(null);

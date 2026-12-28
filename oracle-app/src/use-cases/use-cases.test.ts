@@ -32,6 +32,17 @@ describe("polling", () => {
     await clock.pass(5000);
     expect(changed).toHaveBeenCalledTimes(3);
   });
+  it("is as old as from when it asked: the way back, and a phone that slept meanwhile, count", async () => {
+    const clock = createHandClock();
+    const asked = clock.now();
+    const poll = createPoll(async () => {
+      await new Promise<void>((come) => void clock.after(3000, come));
+      return answered("a", 2);
+    }, clock);
+    poll.start();
+    await clock.pass(3000);
+    expect(poll.state()).toMatchObject({ data: "a", readAt: asked - 2000 });
+  });
   it("waits longer after failures and never stops, whatever goes wrong", async () => {
     const { clock, read, poll } = make([new Error("a port that throws"), failed({ kind: "unreached" })]);
     poll.start();

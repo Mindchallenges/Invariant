@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 
 import pytest
 from app_words import in_the_source_of, old_words
+from fresh_reader import FreshReader
 from tasks_page import HOST, TaskMac
 from test_git import repo, sh, write  # noqa: F401 - the fixture is used by its name
 from test_oracle_conversations import said as talked
@@ -31,7 +32,6 @@ from invariant.oracle import (
 from invariant.oracle.contract.leftovers import Leftovers
 from invariant.oracle.contract.shared import Opens
 from invariant.oracle.index import ProjectEntry
-from invariant.oracle.reads import Reader
 from invariant.oracle.scan import (
     PID_ATTENTION,
     PID_RECORD,
@@ -124,7 +124,7 @@ class Mac:
         self.unlanded: dict[str, int | None] = {}
 
     def reads(self):
-        return Reader(lambda: recommend.assess(self.snapshots, NOW), lambda _: self.chains,
+        return FreshReader(lambda: recommend.assess(self.snapshots, NOW), lambda _: self.chains,
                       ended=lambda _: {}, titles=lambda _: {}, landed=lambda _: self.landings,
                       clock=lambda: NOW).read()
 

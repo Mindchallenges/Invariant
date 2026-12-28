@@ -11969,8 +11969,10 @@ def _oracle_reaper(index):
     return _real_oracle_reaper(index)
 
 
-def _oracle_audit(home: Path) -> Callable[[Mapping[str, Any]], None]:
-    """What writes a line in the audit for the page. One that has only a device's id gets its
+def _oracle_audit(home: Path, write: Callable[[dict[str, Any]], None] | None = None
+                  ) -> Callable[[Mapping[str, Any]], None]:
+    """What writes a line in the audit for the page, through ``write`` where the page has a log of its
+    own. One that has only a device's id gets its
     name, so that a device removed later is still named (DEC_ADR_045_I27B)."""
     from ..oracle.devices import DeviceStore
     from ..oracle.webactions import AuditLog
@@ -11983,7 +11985,7 @@ def _oracle_audit(home: Path) -> Callable[[Mapping[str, Any]], None]:
                                             if one.id == said["device"]), None)
             except InvariantError:
                 said["device_name"] = None      # the line itself is worth more than the name
-        AuditLog(home).record(said)
+        (write or AuditLog(home).record)(said)
 
     return record
 
@@ -13168,7 +13170,7 @@ def _oracle_talk():
     return _real_oracle_talk()
 
 
-def _oracle_talker(index, talk, scan, notifier):
+def _oracle_talker(index, talk, scan, notifier, audit=None):
     """The page's talk path (ADR-029 increment 3): ``talk`` the host's seam,
     ``scan`` the fresh read, the audit log and the typist's lock in the
     oracle home, the not-confirmed alert through ``notifier``, whether a
@@ -13190,7 +13192,7 @@ def _oracle_talker(index, talk, scan, notifier):
     def paired(device: str) -> bool:
         return any(d.id == device for d in devices.devices())
 
-    return Talker(talk, scan, AuditLog(index.home).record,
+    return Talker(talk, scan, (audit or AuditLog(index.home)).record,
                   typist=lambda tty: typist(index.home, tty), alert=alert, paired=paired,
                   rules_book=PhoneRules(index.home).add)
 
@@ -13201,7 +13203,7 @@ def _web_port(port: int) -> int:
     return port
 
 
-def _oracle_remote(index, scan, reviews):
+def _oracle_remote(index, scan, reviews, audit=None):
     """The page's confirm-first actions: the row steps, the start, the chain's
     actions and, through the same ``Reviews`` port the page reads, the
     overturn (ADR-040 increment 4), whose note is looked through for private text
@@ -13209,26 +13211,9 @@ def _oracle_remote(index, scan, reviews):
     from ..oracle.webactions import AuditLog, RemoteActions
     from .note_wiring import private
 
-    return RemoteActions(_oracle_actions(), scan, AuditLog(index.home),
+    return RemoteActions(_oracle_actions(), scan, audit or AuditLog(index.home),
                          starter=_oracle_starter(index), chains=_oracle_chain_reader(index),
                          reviews=reviews, private=private)
-
-
-class _LastRead:
-    """The scan as the app's reads take it, with the document it gave last: what
-    a feature reads beside the reads is so of the same moment, and costs no
-    second scan (ADR-045 I5)."""
-
-    def __init__(self, scan) -> None:
-        self._scan = scan
-        self._last: dict | None = None
-
-    def __call__(self) -> dict:
-        self._last = self._scan()
-        return self._last
-
-    def last(self) -> dict:
-        return self._last if self._last is not None else self()
 
 
 @dataclass
@@ -13246,14 +13231,20 @@ class _OracleParts:
     turn, a recording and a build outlive that."""
 
     index: Any
-    document: _LastRead
+    #: Scans the machine anew, as whatever decides something needs it.
+    scan: Callable[[], dict]
+    #: The machine's reads, made ahead (``oracle/ahead``).
     reader: Any
+    #: The talk seam for a read of many windows, which waits for none of them long.
+    glances: Any
     reviews: Any
     talk: Any
     sender: Any
     signing: Any
     devices: Any
     remote: Any
+    #: The page's audit, which tells ``reader`` that something was done.
+    audit: Any
     door: _OracleDoor = field(default_factory=_OracleDoor)
     #: Every contribution, filled once all are made: the first screen asks each.
     features: list = field(default_factory=list)
@@ -13280,9 +13271,10 @@ def _lines_feature(parts: _OracleParts):
         parts.reader.read, lambda: parts.features,
         lineroutes.Lent(**adding_wiring.lent(
             parts.index.home, signing=parts.signing,
-            audit=_oracle_audit(parts.index.home), clock=time.time,
+            audit=_oracle_audit(parts.index.home, parts.audit.record), clock=time.time,
             fresh=parts.reader.drop, queue_of=_queue_at,
-            root_of=lambda key: _root_or_none(parts.index, key))))
+            root_of=lambda key: _root_or_none(parts.index, key))),
+        once=parts.reader.screen)
 
 
 def _documents_feature(parts: _OracleParts):
@@ -13297,7 +13289,7 @@ def _documents_feature(parts: _OracleParts):
         parts.index.home, _oracle_builds(parts.index, parts.reader),
         lambda: _library_projects(parts.index), _library_tasks(parts.reader),
         sorter=note_wiring.LineSorter(lambda key: _library_root(parts.index, key), _queue_at),
-        lent=Lent(reads=parts.reader.read, document=parts.document, talk=parts.talk,
+        lent=Lent(reads=parts.reader.read, document=parts.scan, talk=parts.talk,
                   talker=parts.sender, course=course, private=note_wiring.private),
     ).contribution()
 
@@ -13344,15 +13336,15 @@ def _sessions_feature(parts: _OracleParts):
     from .task_wiring import task_page
 
     return task_page(
-        tasks, document=parts.document, last=parts.document.last, reads=parts.reader.read,
-        talk=parts.talk, sender=parts.sender, remote=parts.remote,
+        tasks, document=parts.scan, last=parts.reader.document, reads=parts.reader.read,
+        talk=parts.talk, glance=parts.glances, sender=parts.sender, remote=parts.remote,
         features=lambda: parts.features,
         opening=tasks.OpeningLent(**talk_wiring.lent(
             parts.index.home, signing=parts.signing,
-            audit=_oracle_audit(parts.index.home), clock=time.time,
+            audit=_oracle_audit(parts.index.home, parts.audit.record), clock=time.time,
             fresh=parts.reader.drop, starter=_oracle_starter(parts.index), talk=parts.talk,
             can_start=_can_start,
-            scanned=lambda: (parts.reader.read(), parts.document.last())[1],
+            scanned=parts.reader.document,
             root_of=lambda key: _root_or_none(parts.index, key))))
 
 
@@ -13373,7 +13365,6 @@ def _settings_feature(parts: _OracleParts):
     from ..core.rules import load_ruleset
     from ..oracle import settings
     from ..oracle.phonerules import PhoneRuleDesk, PhoneRules
-    from ..oracle.webactions import AuditLog
     from .alerts_wiring import DeviceAlerts
     from .device_wiring import PairedDevices
     from .model_choices import EntryChoices
@@ -13394,7 +13385,7 @@ def _settings_feature(parts: _OracleParts):
 
     return settings_page(
         settings, registered=parts.index.list, committer=CheckoutCommitter, signing=parts.signing,
-        audit=_oracle_audit(parts.index.home), clock=time.time,
+        audit=_oracle_audit(parts.index.home, parts.audit.record), clock=time.time,
         door=door, entry_of=lambda key: parts.reader.read().entry_of(key),
         entries=EntryChoices(_queue_at),
         alerts=DeviceAlerts(parts.index.home, _oracle_push_post()),
@@ -13404,7 +13395,7 @@ def _settings_feature(parts: _OracleParts):
         phones=PairedDevices(parts.devices, PhoneRuleDesk(
             PhoneRules(parts.index.home),
             lambda path, rule: parts.talk.remove_rule(path, rule),
-            AuditLog(parts.index.home).record)),
+            parts.audit.record)),
         under_way=_tasks_under_way(parts.reader)).contribution()
 
 
@@ -13415,7 +13406,7 @@ def _signoffs_feature(parts: _OracleParts):
 
     return signoff_page(
         signoffs, signing=parts.signing, devices=parts.devices,
-        audit=_oracle_audit(parts.index.home), clock=time.time,
+        audit=_oracle_audit(parts.index.home, parts.audit.record), clock=time.time,
         reads=parts.reader.read, registered=parts.index.list).contribution()
 
 
@@ -13429,7 +13420,7 @@ def _host_feature(parts: _OracleParts):
         status = snapshot_status(parts.index.home, time.time())
         return bool(status["exists"]) and not status["stale"]
 
-    return HostCards(parts.document.last, watched=watched,
+    return HostCards(parts.reader.document, watched=watched,
                      unheard=lambda: unheard(parts.index.home, parts.door.secure)).contribution()
 
 
@@ -13439,7 +13430,7 @@ def _reviews_feature(parts: _OracleParts):
     from . import review_wiring
 
     return inspections.contribution(parts.reader.read, inspections.Lent(
-        **review_wiring.lent(parts.reviews, parts.document.last)))
+        **review_wiring.lent(parts.reviews, parts.reader.document)))
 
 
 @dataclass(frozen=True)
@@ -13551,9 +13542,19 @@ def _oracle_builds(index, reader):
     return _real_oracle_builds(index, reader)
 
 
-def _oracle_reader(index, document, reviews, **more):
-    """The machine as the new app's features read it (ADR-045 I5); ``more`` is what is
-    known of it beside the scan (``task_wiring.reads_more``)."""
+def _oracle_ahead(index, scan, reviews, *, build: str, **more):
+    """The app's reads, made ahead of who asks for them (ADR-050): from the watcher's last look
+    where one of the same ``build`` will do, else from ``scan``."""
+    from ..oracle.ahead import ReadAhead
+    from ..oracle.lastlook import LastLook
+
+    return ReadAhead(LastLook(index.home, scan, build=build),
+                     _oracle_reader(index, reviews, **more).read)
+
+
+def _oracle_reader(index, reviews, **more):
+    """What a document of the machine says, as the new app's features are given it
+    (ADR-045 I5); ``more`` is what is known of it beside the scan (``task_wiring.reads_more``)."""
     from ..oracle.reads import Reader
     from .model_choices import effort_words
     from .setting_facts import route_words
@@ -13568,8 +13569,8 @@ def _oracle_reader(index, document, reviews, **more):
                 return {}                               # a stop then only lacks "See what changed"
         return read
 
-    return Reader(document, _oracle_chain_reader(index).read, ended=_oracle_history(index).of,
-                  landings=of_each("commit"), landed=of_each("at"), clock=time.time,
+    return Reader(_oracle_chain_reader(index).read, ended=_oracle_history(index).of,
+                  landings=of_each("commit"), landed=of_each("at"),
                   loosened=lambda: [one.key for one in mac_settings().problems()],
                   effort_words=effort_words, route_words=route_words, **more)
 
@@ -13585,9 +13586,12 @@ def cmd_oracle_web(args) -> int:
     import threading
 
     from ..oracle import actionroutes, appfiles, frontdoor, push
+    from ..oracle.ahead import over
     from ..oracle.dashboard import load
     from ..oracle.devices import DeviceStore
+    from ..oracle.glances import Glances
     from ..oracle.phonerules import PhoneRuleDesk, PhoneRules
+    from ..oracle.reviews import OnceALook
     from ..oracle.talkdrift import NotingTalk, TalkDrift
     from ..oracle.tls import Certificates
     from ..oracle.web import LOOPBACK, WebApp, choose_bind
@@ -13615,34 +13619,36 @@ def cmd_oracle_web(args) -> int:
         with reading:
             return _oracle_scan_document(index, cache, gates)
 
-    reviews = _oracle_review_reader(index)
-    remote = _oracle_remote(index, scan, reviews)
+    reviews = OnceALook(_oracle_review_reader(index))
+    # Whatever is done from either page writes a line when it happens, and what was read goes with it.
+    audit = AuditLog(index.home, told=lambda: reader.drop())
+    remote = _oracle_remote(index, scan, reviews, audit)
     certificates = Certificates(index.home, _oracle_web_certificates())
     # What the page's reads could not read, noted for doctor (ADR-029 D57).
     drift = TalkDrift()
     talk = NotingTalk(_oracle_talk(), drift.note)
-    sender = _oracle_talker(index, talk, scan, _oracle_notifier())
+    sender = _oracle_talker(index, talk, scan, _oracle_notifier(), audit)
     # The host's removal, looked up when a rule is removed, not before.
     rules = PhoneRuleDesk(PhoneRules(index.home),
-                          lambda settings, rule: talk.remove_rule(settings, rule),
-                          AuditLog(index.home).record)
+                          lambda settings, rule: talk.remove_rule(settings, rule), audit.record)
     # Web push (ADR-027 increment 4): the book where cryptography is installed,
     # else the reason the page gives for offering none.
     book = alerts_wiring.book(index.home) if push.unavailable() is None else None
-    signing = _oracle_signing_page(AuditLog(index.home).record)
+    signing = _oracle_signing_page(audit.record)
     # The new app (ADR-045): its built files, read once, None where there are none,
     # and the features' halves, which answer the app and add nothing to today's page.
     files = appfiles.shipped()
-    document = _LastRead(scan)
-    reader = _oracle_reader(index, document, reviews, **reads_more(talk, sender, signing))
+    glances = Glances(talk)
+    reader = _oracle_ahead(index, scan, reviews, build=cache.build.started.digest,
+                           **reads_more(glances, sender, signing))
     door = _OracleDoor()
     features = _oracle_features(_OracleParts(
-        index=index, document=document, reader=reader, reviews=reviews, talk=talk, sender=sender,
-        signing=signing, devices=devices, remote=remote, door=door))
-    # What was read is dropped once something was changed, whichever feature changed it.
-    groups = actionroutes.dropping(
-        (actionroutes.group(remote, reader.drop, reader.read),
-         *(feature.routes for feature in features if feature.routes is not None)), reader.drop)
+        index=index, scan=scan, reader=reader, glances=glances, reviews=reviews, talk=talk,
+        sender=sender, signing=signing, devices=devices, remote=remote, audit=audit, door=door))
+    # Each request gets one read, and what was read is dropped once something was changed,
+    # whichever feature changed it.
+    groups = over((actionroutes.group(remote, reader.drop, reader.latest),
+                   *(feature.routes for feature in features if feature.routes is not None)), reader)
 
     def listener(bound: list[str], served=None):
         insecure, door.secure = None, served is not None
@@ -13653,12 +13659,12 @@ def cmd_oracle_web(args) -> int:
                      remote=remote, served=served, insecure=insecure, push=book,
                      push_why=None if book is not None else "extra", talk=talk,
                      sender=sender, rules=rules, signing=signing, reviews=reviews,
-                     app=files, groups=groups,
+                     app=files, groups=groups, opened=reader.opened,
                      asked=lambda: filed_questions(files.plugins if files is not None else ()))
         return _oracle_web_server()(app, bound, port, served=served)
 
     if args.wait:
-        with _working(features):
+        with reader.running(), _working(features):
             return _serve_always(listener, index.home, port, certificates, cache.build, remote,
                                  drift.report)
     served = None if addresses == [LOOPBACK] else _served_once(certificates)
@@ -13679,7 +13685,7 @@ def cmd_oracle_web(args) -> int:
     )
     print("\n".join(lines), flush=True)
     try:
-        with _working(features):
+        with reader.running(), _working(features):
             server.serve()
     finally:
         server.close()

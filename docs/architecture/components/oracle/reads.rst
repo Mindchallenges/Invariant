@@ -14,11 +14,10 @@ shows and none guesses (:need:`DEC_ADR_045_I5`, :need:`DEC_ADR_045_I14`).
    chain follows, its sessions, its circles and what is offered now, the week's ``Usage``, which
    also says whether a loosened setting holds every project, and which settings those are
    (``loosened``). ``Reader`` fills them from the scan's assessed rows, the chain as
-   ``chainview`` reads it, the history and the backlog's titles, once for every device and
-   route, and keeps a read for two seconds, or until ``drop``: something was done from the
-   app, so what was read may be so no more. ``Project.alone`` says whether nothing else starts beside what
+   ``chainview`` reads it, the history and the backlog's titles, a new one each time it is asked. When it is asked, and who gets
+   which read, is :need:`COMP_ORACLE_AHEAD`'s (:need:`DEC_ADR_050`). ``Project.alone`` says whether nothing else starts beside what
    runs, which is never so in a batch until it is ending, and what holds a batch stands in ``idle`` as an idle chain's hold does
-   (:need:`DEC_ADR_046_I8`). Nobody waits there for a read under way. What a
+   (:need:`DEC_ADR_046_I8`). What a
    read does not say is ``None`` here, never a guess, and a project that cannot be read says where the reading failed.
    ``Project.items`` are its work items by id (``Item``: the title, how it stands, open, delivered or closed, and the needs it says
    decide it), out of the same read of the backlog the titles are from, kept for a minute; a ``Task`` has the item it ``serves``, the ``increments`` it

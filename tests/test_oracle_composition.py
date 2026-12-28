@@ -35,6 +35,7 @@ from invariant.core.questionstore import question_store
 from invariant.core.store import JsonStore
 from invariant.hosts.claude_code_talk import prompt_digest
 from invariant.oracle import appfiles
+from invariant.oracle.ahead import ReadAhead
 from invariant.oracle.attention import AttentionStore
 from invariant.oracle.contract import FEATURES
 from invariant.oracle.devices import COOKIE_NAME, DeviceStore
@@ -275,6 +276,62 @@ def test_a_feature_begins_only_while_the_page_is_served(billing, oracle_web, ora
     assert [builds.told for builds in oracle_builds] == [[]]
 
 
+def test_the_machine_is_read_ahead_while_it_serves_and_no_longer(billing, oracle_web, monkeypatch):
+    """A page that is over leaves no thread behind (DEC_ADR_050_D1)."""
+    told, real = [], ReadAhead.running
+
+    @contextlib.contextmanager
+    def running(ahead):
+        with real(ahead):
+            told.append(ahead._thread.is_alive())
+            yield
+        told.append(ahead._thread)
+
+    monkeypatch.setattr(ReadAhead, "running", running)
+    for more in ((), ("--wait",)):
+        Page(oracle_web, *more)
+    assert told == [True, None] * 2
+
+
+def test_the_apps_page_wakes_what_reads_ahead(page, monkeypatch):
+    """So its first screen is under way before it is asked for."""
+    woken = []
+    monkeypatch.setattr(page.app.front, "_opened", lambda: woken.append(1))
+    assert page.get("/").status == 200 and page.get("/nothing-is-here").status == 404
+    assert woken == [1]
+    page.read("/meta")                                    # as it does for as long as it is open
+    assert woken == [1, 1]
+
+
+def test_a_look_at_a_conversation_scans_nothing_of_its_own(page, billing, monkeypatch):
+    """It takes the shared read, whose age it says; what is sent begins with a scan (DEC_ADR_050_D4)."""
+    scans, scanned = [], cli_main._oracle_scan_document
+    monkeypatch.setattr(cli_main, "_oracle_scan_document", lambda *a: scans.append(1) or scanned(*a))
+    of = f"{billing.state_root}|s-1"
+    asked = page.get(f"/api/v1/conversation?of={of}".replace("|", "%7C"))
+    body = json.loads(asked.body)
+    assert body["data"]["of"] == of and 0 <= body["age"] < 60 and len(scans) == 1
+    scans.clear()
+    about = {"rule": "x", "way": "fix", "note": None}
+    assert page.post("/conversation/send",
+                     {"of": of, "turn": "x", "text": "", "about": about}).status == 409
+    assert scans
+
+
+def test_whatever_is_really_done_lets_go_of_what_was_read(page, billing, monkeypatch):
+    """A message is typed seconds after it was sent, an action ends later than its tap; the old page's
+    deeds write the same lines (DEC_ADR_050_D4)."""
+    dropped = []
+    monkeypatch.setattr(ReadAhead, "drop", lambda ahead: dropped.append(1))
+    app = page.app
+    for write in (app.sender.audit, app.remote.audit.record, app.signing.audit, app.rules.audit):
+        write({"event": "x"})
+        assert dropped.pop() == 1 and not dropped
+    written = []
+    cli_main._oracle_audit(oracle_home(), written.append)({"event": "x"})
+    assert written == [{"event": "x"}]
+
+
 def test_without_a_built_app_todays_page_is_as_it_was(billing, oracle_web, monkeypatch, capsys):
     monkeypatch.setattr(appfiles, "shipped", lambda: None)
     page = Page(oracle_web)
@@ -309,9 +366,9 @@ def test_a_draft_is_kept_for_a_task_under_way_and_none_is_lost_where_nobody_know
 
 def _reader():
     index = cli_main._project_index()
-    document = cli_main._LastRead(
-        lambda: cli_main._oracle_scan_document(index, _cache(), cli_main._oracle_gates()))
-    return cli_main._oracle_reader(index, document, cli_main._oracle_review_reader(index))
+    return cli_main._oracle_ahead(
+        index, lambda: cli_main._oracle_scan_document(index, _cache(), cli_main._oracle_gates()),
+        cli_main._oracle_review_reader(index), build="")
 
 
 def test_landings_that_cannot_be_read_leave_the_line_readable(billing):
@@ -320,10 +377,9 @@ def test_landings_that_cannot_be_read_leave_the_line_readable(billing):
             raise InvariantError("no")
 
     index = cli_main._project_index()
-    document = cli_main._LastRead(
-        lambda: cli_main._oracle_scan_document(index, _cache(), cli_main._oracle_gates()))
-    assert cli_main._oracle_reader(index, document, Broken()).read().projects
-    assert document.last() is document.last()
+    assert cli_main._oracle_ahead(
+        index, lambda: cli_main._oracle_scan_document(index, _cache(), cli_main._oracle_gates()),
+        Broken(), build="").read().projects
 
 
 # -- a question, from the agent to the page and back ----------------------------------------------

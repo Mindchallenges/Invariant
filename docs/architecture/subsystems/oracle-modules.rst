@@ -49,6 +49,7 @@ What the oracle's modules call, each arrow with what it carries:
            OREAPER["reaper: ends invariant's own launched Claude once its session ended; the ReapWindows and WindowEnder ports (ADR-042 D5, inc 6)"]
            OAPPAPI["appapi, appfiles, exchange, keepalive, routes, contract: the app's side of the web agent (ADR-045 I4)"]
            OREADS["reads, sessionreads, titles, waits: the machine as values (ADR-045 I5)"]
+           OAHEAD["ahead, lastlook, glances: the machine read before it is asked for (ADR-050)"]
            OHIST["history: when each start ended (ADR-045 I5)"]
            ODEEDS["deeds, deedwords, actionroutes: what a task's sheet may do (ADR-045 I7)"]
            OSHEETS["sheets: what a command is on a sheet, for both pages (ADR-045 I27B)"]
@@ -233,6 +234,8 @@ What the oracle's modules call, each arrow with what it carries:
        ODEEDS -- "window_of: may this window be closed?" --> OCLOSE
        ODEEDS -- "confirm, act, job: actionroutes" --> OWACT
        OCLOSE -- "WAITING, TURN_IDLE" --> OSIG
+       OAHEAD -- "one document, one moment" --> OREADS
+       OAHEAD -- "snapshot.json, where it will do" --> OWATCH
        OREADS --> OSCAN
        OREADS --> OHIST
        OREADS --> OSIG

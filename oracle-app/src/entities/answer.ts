@@ -19,11 +19,12 @@ export type Problem =
   | { readonly kind: "refused"; readonly says: string; readonly status: number };
 
 export type Answer<T> =
-  | { readonly ok: true; readonly data: T }
+  /** `age` is how many seconds ago the Mac's read began that it rests on; left out where it rests on none. */
+  | { readonly ok: true; readonly data: T; readonly age?: number }
   | { readonly ok: false; readonly problem: Problem };
 
-export function answered<T>(data: T): Answer<T> {
-  return { ok: true, data };
+export function answered<T>(data: T, age: number | null = null): Answer<T> {
+  return age === null ? { ok: true, data } : { ok: true, data, age };
 }
 
 export function failed(problem: Problem): Answer<never> {

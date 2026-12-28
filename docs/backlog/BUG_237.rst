@@ -131,7 +131,7 @@ Bugs from BUG_237
 
 .. bug:: One slow Terminal tab holds up every screen of Oracle, since the tab is read while the reads are locked
    :id: BUG_243
-   :status: filed
+   :status: fixed
    :severity: medium
    :priority: medium
    :area: oracle
@@ -144,6 +144,16 @@ Bugs from BUG_237
    **Repro:** Read in the code (``talkreads.seen``, called by ``reads.Reader``), not measured: give the host reader a delay of some seconds and ask for the first screen from two devices.
 
    **Found:** 2026-12-25, in the judging of ADR-045 increment 15.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'run on the code before the fix: two waiting windows whose tabs take 4 s each hold every shared read for 8 s'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'ADR-050 increment 1: a window is waited for one second at most, outside of any request; the same run took 2 s once and then nothing'
+        forced: false
 
 .. bug:: The tool of a helper clears a wait that is not its own, so an open question can drop out of the record
    :id: BUG_244
@@ -474,27 +484,5 @@ Bugs from BUG_237
    **Affected:** :need:`COMP_ORACLE_DEEDWORDS`
 
    **Fix sketch / next step:** A test of the sheet over a refusal that stays.
-
-   **Found:** while session 2 of ADR-045 was built and judged (:need:`IDEA_097 <IDEA_097>`, :need:`DEC_ADR_045`); checked in the code on 2026-12-27.
-
-.. bug:: A run begun from the app is followed only when somebody looks at it
-   :id: BUG_260
-   :status: filed
-   :severity: medium
-   :priority: medium
-   :area: oracle/signedruns
-   :affects: COMP_ORACLE_SIGNEDRUNS
-
-   **Symptom:** A change begun from the app keeps what its command needs, such as a rule's new words, in a private file for as long as it runs. The file is removed only when somebody looks at the run again: at the same device's next change, or at a start of the web agent. The line in the audit that says it is over, and the decline of a passkey request nobody signed within three minutes, wait for the same.
-
-   **Expected:** Each run is followed to its end by itself: the private file goes, the audit says it is over and the unsigned request is declined, whether or not anybody looks.
-
-   **Repro:** Begin a change of a house rule's words from the app, close the page before signing, and look for the private file and the audit an hour later. Read in the code, not run.
-
-   **Suspected cause:** ``SignedRuns`` in ``src/invariant/oracle/signedruns.py`` calls ``_look`` only from ``begin`` and ``find``.
-
-   **Affected:** :need:`COMP_ORACLE_SIGNEDRUNS`
-
-   **Fix sketch / next step:** A test that moves the clock and asks nothing of the run.
 
    **Found:** while session 2 of ADR-045 was built and judged (:need:`IDEA_097 <IDEA_097>`, :need:`DEC_ADR_045`); checked in the code on 2026-12-27.

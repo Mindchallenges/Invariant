@@ -13,6 +13,7 @@ import json
 from types import SimpleNamespace
 from urllib.parse import urlencode
 
+from fresh_reader import FreshReader
 from test_adr_044_routes import SHAPES
 from test_oracle_conversations import ADDRESS, HOST, OF, Mac, asking, prompting, said
 from test_oracle_reads import BILLING, NOW, billing, entry, iso, row, signal, start
@@ -32,7 +33,6 @@ from invariant.oracle.actions import Actions
 from invariant.oracle.contract.core import read, to_json
 from invariant.oracle.contract.tasks import Task
 from invariant.oracle.dashboard import SOURCE_SCAN, Loaded
-from invariant.oracle.reads import Reader
 from invariant.oracle.web import WebApp
 from invariant.oracle.webactions import AuditLog, RemoteActions
 
@@ -100,7 +100,7 @@ class TaskMac(Mac):
             entries or [entry("Q1", session="s1", state="started", model="large",
                               effort="xhigh")],
             [start()] if current is None else current, self.rows, **(chain or {})).chains
-        self.reader = Reader(self.document, lambda _: self.chains, ended=lambda _: {},
+        self.reader = FreshReader(self.document, lambda _: self.chains, ended=lambda _: {},
                              clock=lambda: self.wall, titles=lambda _: {},
                              effort_words=effort_words, route_words=route_words,
                              **task_wiring.reads_more(self.talk, self.sender, self._desk()))
@@ -143,7 +143,6 @@ class TaskMac(Mac):
         return response.status, answer.get("data", answer.get("error"))
 
     def look(self, key: str = KEY) -> Task:
-        self.reader.drop()
         status, data = self.ask_app("/task", key=key)
         assert status == 200, data
         value = read(Task, data)
@@ -155,7 +154,6 @@ class TaskMac(Mac):
         return self.send(text, about={"rule": rule, "way": way, "note": None})
 
     def cards(self):
-        self.reader.drop()
         return slots.waiting(self.features, self.reader.read())
 
     def talked(self) -> None:

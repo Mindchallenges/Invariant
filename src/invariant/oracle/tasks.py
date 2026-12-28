@@ -38,7 +38,7 @@ from .newtalk import Lent as OpeningLent
 from .newtalk import OpeningTalks
 from .reads import Reads, Session
 from .routes import Answer, Call, Data, Endpoint, Refused, RouteGroup
-from .talk import SessionTalk, Talker
+from .talk import Glance, SessionTalk, Talker
 
 #: The feature's id, in the app and here.
 FEATURE = "oracle-sessions"
@@ -112,16 +112,16 @@ def contribution(
     step: Callable[[Sequence[str]], taskscreen.StepWords | None],
     ran: Callable[[Any, str], Iterable[Happened]],
     declared: Callable[[str], taskscreen.Stop | None], ways: taskscreen.WayMaker,
-    unlanded: Callable[[str], int | None], opening: OpeningLent,
+    unlanded: Callable[[str], int | None], opening: OpeningLent, glance: Glance | None = None,
 ) -> slots.Contribution:
     """The feature as the host is handed it: its tasks and their conversations, with the
     routes of both. ``document`` scans anew, as a sending needs it, and ``last`` is the scan
     the reads were made of; ``talk`` and ``talker`` are what today's page reads and sends
-    through, and ``unlanded`` how much in a folder never landed. ``opening`` is what a new
-    conversation is lent (``newtalk.Lent``), and the rest what a task's screen is
+    through, ``glance`` what a screen of many tasks reads through, and ``unlanded`` how much
+    in a folder never landed. ``opening`` is what a new conversation is lent (``newtalk.Lent``), and the rest what a task's screen is
     (``taskscreen.Lent``)."""
     talks = ConversationPage(
-        document, reads, talk, talker,
+        document, reads, talk, talker, last=last, glance=glance,
         about=lambda window, about: None if about.rule is None else page.sentence(
             window.project, window.session, about.rule, about.way),
         outside=lambda session, seen: page.outside(session, seen))

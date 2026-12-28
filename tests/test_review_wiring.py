@@ -20,6 +20,7 @@ from invariant.cli import review_wiring
 from invariant.core.errors import StateError
 from invariant.core.verdicts import OVERTURN_NOTE_MAX
 from invariant.oracle import reviewactions
+from invariant.oracle.reviews import OnceALook
 
 
 @pytest.fixture
@@ -61,6 +62,28 @@ def test_a_read_that_fails_is_the_inspections_to_say(tmp_path):
 
     with pytest.raises(StateError):
         review_wiring.lent(Torn(), dict)["landings"]()
+
+
+def test_the_landings_of_one_document_are_read_once():
+    """Three ask for them in one read of the machine (DEC_ADR_050_I1). One that failed is asked again."""
+    asked, fails = [], [StateError("torn")]
+
+    class Reader:
+        def read(self, document):
+            asked.append(document)
+            if fails:
+                raise fails.pop()
+            return {"landings": len(asked)}
+
+        def verdicts(self, document, landing):
+            return [landing]
+
+    once, first, later = OnceALook(Reader()), {"now": 1}, {"now": 1}
+    with pytest.raises(StateError):
+        once.read(first)
+    assert once.read(first) is once.read(first) and len(asked) == 2
+    assert once.read(later) == {"landings": 3} and once.verdicts(later, "x") == ["x"]
+    assert once.read(first) == {"landings": 4}          # it keeps the last alone
 
 
 def test_the_command_line_hands_over_what_the_entry_asks_for():

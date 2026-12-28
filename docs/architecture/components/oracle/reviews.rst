@@ -16,6 +16,9 @@
    pattern (``patterns.rst#enterprise.repository``), implemented by
    ``ReviewReader`` and injected by the CLI, the composition root
 
+   ``OnceALook``, a Proxy (``patterns.rst#gof.proxy``) that reads the landings once for each document it is
+   given, since a read of the machine and the screen made with it ask for them three times (:need:`DEC_ADR_050_I1`)
+
    Since ADR-040 increment 4 (:need:`DEC_ADR_040_I4`): ``verdict_view``
    carries ``by``, ``user`` for the user's overturn (a record carrying
    ``overturned``), else ``None``

@@ -318,3 +318,125 @@ Ideas from IDEA_104
    **Need:** Ruling 37 of :need:`DEC_ADR_045` gives Oracle its own words (line, task, conversation, sign-off). The app has them; the alerts on the phone and the Mac still say session, chain and window. They are written in ``oracle/watcher`` and ``oracle/chainstep``.
 
    **Done when:** every text of an alert uses the app's words, held by the same test that holds the app's.
+
+.. idea:: invariant releases carry a proper semantic version
+   :id: IDEA_116
+   :status: proposed
+   :priority: high
+   :effort: M
+   :tier: 2
+   :area: cli/main,oracle/build
+   :affects: COMP_CLI_MAIN,COMP_ORACLE_BUILD
+
+   **Problem:** invariant has no version that moves. ``pyproject.toml`` and ``invariant.__version__`` both say 0.1.0, each written by hand, the repository has no release tag and no changelog, and the command line has no way to ask which version is installed. Two installs with different code report the same number, so a user cannot say what they run, whether a fix has reached them, or whether an update breaks what they rely on. On 2026-12-28 the user asked for an update check and said: "For this we need a proper semantic versioning for invariant."
+
+   **Want:** every release of invariant carries one semantic version that says what kind of change it brings, so that installed and newer versions can be told apart and compared.
+
+   **Acceptance:**
+
+   - The installed invariant states its version when asked, and every place that reports it gives the same number.
+   - Each release can be found in the repository by its version, and two releases with different code never carry the same one.
+   - It is written down what raises the major, minor and patch number, in terms of what a user relies on, and what applies while the major number is 0.
+   - A change that breaks what a user relies on cannot be released under a version that says it does not.
+   - A user can read, per release, what changed.
+
+   **Risks / open questions (for the user):**
+
+   - What a user relies on, and so what counts as breaking: commands and their ``--json`` output, configuration keys, stored records, hooks and installed agents, the oracle's API.
+   - When a release is made and by whom: every landing, a batch, or only on the user's word. No push happens without that word.
+   - Whether 0.1.0 is the starting point, and when 1.0.0 is declared.
+   - What an editable install of a checkout reports between two releases.
+   - The plug-in SDK has its own semantic version (``host.sdk.version`` and the rule ``plugins.sdk-semver``, :need:`DEC_ADR_033_D22`). That covers a project's SDK surface, not invariant's releases; whether invariant's own number follows the same convention is open. :need:`IDEA_090 <IDEA_090>` is about a project's version scheme for that rule.
+
+   **Why now / why this tier:** High by the user's word: the update check cannot be built without it. Effort M: a release convention, one source for the number and a release step; it rises if a breaking change is to be detected mechanically.
+
+   **Related:** :need:`IDEA_059 <IDEA_059>` (the update check, needs this), :need:`IDEA_058 <IDEA_058>` (what is new after an update, needs this), :need:`BUG_001 <BUG_001>` (consumers get a version-pinned install).
+
+.. idea:: The sweep audits a project's code for security, safety and performance
+   :id: IDEA_117
+   :status: proposed
+   :priority: high
+   :effort: L
+   :tier: 2
+   :area: domains/sweep,adapters,core/manifest
+   :affects: COMP_DOMAINS_SWEEP,COMP_CORE_SWEEP,COMP_ADAPTERS_BASE
+
+   **Problem:** the code of a project managed by invariant is written by agents, and the user does not read all of it. What the user relies on is the tests and the behaviour they can try. The tests are written by the same kind of agent as the code, so a weakness, an unsafe behaviour or a slowdown that no test thought of reaches the user unseen. On 2026-12-28 the user asked for best practices and for tools that audit the code for safety, security and performance: any static or runtime analyzer that helps find vulnerabilities or unwanted behaviour beforehand, run by the nightly or weekly sweep together with the whole test suite.
+
+   **Want:** a capability of invariant for every managed project, with invariant's own repository as its first user (our reading of the request). Each ecosystem brings its analyzers, the sweep runs them on a cadence beside the whole suite, and what they find reaches the user in plain words. The best practices the request names are part of the same want: what a project's code is expected to keep for safety, security and performance is written down where agents and the user can read it.
+
+   **Acceptance:**
+
+   - A project can declare which audits it runs, for each of its ecosystems, and on what cadence. A project that declares none is unaffected.
+   - A sweep runs the declared audits along with the whole test suite, and its record says for each one whether it ran, what it found, or why it did not run. An audit that could not run never reads as a clean one.
+   - A weakness planted on purpose in a sample project (one that a declared audit is able to detect) is reported by the next sweep.
+   - A finding already reported is not reported as new again, and one the user has accepted as a false positive stays accepted, with a record of who accepted it and why.
+   - The user can read, without reading code, what was found, how serious it is and what is done about it.
+   - No audit sends anything about the user or the project off the machine without the user's word.
+   - invariant's own repository runs its declared audits in its sweep, and the best practices they stand for are written down.
+
+   **Open questions (for the design interview; none is answered here):**
+
+   - Which kinds of analysis are in the first version: static security analysis, known vulnerabilities in dependencies, secrets, memory and thread checkers at run time, fuzzing, performance budgets against a baseline, and any other.
+   - Which run nightly and which weekly, given what each costs. A project's sweep schedule holds one cadence today.
+   - What a finding does (report only, file a bug, block landings), how false positives are accepted, and by whose signature.
+   - Whether invariant installs the tools or only runs those already there.
+   - Which tools need the network and what they would send.
+   - How the user reads the result in plain words.
+   - Whether the best practices are house rules in the guidelines ruleset, documents, or both.
+
+   **Dependencies and risks:**
+
+   - :need:`BUG_234 <BUG_234>` (open): a sweep files bugs with no ``affects``, which can block every landing. Findings filed as bugs would meet the same defect, in larger numbers.
+   - A first audit of an existing code base can report a great many findings at once. :need:`IDEA_034 <IDEA_034>` faces the same for a sweep's first reds.
+   - Audits lengthen the sweep and take memory from a machine that runs sessions; :need:`BUG_232 <BUG_232>` matters more the longer a sweep runs.
+   - :need:`IDEA_036 <IDEA_036>` asks for sweep evidence from every declared ecosystem; audits per ecosystem rest on the same ground.
+
+   **What is there today:** the sweep (ADR-010, :need:`DEC_ADR_010_D10`, :need:`DEC_ADR_010_D11`) runs the whole suite of each declared ecosystem, the plug-in removal runs and the declared build targets; it runs no analyzer. ADR-041 gates a change's build and lint and reports the hazards of a toolchain (:need:`IDEA_091 <IDEA_091>`), and :need:`IDEA_106 <IDEA_106>` asks the same of Rust. Those judge the change in hand; none of them audits the whole code base for security or performance.
+
+   **Why now / why this tier:** High value: with code and tests both written by agents, an independent audit is the only check the user does not have to take on trust, and invariant's own Oracle takes requests from paired phones that start work on the Mac. Effort L at least: it crosses the manifest, the adapters and the sweep, and goes design record first, then increments (tier 2).
+
+   **Related:** ADR-010, ADR-041, ADR-049, :need:`IDEA_034 <IDEA_034>`, :need:`IDEA_036 <IDEA_036>`, :need:`IDEA_091 <IDEA_091>`, :need:`IDEA_105 <IDEA_105>`, :need:`IDEA_106 <IDEA_106>`, :need:`BUG_232 <BUG_232>`, :need:`BUG_234 <BUG_234>`.
+
+.. idea:: The engine ends a session; no pipeline step rests on an agent's choice
+   :id: IDEA_118
+   :status: proposed
+   :priority: high
+   :effort: L
+   :tier: 1
+   :area: cli/session,core/steps,hosts,data/agents
+   :affects: COMP_CMD_SESSION,COMP_DOMAINS_SESSION,COMP_CORE_STEPS,COMP_CLI_HOST_CLOSE,COMP_CLI_SESSION_NEXT,COMP_ORACLE_SIGNALS
+
+   **Problem:** after a merge with every deliverable done, nothing in the engine closes the session. ``oracle/signals.py`` raises only an info note, "merged: teardown pending"; the teardown, its flags and its moment are the agent's. In a managed project the merged session d3a106d9 stood not torn down for most of 2026-12-28 (some 13 hours by its record), part of that waiting for the user's answer to a question. An agent can also vary the outcome with options such as ``--keep-open``, ``--keep-worktree``, ``--keep-branch`` and ``--force``.
+
+   **Ruling (user, 2026-12-29, verbatim; read "roll" as "rule"):** "in general when we roll, that the sessions must be closed then it must be in the command line set, and you should just use that command. If invariant does not work like that, also file it there. Invariant must not leave the pipeline behavior on LLM's choice or decision. This is against the deterministic behavior."
+
+   **Want:** what the user has ruled or configured is what one command does, the same every time, and agents just run that command. The end of a session (after-merge steps, teardown, hand-over, window closed) is one engine command with nothing to choose, or the engine does it itself once its recorded conditions hold.
+
+   **Acceptance (draft):**
+
+   - One documented command ends a landed session by the project's configuration, and the rendered agent instructions name only that.
+   - An option that departs from the configuration needs the user, not an agent, and is recorded with its reason.
+   - A merged session with a complete plan and nothing owed does not stay open because an agent forgot or chose so; what still holds it open (an unanswered question, a running after-merge step) is named to the user.
+   - An audit lists every CLI option and every instruction sentence by which an agent can change pipeline behaviour; each one is removed, put under configuration, or reserved to the user.
+
+   **Open questions (for its ADR):**
+
+   - How work an agent still has after the merge (a device install, questions to the user) is declared so that the engine waits for it. The ``session.after_merge`` and ``session.before_teardown`` steps (``core/steps.py``) exist and may be the place.
+   - How the agent's last message is sure to reach the user before the window ends (the closer already waits 60 seconds for that).
+
+   **First part:** :need:`BUG_273 <BUG_273>` (an agent can overrule the end-of-window setting with ``--keep-open``) is the first, small part of this and can land before it.
+
+   **Why now / why this tier:** high value and asked for by the user: a pipeline whose end depends on an agent's choice is not deterministic, and every managed project is affected on every session. Effort L: it crosses the session commands, the steps, the closer and the agent texts, and amends accepted rulings (design record first, then increments).
+
+   **Related:** :need:`IDEA_064 <IDEA_064>` (accepted; finished sessions end their own window, which this widens to the whole end of a session), :need:`IDEA_062 <IDEA_062>`, :need:`IDEA_068 <IDEA_068>`, :need:`BUG_189 <BUG_189>`, :need:`BUG_187 <BUG_187>`, :need:`BUG_227 <BUG_227>`, :need:`BUG_204 <BUG_204>`, :need:`BUG_182 <BUG_182>` (the last two: other places where an agent departs from a rule with no reason or signature). Decisions: :need:`DEC_ADR_031_D1`, :need:`DEC_ADR_031_D3`, :need:`DEC_ADR_031_D15`, :need:`DEC_ADR_038_D1`, :need:`DEC_ADR_038_D6`, :need:`DEC_ADR_042_D1`, :need:`DEC_ADR_042_D13` (a command an agent is refused outright, a pattern to weigh).
+
+.. idea:: A checkpoint's answer says when it was made
+   :id: IDEA_119
+   :status: proposed
+
+   **Want:** The sheet that shows what a checkpoint answered says when it was asked, for instance "looked at 12 minutes ago".
+
+   **Why:** The answer is marked as an earlier one only where the task itself has moved since. Where something else changed that the checkpoint looks at, a file that was made meanwhile for instance, the answer can be older than the screen's age and does not say so.
+
+   **Found:** 2026-12-29, in the judging of ADR-050 increment 2; older than that change.
