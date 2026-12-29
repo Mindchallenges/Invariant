@@ -207,7 +207,11 @@ Technical details disclosure.
 |                                  | reading." (held, unknown); "Nothing is asked of you.  |
 |                                  | The chain goes on when the week's figure falls."      |
 |                                  | (held, over); "Nothing can be done here until         |
-|                                  | invariant can read it. Technical details says why."   |
+|                                  | invariant can read it. Technical details says why.";  |
+|                                  | where the user's own settings cannot be read: "Your   |
+|                                  | call: your own settings on this Mac cannot be         |
+|                                  | checked, so nothing starts by itself. Look at it on   |
+|                                  | the Mac."                                             |
 +----------------------------------+-------------------------------------------------------+
 | Sheets                           | The expiry line: "Nothing happens unless you confirm  |
 |                                  | it. This expires in M:SS". The phone rule's removal:  |

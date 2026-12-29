@@ -16,6 +16,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from ..core.settings_words import UNCHECKED
 from .contract.shared import CardKind
 from .linewords import many
 from .reads import UNALLOWED, Project, Task, Usage
@@ -83,6 +84,10 @@ HALTS: tuple[Halt, ...] = (
          _word("Your call: this week’s budget cannot be read. Until it can, or you let the work "
                "go ahead, nothing here starts by itself."), "warn", calls="go_ahead",
          everywhere=True),
+    Halt(lambda p, u: u.unchecked, _word("Your call: your settings cannot be checked"), "your call",
+         _word("Your own settings on this Mac cannot be checked, so nothing starts by itself. Look "
+               "at it on the Mac."),
+         _word(UNCHECKED), "warn", calls="loosened", everywhere=True),
     Halt(lambda p, u: u.loosened or _limited(UNALLOWED)(p, u),
          _word("Your call: a setting on this Mac was loosened"), "your call",
          _word("One of your settings on this Mac was loosened, and nobody allowed it. Nothing "
@@ -160,9 +165,9 @@ def halt_after(project: Project, usage: Usage) -> Halt | None:
     return next((halt for halt in HALTS if halt.everywhere and halt.holds(project, usage)), None)
 
 
-def halt_named(calls: CardKind) -> Halt:
-    """The halt whose card is of the kind ``calls``."""
-    return next(halt for halt in HALTS if halt.calls == calls)
+def halt_of_card(calls: CardKind, project: Project, usage: Usage) -> Halt:
+    """The halt a card of the kind ``calls`` is there for: the first of them that holds."""
+    return next(halt for halt in HALTS if halt.calls == calls and halt.holds(project, usage))
 
 
 def comes(project: Project, usage: Usage, promise: str) -> str:

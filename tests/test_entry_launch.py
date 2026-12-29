@@ -27,7 +27,7 @@ from webauthn_fake import Authenticator
 from invariant.cli import main as cli
 from invariant.cli import setting_wiring
 from invariant.cli.main import main
-from invariant.core import home
+from invariant.core import guidelines, home
 from invariant.core import queue as record
 from invariant.core.manifest import Manifest
 from invariant.core.plainwords import plain
@@ -190,7 +190,7 @@ def lent(project):  # noqa: F811
         audit=AuditLog(oracle_home()),
         index=SimpleNamespace(list=cli._project_index().list, home=oracle_home()),
         signing=SimpleNamespace(desk=None, looked_at=lambda run: False), devices=SimpleNamespace(devices=list),
-        reader=reader())
+        reader=reader(), load_rules=guidelines.load)
     with pytest.MonkeyPatch.context() as patched:
         patched.setattr(settings.SettingsPage, "contribution",
                         lambda page: made.append(page) or whole(page))

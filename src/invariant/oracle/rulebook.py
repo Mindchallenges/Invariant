@@ -244,8 +244,12 @@ class RuleDesk(Protocol):
     folder. Rules that cannot be read raise :class:`~invariant.core.errors.InvariantError`,
     whose text is not for a person, from every method."""
 
+    def expects(self, roots: Sequence[Path]) -> None:
+        """The books of these are asked for next, so what takes long of them may begin now, side
+        by side. Nothing is answered, and nothing raised."""
+
     def book(self, root: Path) -> Book | None:
-        """The rules, read again once their file changed; ``None`` where it has none."""
+        """The rules as they are now; ``None`` where it has none."""
 
     def looks_at(self, root: Path, rule: str, path: str) -> bool | None:
         """Whether the rule looks at this file; ``None`` where the project has no such
@@ -547,6 +551,7 @@ class Rulebooks:
             return Data(contract.Rulebook(None, (), None, words.NOBODY, (), (), None, ()))
         if all(one.key != key for one in projects):
             return Refused(HTTPStatus.NOT_FOUND, NO_PROJECT)
+        self._desk.expects([one.root for one in projects])
         buttons = tuple(SettingsProject(one.key, one.name, one.tint, self._book_of(one)[1])
                         for one in projects)
         shown, unread = next((project, button.unread) for project, button in zip(

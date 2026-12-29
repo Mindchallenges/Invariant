@@ -106,7 +106,8 @@ Top to bottom:
    - *A setting on this Mac was loosened,* one card for the Mac however many lines it holds, and as soon as it is so,
      while tasks are under way too: which one, from
      what to what, "Nothing starts by itself until you put it back, or sign it at the Mac. The tasks on every line wait."
-     and "Look at it", which opens Settings at that setting.
+     and "Look at it", which opens Settings at that setting. Where your settings cannot be read it is the same card: "Your own settings on this Mac cannot be checked, so nothing starts by
+     itself. Look at it on the Mac." It never says then that one was loosened.
    - *The week's budget cannot be read,* one card for the Mac: "This is your call. This week's budget cannot be read, so nothing
      starts by itself until it can, or until you say go ahead." and "Go ahead", which asks first (:doc:`budget`).
    - *Tasks did not start,* one a project: "**Billing:** 2 tasks did not start, so nothing more starts by itself
@@ -401,7 +402,7 @@ Where the build does not follow a board to the letter:
   - *Reopening:* "No calls for you. The conversation reopens by itself."
   - *Stuck, or tasks that did not start:* "One call for you here.", over the card that says which.
   - *A loosened setting,* whose card is the Mac's and stands on the first screen: "Your call: one of your settings on this Mac was loosened, and nobody allowed it. Put it back, or
-    sign it at the Mac. Until you do, nothing here starts by itself."
+    sign it at the Mac. Until you do, nothing here starts by itself." Where they cannot be checked: "Your call: your own settings on this Mac cannot be checked, so nothing starts by itself. Look at it on the Mac."
   - *A task is under way, and something holds every line,* a loosened setting or the week's budget: what it says of a line
     that stands still, and never that the next task starts by itself. No stop's sheet promises a start then either, nor
     under a pause, a circle or starts that failed: in the place of when it starts stands what holds it.

@@ -143,7 +143,7 @@ class TestTheWeeksBudget:
         """Asked of the chain's own reader, whose document the values are made of."""
         ledger = {"projects": {}, "usage": {"greenlight": given and {
             "at": "then", "at_epoch": given}}}
-        chains = chainview.ChainReader(tmp_path, usage=lambda: reading, cap=80.0,
+        chains = chainview.ChainReader(tmp_path, usage=lambda: reading, cap=lambda: 80.0,
                                        clock=lambda: NOW, ledger=lambda home: ledger)
         said = chains.read({"projects": []})["usage"]
         assert said["weekly_resets_at"] == (reading and NOW + 9)

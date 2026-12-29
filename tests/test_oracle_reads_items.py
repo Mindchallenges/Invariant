@@ -71,7 +71,7 @@ class TestTheBacklog:
             machine.at += 14
         assert project.items["IDEA_2"].designs == ("DEC_X",)
         assert project.task("Q1").title == "Send the reminders"
-        assert asked == ["/work/billing"]
+        assert asked == ["/work/billing"] * 4               # once for each read, the titles with it
 
     def test_a_reader_told_the_titles_alone_knows_no_item(self):
         assert reads_of(Machine(state([entry("Q1")]))).items == {}

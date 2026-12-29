@@ -10,7 +10,7 @@ screen says is :doc:`/architecture/interfaces/oracle-app/leftovers`; how a conve
    :uses: COMP_ORACLE_READS, COMP_ORACLE_SLOTS, COMP_ORACLE_CONTRACT, COMP_CORE_PLAINWORDS, COMP_ORACLE_TASKSCREEN, COMP_ORACLE_TASKWORDS
 
    **Owns:** ``Project.stayed`` and ``Reads.left`` as the contract's ``Leftovers``: the first line, which says what happens if nothing is done, apart for a conversation Oracle reopens by itself and for one that waits for a paused project; a task's row, by how its conversation or its landing stands, with the step its own screen has, a conversation's row by one table of how it stands, with the step the engine recommends for it as its button or the reason why there is none, a folder's row, and their count. What it needs of others is lent
-   (``Lent``): the words of a step, what an agent said last, and how much in a folder never landed. The feature's entry (:need:`COMP_ORACLE_TASKS`) serves its route and names its screen.
+   (``Lent``): the words of a step, what an agent said last, and how much in a folder never landed, with ``expects``, which is told beforehand of which folders that is asked. The feature's entry (:need:`COMP_ORACLE_TASKS`) serves its route and names its screen.
 
    **Never does:** decide what may be closed, or close it; read a conversation or git itself; show what calls for the user: that has a card.
 

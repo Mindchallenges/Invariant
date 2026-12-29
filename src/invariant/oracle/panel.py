@@ -110,6 +110,7 @@ from typing import Any
 
 from ..core.queue import BLIND_RUNS
 from ..core.queue import PROPOSE as ENTRY_PROPOSE
+from ..core.settings_words import UNCHECKED
 from . import alerts as al
 from . import attach as at
 from . import chain, deeds, sheets
@@ -3236,6 +3237,7 @@ _CHAIN = {
     "lead_held_over": "Nothing is asked of you. The chain goes on when the week's figure falls.",
     "lead_unread": ("Nothing can be done here until invariant can read it. Technical details "
                     "says why."),
+    "lead_unchecked": UNCHECKED,
     # a job with no window, and an idle chain (ADR-038 D21, D22)
     "lead_reopening": "Nothing is asked of you. The chain reopens the window by itself.",
     "lead_stuck": ("It waits for you. Until its window is back, this work does not go on and no "
@@ -3520,9 +3522,11 @@ _CHAIN_WORDS: dict[tuple[str, str | None], ChainWords] = {
     (cv.WAITING, None): ChainWords(_CHAIN[cv.WAITING][0], "lead_waiting", start="lead_start"),
     (cv.IDLE, None): ChainWords(_CHAIN[cv.IDLE][0], "lead_idle"),
     (cv.UNREAD, None): ChainWords(_CHAIN[cv.UNREAD][0], "lead_unread"),
+    (cv.UNREAD, cv.HOLD_UNCHECKED): ChainWords(_CHAIN[cv.UNREAD][0], "lead_unchecked"),
     (cv.HELD, None): ChainWords(_CHAIN["held_unknown"], "lead_held_unknown", card=True),
     (cv.HELD, cv.HOLD_UNKNOWN): ChainWords(_CHAIN["held_unknown"], "lead_held_unknown", card=True),
     (cv.HELD, cv.HOLD_OVER): ChainWords(_CHAIN["held_over"], "lead_held_over"),
+    (cv.HELD, cv.HOLD_UNCHECKED): ChainWords(_CHAIN["line_unallowed"], "lead_unchecked"),
 }
 
 #: The queue rows the Chain screen shows before "Show <n> more" (guideline 4).

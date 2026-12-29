@@ -83,6 +83,10 @@
    ``under_way``: whether a merge, a rebase or another git command is under way
    in a checkout, ``None`` where git cannot answer (:need:`DEC_ADR_045_I17`)
 
+   Where a folder belongs (``toplevel``, ``common_dir``, ``main_checkout``, ``current_branch``, ``worktrees``) is asked once in a look
+   (:need:`COMP_CORE_ONELOOK`, :need:`DEC_ADR_050_D9`), and each time where none is open, as for every command and gate. In a look git is started without a copy of the whole process
+   (``_run_beside``), since that copy stops every other thread for some milliseconds; both ways answer alike
+
    **Never does:** Decide what an answer means; a question it cannot answer
    returns ``None`` and relaxes nothing; push anything a caller has not
    screened (``storesync`` screens first); let a caller's ``GIT_DIR``,

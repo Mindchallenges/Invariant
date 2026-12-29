@@ -24,8 +24,9 @@ from typing import Any, NamedTuple, Protocol
 
 import yaml
 
-from . import git
+from . import git, yamlread
 from .errors import UsageError
+from .kept import Kept
 from .numbers import Kind
 from .pages import is_signpost, length, limit_of, pack, sections, signpost_targets
 
@@ -262,7 +263,7 @@ class MarkdownBackend(_Store):
         match = re.match(r"\A---\s*\n(.*?)\n---\s*\n?(.*)\Z", text, re.DOTALL)
         if not match:
             raise UsageError(f"{path.name}: no frontmatter")
-        meta = yaml.safe_load(match.group(1)) or {}
+        meta = yamlread.safe_load(match.group(1)) or {}
         reserved = {"id", "type", "title", "status", "residue", "history"}
         return Item(
             id=str(meta.get("id") or path.stem),
@@ -471,7 +472,7 @@ def _history_rows(block: list[str], entry_id: str, line: int) -> list[dict]:
     text = textwrap.dedent("\n".join(block))
     where = f"the history block of {entry_id or 'an entry'} at line {line}"
     try:
-        rows = yaml.safe_load(text) if text.strip() else []
+        rows = yamlread.safe_load(text) if text.strip() else []
     except yaml.YAMLError as exc:
         raise _BadHistory(f"{where} is not valid YAML ({exc})") from exc
     if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
@@ -491,6 +492,15 @@ def _scan(lines: list[str]) -> list[_Entry]:
         entries.append(entry)
         index = entry.end
     return entries
+
+
+def _keeper() -> Kept[list[_Entry]]:
+    return Kept(lambda text: _scan(_split_lines(text)))
+
+
+#: The entries of a page, by its text (DEC_ADR_050_D7): they follow from nothing else, so a page
+#: that says the same is not taken apart again, whoever asks. Each gets entries of its own.
+_ON_A_PAGE = _keeper()
 
 
 def _read_entry(lines: list[str], start: int, match: re.Match) -> _Entry:
@@ -841,11 +851,11 @@ class SphinxNeedsBackend(_Store):
             return handle.read()
 
     def load_all(self) -> list[Item]:
-        return [entry.item() for entry in self._entries(_split_lines(self._read()))]
+        return [entry.item() for entry in self._entries(self._read())]
 
-    def _entries(self, lines: list[str]) -> list[_Entry]:
+    def _entries(self, text: str) -> list[_Entry]:
         try:
-            return _scan(lines)
+            return _ON_A_PAGE.of(text)
         except _BadHistory as exc:
             raise UsageError(
                 f"{self.path.name}: {exc}. Read as empty, the next save would "
@@ -890,7 +900,7 @@ class SphinxNeedsBackend(_Store):
         """Each entry's own lines, and the rest of the page: its title, its
         headings and what stands between the entries, a blank line apart."""
         lines = _split_lines(text)
-        entries = [entry for entry in self._entries(lines) if entry.id]
+        entries = [entry for entry in self._entries(text) if entry.id]
         edges = [0, *(edge for entry in entries for edge in (entry.start, entry.last))]
         beside = [
             "".join(lines[start:end]).strip("\r\n")
@@ -932,7 +942,7 @@ class SphinxNeedsBackend(_Store):
             )
         lines = _split_lines(text)
         eol = _eol(lines)
-        entries = self._entries(lines)
+        entries = self._entries(text)
         entry = next((e for e in entries if e.id == item.id), None)
         if entry is not None and new:
             raise UsageError(
@@ -959,7 +969,7 @@ class SphinxNeedsBackend(_Store):
         writing it would leave a stray line for a person to find. Nothing is
         written instead.
         """
-        entries = self._entries(_split_lines(text))
+        entries = self._entries(text)
         entry = next((e for e in entries if e.id == item.id), None)
         problem = None
         if len(entries) != count:
@@ -1221,7 +1231,7 @@ class _Page:
     def of(cls, path: Path, text: str | None = None) -> _Page:
         store = SphinxNeedsBackend(path)
         text = store._text() if text is None else text
-        return cls(store, text, tuple(store._entries(_split_lines(text))))
+        return cls(store, text, tuple(store._entries(text)))
 
     @property
     def path(self) -> Path:

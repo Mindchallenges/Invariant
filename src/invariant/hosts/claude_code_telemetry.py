@@ -34,6 +34,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import datetime
@@ -41,6 +42,7 @@ from pathlib import Path
 from typing import TypeVar
 
 from ..core import git
+from ..core.kept import Stamp, settled, stamp_of
 from ..core.stats import Sample, SourceRef, Usage
 
 #: Where the host keeps its per-project transcripts. Overridable so a test can
@@ -558,7 +560,11 @@ class ClaudeCodeTranscripts:
         self.origin = Path(origin) if origin is not None else None
         self._home = Path(home) if home is not None else None
         self._roots: list[tuple[str, Path]] | None = None
-        self._turns: dict[Path, tuple[tuple[int, int], float | None, dict | None]] = {}
+        self._turns: dict[Path, tuple[Stamp, float | None, dict | None]] = {}
+        #: Whether the transcripts are listed once for each look (:meth:`look_again`), and
+        #: those of this one.
+        self._lists_once = self._is_listed = False
+        self._listed: list[Path] = []
 
     @property
     def home(self) -> Path:
@@ -612,7 +618,23 @@ class ClaudeCodeTranscripts:
                         self._roots.append((str(path).replace("/", PATH_MARK), path))
         return self._roots
 
+    def look_again(self) -> None:
+        """Ask git anew whose the transcripts are, and list them once for all that is asked
+        until the next time: what the oracle's scan calls when it begins (DEC_ADR_050_D7).
+        A transcript's last turn stays remembered by its stamp."""
+        self._roots = None
+        self._listed = []
+        self._is_listed = False
+        self._lists_once = True
+
     def paths(self) -> list[Path]:
+        if not self._lists_once:
+            return self._paths()
+        if not self._is_listed:
+            self._listed, self._is_listed = self._paths(), True
+        return list(self._listed)
+
+    def _paths(self) -> list[Path]:
         root = self.home / "projects"
         roots = self.roots()
         found: list[Path] = []
@@ -661,8 +683,8 @@ class ClaudeCodeTranscripts:
 
         A time is read here and handed on, never stored, so the "no stored
         clock time" rule ``_watermark`` keeps is untouched. Each file's answer
-        is remembered for this instance against its size and mtime, so a
-        repeat call reads only the transcripts that changed. A transcript that
+        is remembered for this instance against its stamp, so a repeat call reads
+        only the transcripts that changed. A transcript that
         vanishes between listing and reading is skipped.
         """
         latest: dict[str, float] = {}
@@ -675,6 +697,8 @@ class ClaudeCodeTranscripts:
                 if agent_at is not None:
                     when = max(when, agent_at)
             latest[path.stem] = max(when, latest.get(path.stem, when))
+        for path in [path for path in self._turns if not os.path.exists(path)]:
+            self._turns.pop(path, None)
         return latest
 
     def _turn_at(self, path: Path, newer_than: float | None = None) -> float | None:
@@ -693,15 +717,18 @@ class ClaudeCodeTranscripts:
         return turn_at if turn_at is not None else stat.st_mtime
 
     def _read(self, path: Path, stat) -> tuple[float | None, dict | None]:
-        """``path``'s last turn and how it ended, remembered against its size and mtime."""
-        key = (stat.st_size, stat.st_mtime_ns)
+        """``path``'s last turn and how it ended, remembered against its stamp."""
+        key = stamp_of(stat)
         remembered = self._turns.get(path)
         if remembered is not None and remembered[0] == key:
             return remembered[1], remembered[2]
         found = last_turn(path)
         turn_at = found.timestamp if found is not None else None
         end = turn_end(found)
-        self._turns[path] = (key, turn_at, end)
+        if settled(key, time.time()):
+            self._turns[path] = (key, turn_at, end)
+        else:
+            self._turns.pop(path, None)
         return turn_at, end
 
     def turn_ends(self) -> dict[str, dict]:

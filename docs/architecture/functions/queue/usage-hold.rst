@@ -67,6 +67,10 @@ user's file that is looser than they allowed holds the chain in the same places,
 ``unallowed``, with its own one notice. ``oracle next`` and a hand-over name it as they name
 this hold. No greenlight lifts it: it ends once the value is put back or signed.
 
+**The limit is asked at each step** (:need:`DEC_ADR_050_D3`), as the page asks for it with each read.
+Lowered while the watcher runs, it holds at the next step; raised, it lets go. While the file it stands in
+cannot be read, everything is held as above, and what you see is that your settings cannot be checked.
+
 **Stalled** (:need:`DEC_ADR_027_D26`, :need:`DEC_ADR_027_D27`). The signal
 table above. Its cause reads ``HostView.turn_end``, which the probe's
 transcripts answer from the last turn: Claude Code writes a failed request

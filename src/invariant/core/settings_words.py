@@ -22,6 +22,10 @@ from .settings_orders import NO_FACTS, Facts, known_unset
 #: The most entries of a list named one by one.
 NAMED = 3
 
+#: What follows from a file of the user's own settings nobody can read, on every screen that speaks of it.
+UNCHECKED = ("Your call: your own settings on this Mac cannot be checked, so nothing starts by "
+             "itself. Look at it on the Mac.")
+
 _NOT_SET = "Not set"
 _NONE = "None"
 _NOTHING = "Nothing"

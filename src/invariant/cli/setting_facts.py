@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from ..core import home, machines
+from ..core import home, machines, onelook
 from ..core.agents import parse
 from ..core.manifest import DATA_DIR, Manifest
 from ..core.needs import ITEM_ROLES
@@ -79,6 +79,12 @@ def _project_unset(manifest: Manifest) -> dict[str, Any]:
 
 
 def _shipped_tiers() -> dict[str, str]:
+    """The tier each shipped agent is written for, read once in a look that asks it for
+    every project."""
+    return dict(onelook.once("the shipped tiers", _read_tiers))
+
+
+def _read_tiers() -> dict[str, str]:
     found = {}
     for path in sorted((Path(DATA_DIR) / "agents").glob("*.md")):
         tier = parse(path.read_text(encoding="utf-8")).tier

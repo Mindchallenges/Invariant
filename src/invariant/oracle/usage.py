@@ -35,6 +35,8 @@ DEFAULT_WEEKLY_MAX = 95
 
 OVER = "over"
 UNKNOWN = "unknown"
+#: What a read says where the cap itself cannot be read: neither of the two can be told then.
+UNCHECKED = "unchecked"
 
 _FIGURES = ("weekly", "weekly_resets_at", "five_hour", "five_hour_resets_at")
 

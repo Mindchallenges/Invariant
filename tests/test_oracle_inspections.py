@@ -27,6 +27,7 @@ from inspections_page import (
     record,
 )
 
+from invariant.core import kept
 from invariant.core.errors import StateError
 from invariant.core.plainwords import plain
 from invariant.core.queue import DONE, FAILED
@@ -77,7 +78,6 @@ def test_the_count_says_how_many_landed_and_how_many_stand_out(mac):
     mac.land(judged(RULE, "fail"), sid="s2")
     assert _counts(mac)[0].says == "2 landings in 14 days, 1 worth a look"
     mac.project("Billing", days=1)
-    mac.reader._found.clear()
     assert _counts(mac)[0].says == "2 landings in 1 day, 1 worth a look"
 
 
@@ -404,7 +404,6 @@ def test_for_how_long_landings_are_kept(two):
     two.land(judged(RULE))
     assert two.list()["kept"] == "Landings are kept here for 7 to 30 days, as each project has it."
     two.project("Website", days=7)
-    two.reader._found.clear()
     assert two.list()["kept"] == "Landings are kept here for 7 days."
 
 
@@ -461,7 +460,6 @@ def test_one_that_is_not_kept_or_cannot_be_read(two):
         assert two.landing(other, 404) == gone
     assert two.ask("/landing", 404) == gone
     two.torn.append("Billing")
-    two.reader._found.clear()
     assert two.landing(key, 503) == unread
     assert two.landing("/k/Website|s1")["groups"]
     two.down = True
@@ -774,10 +772,10 @@ def test_the_list_is_cheap_to_read_again(mac, monkeypatch):
     """It is read with every look at the first screen."""
     mac.land(judged(RULE), records=[excepted(RULE)])
     mac.sent_back(RULE)
+    monkeypatch.setattr(kept, "SETTLES_SECONDS", 0.0)            # it was written just now
     mac.list()
     opened = []
     monkeypatch.setattr(reviews, "_read_json", opened.append)
-    monkeypatch.setattr(reviews, "read_queue", opened.append)
     mac.list()
     _counts(mac)
     assert opened == []

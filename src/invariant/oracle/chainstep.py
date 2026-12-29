@@ -148,7 +148,7 @@ from .startsession import (
     open_windows,
 )
 from .talk import TYPED_SETTLE, typist
-from .usage import DEFAULT_WEEKLY_MAX, OVER, Hold, PlanUsage, hold, spent
+from .usage import DEFAULT_WEEKLY_MAX, OVER, Hold, PlanUsage, hold, spent, weekly_max
 
 LEDGER_FILE = "oracle/chain.json"
 LEDGER_VERSION = 2
@@ -382,17 +382,55 @@ def machine_cap(user_config) -> int | None:
     return int(cap) if cap else None
 
 
+@dataclass(frozen=True)
+class UserLimits:
+    """The two limits of the user's own file, out of one read of it
+    (``patterns.rst#domain.value-object``): the share of the week at which nothing more starts by
+    itself, and the most tasks at once, ``None`` for as many as there are."""
+
+    weekly_max: float = DEFAULT_WEEKLY_MAX
+    machine_cap: int | None = None
+
+
+def limits_of(user_config) -> UserLimits:
+    """The limits a user config names, and what is so where it names none."""
+    return UserLimits(weekly_max(user_config), machine_cap(user_config))
+
+
+def own_settings(limits: Callable[[], UserLimits], look: Callable[[], Sequence[str]] | None
+                 ) -> tuple[UserLimits | None, Hold | None]:
+    """The user's limits, and the hold of what stands in their own settings: a file that cannot be
+    read, which leaves no limit, or :func:`unallowed_hold`. The limits come first, so one that is
+    loosened meanwhile is found by the look and not used."""
+    try:
+        found = limits()
+    except _UNREADABLE as exc:
+        return None, _unallowed([_unchecked(exc)])
+    return found, unallowed_hold(look)
+
+
+#: What a file that cannot be read raises.
+_UNREADABLE = (InvariantError, OSError, ValueError)
+
+
+def _unchecked(exc: Exception) -> str:
+    return f"Your own settings on this Mac cannot be checked: {exc}."
+
+
+def _unallowed(said: Sequence[str]) -> Hold:
+    return Hold(UNALLOWED, " ".join(
+        [*said, "Nothing starts by itself until you put it back, or sign it at the Mac."]))
+
+
 def unallowed_hold(look: Callable[[], Sequence[str]] | None) -> Hold | None:
     """The hold of what nobody allowed in the user's own settings, each of
     ``look``'s in one sentence (ADR-045 D7); ``None`` with nothing found or
     nobody looking. A list that cannot be read holds too: it is no yes."""
     try:
         said = list(look()) if look is not None else []
-    except (InvariantError, OSError, ValueError) as exc:
-        said = [f"Your own settings on this Mac cannot be checked: {exc}."]
-    return Hold(UNALLOWED, " ".join(
-        [*said, "Nothing starts by itself until you put it back, or sign it at the Mac."]
-    )) if said else None
+    except _UNREADABLE as exc:
+        said = [_unchecked(exc)]
+    return _unallowed(said) if said else None
 
 
 def _iso(epoch: float) -> str:
@@ -941,7 +979,9 @@ class ChainStep:
     #: ``None`` is a step built without one, whose chain is never held by usage;
     #: the CLI always injects it, and its missing reading holds.
     usage: Callable[[], PlanUsage | None] | None = None
-    weekly_max: float = DEFAULT_WEEKLY_MAX
+    #: The user's own two limits, asked anew at each step and once in it, so that a step
+    #: judges every project by the same (ADR-050 D3).
+    user_limits: Callable[[], UserLimits] = lambda: UserLimits()
     #: What a reproduce-first session left on its bug (increment 5).
     outcome: Callable[[str, str, int | None], str] = chain.reproduce_outcome
     #: When a landed session was torn down (ruling 21).
@@ -962,9 +1002,6 @@ class ChainStep:
     pause: Callable[[float], None] = time.sleep
     #: The time of an end no caller dates: the user's yield and done.
     clock: Callable[[], float] = time.time
-    #: ``chain.machine_cap``, which holds an idle chain's start (ADR-038 D21);
-    #: ``None`` is no cap.
-    machine_cap: int | None = None
     #: What is looser in the user's own settings than they allowed, each in one
     #: sentence (``domains/macsettings``, ADR-045 I17), asked at each tick and
     #: before a hand-over's claim. ``None`` is a step built without the watch.
@@ -981,6 +1018,8 @@ class ChainStep:
         self._unreadable_said = False
         self._hold = None
         self._held_by_usage = False
+        #: The most tasks at once: the step's own answer while one goes on, else asked.
+        self._machine_cap: Callable[[], int | None] = self._asked_cap
         #: Each project's root by key, as the last document named it.
         self._roots: dict[str, str] = {}
         #: Each project's name by key, as the last document or a hand-over named it (ADR-038).
@@ -996,6 +1035,12 @@ class ChainStep:
 
     def step(self, document: dict[str, Any], now: float) -> list[dict[str, Any]]:
         """Act on one tick's ``assess`` document; the actions taken, in order."""
+        try:
+            return self._step(document, now)
+        finally:
+            self._machine_cap = self._asked_cap
+
+    def _step(self, document: dict[str, Any], now: float) -> list[dict[str, Any]]:
         actions: list[dict[str, Any]] = []
         self._lines, self._reopens, self._starts, self._fills = [], [], [], []
         try:
@@ -1035,14 +1080,23 @@ class ChainStep:
         """This tick's hold, once for the machine: the user's own settings first,
         then the weekly usage; a greenlight a newer reading spent goes."""
         self._held_by_usage = False
-        self._hold = unallowed_hold(self.unallowed)
-        if self.usage is None or self._hold is not None:
+        limits, self._hold = own_settings(self.user_limits, self.unallowed)
+        cap = limits.machine_cap if limits is not None else None
+        self._machine_cap = lambda: cap
+        if self.usage is None or limits is None or self._hold is not None:
             return
         reading = self.usage()
         block = _usage_state(ledger)
         if spent(reading, greenlit(ledger)):
             block["greenlight"] = None
-        self._hold = hold(reading, now, self.weekly_max, greenlit(ledger))
+        self._hold = hold(reading, now, limits.weekly_max, greenlit(ledger))
+
+    def _asked_cap(self) -> int | None:
+        """The most tasks at once as the file has it now, for who asks outside a step. ``None`` where
+        it cannot be read too: a hand-over's claim asks :func:`own_settings` itself and starts
+        nothing then, and a start by the user is never held."""
+        limits, _held = own_settings(self.user_limits, None)
+        return limits.machine_cap if limits is not None else None
 
     def _usage_notice(self, ledger: dict[str, Any], now: float, actions) -> None:
         """One notice per hold, said when it first holds something; cleared when it lifts."""
@@ -1089,21 +1143,18 @@ class ChainStep:
             state.pop("idle", None)
             return
         window = open_windows(project, kept_hosts(state))
-        if window or _unattended(project, state):
-            # one at a time: nothing is offered beside it, and the queue is read
-            # only for what the chain waits for
-            if window and state.get("idle"):
-                state["idle"]["since_epoch"] = None
-            if _due(state, "looked_epoch", MIRROR_SECONDS, now):
-                inputs = self._read(name, root)
-                if inputs is not None:
-                    self._idle(project, ledger, state, inputs, now, actions)
-            return
-        self._mirror(name, key, state, now, actions)
+        beside = bool(window or _unattended(project, state))
+        if window and state.get("idle"):
+            state["idle"]["since_epoch"] = None
+        if not beside:
+            self._mirror(name, key, state, now, actions)
         inputs = self._read(name, root)
         if inputs is None:
             return
+        # Why the line waits is judged at each step, so it is never an older step's (ADR-050 D3).
         self._idle(project, ledger, state, inputs, now, actions)
+        if beside:
+            return                                      # one at a time: nothing is offered beside it
         # D7: what is offered and told judges no daily, machine or hours limit;
         # ``session next`` applies them where they are set, as an idle chain's
         # start does (:meth:`_next`).
@@ -1188,7 +1239,7 @@ class ChainStep:
             now=datetime.fromtimestamp(now, timezone.utc).astimezone(),
             paused=(state["paused"] or {}).get("reason"),
             started_today=started_today(state, now), machine_live=_machine_live(ledger),
-            machine_cap=self.machine_cap,
+            machine_cap=self._machine_cap(),
             usage_hold=self._hold.reason if self._hold else None,
             unreproduced=getattr(inputs, "unreproduced", None),
             items=getattr(inputs, "items", None))
@@ -1530,7 +1581,7 @@ class ChainStep:
             set_aside=_set_aside_since,
             usage=lambda: self._hold.reason if self._hold else None,
             limit_named=self._limit_named, files=self._batch_files,
-            measure=self.hands.room or Reading, machine_cap=self.machine_cap, log=self.log))
+            measure=self.hands.room or Reading, machine_cap=lambda: self._machine_cap(), log=self.log))
 
     def _batch_files(self, key: str) -> Any:
         """What the running tasks of a batch share, begun where there is no record of it."""
@@ -1639,7 +1690,7 @@ class ChainStep:
         row; with none followed, it is reserved like any other. Returns the
         claim: ``{"id", "entry", "reserved"}``.
         """
-        held = unallowed_hold(self.unallowed)
+        _limits, held = own_settings(self.user_limits, self.unallowed)
         if held is not None:
             raise _Busy(held.reason)
         actions: list[dict[str, Any]] = []

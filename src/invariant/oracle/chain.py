@@ -1050,7 +1050,8 @@ def read_inputs(root: str | Path) -> Inputs:
 
     manifest = Manifest.locate(Path(root))
     items = WorkItemDomain(manifest)
-    listed = items.list(open_only=True)
+    every = items.list()
+    listed = items.still_open(every)
     settings = ChainSettings.from_manifest(manifest)
     queue = read_queue(queue_path(manifest))
     waits = any(e.waits_on for e in queue.entries if e.state in OPEN_STATES)
@@ -1059,26 +1060,9 @@ def read_inputs(root: str | Path) -> Inputs:
         ready=ready_items(items, listed),
         settings=settings,
         unreproduced=unreproduced_items(items, listed) if settings.reproduce_first else {},
-        items=_standings(manifest, items) if waits else None,
+        items=item_standings(every, items.machine, manifest.get("oracle.chain.delivered_states"))
+        if waits else None,
     )
-
-
-def read_standings(root: str | Path) -> dict[str, tuple[str, str]]:
-    """Each work item's standing for a wait in the project at ``root`` (ruling 22).
-
-    Every item, closed ones included, through ``domains/workitem``, judged by
-    ``core/queue.item_standings`` with ``oracle.chain.delivered_states``.
-    """
-    from ..core.manifest import Manifest
-    from ..domains.workitem import WorkItemDomain
-
-    manifest = Manifest.locate(Path(root))
-    return _standings(manifest, WorkItemDomain(manifest))
-
-
-def _standings(manifest, items) -> dict[str, tuple[str, str]]:
-    return item_standings(items.list(), items.machine,
-                          manifest.get("oracle.chain.delivered_states"))
 
 
 @dataclass(frozen=True)

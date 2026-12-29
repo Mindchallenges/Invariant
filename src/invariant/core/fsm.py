@@ -19,7 +19,9 @@ from typing import Any
 
 import yaml
 
+from . import yamlread
 from .errors import ManifestError, TransitionError, UsageError
+from .kept import Kept
 
 
 @dataclass(frozen=True)
@@ -110,12 +112,11 @@ class Machine:
     def load(cls, path: Path) -> Machine:
         path = Path(path)
         try:
-            raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+            return _DESCRIBED.of(path.read_text(encoding="utf-8"))
         except FileNotFoundError as exc:
             raise ManifestError(f"no machine file at {path}") from exc
         except yaml.YAMLError as exc:
             raise ManifestError(f"{path} is not valid YAML: {exc}") from exc
-        return cls.from_dict(raw)
 
     # -- validation ----------------------------------------------------
 
@@ -284,3 +285,8 @@ def _dedupe(values: tuple[str, ...]) -> tuple[str, ...]:
             seen.add(value)
             out.append(value)
     return tuple(out)
+
+
+#: What a machine's file describes, by its text (DEC_ADR_050_D7): one read of the machine
+#: loads each a dozen times over, and it follows from nothing but the text.
+_DESCRIBED: Kept[Machine] = Kept(lambda text: Machine.from_dict(yamlread.safe_load(text)))

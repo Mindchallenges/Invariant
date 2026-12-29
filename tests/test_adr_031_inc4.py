@@ -163,7 +163,7 @@ class TestTheRead:
 
         assert _read(home, sessions=sessions)["sessions_today"] is None
 
-    def test_the_count_is_read_again_once_a_minute(self, home):
+    def test_the_count_is_of_the_moment_of_each_read(self, home):
         _write(home)
         clock = {"now": NOW}
         calls = []
@@ -175,9 +175,8 @@ class TestTheRead:
         reader = _reader(home, sessions=sessions, clock=lambda: clock["now"])
         assert reader.read(_doc())["projects"][KEY]["sessions_today"] == 1
         clock["now"] = NOW + 30
-        assert reader.read(_doc())["projects"][KEY]["sessions_today"] == 1
-        clock["now"] = NOW + chainview.PATH_SECONDS
         assert reader.read(_doc())["projects"][KEY]["sessions_today"] == 2
+        assert calls == [NOW, NOW + 30]
 
     def test_an_unreadable_ledger_counts_nothing_chained(self, home):
         HomeStore(home).write(chainstep.LEDGER_FILE, {"version": 99, "projects": {}})

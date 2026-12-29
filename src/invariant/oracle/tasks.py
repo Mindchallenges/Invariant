@@ -113,13 +113,15 @@ def contribution(
     ran: Callable[[Any, str], Iterable[Happened]],
     declared: Callable[[str], taskscreen.Stop | None], ways: taskscreen.WayMaker,
     unlanded: Callable[[str], int | None], opening: OpeningLent, glance: Glance | None = None,
+    expects: Callable[[Sequence[str]], None] = lambda paths: None,
 ) -> slots.Contribution:
     """The feature as the host is handed it: its tasks and their conversations, with the
     routes of both. ``document`` scans anew, as a sending needs it, and ``last`` is the scan
     the reads were made of; ``talk`` and ``talker`` are what today's page reads and sends
     through, ``glance`` what a screen of many tasks reads through, and ``unlanded`` how much
-    in a folder never landed. ``opening`` is what a new conversation is lent (``newtalk.Lent``), and the rest what a task's screen is
-    (``taskscreen.Lent``)."""
+    in a folder never landed, with ``expects``, which is told beforehand of which.
+    ``opening`` is what a new conversation is lent (``newtalk.Lent``), and the rest what a
+    task's screen is (``taskscreen.Lent``)."""
     talks = ConversationPage(
         document, reads, talk, talker, last=last, glance=glance,
         about=lambda window, about: None if about.rule is None else page.sentence(
@@ -132,6 +134,6 @@ def contribution(
     page = TaskPage(
         reads, features, taskscreen.Lent(heard=heard, step=step, ran=ran, declared=declared,
                                          ways=ways),
-        leftovers.Lent(step=step, unlanded=unlanded, said=lambda key: next(
+        leftovers.Lent(step=step, unlanded=unlanded, expects=expects, said=lambda key: next(
             (one.text for one in heard(key)[0] if one.by == "agent"), None)))
     return page.contribution((*talks.endpoints(), *OpeningTalks(reads, opening).endpoints()))

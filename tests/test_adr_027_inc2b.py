@@ -453,7 +453,7 @@ def _step(home, hands, inputs=None, notifier=None, reading="fresh"):
                      reader=lambda root: holder["inputs"],
                      session_end=lambda root, sid: "live",
                      pid_alive=lambda pid: True, log=lambda message: None,
-                     usage=read, weekly_max=95)
+                     usage=read)
     return step, holder
 
 

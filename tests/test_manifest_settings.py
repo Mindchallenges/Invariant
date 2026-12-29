@@ -10,16 +10,18 @@ from __future__ import annotations
 import pytest
 import yaml
 
-from invariant.core import home, questionnaire, questions
+from invariant.core import home, questionnaire, questions, stores
 from invariant.core.errors import ManifestError
-from invariant.core.home import parse_user_config
+from invariant.core.home import load_user_config, parse_user_config
 from invariant.core.manifest import (
     CHANGES_SIGNED,
     DEFAULTS,
     MANDATE_KEPT,
     MANDATE_RULES,
+    MANIFEST_RELPATH,
     Manifest,
     accepted_keys,
+    read_in_repo,
 )
 from invariant.core.rulings import confirmed
 
@@ -156,6 +158,34 @@ class TestTheMacsOwnText:
     def test_and_is_refused_as_the_file_would_be(self, tmp_path, text, said):
         with pytest.raises(ManifestError, match=said):
             parse_user_config(text, tmp_path / "config.yaml")
+
+
+class TestAFileThatIsNoText:
+    """A write that was cut inside a letter: refused as any file nobody can read is, so that whoever
+    shows the settings says so."""
+
+    CUT = "chain: {}  # fü".encode()[:-1]
+
+    def test_the_users(self, tmp_path):
+        (tmp_path / "config.yaml").write_bytes(self.CUT)
+        with pytest.raises(ManifestError, match="the user config .* cannot be read"):
+            load_user_config({"INVARIANT_HOME": str(tmp_path)})
+
+    def test_the_projects_own(self, tmp_path):
+        path = tmp_path / MANIFEST_RELPATH
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(self.CUT)
+        with pytest.raises(ManifestError, match="is no text"):
+            read_in_repo(path)
+        with pytest.raises(ManifestError, match="is no text"):
+            Manifest.locate(tmp_path)
+
+    @pytest.mark.parametrize("what", ["the pointer", "the store config"])
+    def test_what_names_its_store_and_the_stores(self, tmp_path, what):
+        path = tmp_path / "store.yaml"
+        path.write_bytes(self.CUT)
+        with pytest.raises(ManifestError, match=f"{what} .* cannot be read"):
+            stores._read_yaml(path, what)
 
 
 YES = {"by": "Ada", "date": "2026-01-02", "reason": "We moved."}

@@ -111,7 +111,7 @@ its words stand beside the entry in ``oracle chain status`` and ``queue list`` u
   session, not by ``oracle chain start``. The others go on, also below one that cannot say its files. Once that session has landed or
   was ended the entry is like any other again, so whoever did its work by hand closes it: ``invariant queue done``.
 - **An entry that cannot be started is not asked for ever.** Where the reservation refuses it, the walk goes past it and asks
-  again with the next look at the queue, a minute later at most. One whose session was set aside twice in a batch before it said its
+  again a minute later at most. One whose session was set aside twice in a batch before it said its
   files waits for the user.
 - **The queue's order is not changed.** An entry that starts ahead of others is told which ones and why at the end of
   its first prompt.
@@ -149,8 +149,8 @@ Who starts it
   and there is nothing for it to start, or the step was quicker, it settles its entry and ends its window. The last one ends the
   batch in that same write and then hands over as on any day (:doc:`hand-over`).
 - **The step fills the others.** Each tick: a place is free, a minute has passed since its last start on this machine, the
-  machine has room (:doc:`/architecture/components/core/room`) and a fresh scan of the project succeeds. It reserves one start under the lock and opens the window outside it. The queue is read when what runs
-  has changed, else once a minute.
+  machine has room (:doc:`/architecture/components/core/room`) and a fresh scan of the project succeeds. It reserves one start under the lock and opens the window outside it. The queue is read and walked
+  at each step, so what is said of each entry is of that step.
 - **What holds every start:** a pause, a setting of the user's own that nobody allowed, the week's allowance, the caps, the hours and a busy machine. Too many
   entries in a row that did not come up stop the oracle's own starts until a resume: a free place stays empty, and a finished
   session may still go on to the next. The row is over when a start comes up, once for each: a task that came up long ago ends no row. The status says which. A finished session does not wait for the machine: it leaves.

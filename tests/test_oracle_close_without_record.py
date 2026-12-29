@@ -18,7 +18,9 @@ signalled.
 
 from __future__ import annotations
 
+import os
 import subprocess
+import sys
 import time
 from dataclasses import dataclass
 
@@ -318,18 +320,16 @@ class TestKeptCheap:
         read(probe)
         assert probe.cwd_asked == []
 
-    def test_the_folder_is_read_once_per_ttl_and_dropped_with_the_pid(self, alpha):
+    def test_the_folder_is_read_once_in_each_scan(self, alpha):
+        """So the row says where the program works now (DEC_ADR_050_D3)."""
         probe = probe_for(alpha)
         living = {PID}
         cache = ScanCache(probe=probe, pid_alive=lambda pid: pid in living)
         read(probe, cache)
         read(probe, cache)
-        assert probe.cwd_asked == [PID]
+        assert probe.cwd_asked == [PID, PID]
         living.clear()
         assert cache.process_alive(PID, START) == (False, None)
-        living.add(PID)
-        read(probe, cache)
-        assert probe.cwd_asked == [PID, PID]
 
     def test_an_empty_folder_answer_is_unread(self, alpha):
         _, step = offered(probe_for(alpha, cwd={PID: ""}))
@@ -573,6 +573,35 @@ class TestProcessCwd:
     def test_no_answer_is_none(self, monkeypatch, kwargs):
         self.canned(monkeypatch, **kwargs)
         assert launch.process_cwd(1) is None
+
+    def test_the_system_says_where_a_running_program_works(self, tmp_path):
+        """A Mac's kernel, in this process; else ``lsof``. Both say the same."""
+        running = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"],
+                                   stdin=subprocess.PIPE, cwd=tmp_path)
+        try:
+            assert os.path.realpath(launch.process_cwd(running.pid)) == os.path.realpath(tmp_path)
+            if sys.platform == "darwin":
+                assert launch._cwd_from_the_kernel(running.pid) == os.path.realpath(tmp_path)
+        finally:
+            running.communicate()
+        assert launch._cwd_from_the_kernel(running.pid) is None
+        assert launch._cwd_from_the_kernel("no number") is None
+
+    def test_one_look_at_the_process_table_says_of_each_what_it_says_alone(self, monkeypatch):
+        mine = (os.getpid(), os.getppid())
+        found = launch.facts_of_all([*mine, 0])
+        assert set(found) == set(mine)
+        assert {pid: launch.process_facts(pid) for pid in mine} == found
+        assert launch.facts_of_all([]) == {}
+        probe = launch.ClaudeCodeProbe(facts_of=lambda pid: None if pid == 2 else found[mine[0]])
+        assert set(probe.facts_of_all([1, 2])) == {1}
+        assert launch.ClaudeCodeProbe().facts_of_all(mine) == found
+
+        def broken(*args, **more):
+            raise OSError("no ps")
+
+        monkeypatch.setattr(launch.subprocess, "run", broken)
+        assert launch.facts_of_all(mine) == {}
 
     def test_the_probe_asks_through_its_seam(self):
         probe = launch.ClaudeCodeProbe(cwd_of=lambda pid: f"cwd-{pid}")

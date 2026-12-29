@@ -12,3 +12,6 @@
    ADR-021 D2)
 
    **Never does:** Persist anything; know what a session or a bug is
+
+**A machine's file is read each time and made into a machine once** for as long as it says the same (:need:`DEC_ADR_050_D7`, :need:`COMP_CORE_KEPT`).
+Each caller gets a machine of its own.

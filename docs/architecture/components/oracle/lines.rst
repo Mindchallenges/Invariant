@@ -32,7 +32,7 @@ What the screens look like is :doc:`/architecture/interfaces/oracle-app/line`; h
 
    **Owns:** what a project waits for where nothing runs in it. ``HALTS`` has one entry for
    each thing that keeps the next task from starting: the user's pause, a circle of waits,
-   the week's budget, a setting of the user's own that was loosened with nobody's word, starts
+   the week's budget, settings of the user's own that cannot be checked, one of them that was loosened with nobody's word, starts
    that did not come up, a batch that stopped starting, a task that has landed and whose conversation is not over (not while tasks run side by side), an open window, a limit, or the ten quiet minutes. An entry says it
    four times, for the line, the next task's stop, its sheet and the project's screen; and one
    that only the user ends names the kind of its card in ``calls``. ``said_of`` is the entry a
@@ -81,7 +81,7 @@ What the screens look like is :doc:`/architecture/interfaces/oracle-app/line`; h
    **Owns:** what waits for the user on the lines, as cards: a window nothing reopens, a
    budget that cannot be read, a setting of the Mac's own that was loosened (one card for the
    Mac, whether or not a task is under way, in the words the chain holds its starts with,
-   leading to Settings at that setting),
+   leading to Settings at that setting; the same card says it where these settings cannot be checked),
    tasks that did not start (one a project, with "Start the next task", or "Resume" in a batch), circles, tasks that
    are cut off, suggestions; and the week's figure, which opens the budget's screen. Tasks behind one cause are one card.
 

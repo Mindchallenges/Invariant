@@ -160,18 +160,14 @@ class TestTheList:
         assert page.one(COVER, "key-website").status == 409
         assert page.plan(COVER, "90", project="key-website").status == 409
 
-    def test_a_project_is_read_again_only_when_its_files_changed(self, page, monkeypatch):
-        page.list()
-        seen = []
-        plain = page.settings_page.ports.standing
-        object.__setattr__(page.settings_page.ports, "standing",
-                           lambda root: seen.append(root) or plain(root))
-        page.list()
-        assert seen == []
-        path = page.billing / MANIFEST_RELPATH
-        path.write_text(text_of(page.billing) + "# more\n")
-        page.list()
-        assert seen == [page.billing]
+    def test_a_project_is_shown_as_its_files_have_it_now(self, page):
+        """Whichever of them it is: one that could not be read is there again once it can."""
+        path, whole = page.billing / MANIFEST_RELPATH, text_of(page.billing)
+        states = []
+        for text in (whole, "version: [", whole):
+            path.write_text(text)
+            states.append([one.unread is None for one in page.list().projects])
+        assert states[0] == states[2] and states[1] != states[0]
 
     def test_nobody_and_nothing(self, page):
         assert page.list("key-shop").status == 404

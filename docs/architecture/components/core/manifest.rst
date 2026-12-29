@@ -87,6 +87,9 @@
    **Never does:** Read state; run commands; interpret a ``host.tier_map``
    value, or hold a list of model names or effort levels
 
+**A project is resolved each time it is asked for,** from its files as they are then. What a file says is parsed once for as long as it says the same
+(:need:`COMP_CORE_YAMLREAD`), which is most of what a resolving costs. So no copy of a resolved project is kept, and nobody has to know all that one is made of.
+
 ``docs.levels`` is null for the template's eight, or a list that replaces them whole
 (``core/levels.level_problems`` refuses a bad one). ``docs.pages.max_lines`` is a whole number of at least 1,
 or null for no limit; ``true`` is refused. ``docs.assess.checks`` takes ``size`` and ``levels`` as well, both on

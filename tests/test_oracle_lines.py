@@ -971,6 +971,7 @@ HOLDS = {
     "loosened": lambda machine, line: setattr(machine, "loosened", ["chain.weekly_usage_max"]),
     "unknown": lambda machine, line: machine.chains["usage"].update(hold="unknown"),
     "over": lambda machine, line: machine.chains["usage"].update(hold="over"),
+    "unchecked": lambda machine, line: machine.chains["usage"].update(hold="unchecked", cap=None),
     "paused": lambda machine, line: line.update(paused={"reason": "x"}),
     "circle": lambda machine, line: line.update(hold={"entry": "Q9", "entries": ["Q8", "Q9"]}),
     # A failed start is an idle line's: with one under way there is none.
@@ -1040,6 +1041,20 @@ class TestWhatOnlyTheUserEnds:
         machine = billing([entry("Q1")], idle=idle(limit="unallowed", withheld=withheld))
         (card,) = front(machine).waits
         assert card.says.startswith("One of your settings on this Mac was loosened, and nobody")
+
+    @pytest.mark.parametrize("withheld", [
+        None, "Week’s budget went from 80 % to 95 %, and nobody confirmed it.", "Your own settings are torn at /a/b.yaml."])
+    def test_settings_nobody_can_read_are_not_called_loosened(self, withheld):
+        machine = billing([entry("Q1")], idle=idle(limit="unallowed", withheld=withheld),
+                          usage={"hold": "unchecked", "cap": None})
+        found = front(machine)
+        (card,) = found.waits
+        assert (card.kind, card.says) == ("loosened", (
+            "Your own settings on this Mac cannot be checked, so nothing starts by itself. Look at "
+            "it on the Mac."))
+        assert found.lines[0].says == "Your call: your settings cannot be checked"
+        shown = linescreens.project(machine.read(), BILLING, [linescreens.contribution()])
+        assert "loosened" not in str(shown.asked) and "cannot be checked" in str(shown.asked)
 
     @pytest.mark.parametrize("tasks", [[*RUNS, entry("Q2")], RUNS])
     def test_a_loosened_setting_is_a_call_while_a_task_is_under_way(self, tasks):
@@ -1121,13 +1136,15 @@ class TestWhatOnlyTheUserEnds:
     @pytest.mark.parametrize("state", HELD_LINES)
     def test_each_card_speaks_of_its_own_cause(self, state, holds):
         machine = self.held(state, holds)
-        own = {"go_ahead": "budget cannot be read", "loosened": "nobody (allowed|confirmed) it",
+        own = {"go_ahead": "budget cannot be read", "loosened": (
+            "settings on this Mac cannot be checked" if "unchecked" in holds
+            else "nobody (allowed|confirmed) it"),
                "not_started": "did not start"}
         machine.chains["offered"] = [offer("greenlight", project="oracle")]
         cards = {card.kind: card.says for card in front(machine).waits if card.kind in own}
         for kind, says in cards.items():
             assert re.search(own[kind], says), (state, kind, says)
-        assert ("loosened" in cards) == ("loosened" in holds)
+        assert ("loosened" in cards) == bool({"loosened", "unchecked"} & set(holds))
 
     def test_tasks_that_did_not_start(self):
         (card,) = front(CALLS["not_started"]()).waits

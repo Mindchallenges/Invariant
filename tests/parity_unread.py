@@ -271,7 +271,7 @@ _HOLD = "How a line stands, by each of its ways, which are collected: its senten
 _WAYS = tuple(f"hold: {name}" for name in (
     "running", "starting", "reopening", "stuck", "not_running", "starting_soon", "starting_next", "hand_held",
     "not_yet", "batch_ending", "stopped", "limit_held", "window_held", "paused", "held", "loop_held", "waiting",
-    "idle", "unread"))
+    "idle", "unread", "unread/unchecked", "held/unchecked"))
 CHAIN: Mapping[str, Unread] = {
     **_said("running starting reopening stuck not_running starting_soon starting_next hand_held not_yet batch_ending "
             "stopped limit_held window_held paused held loop_held waiting idle unread", _HOLD, *_WAYS),
@@ -279,7 +279,7 @@ CHAIN: Mapping[str, Unread] = {
             "hold: held/unknown", "hold: limit_held/hours", "hold: limit_held/daily_cap",
             "hold: limit_held/machine_cap", "hold: limit_held/unallowed"),
     **_said("lead_running lead_waiting lead_start lead_idle lead_paused lead_loop lead_held_unknown lead_held_over "
-            "lead_unread lead_reopening lead_stuck lead_not_running lead_starting_soon lead_limit_held lead_hours "
+            "lead_unread lead_unchecked lead_reopening lead_stuck lead_not_running lead_starting_soon lead_limit_held lead_hours "
             "lead_daily_cap lead_machine_cap lead_unallowed lead_window_held lead_hand_held lead_not_yet "
             "lead_batch_ending lead_starting_next lead_stopped lead_stopped_beside lead_runs_on lead_loop_more", _HOLD,
             f"{_LINE}chain.lead"),

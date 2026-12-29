@@ -71,6 +71,18 @@ class TestPathSafety:
         with pytest.raises(StateError, match="escapes the state root"):
             store.read("../../secrets.json")
 
+    @pytest.mark.parametrize("rel", ["/etc/hosts", "//etc/hosts", "///etc/hosts", "//sessions/a.json"])
+    def test_what_begins_at_the_disks_root_is_refused(self, store, rel):
+        """Two slashes are a root of their own, by the letter of POSIX."""
+        store.write("sessions/a.json", {})
+        for ask in (store.read, store.exists):
+            with pytest.raises(StateError, match="escapes the state root"):
+                ask(rel)
+
+    def test_a_whole_path_to_a_record_of_this_root_is_that_record(self, store):
+        store.write("sessions/a.json", {"n": 1})
+        assert store.read(str(store.root.resolve() / "sessions" / "a.json")) == {"n": 1}
+
     def test_escaping_via_write_is_refused(self, store):
         with pytest.raises(StateError, match="escapes the state root"):
             store.write("../outside.json", {})

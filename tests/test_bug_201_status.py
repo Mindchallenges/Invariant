@@ -296,7 +296,8 @@ class TestTheCommands:
 
     def test_the_watchers_step_carries_the_machine_cap(self, project, monkeypatch):  # noqa: F811
         monkeypatch.setattr("invariant.oracle.chainstep.machine_cap", lambda config: 3)
-        assert cli_main._oracle_chain_step(cli_main._project_index(), None).machine_cap == 3
+        step = cli_main._oracle_chain_step(cli_main._project_index(), None)
+        assert step.user_limits().machine_cap == 3
 
     def test_the_list_and_the_watcher_carry_it(self, project, capsys):  # noqa: F811
         assert main(["session", "start", "work"]) == 0

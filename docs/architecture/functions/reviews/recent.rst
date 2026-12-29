@@ -153,7 +153,7 @@ design left open:
 |                                  | :need:`DEC_ADR_043_D8`'s last point forward:          |
 |                                  | ``project_settings`` loads the project's ruleset      |
 |                                  | (``core/guidelines.load``, its store's under          |
-|                                  | ``records.guidelines: store``) once a minute, and     |
+|                                  | ``records.guidelines: store``) with each read, and    |
 |                                  | ``ReviewReader.verdicts`` gives each verdict          |
 |                                  | ``title``, the rule's where the ruleset holds it,     |
 |                                  | else its id (retired). No ruleset named: no failure,  |

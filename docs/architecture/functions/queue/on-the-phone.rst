@@ -91,7 +91,7 @@ read carries the stuck sessions and the waiting window instead. The screens and 
 **What it reads.** On every ``/api/state``, and again for each confirm and
 action, the chain ledger without its lock, each registered project's queue
 and the plan's last usage reading: the read is never older than the page.
-A queue's path is found again once a minute. A ledger that cannot be read
+A queue's path is found with each read. A ledger that cannot be read
 offers nothing anywhere; a queue that cannot be read offers nothing in its
 project; either is named under the Chain screen's Technical details.
 

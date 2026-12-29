@@ -9,7 +9,7 @@
    increment 3, rulings 14 to 16, :need:`DEC_ADR_027_D31` to
    :need:`DEC_ADR_027_D37`): ``ChainReader``, one read of the chain ledger
    (``chainstep.read_ledger``, without its lock), each registered project's
-   queue (its path found again once a minute) and the weekly-usage hold
+   queue (its path found with each read, :need:`COMP_ORACLE_PROJECTREADS`), the week's limit as the user's file has it (``cap``, asked with each read; where that cannot be read the hold is ``unchecked``, with no limit and nothing to go ahead with) and the weekly-usage hold
    through the injected ``usage`` reader; each project's status and the
    actions it offers now; the action keys
    (``<project>|chain:<action>[:<entry or item>]``) and ``derive``, the
@@ -30,7 +30,7 @@
    its chain (``hold``), each entry's ``loop``, ``held`` and ``needs`` (the
    dependency its wait would start), all judged under the project's own
    ``oracle.chain`` settings through the injected ``settings`` reader
-   (``chain.read_settings``, read again once a minute while an entry
+   (read with each read while an entry
    waits); the status ``loop_held`` while a loop holds a chain that runs
    nothing; and ``first_runnable`` stopping at an entry held by a loop and
    offering a waiting entry's dependency. Since ADR-043 increment 5

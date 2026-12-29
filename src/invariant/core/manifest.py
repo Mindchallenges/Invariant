@@ -35,7 +35,7 @@ from typing import Any
 
 import yaml
 
-from . import git, routes
+from . import git, routes, yamlread
 from .agents import TIERS
 from .errors import ManifestError, UnknownRuleError, UsageError
 from .home import UserConfig, load_user_config
@@ -3246,9 +3246,11 @@ def _base_spellings(base: Path) -> list[str]:
 def read_in_repo(path: Path) -> dict[str, Any]:
     """The in-repo manifest at ``path`` as written: a mapping, or refused."""
     try:
-        raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+        raw = yamlread.safe_load(Path(path).read_text(encoding="utf-8")) or {}
     except yaml.YAMLError as exc:
         raise ManifestError(f"{MANIFEST_RELPATH} is not valid YAML: {exc}") from exc
+    except UnicodeDecodeError as exc:
+        raise ManifestError(f"{MANIFEST_RELPATH} is no text: {exc}") from exc
     if not isinstance(raw, Mapping):
         raise ManifestError(f"{MANIFEST_RELPATH} must contain a mapping")
     return dict(raw)
@@ -3400,7 +3402,7 @@ def _load_profile(name: str) -> dict[str, str]:
             + (", ".join(profile_names()) or "(none installed)")
         )
     try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        raw = yamlread.safe_load(path.read_text(encoding="utf-8")) or {}
     except yaml.YAMLError as exc:
         raise ManifestError(f"profile {name!r} is not valid YAML: {exc}") from exc
     return dict(raw.get("rules", {}) or {})

@@ -105,7 +105,8 @@ A change made past all of this
   setting on this Mac was loosened". One card on the first screen names the setting and opens
   Settings there, whose first sentence says the same. A start by the user still runs. Put back or signed, it is
   over by itself. To keep it, ``config set`` is run with the value that stands there: it asks for
-  the word, from the allowed value to this one, and keeps it. The file stays as it is.
+  the word, from the allowed value to this one, and keeps it. The file stays as it is. A file nobody can read holds the
+  chain in the same way, and every screen that speaks of it says that it cannot be checked, not that something was loosened.
 - **A command that writes that file itself,** for a passkey or a linked store, tells the watch, so
   the user is not asked about what they just did.
 

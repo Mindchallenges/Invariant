@@ -41,7 +41,7 @@ What stands between a tap in the app and a read of the whole machine (:need:`DEC
 
    **Owns:** ``Look``, the assessed document with the time its scan began, and ``LastLook``, where the app's comes from: the
    watcher's last one while that will do (:need:`DEC_ADR_050_D2`), else a scan it is handed. Its file is read again only when it
-   changed. A scan's rows that lack the checkpoints' answers get the last ones known.
+   changed. ``prepare`` scans once where so far the watcher did, so that what this process keeps by its text or its stamp is there before it is needed. A scan's rows that lack the checkpoints' answers get the last ones known.
 
    **Never does:** write; take a document of another build, or one it was told is too early.
 
@@ -79,11 +79,77 @@ How a read is chosen
 Outside of a request, as for the builds of the Library, ``read`` follows the same table and counts as no look.
 Those ask once a minute, so a read is made about as often while nobody looks, as before.
 
+How old each thing in a read is
+-------------------------------
+
+The age an answer says is that of the oldest read it rests on (:need:`DEC_ADR_050_D3`). Nothing in that read is older, but for the last three rows, which say what can be and what it does. No row
+is kept by a clock (:need:`DEC_ADR_050_D7`).
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 38 32
+
+   * - What
+     - How it is read
+     - What is kept, and until when
+   * - Each project's settings, its machines
+     - With each read, from their files
+     - What a text says, for as long as it is the same text
+   * - Its backlog: titles, how each item stands
+     - With each read, every page
+     - A page's entries, by its text
+   * - Its house rules' titles
+     - With each read: the ruleset and each file it names
+     - The rules, until one of these texts is another
+   * - Tasks, attention, pipelines: the records
+     - Each is looked at with each read
+     - Its content, by its stamp
+   * - What a conversation did last
+     - Each transcript is looked at with each read
+     - Its last turn, by its stamp
+   * - Working folders, whose a transcript is, where the queue lies
+     - Git is asked with each read, once for each question, all projects side by side
+     - Nothing
+   * - Which programs there are
+     - The host's own records, and one ``ps`` for all of them, with each read
+     - Nothing
+   * - The folder a program works in
+     - The system is asked with each read, where the row needs it
+     - Nothing
+   * - Which windows can be opened in a terminal
+     - One listing with each read
+     - Nothing
+   * - How much of the week may be used
+     - The user's file with each read
+     - Nothing. While that file cannot be read there is no limit to show: the budget's screen says that your settings cannot be checked and that nothing starts by itself, and each project that its settings cannot
+       be read. The watcher asks for it at each of its steps, so what starts goes by the same file
+   * - How many tasks began today
+     - Counted with each read, for the day it is then
+     - Nothing
+   * - What never landed in a folder no task uses
+     - Git is asked for each look at that screen
+     - Nothing
+   * - Which of two variables a program was given at its start
+     - Once for each program
+     - For as long as that program runs. It is what it was *started* with. Only one that starts itself anew in its own place, with the same number and the same start, would still show what it was given
+       first: a hint on its row, on which no action rests
+   * - Why a line waits: its hours, the day's starts, an open conversation, what a batch waits for
+     - The watcher judges it at each of its steps, out of what is so then, and writes it down. The read takes what is written
+     - The reason of the last step. *It can be up to one step older than the read and not say so,* about five seconds, longer on a busy Mac: hours that were taken away are named until the next step, and a
+       conversation opened just now is not named before it. Nothing starts by it: a start is judged again before it is made. While the watcher does not run it stands as it was, and nothing starts by itself
+   * - What the checkpoints answered
+     - In the background, and again once the task has moved since: its state, its sign of life or its record
+     - The last answer. It is marked as an earlier one where the task has moved since. *It can be older than the read and not say so:* where something else changed that a checkpoint looks at, a file in the
+       task's folder or the project's settings, the task did not move and nobody asks again. So a stop can show what kept it although that is mended. The step itself asks anew when it is taken
+
 When the thread reads
 ---------------------
 
 It reads once when the page begins to be served, and at once where somebody waits or something was done. Else, while the last look is less than five minutes ago, it reads when the
 watcher has looked again, or every five seconds where the web agent scans for itself. After a read it rests as long as that took, five seconds at most.
+
+Once, when it has nothing to do for the first time, it has the source ``prepare``: the first scan of the web agent takes a second longer than any later one, and
+would else come when somebody has just done something. A screen is not made of a read during which something was done, since nobody who asks from then on is given it.
 
 It ends with the page. A read that is under way then is waited for, ten seconds at most, as for the Library's own threads, so that
 nothing is at work once the page has ended.

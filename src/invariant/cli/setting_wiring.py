@@ -205,7 +205,7 @@ def settings_page(
         standing=lambda root: standing_of(Manifest.locate(root, env=settings_env())),
         place=lambda root: project_place(root, committer),
         mac=mac_place,
-        files=_files, use=Settings(),
+        use=Settings(),
         runs=signed_runs(signing, _start, clock, audit, variable=RUN_ENV, named="setting"),
         signers=lambda: home.signers_of(home.load_user_config()), sign=signs(signing),
         command=(sys.executable, "-m", "invariant"),
@@ -213,19 +213,6 @@ def settings_page(
         waits=lambda: mac_settings().problems(),
         entry_of=entry_of, entries=entries, alerts=alerts, rules=rules,
         phones=phones, under_way=under_way, **more))
-
-
-def _files(standing: Standing) -> list[Path]:
-    """The files a project's settings are read from."""
-    env, manifest = settings_env(), standing.manifest
-    lanes = [Path(manifest.root) / str(entry)
-             for entry in manifest.get("methodology.extra_machines") or []]
-    log = _log(manifest)
-    own = [Path(manifest.path)]
-    if manifest.store is not None:
-        own.append(Path(manifest.store.root) / "invariant.yaml")
-    return [*own, *([log] if log is not None else []), *lanes, home.user_config_path(env),
-            home.invariant_home(env) / LOG_NAME, mac_settings().path]
 
 
 def _start(argv: Sequence[str], more: Mapping[str, str]) -> Any:

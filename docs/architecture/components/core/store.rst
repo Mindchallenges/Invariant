@@ -17,6 +17,12 @@
 
    **Never does:** Interpret the contents
 
+**Where a record lies** is worked out without following every folder above it: a path below the state root in which no part is a link and none leads
+upward cannot leave it. Any other is resolved as before, and refused where it does.
+
+**What is made of a record** (``made``) is asked for by who needs little of many: the plain store reads the record and makes it, and one that keeps what it read
+(:need:`COMP_CORE_KEPT`) keeps that instead.
+
 ``core/store`` gained a responsibility that reads like a contradiction of its
 own "never interprets the contents" and is not one: the round-trip contract
 both per-session records honour, so that a build older than a field writes the

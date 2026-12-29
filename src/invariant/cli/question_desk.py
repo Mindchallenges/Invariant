@@ -10,13 +10,13 @@ them has (a paired device's word, a terminal to type into) it adds itself.
 Everything here is Dependency Injection
 (``patterns.rst#enterprise.dependency-injection``) but :class:`HeardInWindow`,
 the window's Strategy (``patterns.rst#gof.strategy``), and
-:class:`ProjectSettings`, which is a cache.
+:class:`ProjectSettings`, which reads what a project says and keeps nothing.
 """
 
 from __future__ import annotations
 
 import json
-import time
+import math
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping
 from datetime import datetime
@@ -49,8 +49,6 @@ from ..domains.questions import (
 
 #: The feature of the app that shows a question; a build without it shows none.
 FEATURE = "oracle-questions"
-#: How long a project's settings are taken as they were, in seconds.
-SETTINGS_SECONDS = 30.0
 
 _SECRETS = PrivacyScanner(patterns=["tokens"])
 
@@ -81,27 +79,28 @@ def settings_of(manifest: Any) -> QuestionSettings:
     return QuestionSettings(**found)
 
 
+#: What holds while a project's settings cannot be read: its questions are shown, but the user may
+#: have said "never aloud" or "for a year", so none is asked aloud and none is deleted.
+_UNREAD = QuestionSettings(voice_after=None, keep_days=math.inf)
+
+
 class ProjectSettings:
-    """Each project's settings by its key, kept for :data:`SETTINGS_SECONDS`: the
-    watcher asks for every question at every tick. A project that is not
-    registered, or whose settings cannot be read, has the defaults, so that
+    """Each project's settings by its key, as they stand when they are asked for
+    (DEC_ADR_050_D7). A project that is not registered has the defaults, so that
     its questions are shown all the same."""
 
-    def __init__(self, root_of: Callable[[str], str],
-                 monotonic: Callable[[], float] = time.monotonic) -> None:
+    def __init__(self, root_of: Callable[[str], str]) -> None:
         self._root_of = root_of
-        self._monotonic = monotonic
-        self._held: dict[str, tuple[QuestionSettings, float]] = {}
 
     def __call__(self, project: str) -> QuestionSettings:
-        now, held = self._monotonic(), self._held.get(project)
-        if held is None or now - held[1] >= SETTINGS_SECONDS:
-            try:
-                found = settings_of(Manifest.locate(Path(self._root_of(project))))
-            except (InvariantError, OSError):
-                found = QuestionSettings()
-            held = self._held[project] = (found, now)
-        return held[0]
+        try:
+            root = self._root_of(project)
+        except (InvariantError, OSError):
+            return QuestionSettings()
+        try:
+            return settings_of(Manifest.locate(Path(root)))
+        except (InvariantError, OSError, ValueError):
+            return _UNREAD
 
 
 # -- what a person typed ---------------------------------------------------------------------

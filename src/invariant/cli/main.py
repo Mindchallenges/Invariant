@@ -848,16 +848,18 @@ class Context:
                 return None
         return next(iter(found.values()), None)
 
-    def rule_context(self, payload=None, extra=None) -> RuleContext:
+    def rule_context(self, payload=None, extra=None, *, apart: bool = False) -> RuleContext:
+        """What a rule may read of this call. ``apart`` is of no session, and then nobody looks
+        for one: what the checkout in hand says, whoever asks."""
         # Non-strict on purpose. Rules are evaluated on behalf of hooks, and an
         # unidentifiable session is something the rules already model: no
         # session means the session-scoped gates abstain. Raising here would
         # convert "I do not know who you are" into "you may not act".
-        session = self.session_for_payload(payload or {})
+        session = None if apart else self.session_for_payload(payload or {})
         pipeline = self.pipelines.current(session.id) if session else None
         ambiguous = (
             []
-            if session
+            if session or apart
             else [
                 s.to_dict()
                 for s in self.sessions.origin_candidates(
@@ -6643,21 +6645,20 @@ def _hand_over_limits(manifest, session_id: str) -> dict:
     user's pause, the weekly-usage hold, the day's starts and the machine's
     live chains (this session's own start not counted), and the machine cap.
     A seam: the suite replaces it where a test asks the real choice."""
-    from ..core.home import load_user_config
     from ..oracle import chainstep
-    from ..oracle.usage import weekly_max
     from .setting_wiring import unallowed
 
     index = _project_index()
-    config = load_user_config()
+    # Where the user's own file cannot be read ``held`` says so, in the place of the week's share.
+    asked, held = chainstep.own_settings(_user_limits, unallowed)
+    asked = asked or chainstep.UserLimits()
     limits = chainstep.limits(index.home, str(manifest.state_root), time.time(),
-                              reading=_oracle_plan_usage(index)(), cap=weekly_max(config))
+                              reading=_oracle_plan_usage(index)(), cap=asked.weekly_max)
     own = any(start.get("session") == session_id for start in limits["current"])
-    held = chainstep.unallowed_hold(unallowed)
     return {"paused": limits["paused"], "usage": held.reason if held else limits["usage"],
             "started_today": limits["started_today"],
             "machine_live": max(0, limits["machine_live"] - (1 if own else 0)),
-            "machine_cap": chainstep.machine_cap(config)}
+            "machine_cap": asked.machine_cap}
 
 
 def _real_hand_over_probe():
@@ -9987,7 +9988,7 @@ def _task_here(ctx: Context) -> str | None:
 def _rules_apart(ctx: Context):
     """A project's rules as the checkout in hand has them, whoever asks: a change from
     outside of a task reads no task's own copy (ADR-045 I19B)."""
-    return replace(ctx.rule_context(), session=None, pipeline=None, earlier_pipelines=())
+    return ctx.rule_context(apart=True)
 
 
 def _nobody_holds(ctx: Context) -> Callable[[Sequence[Path]], None]:
@@ -11931,18 +11932,24 @@ def _oracle_history(index):
     return History(index.home)
 
 
-def _oracle_chain_step(index, notifier):
-    """The watcher's chain step, with the usage seam and the weekly cap from the
-    user config, and the machine cap, which holds an idle chain's start as it
-    holds a hand-over (ADR-038 D21)."""
+def _user_limits():
+    """The user's own two limits, the week's share and the most tasks at once, as their file has
+    them now; what a file that cannot be read raises is for whoever asks to judge."""
     from ..core.home import load_user_config
-    from ..oracle.chainstep import ChainStep, machine_cap
-    from ..oracle.usage import weekly_max
+    from ..oracle.chainstep import limits_of
+
+    return limits_of(load_user_config())
+
+
+def _oracle_chain_step(index, notifier):
+    """The watcher's chain step, with the usage seam and the user's own two limits, which it asks
+    for at each step: the week's, and the machine cap, which holds an idle chain's start as it
+    holds a hand-over (ADR-038 D21)."""
+    from ..oracle.chainstep import ChainStep
     from .setting_wiring import unallowed
 
-    config = load_user_config()
     return ChainStep(index.home, _chain_hands(index), notifier,
-                     usage=_oracle_plan_usage(index), weekly_max=weekly_max(config), machine_cap=machine_cap(config),
+                     usage=_oracle_plan_usage(index), user_limits=_user_limits,
                      unallowed=unallowed, ended=_oracle_history(index).note,
                      addresses=_app_addresses())
 
@@ -12057,27 +12064,46 @@ def _record_landed(ctx: Context, session, commit: str | None) -> list[str]:
     return []
 
 
-def _oracle_review_reader(index):
+def _oracle_review_reader(index, load=None):
     """The Recent reviews feed's read (ADR-040 increment 3): each registered
     project's landings and their verdicts, read from its state root, its
     window from its own ``oracle.reviews.days``. The page reads it through
-    the ``Reviews`` port it is handed."""
-    from ..oracle.reviews import ReviewReader
+    the ``Reviews`` port it is handed. ``load`` reads a ruleset, as a page that reads
+    them for its other screens too hands it."""
+    from functools import partial
 
-    return ReviewReader()
+    from ..oracle.reviews import ReviewReader, project_settings
+
+    return ReviewReader(settings=partial(project_settings, load=load or _kept_rules().load))
 
 
-def _oracle_chain_reader(index):
+def _kept_rules():
+    """What a long-lived page reads house rules through: again only where they changed
+    (DEC_ADR_050_D7)."""
+    from ..oracle.keptrules import KeptRules
+
+    return KeptRules()
+
+
+def _weekly_limit() -> float:
+    """What the user's file has as the week's limit now. A page is served for days, and that file
+    may be changed on it. One that cannot be read raises, for no other limit is true then."""
+    return _user_limits().weekly_max
+
+
+def _oracle_chain_reader(index, records=None):
     """The chain as the phone reads it (ADR-027 increment 3): the ledger, each
     project's queue and the weekly-usage hold, through the same usage seam and
     cap the chain step is given, and each project's sessions started today,
-    counted as ``oracle chain status`` counts them (ADR-031 increment 4)."""
-    from ..core.home import load_user_config
+    counted as ``oracle chain status`` counts them (ADR-031 increment 4), over ``records``
+    where a page's scan keeps them already (``core/kept``)."""
+    from ..core.kept import KeptStores
     from ..oracle.chainview import ChainReader
-    from ..oracle.usage import weekly_max
 
+    records = KeptStores() if records is None else records
     return ChainReader(index.home, usage=_oracle_plan_usage(index),
-                       cap=weekly_max(load_user_config()), sessions=_sessions_started_at)
+                       cap=_weekly_limit,
+                       sessions=lambda root, now: _sessions_started_at(root, now, records))
 
 
 def _chain_line(action: dict) -> str:
@@ -12241,26 +12267,35 @@ def _chain_waiting(root: str) -> tuple[list[dict], str | None]:
             for e in inputs.queue.entries if e.id in waits], None
 
 
-def _sessions_started_on(manifest, now: float) -> int:
+def _sessions_started_on(manifest, now: float, store=None) -> int:
     """The project's sessions whose record was created on ``now``'s local day.
 
     ADR-031 D12: read through an inert store from the project's state root,
     torn-down and abandoned records included. A record written before
-    ``created`` existed is not counted.
+    ``created`` existed is not counted. ``store`` is one over that state root
+    that somebody keeps.
     """
     from ..core.store import InertStore
     from ..domains.session import SessionDomain
     from ..oracle.chainstep import local_day
 
     today = local_day(now)
-    sessions = SessionDomain(manifest, store=InertStore(Path(manifest.state_root)))
-    return sum(1 for s in sessions.list() if s.created and local_day(s.created) == today)
+    if store is None:
+        store = InertStore(Path(manifest.state_root))
+    sessions = SessionDomain(manifest, store=store)
+    began = (sessions.told(one, "created", lambda session: session.created)
+             for one in store.list_ids("sessions"))
+    return sum(1 for created in began if created and local_day(created) == today)
 
 
-def _sessions_started_at(root: str, now: float) -> int:
+def _sessions_started_at(root: str, now: float, records) -> int:
     """The phone's count of a project's sessions started today, by its root
-    (ADR-031 D12, :need:`DEC_ADR_031_I4`): ``oracle chain status``'s own count."""
-    return _sessions_started_on(Manifest.locate(Path(root)), now)
+    (ADR-031 D12, :need:`DEC_ADR_031_I4`): ``oracle chain status``'s own count, over
+    ``records``, which reads a session's again only where it changed (DEC_ADR_050_D7)."""
+    from ..oracle.projectreads import settings_of
+
+    manifest = settings_of(root)
+    return _sessions_started_on(manifest, now, records.of(Path(manifest.state_root)))
 
 
 def _batch_of(index, key: str) -> dict | None:
@@ -13245,6 +13280,8 @@ class _OracleParts:
     remote: Any
     #: The page's audit, which tells ``reader`` that something was done.
     audit: Any
+    #: Reads a ruleset, again only where it would be another (``oracle/keptrules``).
+    load_rules: Callable[..., Any]
     door: _OracleDoor = field(default_factory=_OracleDoor)
     #: Every contribution, filled once all are made: the first screen asks each.
     features: list = field(default_factory=list)
@@ -13378,7 +13415,7 @@ def _settings_feature(parts: _OracleParts):
         if row != "rules":
             return None
         try:
-            ruleset, _failed = load_ruleset(Context(project.root).rule_context())
+            ruleset, _failed = load_ruleset(_rules_apart(Context(project.root)), parts.load_rules)
         except (InvariantError, OSError):
             return None
         return "0" if ruleset is None else str(len(ruleset.rules))
@@ -13391,7 +13428,7 @@ def _settings_feature(parts: _OracleParts):
         alerts=DeviceAlerts(parts.index.home, _oracle_push_post()),
         rules=HouseRules(
             parts.index.home, rules=lambda root: _rules_apart(Context(root)),
-            admit=lambda root: _nobody_holds(Context(root)), today=_today),
+            admit=lambda root: _nobody_holds(Context(root)), today=_today, load=parts.load_rules),
         phones=PairedDevices(parts.devices, PhoneRuleDesk(
             PhoneRules(parts.index.home),
             lambda path, rule: parts.talk.remove_rule(path, rule),
@@ -13552,9 +13589,10 @@ def _oracle_ahead(index, scan, reviews, *, build: str, **more):
                      _oracle_reader(index, reviews, **more).read)
 
 
-def _oracle_reader(index, reviews, **more):
+def _oracle_reader(index, reviews, *, records=None, **more):
     """What a document of the machine says, as the new app's features are given it
-    (ADR-045 I5); ``more`` is what is known of it beside the scan (``task_wiring.reads_more``)."""
+    (ADR-045 I5); ``more`` is what is known of it beside the scan (``task_wiring.reads_more``),
+    ``records`` the projects' records as the page's scan keeps them."""
     from ..oracle.reads import Reader
     from .model_choices import effort_words
     from .setting_facts import route_words
@@ -13569,7 +13607,7 @@ def _oracle_reader(index, reviews, **more):
                 return {}                               # a stop then only lacks "See what changed"
         return read
 
-    return Reader(_oracle_chain_reader(index).read, ended=_oracle_history(index).of,
+    return Reader(_oracle_chain_reader(index, records).read, ended=_oracle_history(index).of,
                   landings=of_each("commit"), landed=of_each("at"),
                   loosened=lambda: [one.key for one in mac_settings().problems()],
                   effort_words=effort_words, route_words=route_words, **more)
@@ -13619,7 +13657,8 @@ def cmd_oracle_web(args) -> int:
         with reading:
             return _oracle_scan_document(index, cache, gates)
 
-    reviews = OnceALook(_oracle_review_reader(index))
+    load_rules = _kept_rules().load
+    reviews = OnceALook(_oracle_review_reader(index, load_rules))
     # Whatever is done from either page writes a line when it happens, and what was read goes with it.
     audit = AuditLog(index.home, told=lambda: reader.drop())
     remote = _oracle_remote(index, scan, reviews, audit)
@@ -13640,11 +13679,13 @@ def cmd_oracle_web(args) -> int:
     files = appfiles.shipped()
     glances = Glances(talk)
     reader = _oracle_ahead(index, scan, reviews, build=cache.build.started.digest,
+                           records=cache.records,
                            **reads_more(glances, sender, signing))
     door = _OracleDoor()
     features = _oracle_features(_OracleParts(
         index=index, scan=scan, reader=reader, glances=glances, reviews=reviews, talk=talk,
-        sender=sender, signing=signing, devices=devices, remote=remote, audit=audit, door=door))
+        sender=sender, signing=signing, devices=devices, remote=remote, audit=audit, door=door,
+        load_rules=load_rules))
     # Each request gets one read, and what was read is dropped once something was changed,
     # whichever feature changed it.
     groups = over((actionroutes.group(remote, reader.drop, reader.latest),

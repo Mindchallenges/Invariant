@@ -66,11 +66,13 @@ SCREEN = "leftovers"
 class Lent:
     """What this screen needs of others: what a command is called as a step, what the agent of
     a conversation said last, by its row's key, and how much in the folder at a path never
-    landed. Each answers ``None`` where it cannot say."""
+    landed. Each answers ``None`` where it cannot say. ``expects`` is told of which folders that
+    is asked next, so that it may begin with all of them at once."""
 
     step: Callable[[Sequence[str]], StepWords | None]
     said: Callable[[str], str | None]
     unlanded: Callable[[str], int | None]
+    expects: Callable[[Sequence[str]], None] = lambda paths: None
 
 
 def count(reads: Reads) -> Count | None:
@@ -90,6 +92,7 @@ def leftovers(reads: Reads, lent: Lent) -> Leftovers:
     if unread and len(unread) == len(reads.projects):
         return Leftovers(NOTHING_READ, None, slots.SHOWN, (), None, (), None, (), None, (), None,
                          None, ())
+    lent.expects([left.path for left in reads.left if left.folder and left.path is not None])
     behind = [_behind(project, session, facts, lent) for project in reads.projects
               for session in project.stayed if (facts := reads.about(session)) is not None]
     behind.sort(key=lambda one: (one.due is None, one.session.idle_since is None,

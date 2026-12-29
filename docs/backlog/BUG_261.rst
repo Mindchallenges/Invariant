@@ -339,7 +339,7 @@ Bugs from BUG_261
    :severity: low
    :priority: low
    :area: oracle-app
-   :affects: COMP_APP_PLUGIN_SETTINGS
+   :affects: COMP_APP_SETTINGS
 
    **Symptom:** Where the sheet "Trust another device" is closed while its answer is still on the way, the answer can start a reading again and again that nobody stops. It ends by itself when the code runs out.
 
@@ -351,9 +351,16 @@ Bugs from BUG_261
 
    **Found:** 2026-12-29, in the judging of ADR-050 increment 1; older than that change.
 
+   .. invariant-history:
+      - field: affects
+        was: COMP_APP_PLUGIN_SETTINGS
+        now: COMP_APP_SETTINGS
+        reason: the component's id is COMP_APP_SETTINGS; the docs build refused the link
+        date: '2026-12-29'
+
 .. bug:: A limit the user lowers does not hold automatic starts until Oracle's watcher starts again
    :id: BUG_275
-   :status: filed
+   :status: fixed
    :severity: medium
    :priority: medium
    :area: oracle
@@ -369,9 +376,19 @@ Bugs from BUG_261
 
    **Found:** 2026-12-29, in the judging of ADR-050 increment 2; older than that change. The limit that the page shows is mended there.
 
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: 'Reproduced by tests/test_users_limits.py, red before the code of this commit: a limit lowered between two steps did not hold the next. The item speaks of the page''s half as mended; the watcher''s half is in the same commit.'
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'Fixed and landed: the watcher''s chain step asks for the week''s limit and the most tasks at once at each of its steps, and the page''s half is in the same commit.'
+        forced: false
+
 .. bug:: After a project's git address changes, a sign-off on the page can no longer name it
    :id: BUG_276
-   :status: filed
+   :status: fixed
    :severity: low
    :priority: low
    :area: oracle
@@ -386,6 +403,16 @@ Bugs from BUG_261
    **Effect:** Seldom, and it is over once the page starts again. Nothing is signed for another project.
 
    **Found:** 2026-12-29, in the judging of ADR-050 increment 2, with a test; older than that change.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: Reproduced by tests/test_projectreads.py::test_a_sign_offs_project_is_told_by_the_identity_it_has_now, red before the code of this commit.
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'Fixed and landed: a sign-off''s project is told by the identity it has at each look.'
+        forced: false
 
 .. bug:: A project whose queue or settings cannot be read is logged at every step of the watcher
    :id: BUG_277
@@ -404,3 +431,47 @@ Bugs from BUG_261
    **Effect:** The log fills. Nothing is started and nothing untrue is shown.
 
    **Found:** 2026-12-29, in the judging of ADR-050 increment 2, which judges a line at each step.
+
+.. bug:: A committed file with a non-ASCII name is not said to be changed by its task
+   :id: BUG_278
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: core
+   :affects: COMP_CORE_GIT,COMP_ORACLE_DOCUMENTS_SOURCES
+
+   **Symptom:** A committed file whose name has letters other than ASCII is not said to be changed by the task that committed it. The Library's "changed by a task" leaves its page out.
+
+   **Expected:** A page is said to be changed by a task whatever letters its file's name has.
+
+   **Repro:** In a task's worktree, commit ``docs/über.rst`` and change ``docs/ärger.rst`` without committing it, then look at what the Library says the task changed (``touched`` in ``src/invariant/oracle/documents/sources.py``). It names ``docs/ärger.rst`` and leaves out ``docs/über.rst``.
+
+   **Cause:** ``git.branch_files`` in ``src/invariant/core/git.py`` asks ``git diff --name-only`` without ``-z``, so such a name comes back in git's quoted form (``"docs/\303\274ber.rst"``, quotation marks included) instead of the name. It then matches no folder and no page.
+
+   **Affected:** :need:`COMP_CORE_GIT`, :need:`COMP_ORACLE_DOCUMENTS_SOURCES`.
+
+   **Fix sketch / next step:** Start with a failing test on ``branch_files`` with a non-ASCII name, then ask git with ``-z``, as other questions in ``core/git`` do. Look also at the other callers of ``branch_files`` (the gate rules in ``src/invariant/core/rules.py``), which may miss such files too, and at the neighbouring questions in ``core/git`` that ask without ``-z``. Neither was checked.
+
+   **Found:** 2026-12-29, while ADR-050 increment 3 was built, reproduced by the guideline judge with the code before and after that increment alike; older than that change.
+
+.. bug:: A page's notes in the Oracle app scan the whole machine anew at each look
+   :id: BUG_279
+   :status: filed
+   :severity: low
+   :priority: medium
+   :area: oracle
+   :affects: COMP_ORACLE_DOCUMENTS_NOTES,COMP_ORACLE_AHEAD
+
+   **Symptom:** A page's notes in the Oracle app (``GET /notes`` of the Library) look at the whole machine anew for each look, though they only show. A look takes about 0.28 s at the median while a task is under way in the project. The app asks every two seconds while a message is being typed.
+
+   **Expected:** What only shows takes the shared read made ahead (:need:`DEC_ADR_050_D1`, :need:`DEC_ADR_050_D4`). What sends still reads anew.
+
+   **Repro:** With a task under way in a project, time ``GET /notes`` for a page of that project. Measured on a copy of real records.
+
+   **Cause:** Confirmed by reading the code. The command line lends the Library its own scan (``parts.scan`` in ``_documents_feature``, ``src/invariant/cli/main.py``) where other features get the shared read (``parts.reader.document``). ``NotePages._document`` in ``src/invariant/oracle/documents/notes.py`` serves both the showing (``_agents``) and the sending (``_sent``) with it.
+
+   **Affected:** :need:`COMP_ORACLE_DOCUMENTS_NOTES`, :need:`COMP_ORACLE_AHEAD`.
+
+   **Fix sketch / next step:** Lend the notes both reads and have only the showing take the shared one; a sending keeps the scan made anew. Failing test first: a look at a page's notes makes no scan of its own, and a sending still does. Measure before and after with the same kit as ADR-050.
+
+   **Found:** 2026-12-29, while ADR-050 increment 3 was built, confirmed by the guideline judge; older than that change. The record of that increment names it as found and left. Increments 5 to 7 of ADR-050 are queued as Q389.

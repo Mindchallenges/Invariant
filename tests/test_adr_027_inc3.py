@@ -265,7 +265,7 @@ def _current(entry="Q1", ref="IDEA_7", state="running", stall=None, session="s9"
 def _reader(home, queue=None, reading=None, titles=None, cap=95):
     queues = {"/r": queue if queue is not None else Queue()}
     return chainview.ChainReader(
-        home, usage=lambda: reading if reading is not None else _usage(), cap=cap,
+        home, usage=lambda: reading if reading is not None else _usage(), cap=lambda: cap,
         clock=lambda: NOW, queues=lambda root: queues[root],
         titles=titles or (lambda root, ref: f"Title of {ref}"))
 
@@ -410,14 +410,13 @@ class TestTheRead:
         reader = _reader(home)
         assert set(reader.read(_doc(more=[other, unread]), only=KEY)["projects"]) == {KEY}
 
-    def test_the_queue_path_is_read_once_a_minute(self, project, home):
+    def test_the_queue_is_read_as_it_is_now(self, project, home):
         _domain(project).add("a")
         reader = chainview.ChainReader(home, usage=lambda: _usage(), clock=lambda: NOW)
         document = _doc(root=str(project))
         assert reader.read(document)["projects"][KEY]["queued"] == ["Q1"]
         _domain(project).add("b")
         assert reader.read(document)["projects"][KEY]["queued"] == ["Q1", "Q2"]
-        assert len(reader._paths) == 1
 
     def test_a_backlog_title_is_read_from_the_project(self, project):
         item = _file(project, "A thing worth doing")
@@ -957,7 +956,7 @@ class TestTheCommandWiresTheReader:
         capsys.readouterr()
         remote = oracle_web.servers[0].app.remote
         assert isinstance(remote.chains, chainview.ChainReader)
-        assert remote.chains.cap == 95
+        assert remote.chains.cap() == 95
 
 
 # -- the page: the chain screen inside the one page (ruling 15) ----------------------------

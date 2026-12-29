@@ -21,7 +21,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 from ..core import blocked, doclock, git, routes, storemigrate
 from ..core import plan as plan_reader
@@ -51,6 +51,8 @@ from ..core.rules import (
 from ..core.stats import Usage, WatermarkSource
 from ..core.store import LOCK_TIMEOUT_SECONDS, JsonStore, PreservesUnknownKeys
 from .steps import StepsDomain
+
+T = TypeVar("T")
 
 REGISTRY = "registry.json"
 
@@ -524,6 +526,13 @@ class SessionDomain:
     def get(self, session_id: str) -> Session | None:
         raw = self.store.read(self._path(session_id))
         return Session.from_dict(raw) if raw else None
+
+    def told(self, session_id: str, what: str, make: Callable[[Session], T]) -> T | None:
+        """What ``make`` makes of the session, ``None`` where there is none. ``what`` names it for a
+        store that keeps it (``core/store.JsonStore.made``), for a reader of every record that needs
+        little of each."""
+        return self.store.made(self._path(session_id), what,
+                               lambda raw: make(Session.from_dict(raw)) if raw else None)
 
     def require(self, session_id: str) -> Session:
         session = self.get(session_id)

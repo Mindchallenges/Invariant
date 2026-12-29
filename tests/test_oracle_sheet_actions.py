@@ -94,7 +94,6 @@ class Mac:
         _ledger(self.home, {KEY: state})
 
     def read(self) -> dict:
-        self.reader._standings.clear()
         return self.reader.read(self.document())["projects"][KEY]
 
     def key(self, action: str, arg: str) -> str:
@@ -388,8 +387,8 @@ class TestConfirmedAndRun:
         assert (shown.title, shown.run) == ("Move “Print the letters” up?", "Move it up")
         assert shown.nonce == body["nonce"]
 
-    def test_a_title_is_read_for_the_sheet_alone_and_once_a_minute(self, begin):
-        """It is read out of the whole backlog: 0.3 s in a large one, felt on a phone."""
+    def test_a_title_is_read_for_the_sheet_alone_and_as_it_is_then(self, begin):
+        """It is read out of the whole backlog, and no older than the sheet (DEC_ADR_050_D3)."""
         mac, asked = begin("items"), []
         mac.reader.titles = lambda root, ref: asked.append(ref) or "One"
         for _ in range(2):
@@ -397,7 +396,7 @@ class TestConfirmedAndRun:
             assert "“One”" in body["words"]["title"]
         mac.remote.confirm(PHONE, mac.key("done", "Q5"), NOTE)
         assert mac.remote.act(PHONE, mac.key("retry", "Q1"), body["nonce"]).status == 202
-        assert asked == ["IDEA_001"], "and nothing for a label, which is no item"
+        assert set(asked) == {"IDEA_001"}, "and nothing for a label, which is no item"
 
     @pytest.mark.parametrize("action, arg", ONE_OF_EACH)
     def test_what_ran_is_named_in_its_result(self, mac, action, arg):

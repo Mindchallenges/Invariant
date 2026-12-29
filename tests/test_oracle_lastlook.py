@@ -72,6 +72,14 @@ def test_what_began_before_something_was_done_will_not_do(home):
     assert home.last.take(NOW - 4.1).at == NOW - 4.0 and home.scans == 1
 
 
+def test_it_scans_once_for_itself_where_the_watcher_did_so_far(home):
+    home.last.prepare()
+    assert home.scans == 0                             # without a watcher its own scan is the first
+    home.watched()
+    home.last.prepare()
+    assert home.scans == 1
+
+
 def test_it_is_due_once_the_watcher_has_looked_again(home):
     home.watched(4.0)
     look = home.last.take(0.0)

@@ -39,6 +39,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from . import onelook
 from .errors import StateError, UsageError
 from .home import invariant_home
 from .questions import Question
@@ -108,6 +109,11 @@ class QuestionStore(JsonStore):
         return Question.from_dict(raw)
 
     def shelf(self) -> Shelf:
+        """Looked through once in a look that only shows something (``core/onelook``): the first
+        screen alone asks for it seven times."""
+        return onelook.once(("the questions", str(self.root)), self._shelf)
+
+    def _shelf(self) -> Shelf:
         try:
             ids = sorted(p.name for p in self.root.iterdir() if _ID.fullmatch(p.name))
         except FileNotFoundError:

@@ -44,10 +44,10 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
                 "refused": {"Q6": "<what refused its start>"},
                 "hold": {"kind": "room|scan|shared|failures|weekly_usage|unallowed|hours|daily_cap|machine_cap",
                          "why": "<words>"},
-                "seen": "<what ran at the last read>", "read_epoch": 1800000000.0,
+                "seen": "<what ran when refusals were last forgotten>", "read_epoch": 1800000000.0,
                 "said": ["waiting", "unmeasured", "failures"]},
       "batches": [{"...": "a finished batch", "ended": "<iso>", "left": ["Q7"]}],
-      "settled_epoch": 1800000000.0, "adrift": ["Q4"], "looked_epoch": 1800000000.0,
+      "settled_epoch": 1800000000.0, "adrift": ["Q4"],
       "proposed": {"entry:Q5": {"since": "<iso>"}},
       "held": {"daily_cap|2026-11-18": {"since": "<iso>"}},
       "starts": [{"id": "C12", "ref": "IDEA_7", "entry": "Q3", "at": "<iso>",
@@ -205,10 +205,9 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
 |                                  | count and the row; the user's    |
 |                                  | start and ``oracle chain         |
 |                                  | resume`` drop all of it.         |
-|                                  | ``looked_epoch`` is when the     |
-|                                  | queue was last read beside an    |
-|                                  | open window or a live session,   |
-|                                  | once a minute.                   |
+|                                  | It is judged at each step of the |
+|                                  | watcher, beside an open window   |
+|                                  | too.                             |
 +----------------------------------+----------------------------------+
 | **Entries nobody follows**       | ``settled_epoch`` is when the    |
 | (ADR-038 ruling 15)              | queue's ``started`` entries were |

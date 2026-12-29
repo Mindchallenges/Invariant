@@ -24,9 +24,10 @@ import re
 from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
-from pathlib import Path
+from functools import partial
 from typing import Any, Literal
 
+from ..core import onelook
 from ..core.errors import InvariantError
 from ..core.plainwords import plain
 from ..core.queue import (  # noqa: F401 - BLIND_RUNS is handed on to the features
@@ -43,11 +44,10 @@ from ..core.queue import (  # noqa: F401 - BLIND_RUNS is handed on to the featur
     STARTED,
     increments_of,
     is_entry_id,
-    item_standings,
 )
 from ..core.queue import ITEM_CLOSED as CLOSED
 from ..core.queue import ITEM_OPEN as OPEN_ITEM
-from . import chain
+from . import chain, projectreads
 from .callreads import (  # noqa: F401
     DOCS,
     LEFT,
@@ -91,10 +91,8 @@ from .titles import (  # noqa: F401 - session_stop and stop_key are handed on to
     stop_of,
     titled,
 )
+from .usage import UNCHECKED
 from .waits import Waiting, never_behind
-
-#: The backlog is kept this long: it is many files, and its titles seldom change.
-TITLE_SECONDS = 60.0
 
 #: A session's window: seen alive, seen gone, or neither can be told.
 OPEN = "open"
@@ -399,7 +397,9 @@ class Usage:
     """The week's allowance: how much is used, in percent, and what holds every
     project because of it (``oracle/usage``'s ``over`` or ``unknown``), with the
     other thing that holds them all: ``loosened``, whether a setting in the
-    user's own file is looser than they allowed, or nobody can say that none is.
+    user's own file is looser than they allowed, or nobody can say that none is, which
+    ``unchecked`` tells: these settings cannot be read, and ``hold`` is ``unchecked`` too where
+    the limit is not known for it.
 
     ``five_hour`` is the plan's second share, ``resets`` and ``five_hour_resets`` are when
     each starts anew, ``read_at`` is when both were read, and ``cap`` the share at which the
@@ -410,6 +410,7 @@ class Usage:
     hold: str | None
     weekly: float | None
     loosened: bool = False
+    unchecked: bool = False
     resets: float | None = None
     five_hour: float | None = None
     five_hour_resets: float | None = None
@@ -530,18 +531,11 @@ def _offered(offers: Collection[Offer], action: str, arg: str | None) -> str | N
 def backlog(root: str) -> dict[str, Item]:
     """Each work item of the project at ``root``; empty when its backlog cannot be
     read, since a line without titles is still a line."""
-    from ..core.manifest import Manifest
-    from ..domains.workitem import WorkItemDomain
-
     try:
-        manifest = Manifest.locate(Path(root))
-        domain = WorkItemDomain(manifest)
-        found = domain.list()
-        stands = item_standings(found, domain.machine,
-                                manifest.get("oracle.chain.delivered_states"))
-        return {i.id: Item(i.title, stands[i.id][0], _designs(i.fields)) for i in found}
+        found = projectreads.backlog_of(root)
     except (InvariantError, OSError, ValueError):
         return {}
+    return {i.id: Item(i.title, found.standings[i.id][0], _designs(i.fields)) for i in found.items}
 
 
 def _designs(fields: Mapping[str, Any] | None) -> tuple[str, ...]:
@@ -595,13 +589,17 @@ class Reader:
         self._signoffs = signoffs
         self._effort_words = effort_words
         self._route_words = route_words
-        self._kept_items: dict[
-            str, tuple[Mapping[str, Item], Mapping[str, str], float]] = {}
 
     def read(self, document: Mapping[str, Any], now: float) -> Reads:
-        """What ``document`` says, whose scan began at ``now``. What is read beside it is no older, but for
-        what is kept for a minute: the backlog here, and the settings and standings its readers keep
-        (DEC_ADR_050_D3, "What the age does not say")."""
+        """What ``document`` says, whose scan began at ``now``. What is read beside it is no older: it
+        is a look of its own, in which each of its readers asks what it needs (DEC_ADR_050_D3, D9)."""
+        with onelook.look():
+            return self._read(document, now)
+
+    def _read(self, document: Mapping[str, Any], now: float) -> Reads:
+        onelook.ahead(partial(projectreads.places_of, str(root))
+                      for found in document.get("projects") or ()
+                      if (root := (found.get("project") or {}).get("root")))
         chains = self._chains(document)
         landings, landed = self._landings(document), self._landed(document)
         document = {**document, "projects": [
@@ -611,8 +609,8 @@ class Reader:
         projects = tuple(
             self._project(n, found, chains, landings, landed, signoffs, now)
             for n, found in enumerate(document.get("projects") or ()))
-        loosened, held = self._loose()
-        return Reads(now, projects, _usage(chains["usage"], held),
+        loosened, unread = self._loose()
+        return Reads(now, projects, _usage(chains["usage"], bool(loosened), unread),
                      _offers(chains.get("offered")),
                      {(str(row.get("project")), row["session_id"]): about(row)
                       for found in document.get("projects") or ()
@@ -624,13 +622,13 @@ class Reader:
                            if (left := left_of(row)) is not None), _older(document))
 
     def _loose(self) -> tuple[tuple[str, ...], bool]:
-        """Which they are, and whether they hold the chain. Where they cannot be
-        read none is named, and they hold it all the same, as the chain has it."""
+        """Which they are, and whether nobody can say. None is named then, and they
+        hold the chain all the same, as the chain has it."""
         try:
             keys = tuple(self._loosened())
         except (InvariantError, OSError, ValueError):
             return (), True
-        return keys, bool(keys)
+        return keys, False
 
     def _project(self, n: int, found: Mapping[str, Any], chains: Mapping[str, Any],
                  landings: Collection[str], landed: Mapping[str, float],
@@ -648,7 +646,7 @@ class Reader:
         starts = tuple(self._start(start, windows.get(start.get("session") or ""))
                        for start in state["current"])
         paused = state["paused"] is not None
-        items, titles = self._backlog_of(named.get("root") or "", now)
+        items, titles = self._backlog_of(named.get("root") or "")
         return Project(
             key, name, tint, items=items,
             tasks=_tasks(key, state, titles,
@@ -668,16 +666,11 @@ class Reader:
             beside=not (state.get("beside") or {"winding": True})["winding"],
             pause=_pause(state["paused"]), landing=_landing(state.get("landed") or ()))
 
-    def _backlog_of(self, root: str, now: float
-                    ) -> tuple[Mapping[str, Item], Mapping[str, str]]:
+    def _backlog_of(self, root: str) -> tuple[Mapping[str, Item], Mapping[str, str]]:
         """The items of the backlog and what each is called, out of one read of it."""
-        kept = self._kept_items.get(root)
-        if kept is None or not 0 <= now - kept[2] < TITLE_SECONDS:
-            items = self._items(root)
-            titles = (self._titles(root) if self._titles is not None
-                      else {key: item.title for key, item in items.items()})
-            kept = self._kept_items[root] = (items, titles, now)
-        return kept[0], kept[1]
+        items = self._items(root)
+        return items, (self._titles(root) if self._titles is not None
+                       else {key: item.title for key, item in items.items()})
 
     def _start(self, start: Mapping[str, Any], window: str | None) -> Start:
         """The chain keeps why it lost a conversation for some minutes after that has changed.
@@ -714,9 +707,10 @@ def _pause(paused: Mapping[str, Any] | None) -> Pause | None:
         paused.get("by") or None, _epoch(paused.get("since")), paused.get("reason") or None)
 
 
-def _usage(said: Mapping[str, Any], loosened: bool) -> Usage:
+def _usage(said: Mapping[str, Any], loosened: bool, unread: bool) -> Usage:
+    unchecked = unread or said.get("hold") == UNCHECKED
     return Usage(
-        said.get("hold"), said.get("weekly"), loosened,
+        said.get("hold"), said.get("weekly"), loosened or unchecked, unchecked,
         resets=_number(said.get("weekly_resets_at")), five_hour=_number(said.get("five_hour")),
         five_hour_resets=_number(said.get("five_hour_resets_at")),
         read_at=_number(said.get("read_at")), cap=_number(said.get("cap")),

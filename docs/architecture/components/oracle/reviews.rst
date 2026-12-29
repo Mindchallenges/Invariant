@@ -19,6 +19,9 @@
    ``OnceALook``, a Proxy (``patterns.rst#gof.proxy``) that reads the landings once for each document it is
    given, since a read of the machine and the screen made with it ask for them three times (:need:`DEC_ADR_050_I1`)
 
+   What it reads is as old as the read it is for (:need:`DEC_ADR_050_D3`): a project's settings and its queue each time, its ruleset through
+   :need:`COMP_ORACLE_KEPTRULES`, and a landing's two records again where their stamps changed. A landing whose record is gone is let go of
+
    Since ADR-040 increment 4 (:need:`DEC_ADR_040_I4`): ``verdict_view``
    carries ``by``, ``user`` for the user's overturn (a record carrying
    ``overturned``), else ``None``

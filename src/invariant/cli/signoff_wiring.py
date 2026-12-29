@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable, Mapping, Sequence
-from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -40,7 +39,6 @@ def _names(registered: Callable[[], Sequence[Any]]) -> Callable[[str], str | Non
     """How a command is told a project, from the identity a plan has of it: by its
     name where only it is called that, else by its folder. ``None`` for one that is
     not registered, or is twice."""
-    @lru_cache
     def identity(root: str) -> str:
         found = repo_identity(Path(root))
         return found.key if found is not None else Path(root).name

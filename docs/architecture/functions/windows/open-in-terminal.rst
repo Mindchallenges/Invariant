@@ -9,8 +9,7 @@ only detaches it.
 
 **Which windows are attachable.** The scan asks a port the oracle owns,
 ``scan.WindowProbe`` (``attachable()``: each attachable window's tty to the
-name it is attached by), once per cache ``ttl`` and only when a live host
-has a tty. The CLI injects ``hosts/tmux``'s ``TmuxPanes`` as it, over the
+name it is attached by), once a scan. The CLI injects ``hosts/tmux``'s ``TmuxPanes`` as it, over the
 same ``tmux list-panes -a`` the typer and reader read, answering only the
 live panes of sessions named ``invariant-`` (ruling 4). The host's view
 gains ``attach``: that name, or ``None`` for a Terminal tab, another tmux

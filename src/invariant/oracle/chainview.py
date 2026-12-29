@@ -83,10 +83,11 @@ from __future__ import annotations
 import re
 import time
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ..core import onelook
 from ..core.errors import InvariantError
 from ..core.queue import (
     DELIVERED,
@@ -102,13 +103,13 @@ from ..core.queue import (
     waiting,
 )
 from ..core.queue import PROPOSE as ENTRY_PROPOSE
-from . import batch, chain, deeds
+from . import batch, chain, deeds, projectreads
 from .batchstep import FAILURES
 from .scan import ROW_SESSION, STAGE_EARLY
 from .signals import STUCK, STUCK_REPORTED
 from .startsession import open_windows
 from .titles import titled
-from .usage import DEFAULT_WEEKLY_MAX, OVER, UNKNOWN, PlanUsage, hold, spent
+from .usage import DEFAULT_WEEKLY_MAX, OVER, UNCHECKED, UNKNOWN, PlanUsage, hold, spent
 
 CLI = "invariant"
 #: The subject an action key carries after the project: ``chain:<action>``.
@@ -178,14 +179,13 @@ UNREAD = "unread"
 #: for a reader that words a held chain by its hold (ADR-043 increment 6).
 HOLD_OVER = OVER
 HOLD_UNKNOWN = UNKNOWN
+#: The limit cannot be read, so nothing is said of the week's share: the user's own settings hold
+#: the chain then, and each project that cannot be read says so.
+HOLD_UNCHECKED = UNCHECKED
 
 #: Where an unreadable project's error came from.
 FROM_LEDGER = "ledger"
 FROM_QUEUE = "queue"
-
-#: A queue's path is found again after this many seconds: finding it reads
-#: the manifest and asks git for the main checkout, too much for every read.
-PATH_SECONDS = 60.0
 
 #: What a work item's id holds, whatever its project's prefix.
 _ITEM = re.compile(r"(?:IDEA|BUG)_\w")
@@ -224,29 +224,23 @@ def _offer(project: str, action: str, arg: str | None = None) -> dict[str, Any]:
 # -- the readers the CLI's reader uses by default ---------------------------------------
 
 
-def _queue_path(root: str) -> Path:
-    from ..core.manifest import Manifest
-    from ..core.queue import queue_path
-
-    return queue_path(Manifest.locate(Path(root)))
-
-
 def item_title(root: str, ref: str) -> str | None:
     """A backlog item's title in the project at ``root``; ``None`` when it cannot be read."""
-    from ..core.manifest import Manifest
-    from ..domains.workitem import WorkItemDomain
-
     try:
-        return WorkItemDomain(Manifest.locate(Path(root))).get(ref).title
+        items = projectreads.backlog_of(root).items
     except (InvariantError, OSError, ValueError):
         return None
+    return next((item.title for item in items if item.id == ref), None)
 
 
-def item_standings(root: str) -> dict[str, tuple[str, str]]:
+def item_standings(root: str) -> Mapping[str, tuple[str, str]]:
     """Each work item's standing for a wait in the project at ``root`` (ruling 22)."""
-    from .chain import read_standings
+    return projectreads.backlog_of(root).standings
 
-    return read_standings(root)
+
+def chain_settings(root: str) -> chain.ChainSettings:
+    """The ``oracle.chain`` settings of the project at ``root``."""
+    return chain.ChainSettings.from_manifest(projectreads.settings_of(root))
 
 
 def _read_ledger(home: Path) -> dict[str, Any]:
@@ -275,13 +269,13 @@ class ChainReader:
     """Reads the chain for the phone: the ledger, the queues, the usage hold.
 
     ``usage`` is the plan's last reading, the seam the chain step reads it
-    through; ``cap`` is ``chain.weekly_usage_max``. ``queues``, ``titles``
+    through; ``cap`` says what ``chain.weekly_usage_max`` is now. ``queues``, ``titles``
     and ``ledger`` replace the project readers in a test.
     """
 
     home: Path
     usage: Callable[[], PlanUsage | None]
-    cap: float = DEFAULT_WEEKLY_MAX
+    cap: Callable[[], float] = lambda: DEFAULT_WEEKLY_MAX
     #: The project's sessions started on the local day of the epoch given, by
     #: its root (ADR-031 D12); the CLI injects ``oracle chain status``'s count.
     #: ``None``: no count, and ``sessions_today`` is ``null``.
@@ -295,54 +289,33 @@ class ChainReader:
     standings: Callable[[str], Any] = item_standings
     #: The project's ``oracle.chain`` settings by its root, read only when a
     #: queued entry waits: the walk the hand-over takes (ADR-038 D13).
-    settings: Callable[[str], chain.ChainSettings] = chain.read_settings
+    settings: Callable[[str], chain.ChainSettings] = chain_settings
     #: Whether a followed session has done no work yet, by the project's root:
     #: what ``oracle chain yield`` asks, asked only where the scan's row shows none.
     work_free: Callable[[str, str], bool] = chain.work_free
-    _paths: dict[str, tuple[Path, float]] = field(default_factory=dict, repr=False)
-    _counts: dict[str, tuple[int | None, float]] = field(default_factory=dict, repr=False)
-    _standings: dict[str, tuple[Any, float]] = field(default_factory=dict, repr=False)
-    _settings: dict[str, tuple[chain.ChainSettings, float]] = field(default_factory=dict,
-                                                                     repr=False)
-    _titles: dict[tuple[str, str], tuple[str | None, float]] = field(default_factory=dict,
-                                                                     repr=False)
 
     def queue_of(self, root: str) -> Queue:
-        """The queue of the project at ``root``, its path found again once a minute."""
+        """The queue of the project at ``root``, where it lies now."""
         if self.queues is not None:
             return self.queues(root)
         from ..core.queue import read_queue
 
-        now = self.clock()
-        found = self._paths.get(root)
-        if found is None or now - found[1] >= PATH_SECONDS:
-            found = self._paths[root] = (_queue_path(root), now)
-        return read_queue(found[0])
+        return read_queue(projectreads.queue_of(root))
 
     def title_of(self, root: str, ref: str) -> str | None:
-        """Work item ``ref``'s title, read again once a minute: a title is read out of
-        the whole backlog. Of what no item can be called nothing is read."""
-        if not _ITEM.search(ref):
-            return None
-        now = self.clock()
-        found = self._titles.get((root, ref))
-        if found is None or now - found[1] >= PATH_SECONDS:
-            found = self._titles[(root, ref)] = (self.titles(root, ref), now)
-        return found[0]
+        """Work item ``ref``'s title. It is read out of the whole backlog, so of what no
+        item can be called nothing is read."""
+        return self.titles(root, ref) if _ITEM.search(ref) else None
 
     def sessions_of(self, root: str, now: float) -> int | None:
-        """The sessions started today in the project at ``root``, counted again once a
-        minute; ``None`` without a reader or when the count cannot be made."""
+        """The sessions started on the day of ``now`` in the project at ``root``; ``None``
+        without a reader or when the count cannot be made."""
         if self.sessions is None:
             return None
-        found = self._counts.get(root)
-        if found is None or now - found[1] >= PATH_SECONDS:
-            try:
-                count = self.sessions(root, now)
-            except (InvariantError, OSError):
-                count = None
-            found = self._counts[root] = (count, now)
-        return found[0]
+        try:
+            return self.sessions(root, now)
+        except (InvariantError, OSError):
+            return None
 
     def read(self, document: Mapping[str, Any], only: str | None = None) -> dict[str, Any]:
         """The chain of every project ``document`` read (or ``only`` that one).
@@ -350,8 +323,13 @@ class ChainReader:
         ``error`` is why the ledger cannot be read; then nothing is offered
         anywhere. ``usage`` is the hold and the reading behind it, ``offered``
         the machine's own action (the greenlight), ``projects`` each project's
-        chain by its key.
+        chain by its key. What it asks of a project it asks as part of the look it is
+        made in, so each file is read once in it and none is older (DEC_ADR_050_D9).
         """
+        with onelook.same_look():
+            return self._read(document, only)
+
+    def _read(self, document: Mapping[str, Any], only: str | None) -> dict[str, Any]:
         now = self.clock()
         reading = self.usage()
         try:
@@ -375,6 +353,13 @@ class ChainReader:
         return {"now": now, "error": error, "usage": usage, "offered": offered,
                 "projects": projects}
 
+    def _cap(self) -> float | None:
+        """The limit as it stands now; ``None`` where it cannot be read, and no other for it."""
+        try:
+            return self.cap()
+        except (InvariantError, OSError, ValueError):
+            return None
+
     def _usage(self, reading: PlanUsage | None, ledger: dict[str, Any] | None,
                now: float) -> dict[str, Any]:
         block = (ledger or {}).get("usage") or {}
@@ -384,7 +369,8 @@ class ChainReader:
                       else None)
         if spent(reading, greenlight):
             greenlight = None
-        held = hold(reading, now, self.cap, greenlight)
+        cap = self._cap()
+        held = hold(reading, now, cap, greenlight) if cap is not None else None
         why = age = None
         if held is not None and held.kind == UNKNOWN:
             if reading is None:
@@ -394,13 +380,13 @@ class ChainReader:
             else:
                 why, age = "stale", now - reading.read_at
         return {
-            "hold": held.kind if held else None,
+            "hold": UNCHECKED if cap is None else held.kind if held else None,
             "weekly": reading.weekly if reading else None,
             "weekly_resets_at": reading.weekly_resets_at if reading else None,
             "five_hour": reading.five_hour if reading else None,
             "five_hour_resets_at": reading.five_hour_resets_at if reading else None,
             "read_at": reading.read_at if reading else None,
-            "cap": self.cap,
+            "cap": cap,
             "greenlight": given.get("at") if given and greenlight is not None else None,
             "held": isinstance(block.get("held"), dict),
             "why": why,
@@ -481,35 +467,24 @@ class ChainReader:
 
     def _standings_of(self, root: str, queue: Queue):
         """The work items' standing when a queued entry waits or one failed, else
-        ``{}``, read again once a minute; ``None`` (an item's wait reads
-        pending) when it cannot be read."""
+        ``{}``; ``None`` (an item's wait reads pending) when it cannot be read."""
         if not any(e.state == FAILED or (e.state == QUEUED and e.waits_on)
                    for e in queue.entries):
             return {}
-        now = self.clock()
-        found = self._standings.get(root)
-        if found is None or now - found[1] >= PATH_SECONDS:
-            try:
-                read = self.standings(root)
-            except (InvariantError, OSError, ValueError):
-                read = None
-            found = self._standings[root] = (read, now)
-        return found[0]
+        try:
+            return self.standings(root)
+        except (InvariantError, OSError, ValueError):
+            return None
 
     def _settings_of(self, root: str) -> chain.ChainSettings:
-        """The project's ``oracle.chain`` settings, read again once a minute.
+        """The project's ``oracle.chain`` settings.
         Unreadable, the defaults: the queue's own read found the project, so
         only a manifest gone since then gets here, and the hand-over cannot
         run on it either."""
-        now = self.clock()
-        found = self._settings.get(root)
-        if found is None or now - found[1] >= PATH_SECONDS:
-            try:
-                read = self.settings(root)
-            except (InvariantError, OSError, ValueError):
-                read = chain.ChainSettings()
-            found = self._settings[root] = (read, now)
-        return found[0]
+        try:
+            return self.settings(root)
+        except (InvariantError, OSError, ValueError):
+            return chain.ChainSettings()
 
     def _proposals(self, root: str, queue: Queue, entries: list[dict[str, Any]],
                    proposed: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -730,7 +705,7 @@ def _status(state: Mapping[str, Any], queued: list[dict[str, Any]], usage: Mappi
         return said
     if hold:
         return LOOP_HELD
-    if usage["hold"] and any(e["mode"] != ENTRY_PROPOSE for e in queued):
+    if usage["hold"] in (OVER, UNKNOWN) and any(e["mode"] != ENTRY_PROPOSE for e in queued):
         return HELD
     if beside is not None:
         return _beside_status(beside)

@@ -238,13 +238,17 @@ class TestTheMacsOwnSettings:
         assert reads.projects[0].idle.limit == UNALLOWED == chain.UNALLOWED
 
     def test_a_list_that_cannot_be_read_names_none(self):
-        def torn():
-            raise StateError("torn")
+        class Torn:
+            def __iter__(self):
+                raise StateError("torn")
 
-        machine = billing()
-        reader = machine.reader()
-        reader._loosened = torn
-        assert reader.read().loosened == ()
+        found = billing(loosened=Torn()).read()
+        assert found.loosened == ()
+        assert found.usage.unchecked and found.usage.loosened, "it holds the chain all the same"
+
+    def test_so_it_is_where_only_the_limit_cannot_be_read(self):
+        assert billing(usage={"hold": "unchecked", "cap": None}).read().usage.unchecked
+        assert not billing(loosened=["session.push"]).read().usage.unchecked
 
 
 class TestATask:
@@ -473,16 +477,14 @@ class TestAProject:
 
 
 class TestTheReader:
-    def test_the_titles_are_read_once_a_minute(self):
+    def test_the_titles_are_as_old_as_the_read(self):
+        """Nothing in a read is older than it says (DEC_ADR_050_D3)."""
         machine = billing([entry("Q1")])
         reader = machine.reader()
-        for _ in range(5):
+        for _ in range(3):
             reader.read()
-            machine.at += 14
-        assert (machine.reads, machine.titled) == (5, 1)
-        machine.at += 5
-        reader.read()
-        assert machine.titled == 2
+            machine.at += 5
+        assert (machine.reads, machine.titled) == (3, 3)
 
     def test_the_machines_own(self):
         reads = billing(usage={"hold": "unknown", "weekly": 15.0},

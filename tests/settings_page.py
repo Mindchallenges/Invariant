@@ -389,6 +389,9 @@ class RulesThere:
         #: The day a ruling is given on.
         self.today = "2026-12-12"
 
+    def expects(self, roots):
+        """Nothing here takes long."""
+
     def book(self, root):
         found = self.books.get(root)
         if isinstance(found, Exception):

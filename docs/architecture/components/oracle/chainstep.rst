@@ -129,6 +129,13 @@
    or signed; no greenlight lifts it, and a hand-over's claim is refused. A start
    by the user is not held. A list that cannot be read holds too.
 
+   The two limits of the user's own file, the week's share and the most tasks at once, are ``UserLimits``, a value
+   (``patterns.rst#domain.value-object``) the step asks for anew (``user_limits``): once in each step, before it asks what is loosened,
+   so that every project of a step is judged by the same two and none by an earlier one (:need:`DEC_ADR_050_D3`). Outside a step, as in
+   a hand-over, they are asked where they are needed. Where they cannot be read the hold is ``unallowed`` too, in the same words, and no
+   shipped figure stands in. What the ledger says of why a line waits is judged at each step, also beside
+   an open window, out of the queue, the project's settings and the windows as they are then (:need:`DEC_ADR_050_D3`).
+
    Every followed start's end passes one place, which tells whoever listens
    (``ended``, the CLI fills it with ``oracle/history``) before the ledger is
    written (:need:`DEC_ADR_045_I5`). ``type_line`` is the one way the watcher's

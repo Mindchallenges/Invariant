@@ -72,3 +72,4 @@ One page per module of ``oracle/``, or per family of modules that change togethe
    sheets
    parity
    reads-made-ahead
+   projectreads

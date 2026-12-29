@@ -24,3 +24,5 @@
   queue's and the shared files' are taken inside it, never the other way round.
 - **What holds a start,** in this order: too many entries that did not come up, a loosened setting of the user's own or the
   week's allowance (which of the two, the step says), the caps and hours (``chain.withheld``), the machine. Each is kept as ``hold`` on the batch, in the words the status shows.
+  The most sessions the machine may run is asked of the step each time (``machine_cap``).
+  The queue is read and walked at each step, so what holds the batch and each entry is of that step. Only an entry whose start was refused is passed over for a minute, or until what runs is another.

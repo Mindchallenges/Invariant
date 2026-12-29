@@ -4,12 +4,12 @@
 
 from __future__ import annotations
 
-import time
 from collections.abc import Callable, Mapping, Sequence
+from functools import partial
 from pathlib import Path
 from typing import Any
 
-from ..core import git
+from ..core import git, onelook
 from ..core.errors import InvariantError
 from ..oracle import actionroutes, deedwords, gates, stepwords, talkreads
 from ..oracle.waywords import WayWords
@@ -34,30 +34,25 @@ def task_page(tasks: Any, *, document: Callable[[], Mapping[str, Any]],
     return tasks.contribution(
         reads, features, talk, sender, document=document, last=last, step=stepwords.of,
         ran=lambda device, key: actionroutes.ran(remote, device, key),
-        declared=gates.declared, ways=way_words(), unlanded=unlanded or never_landed(),
+        declared=gates.declared, ways=way_words(), unlanded=unlanded or never_landed,
+        expects=(lambda paths: None) if unlanded else ask_ahead,
         opening=opening, glance=glance)
 
 
-#: For how long what git said of a folder is not asked again: a screen asks every few seconds. An answer's
-#: age does not say this (DEC_ADR_050_D3).
-LANDED_SECONDS = 60.0
+def never_landed(path: str) -> int | None:
+    """How much in the folder at ``path`` never landed on the branch its project's main copy is
+    on (``git.unlanded``), as git says it in this look."""
+    def ask() -> int | None:
+        main = git.main_checkout(Path(path))
+        base = git.current_branch(main) if main is not None else None
+        return git.unlanded(Path(path), base) if base else None
+
+    return onelook.once(("never landed", path), ask)
 
 
-def never_landed(clock: Callable[[], float] = time.monotonic) -> Callable[[str], int | None]:
-    """How much in the folder at a path never landed on the branch its project's main copy is
-    on (``git.unlanded``), kept for :data:`LANDED_SECONDS`."""
-    kept: dict[str, tuple[float, int | None]] = {}
-
-    def asked(path: str) -> int | None:
-        now = clock()
-        found = kept.get(path)
-        if found is None or now - found[0] >= LANDED_SECONDS:
-            main = git.main_checkout(Path(path))
-            base = git.current_branch(main) if main is not None else None
-            found = kept[path] = (now, git.unlanded(Path(path), base) if base else None)
-        return found[1]
-
-    return asked
+def ask_ahead(paths: Sequence[str]) -> None:
+    """Begin with :func:`never_landed` of each of ``paths``: git takes a tenth of a second for one."""
+    onelook.ahead(partial(never_landed, path) for path in paths)
 
 
 def reads_more(talk: Any, sender: Any, signing: Any) -> dict[str, Callable[..., Any]]:

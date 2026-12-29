@@ -1,0 +1,144 @@
+ADR-050: I2, what did not change is not parsed again
+====================================================
+
+.. dec:: ADR-050 increment 2: parsed once by its text, read once by its stamp, asked once in a look; the fast parser where it is certain; no keeping of a minute
+   :id: DEC_ADR_050_I2
+   :status: accepted
+   :part_of: DEC_ADR_050
+   :affects: COMP_CORE_YAMLREAD, COMP_CORE_KEPT, COMP_CORE_ONELOOK, COMP_ORACLE_PROJECTREADS, COMP_ORACLE_KEPTRULES, COMP_CORE_GIT, COMP_CORE_STORE, COMP_CORE_ITEMS, COMP_CORE_MANIFEST, COMP_CORE_GUIDELINES, COMP_ORACLE_SCAN, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_REVIEWS, COMP_ORACLE_READS, COMP_ORACLE_AHEAD, COMP_ORACLE_LASTLOOK, COMP_ORACLE_SETTINGS, COMP_ORACLE_LEFTOVERS, COMP_ORACLE_CHAINSTEP, COMP_ORACLE_BATCHSTEP, COMP_ORACLE_BUDGET, COMP_ORACLE_LINEHALTS, COMP_ORACLE_USAGE, COMP_CLI_QUESTION_DESK, COMP_CORE_FSM, COMP_CORE_QUESTIONSTORE
+
+   Designed before the code. It builds :need:`DEC_ADR_050_D7`, :need:`DEC_ADR_050_D8` and :need:`DEC_ADR_050_D9`, and makes :need:`DEC_ADR_050_D3` true.
+
+   **What made the slow ones slow,** found before anything was designed: both times it was a read in which *every keeping of a minute ran out at once*. One
+   such read took 7309 ms where its neighbours took about 1550. In it 1134 YAML texts were parsed (2987 ms), of which 367 were different ones; 41 projects were resolved, of the six there are;
+   77 programs were started (970 ms); and 12 298 records were read, of about 1200 there are. While nobody looks *each* read finds the minute over, so the first look after a pause met the same.
+   Nearly all of it was the processor's work and no waiting. After a parser of twelve times the speed about 3 s of it were left, since the rest is
+   the same thing asked again by another reader. That is why there are three mends and not one.
+
+   - **Who does what.** ``core/yamlread`` knows of two parsers. ``core/kept`` knows when something is still the same. ``core/onelook`` knows what was asked already in this look.
+     ``oracle/projectreads`` is what the readers ask of a project, and ``oracle/keptrules`` its ruleset. Before, five modules each had a clock and a table of their own.
+   - **A manifest is not kept.** It is made of the user's file, a store's, the project's own, a pointer, profiles, git's settings and the environment. With its texts parsed already, making one takes 2 to 6 ms.
+     So the hardest question, whether all of these were named, need not be answered.
+   - **The records' reader is handed in.** ``ScanCache`` has one ``KeptStore`` for each project, and the web agent counts today's tasks over the same ones. The domains read through it as
+     through any store.
+   - **git and the programs are asked ahead.** A scan begins its questions first and reads files while they are answered. A dozen of them side by side take about 80 ms.
+     In a look git is started without a copy of the process, which had stopped all its threads for some milliseconds each time.
+   - **The first scan is made before it is needed.** Where the watcher's look will do, the web agent's own first scan came only after something was done, and took a second longer than any later one, since
+     nothing was kept yet. Now the thread makes it when it has nothing to do for the first time. Something that is done just then, once for each start of Oracle, waits until that scan
+     is over before its own begins. And no screen is made of a read that was overtaken while it was made.
+   - **A look at every task reads little of each.** Most tasks are over. Of those a scan needs whose they were and where, and the count of today when each began. That is kept instead of the record (``JsonStore.made``).
+   - **The filed questions** are looked through once for a screen, where the first screen did so seven times.
+   - **What was left behind asks git with each look at that screen,** all folders at once. It takes about 0.3 s each time, where it took 0.7 s once a minute and nothing between. That is the price of saying what is so now;
+     to look at it ahead is increment 5's.
+   - **The Settings screen counts the house rules without looking for a task.** The count needs no task, and to find one all tasks of the project were read twice. With one task under
+     way it counted the rules of that task's own copy; now it counts those the list of rules shows. The catalogue of settings finds an entry by its name through a table, and so does a setting where its value came from.
+     What a screen asks for each project or for each choice, the shipped agents' tiers and a project's own model, effort and route, is worked out once in its look, and git is asked where the house rules lie while the
+     settings are read.
+   - **The week's limit is read with each read,** for the app and for the old page, and so is which project a sign-off's command names. Both had been read once, for as long as the page is served.
+     The watcher's
+     chain step, which starts the tasks, asks for the week's limit and for the most tasks at once at each of its steps, both out of one read of the file, where it had them from its own start: a limit that
+     is lowered holds at the next step, and one that is raised lets go. What it wrote down as the reason why a line waits is judged anew at each step, where it was once a minute beside an open conversation and in a batch.
+     Over a copy of the records, with a conversation open in each of the six projects, that takes the step 220 ms of the processor where it took 14, and 465 once a minute; as the Mac stood that day it was 40 to 65 ms where it was 23, and for a
+     batch's project the 20 to 60 ms its read takes are to be added, which is reckoned from the reads and was not measured in a batch. A project's items are read once for it, and each kind's states once, which halves the read of any idle line. This closes BUG_275 (the limit)
+     and BUG_276 (the project a sign-off names).
+   - **While the user's own file cannot be read,** also one whose write was cut inside a letter, no limit from before is kept, nor the one that is shipped. The step holds everything, as it does where the settings cannot be checked, also where the watcher was
+     started just then. The week's budget says so and names no figure as the limit, the first screen's card no longer says of such a file that a setting was loosened, and the old page says what follows from it.
+   - **What a project says of its questions** is read at each look of the watcher, once for each project, where it was kept for half a minute. With 70 questions on record that is four readings and
+     26 ms of the processor at each look; asked for each question it was 104 readings and 255 ms. While that cannot be read, none is offered aloud and none is deleted, since the hours and the
+     days that count are not known; it is shown all the same.
+   - **Machines and the backlog's pages** are kept by their text too: a read loaded each machine a dozen times over.
+   - **SOLID.** *Single responsibility:* one question each, as above. *Open/closed:* another reader of a project's files asks ``projectreads``, another text is one more ``Kept``; no table of kinds grows.
+     *Liskov substitution:* ``KeptStore`` answers whatever ``InertStore`` does, a missing and a broken record too, and the same tests run over both; ``KeptRules.load`` takes and raises what ``guidelines.load`` does;
+     ``yamlread.safe_load`` is held to ``yaml.safe_load`` over some forty thousand texts in the tests, and was over more than ten million when it was made. *Interface segregation:* what a host answers for many programs at once (``facts_of_all``) and a transcript source's ``look_again`` are optional,
+     as the probe's other newer questions are, so none has to pretend. *Dependency inversion:* the oracle is handed its stores and its rules by the composition root;
+     ``core`` knows nothing of who keeps.
+   - **Patterns.** ``Kept``, ``KeptStore`` and ``KeptRules`` are Proxies (``patterns.rst#gof.proxy``): each stands for something that costs and decides whether it is needed. ``onelook`` and ``projectreads`` name none: a table with the life of
+     one call, and four functions. The step's ``UserLimits`` is a
+     Value Object (``patterns.rst#domain.value-object``). The parser's subclass of PyYAML's is a detail of ``yamlread`` and no abstraction.
+   - **Plug-ins:** all of it is the host's, but for small edits in ``oracle-settings`` (``oracle/settings`` keeps nothing any more, ``oracle/rulebook`` tells its desk what comes) and in
+     ``oracle-sessions`` (``oracle/leftovers`` does the same). No entry of the map changes.
+   - **Not changed:** what any screen says while the settings can be read, the contract's types, the watcher's document, what a gate or a landing reads, how often anything is read, any figure of the budget.
+
+   *What it came to,* measured on 2026-12-29 after the inspection's first mends. After its second ones the screens, the looks after something was done (827 to 1332 ms), the first look since Oracle began (1939 to 2408 ms) and the
+   watcher's look were taken once more, by the new build alone: they stand as they were but where a row says otherwise. Both builds ran at the same time and in the same way, each over a copy of the same records with a look-only watcher
+   of its own; but for the pauses before, which were taken by themselves. The load was 9 to 18 on sixteen processors, so the Mac was anything but quiet. The screens "on the Mac alone" were asked for in turn on one
+   page, with the lines every five seconds beside them, as the open app does.
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 28 26 28 18
+
+      * - What
+        - Before
+        - After
+        - Budget
+      * - The first look after nobody looked for five and a half minutes, three times
+        - 492, 1041 and 3013 ms (after 75 seconds in which the thread rested; the same keepings had run out)
+        - 414, 471 and 542 ms
+        - 1000 ms: met
+      * - The lines after something was done, twelve looks
+        - 1599 to 2615 ms in ten, 3932 and 7511 ms in two
+        - 870 to 1389 ms
+        - 1500 ms: met
+      * - The first look since Oracle began, five times
+        - 8295 to 10 115 ms
+        - 2254 to 2659 ms
+        - 3000 ms: met
+      * - Settings, on the Mac alone
+        - 878 ms at the median, 2341 ms at worst; 14 of 14 were over
+        - 129 ms at the median, 436 ms at worst; 3 of 24 were over. With the finished code 121 and 314 ms; 5 of 25 were over
+        - 250 ms: **not met** in 8 of 49
+      * - A new task, on the Mac alone
+        - 875 ms at the median, 1010 ms at worst; 14 of 14 were over
+        - 45 ms at the median, 257 ms at worst; 1 of 24 was over. With the finished code 38 and 127 ms; none of 25 was
+        - 250 ms: **not met** in 1 of 49
+      * - A new conversation, on the Mac alone
+        - 205 ms at the median, 403 ms at worst; 5 of 14 were over
+        - 19 ms at the median, 94 ms at worst
+        - 250 ms: met
+      * - House rules, on the Mac alone
+        - 8 ms at the median, 3682 ms at worst; 1 of 14 was over
+        - 119 ms at the median, 290 ms at worst
+        - 300 ms: met
+      * - From the tap to Settings, five times
+        - 1505 ms the first time since Oracle began (increment 1)
+        - 474 to 555 ms
+        - 700 ms: met
+      * - From the tap to the house rules, five times
+        - not taken
+        - 243 to 311 ms
+        - 1000 ms: met
+      * - From the tap to a new task, six times
+        - not taken
+        - 112 to 384 ms with nothing else measured beside it; 207 to 1137 ms while both builds were
+        - 700 ms: met alone, **not met** in 5 of 6 beside the others
+      * - From the tap to a new conversation, six times
+        - not taken
+        - 81 to 145 ms alone; 109 to 801 ms beside the others
+        - 700 ms: met alone, **not met** in 1 of 6 beside the others
+      * - The watcher's own look
+        - 1350 ms at the median, 2330 ms at worst
+        - 430 ms at the median, 940 ms at worst
+        - none yet (increment 7)
+      * - Programs started and YAML texts parsed, in a scan and its read where nothing changed
+        - none and 78; 112 and 1154 when nothing was kept, which was so once a minute
+        - 24 and 1; 79 and 372 the first time since Oracle began, and not again
+        - none
+      * - How old the lines are, 80 looks a second apart
+        - 5.8 s at the median, 10.4 s at the 90th percentile, 18.7 s at worst
+        - 4.1 s at the median, 6.1 s at the 90th percentile, 17.4 s at worst
+        - none; from 15 s on the app calls them stale
+      * - The processor's time for these 80 looks, page and watcher
+        - 45.1 s
+        - 19.0 s, without that of the programs started
+        - none
+
+   - **Settings and a new task can miss their budget** while the thread reads the machine: both are work for the one processor Python uses at a time, and the
+     request then gets a share of it. Asked for alone at a load of 7, the old build took 599 ms for Settings at the median, and was over in each of 16 looks. No figure of the budget was changed for that.
+   - **What was left behind became dearer:** 353 ms at the median and 534 ms at worst, over 300 ms in 22 of 24, where it took 1049 ms once a minute and 5 ms between. Its row is increment 5's.
+   - **House rules became dearer where nothing changed,** 119 ms where it was 8, and lost the look of three seconds that came once a minute.
+   - **An ordinary read,** the watcher's look taken over and nothing done since, takes a little longer at the median, 781 ms where it took 650, since it asks git itself instead of believing it for a minute, and is
+     shorter at the 90th percentile, 981 ms where it took 1653 (taken before the mends). It is made in the background, and nobody waits for it but after a pause.
+   - **Not measured:** a phone in the hand, a quiet Mac, a Python without the fast parser.
+   - **What was tried and not taken:** the fast parser first and the slow one on an error, which reads what must be refused; a manifest kept by the stamps of its files, which cannot all be named;
+     git's answers kept by the files in ``.git``, for the same reason; a frozen copy instead of a packed one, since every reader of a settings file would have had to stop expecting a ``dict``.

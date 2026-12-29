@@ -35,14 +35,20 @@ from test_oracle_web import TS4, _get, _paired
 from web_seams import builds_seam, speech_seam  # noqa: F401
 
 from invariant.cli import main as cli
+from invariant.core import home, kept, onelook, yamlread
+from invariant.core.kept import Kept
 from invariant.core.questionstore import question_store
 from invariant.core.queue import Entry, Queue, queue_path, write_queue
+from invariant.core.settings_words import UNCHECKED
 from invariant.oracle import appapi, appfiles, lastlook
 from invariant.oracle.devices import DeviceStore
 from invariant.oracle.home import oracle_home
 from invariant.oracle.reads import Reader
-from invariant.oracle.scan import ScanCache
+from invariant.oracle.recommend import assess
+from invariant.oracle.reviews import OnceALook
+from invariant.oracle.scan import ScanCache, scan_all
 from invariant.oracle.talk import RecordingTalk
+from invariant.oracle.usage import record_usage
 from invariant.oracle.watcher import Watcher
 
 PROJECTS, SESSIONS, QUESTIONS, ENTRIES = 6, 60, 60, 25
@@ -73,6 +79,19 @@ LOOKS = {
     "/inspections": (150, ()),
     "/budget": (150, ()),
 }
+#: And those that look at the projects' own files, which may have changed since: their part of the
+#: budget, and how many small programs each may start beside it. None parses a text
+#: that says what it said before (DEC_ADR_050_D7).
+ANEW = {
+    "/settings?project={project}": (250, 2),
+    "/adding?project={project}": (250, 0),
+    "/conversation/new?project={project}": (250, 0),
+    "/rulebook?project={project}": (300, 2 * PROJECTS),
+}
+#: A read of the whole machine after something was done, and the first since nobody looked: a scan with
+#: what it says made of it, on the Mac in milliseconds; and how many programs it may start for each project, with
+#: how many beside.
+READ_ANEW = (1000, 4, 2)
 #: How much longer the processor may take where other programs fill its caches.
 SLACK = 3
 #: What the browser fetches before the first screen can be drawn, in bytes.
@@ -84,21 +103,28 @@ class Counted:
 
     def __init__(self) -> None:
         self.thread: int | None = None
+        #: A look at the whole machine has helpers, which count as well.
+        self.everybody = False
         self.opened: list[str] = []
         self.started: list[object] = []
-        self.parsed = 0
+        self.parsed = self._told = 0
         sys.addaudithook(self._hook)
 
     def _hook(self, event: str, args: tuple) -> None:
-        if self.thread != threading.get_ident():
+        if self.thread is None or not self.everybody and self.thread != threading.get_ident():
             return
         if event == "open":
             self.opened.append(str(args[0]))
-        elif event in ("subprocess.Popen", "os.posix_spawn", "os.fork"):
-            self.started.append(args[0] if args else event)
+        elif event == "subprocess.Popen":
+            self.started.append(args[0])
+            self._told += 1
+        elif event in ("os.posix_spawn", "os.fork") and self._told:
+            self._told -= 1                            # how the one that was told of is started
+        elif event in ("os.posix_spawn", "os.fork"):
+            self.started.append(event)
 
-    def during(self, work):
-        self.opened, self.started, self.parsed = [], [], 0
+    def during(self, work, everybody=False):
+        self.opened, self.started, self.parsed, self.everybody = [], [], 0, everybody
         self.thread = threading.get_ident()
         try:
             began = time.thread_time()
@@ -116,11 +142,12 @@ def machine(tmp_path, monkeypatch, capsys):
     """Six projects with sixty tasks each, most of them over, and what a watcher saw of them."""
     monkeypatch.setattr(cli, "_oracle_cache", lambda: ScanCache(probe=FakeProbe()))
     monkeypatch.setattr(cli, "_oracle_talk", lambda: RecordingTalk())
-    load = yaml.safe_load
-
-    def counted(text):
-        COUNTED.parsed += COUNTED.thread == threading.get_ident()
-        return load(text)
+    def counted(load):
+        def parsed(text):
+            COUNTED.parsed += COUNTED.thread is not None and (
+                COUNTED.everybody or COUNTED.thread == threading.get_ident())
+            return load(text)
+        return parsed
 
     now = time.time()
     projects = []
@@ -151,7 +178,10 @@ def machine(tmp_path, monkeypatch, capsys):
     for n in range(1, QUESTIONS):
         store.create(replace(filed, id=f"{n:012x}"), {})
     capsys.readouterr()                                  # what the commands said of it
-    monkeypatch.setattr(yaml, "safe_load", counted)
+    monkeypatch.setattr(yamlread, "_KEPT", Kept(counted(yamlread._said)))
+    monkeypatch.setattr(yaml, "safe_load", counted(yaml.safe_load))
+    # What was written just now is read each time, since a disk's clock may be coarse.
+    monkeypatch.setattr(kept, "SETTLES_SECONDS", 0.0)
     # How old a read may be is tested elsewhere: here a busy Mac shall not make one too old.
     monkeypatch.setattr(lastlook, "USABLE", 1e9)
     reads, made, ahead, read = [], [], cli._oracle_ahead, Reader.read
@@ -167,10 +197,13 @@ def machine(tmp_path, monkeypatch, capsys):
         before = len(reads)
         return look(), len(reads) - before
 
+    # The page scans once for itself when it has nothing to do, which is no look's doing.
+    prepared, prepare = threading.Event(), lastlook.LastLook.prepare
+    monkeypatch.setattr(lastlook.LastLook, "prepare", lambda self: (prepare(self), prepared.set()))
     monkeypatch.setattr(cli, "_oracle_ahead", lasting)
     watcher = Watcher(cli._project_index(), None, cache=cli._oracle_cache())
     key = str(projects[0].state_root)
-    return SimpleNamespace(watcher=watcher, reads=reads, waited=waited,
+    return SimpleNamespace(watcher=watcher, reads=reads, waited=waited, prepared=prepared,
                            drop=lambda: made[-1].drop(), names={
         "project": quote(key), "stop": quote(f"{key}|stop:Q1"),
         "task": quote(f"{key}|stop:session:s0-1"), "conversation": quote(f"{key}|s0-1"),
@@ -187,7 +220,11 @@ def served(machine, oracle_web, monkeypatch):
 
             def serve(self):
                 token = _paired(DeviceStore(oracle_home()))
-                test(lambda path: _get(self.app, f"/api/v1{path}", token=token))
+                def ask(path):
+                    return _get(self.app, f"/api/v1{path}", token=token)
+
+                ask.page = lambda path: _get(self.app, path, token=token)      # today's page beside it
+                test(ask)
 
             def close(self):
                 pass
@@ -205,7 +242,7 @@ def test_a_look_that_finds_a_read_ready_costs_what_its_row_says(machine, served)
 
     def test(ask):
         # The first opening makes the screen; from then on it is made with each read.
-        assert ask("/lines").status == 200
+        assert ask("/lines").status == 200 and machine.prepared.wait(60)
         for path, (budget, may) in LOOKS.items():
             asked = path.format(**machine.names)
             assert ask(asked).status == 200, asked
@@ -227,7 +264,7 @@ def test_a_look_that_waits_for_a_read_is_seen_though_it_does_nothing_itself(mach
     waited = {}
 
     def test(ask):
-        assert ask("/lines").status == 200
+        assert ask("/lines").status == 200 and machine.prepared.wait(60)
         for path in LOOKS:
             asked = path.format(**machine.names)
             assert ask(asked).status == 200
@@ -240,17 +277,132 @@ def test_a_look_that_waits_for_a_read_is_seen_though_it_does_nothing_itself(mach
     assert waited == dict.fromkeys(LOOKS, 1)
 
 
+def test_a_screen_that_looks_at_the_projects_files_parses_none_again(machine, served):
+    said = {}
+
+    def test(ask):
+        assert ask("/lines").status == 200 and machine.prepared.wait(60)
+        for path, (budget, programs) in ANEW.items():
+            asked = path.format(**machine.names)
+            assert ask(asked).status == 200, asked
+            (answer, took), waited = machine.waited(
+                lambda asked=asked: COUNTED.during(lambda: ask(asked), everybody=True))
+            assert json.loads(answer.body)["data"], path
+            records = [one for one in COUNTED.opened if "/sessions/" in one or "/pipelines/" in one]
+            said[path] = (waited, records, COUNTED.parsed,
+                          len(COUNTED.started) <= programs or len(COUNTED.started),
+                          took <= SLACK * budget or took)
+
+    served(test)
+    assert said == {path: (0, [], 0, True, True) for path in ANEW}
+
+
+def test_a_whole_read_opens_no_record_and_parses_no_text_that_is_as_it_was(machine):
+    """What decides how long the first look after a pause takes, and the first after something was done:
+    nothing in it is kept by a clock, so it is always the same work (DEC_ADR_050_D7)."""
+    budget, programs, beside = READ_ANEW
+    index, cache, gates = cli._project_index(), cli._oracle_cache(), None
+    reader = cli._oracle_reader(index, OnceALook(cli._oracle_review_reader(index)))
+
+    def read():
+        document = assess(scan_all(index, cache=cache), time.time(), gates=gates)
+        return reader.read(document, time.time())
+
+    first = read()
+    again, took = COUNTED.during(read, everybody=True)
+    assert [one.key for one in again.projects] == [one.key for one in first.projects]
+    assert COUNTED.parsed == 0
+    assert [one for one in COUNTED.opened if re.search(r"/(sessions|pipelines|attention)/", one)] == []
+    assert len(COUNTED.started) <= programs * PROJECTS + beside
+    assert took <= SLACK * budget
+
+
+def test_the_weeks_limit_is_the_one_that_stands_in_the_users_file_now(machine, served):
+    """In the app and on the old page: what one screen changes, the others say (DEC_ADR_050_D3)."""
+    config = home.user_config_path()
+    config.parent.mkdir(parents=True, exist_ok=True)
+    before = config.read_text() if config.exists() else ""
+    assert record_usage(oracle_home(), {"weekly": 50.0, "read_at": time.time()}, time.time())
+    said, told = [], []
+
+    def test(ask):
+        for written in (before, f"{before}\nchain:\n  weekly_usage_max: 40\n", "chain: [", before):
+            config.write_text(written)
+            machine.drop()
+            app = json.loads(ask("/budget").body)["data"]
+            old = re.findall(r"at or over the cap of (\d+)%", ask.page("/api/state").body.decode("utf-8"))
+            said.append((app["stands"], app["stops"], set(old)))
+            told.append((app["says"], ask.page("/api/state").body.decode("utf-8").count(UNCHECKED)))
+
+    served(test)
+    # The third time the file cannot be read, so nobody knows the limit, and both pages say what follows.
+    assert said == [("normal", "95 %", set()), ("reached", "40 %", {"40"}), ("unread", "Not known", set()),
+                    ("normal", "95 %", set())]
+    assert [(says == UNCHECKED, old) for says, old in told] == [
+        (False, 0), (False, 0), (True, PROJECTS), (False, 0)]
+
+
+def test_a_page_that_begins_with_a_file_nobody_can_read_names_no_shipped_limit(machine, served):
+    config = home.user_config_path()
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text("chain: [")
+
+    def test(ask):
+        found = json.loads(ask("/budget").body)
+        assert (found["data"]["stops"], found["data"]["says"]) == ("Not known", UNCHECKED)
+
+    served(test)
+
+
+def test_a_file_cut_inside_a_letter_is_said_as_any_nobody_can_read(machine, served):
+    config = home.user_config_path()
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text("")
+
+    def test(ask):
+        assert ask("/lines").status == 200 and machine.prepared.wait(60)
+        config.write_bytes(b"chain:\n  weekly_usage_max: 4\xff")
+        machine.drop()
+        shown = [ask(path) for path in ("/lines", "/budget", f"/settings?project={machine.names['project']}")]
+        assert [one.status for one in shown] == [200] * 3
+        assert "cannot be checked" in shown[0].body.decode("utf-8")
+        assert json.loads(shown[1].body)["data"]["says"] == UNCHECKED
+
+    served(test)
+
+
+def test_what_several_readers_of_a_look_are_given_none_of_them_changes(machine, monkeypatch):
+    """Within one look they are given the same settings and the same backlog (DEC_ADR_050_D9)."""
+    index, cache = cli._project_index(), cli._oracle_cache()
+    reader = cli._oracle_reader(index, OnceALook(cli._oracle_review_reader(index)))
+    given, once = [], onelook.once
+
+    def seen(key, ask):
+        found = once(key, ask)
+        if key[0] in ("settings", "backlog", "queue") and all(found is not one for one, _ in given):
+            given.append((found, repr(vars(found) if hasattr(found, "__dict__") else found)))
+        return found
+
+    monkeypatch.setattr(onelook, "once", seen)
+    reader.read(assess(scan_all(index, cache=cache), time.time(), gates=None), time.time())
+    assert len(given) >= 3 * PROJECTS
+    assert [one for one, was in given if repr(vars(one) if hasattr(one, "__dict__") else one) != was] == []
+
+
 def test_an_unchanged_machine_is_not_read_again(machine, served, monkeypatch):
-    monkeypatch.setattr(cli, "_oracle_scan_document", lambda *a: pytest.fail("it was scanned twice"))
+    scans, scan = [], cli._oracle_scan_document
+    monkeypatch.setattr(cli, "_oracle_scan_document", lambda *a: scans.append(1) or scan(*a))
 
     def test(ask):
         first = json.loads(ask("/lines").body)
         time.sleep(1.2)                                    # two glances of the thread
         again = json.loads(ask("/lines").body)
+        assert machine.prepared.wait(60)
         assert again["data"] == first["data"] and again["age"] >= first["age"] + 1
 
     served(test)
     assert len(machine.reads) == 1
+    assert len(scans) == 1                                 # once, so that the first after a deed is quick
 
 
 def test_the_first_load_is_no_bigger_than_its_budget():

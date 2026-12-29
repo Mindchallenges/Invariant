@@ -30,11 +30,12 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable, Iterable, Iterator, Mapping
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager, nullcontext, suppress
 from dataclasses import dataclass, field, replace
 from http import HTTPStatus
 from typing import Any, Protocol, TypeVar
 
+from ..core import onelook
 from .lastlook import Look
 from .reads import Reads
 from .routes import Answer, Call, Data, Endpoint, Refused, RouteGroup
@@ -80,6 +81,10 @@ class Source(Protocol):
     def take(self, after: float) -> Look: ...
 
     def due(self, since: float) -> bool: ...
+
+    def prepare(self) -> None:
+        """Do once, while nobody waits, what would make the first :meth:`take` after something was
+        done a long one."""
 
 
 @dataclass
@@ -302,12 +307,18 @@ class ReadAhead:
 
     def _work(self) -> None:
         self._here.works = True
+        prepared = False
         try:
             self.step()
             while self._thread is threading.current_thread():
                 wait = self.waits()
                 if wait is not None and wait <= 0:
                     self.step()
+                    continue
+                if not prepared:
+                    prepared = True
+                    with suppress(Exception):               # the first who needs it hears why
+                        self._source.prepare()
                     continue
                 with self._cond:
                     # Somebody may have come since it was asked, whose call nobody heard.
@@ -383,7 +394,9 @@ class ReadAhead:
             self._here.making = before
 
     def _draw(self, of: _Read) -> None:
-        with self._made_of(of):
+        if of.deeds != self._deeds:
+            return                                      # none who asks from now on is given it
+        with self._made_of(of), onelook.look():
             for screen in self._screens:
                 if screen.asked is None or self._timer() - screen.asked > self._pace.looked:
                     continue
@@ -400,7 +413,8 @@ def over(groups: Iterable[RouteGroup], ahead: ReadAhead) -> tuple[RouteGroup, ..
         changes = endpoint.route.method != "GET"
 
         def answer(call: Call) -> Answer:
-            with ahead.asked(anew=changes) as asking:
+            # What only shows is of one moment: what its feature asks beside the read is asked once.
+            with ahead.asked(anew=changes) as asking, nullcontext() if changes else onelook.look():
                 try:
                     found = endpoint.answer(call)
                 except TooBusy:

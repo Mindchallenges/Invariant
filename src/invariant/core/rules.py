@@ -5419,7 +5419,7 @@ def _guidelines_ruleset_valid(ctx: RuleContext) -> Verdict:
 
 
 def load_ruleset(
-    ctx: RuleContext,
+    ctx: RuleContext, load: Callable[..., guidelines_reader.Ruleset] = guidelines_reader.load,
 ) -> tuple[guidelines_reader.Ruleset | None, Verdict | None]:
     """The project's ruleset, the failure that stands in for it, or neither.
 
@@ -5435,6 +5435,9 @@ def load_ruleset(
     has one, else the checkout the rule runs in. There is no fallback to
     another checkout's copy, so a ruleset broken in the session cannot pass on
     the main checkout's.
+
+    ``load`` stands in for the reading itself, for a reader that asks again and again
+    (``oracle/keptrules``). No gate hands one.
     """
     configured = ctx.manifest.get("guidelines.ruleset")
     if not configured:
@@ -5463,7 +5466,7 @@ def load_ruleset(
             fixes=(f"create {rel}", "or clear guidelines.ruleset"),
         )
     try:
-        return guidelines_reader.load(path, **_ruleset_reads(ctx, tree)), None
+        return load(path, **_ruleset_reads(ctx, tree)), None
     except guidelines_reader.RulesetError as exc:
         return None, Verdict.fail(
             f"the guidelines ruleset {rel} does not validate "
@@ -6191,14 +6194,16 @@ def _docs_plan_current(ctx: RuleContext) -> Verdict:
     )
 
 
-def ruleset_or_refuse(ctx: RuleContext) -> guidelines_reader.Ruleset | None:
+def ruleset_or_refuse(
+    ctx: RuleContext, load: Callable[..., guidelines_reader.Ruleset] = guidelines_reader.load,
+) -> guidelines_reader.Ruleset | None:
     """The ruleset a guidelines command works from, ``None`` with none configured.
 
     A ruleset that does not load is :class:`RenderRefused`, carrying the
     failure ``guidelines.ruleset_valid`` reports, so every command refuses
-    exactly what the gate fails.
+    exactly what the gate fails. ``load`` is as :func:`load_ruleset` takes it.
     """
-    ruleset, failure = load_ruleset(ctx)
+    ruleset, failure = load_ruleset(ctx, load)
     if failure is not None:
         fixes = "; ".join(failure.fixes) or "fix the ruleset"
         detail = f": {failure.detail}" if failure.detail else ""

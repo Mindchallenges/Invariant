@@ -139,7 +139,7 @@ def test_the_machine_cap_and_the_weeks_allowance_hold_it_too(home):
     three(world)
     world.minutes(3)
     assert world.started == [] and world.state()["batch"]["hold"]["kind"] == "weekly_usage"
-    world.step.usage, world.step.machine_cap = None, 2
+    world.step.usage, world.step.user_limits = None, lambda: chainstep.UserLimits(machine_cap=2)
     world.minutes(5)
     assert world.started == ["Q1", "Q2"]
     assert world.state()["batch"]["hold"]["kind"] == "machine_cap"

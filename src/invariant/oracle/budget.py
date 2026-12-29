@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from decimal import ROUND_FLOOR, Decimal
 from typing import Literal
 
+from ..core.settings_words import UNCHECKED
 from .contract.budget import Budget, Goes, Hours
 from .contract.shared import Action, Opens
 from .linewords import coming, span
@@ -30,24 +31,30 @@ COUNTS_FOR = 30 * 60
 #: What has the Mac read it, once it is run there.
 SET_UP = "invariant hooks statusline"
 
+#: In the place of the limit, where nobody knows it. Nothing is drawn then, so its number is not looked at.
+NOT_KNOWN = "Not known"
+
 _AGAIN = "It is read again when a conversation is used on the Mac."
 
 
 @dataclass(frozen=True)
 class Case:
     """How the budget stands: when that is so and its first line, ``{stops}`` being the limit.
-    ``drawn`` says that the share is known, and ``asks`` that the user may go ahead without it."""
+    ``drawn`` says that the share is known, ``asks`` that the user may go ahead without it,
+    and ``known`` that the limit is."""
 
     stands: Literal["normal", "reached", "ahead", "unread"]
     holds: Callable[[Usage], bool]
     says: str
     drawn: bool = False
     asks: bool = False
+    known: bool = True
     goes: Goes | None = None
 
 
 #: The first that holds.
 CASES: tuple[Case, ...] = (
+    Case("unread", lambda u: u.hold == "unchecked", UNCHECKED, known=False),
     Case("ahead", lambda u: u.ahead and u.read_at is None,
          "No calls for you. You let the lines go ahead without this budget, until it is read."),
     Case("ahead", lambda u: u.ahead,
@@ -97,7 +104,7 @@ def budget(reads: Reads) -> Budget:
     """The screen, whole."""
     usage, case = reads.usage, _case(reads.usage)
     limit = _limit(usage)
-    stops = f"{limit:g} %"
+    stops = f"{limit:g} %" if case.known else NOT_KNOWN
     used = usage.weekly if case.drawn else None
     last, line = (None, None) if case.drawn else _last(usage, reads.at)
     if last is not None and case.stands == "ahead" and usage.ahead_since is not None:
@@ -114,7 +121,7 @@ def budget(reads: Reads) -> Budget:
         "It counts everything on your plan, also what you do outside Oracle. How much one "
         "project used is not known, so it is not shown.",
         Opens("screen", SETTINGS, {"project": reads.projects[0].key, "key": LIMIT})
-        if reads.projects else None)
+        if reads.projects and case.known else None)
 
 
 def _last(usage: Usage, now: float) -> tuple[str, str | None]:

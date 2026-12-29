@@ -52,6 +52,7 @@ import yaml
 
 from .. import __version__
 from ..core import rules as _rules
+from ..core import yamlread
 from ..core.manifest import DATA_DIR
 
 #: The installed package: ``src/invariant`` in an editable install.
@@ -88,6 +89,7 @@ class Stamp:
 def stamp(root: Path = PACKAGE_DIR) -> Stamp:
     """The installed tree under ``root``, hashed by path, size and mtime."""
     entries: list[str] = []
+    top = os.path.join(root, "")
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if d != "__pycache__")
         for name in sorted(filenames):
@@ -98,7 +100,7 @@ def stamp(root: Path = PACKAGE_DIR) -> Stamp:
                 info = os.stat(path)
             except OSError:
                 continue
-            entries.append(f"{os.path.relpath(path, root)}\0{info.st_size}\0{info.st_mtime_ns}")
+            entries.append(f"{path.removeprefix(top)}\0{info.st_size}\0{info.st_mtime_ns}")
     digest = hashlib.sha256("\n".join(entries).encode("utf-8")).hexdigest()[:16]
     return Stamp(__version__, digest, len(entries))
 
@@ -107,7 +109,7 @@ def _profile_rules(directory: Path) -> set[str]:
     names: set[str] = set()
     for path in sorted(directory.glob("*.yaml")):
         try:
-            raw = yaml.safe_load(path.read_text("utf-8")) or {}
+            raw = yamlread.safe_load(path.read_text("utf-8")) or {}
         except (OSError, yaml.YAMLError):
             continue
         rules = raw.get("rules") if isinstance(raw, dict) else None

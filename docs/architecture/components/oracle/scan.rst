@@ -8,7 +8,7 @@
    **Owns:** One read-only snapshot per registered project: live sessions with their
    hosts nested, orphan hosts, leaked worktrees, and one error row per project
    or record that cannot be read; host liveness (pid exists, and is still the
-   host); the cache that keeps a repeat scan cheap; in a store project, each
+   host); the cache that makes a repeat scan cheap and nothing in it old (:need:`DEC_ADR_050_D7`); in a store project, each
    session's place in the store's docs lock, its held units with age, queue,
    staleness and whether a release passed them to it unseen, and the unit it
    queues for (``docs_lock_views``, ADR-014 D5, increment 4b); whether a lease
@@ -21,7 +21,7 @@
    increment 5 (:need:`DEC_ADR_042_I5`), ``WindowProbe``, the port the
    attachable windows are read through (``attachable()``: each one's tty to
    the name it is attached by), handed to ``ScanCache`` as ``windows`` and
-   asked once per ``ttl``; a live host with a tty in it carries ``attach``,
+   asked once a scan; a live host with a tty in it carries ``attach``,
    that name, else ``None``. Since BUG_201 (:need:`DEC_ADR_038_D17`), whether
    the process behind an ended conversation is gone, asked of its record's
    ``last_pid``: the ended flag alone never says so
@@ -214,8 +214,8 @@ state, and the red phase is the machine's ``red_phase`` (else ``red``, the rule'
 own fallback).
 
 **Host liveness.** A host is alive when its pid exists (``os.kill(pid, 0)``,
-every scan) and the process is still the host (a process-name check, kept
-for 60 seconds and dropped the moment the pid is seen dead). A reused pid is
+every scan) and the process is still the host (a process-name check, one ``ps``
+a scan for all of them). A reused pid is
 therefore "not alive", and a host that died without ``SessionEnd`` stops reading
 as waiting. No pid known means liveness is unknown (``null``), which no signal
 treats as gone.
@@ -325,11 +325,15 @@ every row without it. ``signals`` raises ``docs_granted`` and
 panel and page name it under "Technical details", with the chips in
 :doc:`/architecture/oracle-panel`'s wording.
 
-**Cheap on the next pass.** ``ScanCache`` keeps the git-backed answers — each
-project's worktree list and its transcript source, whose construction asks git
-for the project's worktrees — and the process-name checks for 60 seconds. A
-repeat scan re-reads only small JSON files, directory listings and the tails of
-the transcripts that changed: the source remembers each transcript's last turn
-against its size and mtime. Measured:
-the suite's three projects and five sessions scan in about 0.1 s cold and
-0.04 s warm, and this machine's two real projects in 0.11 s and 0.29 s each.
+**Cheap on the next pass, and nothing in it old** (:need:`DEC_ADR_050_D7`). ``ScanCache`` keeps nothing by its age. ``look`` begins a scan: what the last one asked is
+forgotten, and what this one needs of others is asked side by side while the files are read: git for each project's worktrees and main checkout, one ``ps`` for
+every program the host's records name or the last scan asked about, and the attachable windows.
+
+- **Records** are read through a ``KeptStore`` for each project (:need:`COMP_CORE_KEPT`): one ``stat`` each, and again only where one changed. Those of a project
+  that is no longer registered are let go of. The web agent counts today's tasks over the same stores (:need:`COMP_ORACLE_CHAINVIEW`), so a record is read
+  once for both.
+- **The transcript source** of a project stays, with the last turn of each transcript by its stamp, and asks git again with each scan whose they are
+  (``look_again``, which a source may lack).
+- **What a program was given at its start** is asked once for each program, told apart by its number and its start.
+
+``scan_project`` alone is a scan of its own. A scan that is made for a decision goes the same way, and rests on nothing older than its beginning.

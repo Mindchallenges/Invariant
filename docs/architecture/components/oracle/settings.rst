@@ -34,8 +34,8 @@ in hand (:need:`DEC_ADR_045_I18`, :need:`DEC_ADR_045_I18B`), a project's house r
 
    **Owns:** the feature's entry: its contribution, which is the routes of all its modules, the screens ``settings``, ``model``, ``devices``, ``rules`` and
    ``rule``, and "Change model or effort" on a stop. And of the settings the rows of a project and of this Mac, one setting whole, and how a change of
-   one is planned and worded. Every project is resolved once for all its rows and
-   again when one of its files changed; one that cannot be read says so on its own button.
+   one is planned and worded. Every project is resolved for each look, once for all its rows,
+   from its files as they are then (:need:`DEC_ADR_050_D7`); one that cannot be read says so on its own button.
    ``DOORS`` are the six rows that stand on no
    setting. "Alerts on this device" has a sheet of its own in the app and says "On" or "Off" for the device that asks; the three of the house rules
    lead to the project's ``rules``, "Trusted devices" to ``devices``, "Passkeys that can sign" to the feature ``oracle-signing``'s screen. Each but the
@@ -95,6 +95,8 @@ in hand (:need:`DEC_ADR_045_I18`, :need:`DEC_ADR_045_I18B`), a project's house r
    entry each of ``ACTS``: what has to be filled in, what can go wrong by itself, why what was picked is not open, the look at its file, how it was and
    becomes, and what is said at its end. Everything else asks the entry and no act by name. What it asks outside is its port ``RuleDesk``, an Adapter's
    (``patterns.rst#gof.adapter``), which :need:`COMP_CLI_RULE_WIRING` fills. The desk gives facts, among them why a command would be refused.
+
+   The desk is told beforehand whose books are asked for (``expects``), so that it can begin with all of them at once.
 
    **Never does:** read a ruleset, judge whether one may be changed, or word anything.
 

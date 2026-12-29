@@ -23,7 +23,15 @@ from budget_recorded import (
 from test_oracle_reads import Machine, billing
 
 from invariant.core.plainwords import plain
-from invariant.oracle import budget, linecards, linescreens, linewords, slots, usage
+from invariant.oracle import (
+    budget,
+    linecards,
+    linescreens,
+    linewords,
+    settings,
+    slots,
+    usage,
+)
 from invariant.oracle.contract.budget import Budget, Goes, Hours
 from invariant.oracle.contract.check import check
 from invariant.oracle.contract.core import read, schema_of, to_json
@@ -132,6 +140,30 @@ class TestTheFourCases:
 
     def test_where_no_limit_is_told_it_is_all_of_it(self):
         assert budget.budget(billing(usage={"weekly": 5.0}).read()).stops == "100 %"
+
+
+class TestAFileOfSettingsNobodyCanRead:
+    """Nobody knows the limit then, and nothing starts at all: no figure stands in for it."""
+
+    @pytest.mark.parametrize("last, given", [
+        (reading(), None), (reading(99.0), None), (OLD, None), (OLD, MINUTE), (None, None),
+        (reading(None), HOUR)])
+    def test_it_says_so_before_all_else_and_names_no_limit(self, last, given):
+        found = shown(last, cap=None, given=given)
+        assert (found.stands, found.says) == ("unread", settings.UNCHECKED)
+        assert (found.stops, found.setting) == ("Not known", None)
+        assert (found.used, found.share, found.read, found.reads, found.goes) == (None,) * 5
+        assert (found.action, found.then) == (None, None), "going ahead would not start anything"
+        assert plain(found.says) and "%" not in found.says + found.stops
+
+    def test_what_was_read_of_the_week_is_still_said(self):
+        found = shown(reading(), cap=None)
+        assert found.last == f"It was last 62 %, 4 minutes ago. {AGAIN}"
+        assert found.begins == "The week starts anew on Saturday, in 3 days."
+        assert found.hours.share == "12 %"
+        ((count,), machine) = linecards.counts(mac(reading(), cap=None).read()), mac(cap=None)
+        assert count.says == "62 % of the week’s budget used, 4 minutes ago"
+        assert [one.action for one in machine.read().offers] == []
 
 
 class TestWhyItCannotBeRead:

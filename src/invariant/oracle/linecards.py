@@ -17,7 +17,7 @@ from ..core import settings
 from ..core.plainwords import plain
 from . import budget
 from .contract.shared import Action, Card, CardKind, Count, Opens
-from .linehalts import call_of, halt_named, next_up
+from .linehalts import call_of, halt_of_card, next_up
 from .lines import behind_key
 from .linewords import headed, named
 from .reads import UNALLOWED, Reads, Task
@@ -104,7 +104,8 @@ def _offer_card(case: Case) -> Card:
 def _loosened_card(reads: Reads, held: Sequence[Machine]) -> Card:
     """A setting in the user's own file that is looser than they allowed: one card
     for the Mac, however many projects it holds, in the words the chain holds its
-    starts with (``chainstep.unallowed_hold``), where a line stands still for it;
+    starts with (``chainstep.unallowed_hold``), where a line stands still for it, or that these
+    settings cannot be checked;
     a task under way ends first, and is no reason to say it later. It opens
     Settings at the setting.
     A default for every project opens them at none: there it would be this one
@@ -118,8 +119,8 @@ def _loosened_card(reads: Reads, held: Sequence[Machine]) -> Card:
         if known is not None and known.entry.on == "mac":
             opened["key"] = key
     return Card("oracle|card:loosened", "loosened", None, None, None,
-                said if said and plain(said)
-                else halt_named("loosened").means(first),
+                said if said and plain(said) and not reads.usage.unchecked
+                else halt_of_card("loosened", first, reads.usage).means(first),
                 "The tasks on every line wait.", None,
                 Action("settings", "Look at it", None, Opens("screen", budget.SETTINGS, opened), None),
                 None, None, ())

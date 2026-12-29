@@ -21,6 +21,7 @@ import pytest
 import yaml
 
 from invariant.cli.main import main
+from invariant.core import kept
 from invariant.core.errors import ManifestError, StateError
 from invariant.core.manifest import MANIFEST_RELPATH, Manifest
 from invariant.core.store import JsonStore
@@ -29,6 +30,7 @@ from invariant.domains.session import SessionDomain
 from invariant.oracle import panel, reviews
 from invariant.oracle.dashboard import Loaded
 from invariant.oracle.devices import DeviceStore
+from invariant.oracle.keptrules import KeptRules
 from invariant.oracle.web import COOKIE_NAME, Request, WebApp
 
 NOW = 1_792_640_000.0
@@ -197,6 +199,7 @@ class TestTheReader:
         old = NOW - 30 * DAY
         _write(a, "s1", _session("s1"), _pipeline(), mtime=old)
         opened = []
+        monkeypatch.setattr(kept, "SETTLES_SECONDS", 0.0)       # it was written just now
         real = reviews._read_json
         monkeypatch.setattr(reviews, "_read_json", lambda p: opened.append(p) or real(p))
         assert _reader({"/a": (a, 14)}).read(_document(("A", "Alpha", "/a")))["landings"] == []
@@ -207,6 +210,7 @@ class TestTheReader:
         _write(a, "s1", _session("s1"), _pipeline(landed={"commit": "c", "at": NOW - 10}))
         reader = _reader({"/a": (a, 14)})
         opened = []
+        monkeypatch.setattr(kept, "SETTLES_SECONDS", 0.0)       # it was written just now
         real = reviews._read_json
         monkeypatch.setattr(reviews, "_read_json", lambda p: opened.append(p) or real(p))
         document = _document(("A", "Alpha", "/a"))
@@ -219,17 +223,35 @@ class TestTheReader:
         os.utime(a / "sessions" / "s1.json", (stamp, stamp))
         assert reader.read(document)["landings"][0]["name"] == "renamed-s1"
 
-    def test_a_projects_settings_are_found_again_once_a_minute(self, tmp_path):
+    def test_a_projects_settings_are_found_with_each_read(self, tmp_path):
+        """So they are no older than it says (DEC_ADR_050_D3)."""
         a = tmp_path / "a"
         a.mkdir()
-        clock, asked = Clock(), []
-        reader = _reader({"/a": (a, 14)}, clock=clock, asked=asked)
+        asked = []
+        reader = _reader({"/a": (a, 14)}, asked=asked)
         document = _document(("A", "Alpha", "/a"))
         reader.read(document)
         reader.read(document)
-        clock.now += reviews.PROJECT_SECONDS + 1
-        reader.read(document)
         assert asked == ["/a", "/a"]
+
+    def test_a_record_written_again_with_its_old_time_is_seen(self, tmp_path):
+        a = tmp_path / "a"
+        reader = _reader({"/a": (a, 14)})
+        names = []
+        for name in ("one-s1", "two-s1"):
+            _write(a, "s1", _session("s1", name=name), _pipeline(landed={"commit": "c", "at": NOW - 10}))
+            for kind in ("sessions", "pipelines"):
+                os.utime(a / kind / "s1.json", (NOW - 5, NOW - 5))
+            names.append(reader.read(_document(("A", "Alpha", "/a")))["landings"][0]["name"])
+        assert names == ["one-s1", "two-s1"]
+
+    def test_a_landing_whose_record_is_gone_is_let_go_of(self, tmp_path):
+        a = tmp_path / "a"
+        _write(a, "s1", _session("s1"), _pipeline(landed={"commit": "c", "at": NOW - 10}))
+        reader = _reader({"/a": (a, 14)})
+        assert len(reader.read(_document(("A", "Alpha", "/a")))["landings"]) == 1
+        (a / "sessions" / "s1.json").unlink()
+        assert reader.read(_document(("A", "Alpha", "/a")))["landings"] == [] and not reader._parsed
 
     def test_an_unreadable_project_is_named_and_the_rest_read(self, tmp_path):
         b = tmp_path / "b"
@@ -526,4 +548,5 @@ class TestTheComposition:
 
         reader = cli_main._oracle_review_reader(object())
         assert isinstance(reader, reviews.ReviewReader)
-        assert reader.settings is reviews.project_settings
+        assert reader.settings.func is reviews.project_settings
+        assert isinstance(reader.settings.keywords["load"].__self__, KeptRules)

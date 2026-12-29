@@ -11,7 +11,7 @@
    ``UserConfig``): its ``defaults``, its ``repos`` map, its
    ``store_naming`` and its ``chain`` block (``machine_cap``, the machine's
    own chain limit, :need:`DEC_ADR_027_D16`), each shape refused naming the
-   file; a path spelled for a
+   file, and so is a file that is no text; a path spelled for a
    provenance label (``display_path``) (ADR-014 D3); writing the user level's
    ``defaults:`` (``write_user_defaults``, ADR-017 D5), merged, a key removed
    with its emptied parents, every other key kept, and never rewriting a file

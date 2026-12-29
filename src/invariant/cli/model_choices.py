@@ -21,7 +21,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
-from ..core import settings
+from ..core import onelook, settings
 from ..core.manifest import Manifest
 from ..core.modelline import ModelLine, forbidden_entry
 from ..core.queue import QUEUED, queue_digest
@@ -151,6 +151,11 @@ class _Project:
 
     @classmethod
     def at(cls, root: Path) -> _Project:
+        """The project as it is now; worked out once in a look, which asks it for each list."""
+        return onelook.once(("model, effort and route", str(root)), lambda: cls._read(root))
+
+    @classmethod
+    def _read(cls, root: Path) -> _Project:
         manifest = _located(root)
         facts, entries = facts_of(manifest), CliEntryModels(manifest)
         return cls(facts, entries.line(), entries.efforts(), {

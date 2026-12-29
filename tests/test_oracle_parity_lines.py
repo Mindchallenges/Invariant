@@ -36,6 +36,7 @@ from test_oracle_sheet_actions import (
 from test_oracle_web_actions import PHONE
 
 from invariant.core.errors import InvariantError, StateError
+from invariant.core.settings_words import UNCHECKED
 from invariant.oracle import (
     actionroutes,
     chainview,
@@ -222,7 +223,6 @@ def test_item_08_the_wait_that_ends_a_circle_is_dropped_and_it_is_gone(begin):  
     assert asked["words"]["title"] == "Start “a” without waiting?"
     assert mac.remote.act(PHONE, drop.confirm, asked["nonce"], stepwords.WORDING).body["job"]["ok"]
     assert mac.ran[0][1:4] == ("queue", "unwait", "Q1")
-    mac.reader._standings.clear()
     after = reads()
     assert after.projects[0].loops == () and after.projects[0].task("Q1").waits == ()
     assert after.projects[0].task("Q2").waits != ()          # nobody else's wait went
@@ -403,6 +403,9 @@ HOLDS = {
                "No calls for you here. Nothing starts until you resume it."),
     "unread": (billing(error="torn", error_from="queue"), "Cannot be read",
                "Nothing can be done here until it can be read again."),
+    "unread/unchecked": (
+        billing(error="torn", error_from="queue", usage={"hold": "unchecked", "cap": None}), "Cannot be read",
+        "Nothing can be done here until it can be read again."),
     "loop_held": (WHOLE["a circle above the rest"], "Held by tasks that wait in a circle", _CALLS),
     "window_held": (MACHINES["held"], "Held by 2 open conversations",
                     "No calls for you. While those conversations stay open, the tasks on the line wait."),
@@ -429,6 +432,8 @@ HOLDS = {
         ("Your call: this week’s budget cannot be read. Until it can, or you let the work go ahead, "
         "nothing here starts by itself.")))),
     "held/unknown": (WHOLE["the budget cannot be read"], *_UNKNOWN),
+    "held/unchecked": (billing(_TWO, usage={"hold": "unchecked", "cap": None}),
+                       "Your call: your settings cannot be checked", UNCHECKED),
     "held/over": (WHOLE["over the budget"], "Waiting for the week’s budget",
                   ("No calls for you. The budget you set for the week is used up, so nothing here starts "
                   "by itself until less of it is used. Once it cannot be read any more, Oracle asks you.")),

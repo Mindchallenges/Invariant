@@ -358,10 +358,13 @@ class WorkItemDomain:
         if status:
             items = [i for i in items if i.status == status]
         if open_only:
-            items = [
-                i for i in items if i.status not in self.machine(i.type).terminal
-            ]
+            items = self.still_open(items)
         return items
+
+    def still_open(self, items: Sequence[Item]) -> list[Item]:
+        """Those of ``items`` that are not over, for who has read all of them already."""
+        over = {kind: self.machine(kind).terminal for kind in {i.type for i in items}}
+        return [i for i in items if i.status not in over[i.type]]
 
     def get(self, item_id: str) -> Item:
         item = self.backend.get(item_id)

@@ -405,8 +405,8 @@ round (ADR-027 ruling 16): no new screen, component or action, and
 |                                  | ``null`` when the ledger cannot be read) and |
 |                                  | ``sessions_today`` (every session started    |
 |                                  | in the project that day, counted by the      |
-|                                  | CLI's injected ``sessions`` reader, read     |
-|                                  | again once a minute; ``null`` without a      |
+|                                  | CLI's injected ``sessions`` reader, with     |
+|                                  | each read; ``null`` without a                |
 |                                  | reader or a count). ``landed.state`` carries |
 |                                  | ``ending`` and ``ongoing``; ``landed``       |
 |                                  | gains ``outcome``, the landing record's      |

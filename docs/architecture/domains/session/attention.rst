@@ -133,8 +133,7 @@ not running, is not ``claude`` or started after the end. A ``SessionStart`` on
 a record that says ``ended`` (a ``claude --resume``, which keeps the host id)
 clears it and records the pid. The reader, which is the oracle's scan,
 treats a host as alive only if the pid exists and ``ps`` still names it
-``claude``. Existence is checked on every scan; the name is kept for 60 seconds
-and forgotten the moment the pid is seen dead. Both run at read time, because
+``claude``. Existence and the name are checked on every scan. Both run at read time, because
 the pid can be reused after the host exits. A host that crashed without
 ``SessionEnd`` therefore stops reading as "waiting" once its process is gone. A
 record with no pid has unknown liveness, which no signal reads as gone. The

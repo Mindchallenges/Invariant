@@ -24,7 +24,7 @@ from invariant.core.manifest import MANIFEST_RELPATH
 from invariant.core.queue import DONE, QUEUED, Entry, Queue, write_queue
 from invariant.core.store import JsonStore
 from invariant.core.verdicts import followup_brief, followup_title
-from invariant.oracle import panel, reviews
+from invariant.oracle import panel, projectreads, reviews
 
 #: A Wednesday, noon UTC, a Wednesday in every local time: the week began on Monday.
 NOW = datetime(2026, 12, 16, 12, 0, tzinfo=timezone.utc).timestamp()
@@ -216,7 +216,7 @@ class TestTheOverturnsFollowUp:
         assert (read["errors"][0]["project"], read["errors"][0]["part"]) == ("Heap", "queue")
         assert "not valid JSON" in read["errors"][0]["error"]
 
-    def test_the_queue_is_parsed_once_per_change(self, tmp_path, monkeypatch):
+    def test_the_queue_is_read_with_each_read(self, tmp_path, monkeypatch):
         state = tmp_path / "state"
         _write(state, "s1", _session("s1"), _pipeline([_verdict("a", "pass")]))
         queue = self._queue(tmp_path, self._entry(1, followup_title("a", "c" * 40, "s1")))
@@ -226,7 +226,7 @@ class TestTheOverturnsFollowUp:
         reader = _reader(state, queue)
         reader.read(_document())
         reader.read(_document())
-        assert parsed == [queue]
+        assert parsed == [queue, queue]
 
     def test_no_queue_file_names_nothing(self, tmp_path):
         state = tmp_path / "state"
@@ -278,7 +278,7 @@ class TestTheSettings:
         def refuse(manifest):
             raise StateError("no store here")
 
-        monkeypatch.setattr(reviews, "queue_path", refuse)
+        monkeypatch.setattr(projectreads, "queue_path", refuse)
         assert reviews.project_settings(str(root)).queue is None
 
 

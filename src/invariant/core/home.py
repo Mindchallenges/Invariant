@@ -43,6 +43,7 @@ from typing import Any
 
 import yaml
 
+from . import yamlread
 from .errors import ManifestError
 
 #: Overrides the home directory. The test suite sets it for every test so
@@ -156,7 +157,7 @@ def load_user_config(env: Mapping[str, str] | None = None) -> UserConfig:
         # Either way there is no user level, and an unusable home must not
         # change what any project resolves.
         return UserConfig(path=path)
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:         # the second: a write cut inside a letter
         raise ManifestError(f"the user config {where} cannot be read: {exc}") from exc
     return parse_user_config(text, path)
 
@@ -166,7 +167,7 @@ def parse_user_config(text: str, path: Path) -> UserConfig:
     writer asks of a text before it puts it there (ADR-045 I17)."""
     where = display_path(path)
     try:
-        raw = yaml.safe_load(text)
+        raw = yamlread.safe_load(text)
     except yaml.YAMLError as exc:
         raise ManifestError(f"the user config {where} is not valid YAML: {exc}") from exc
     if raw is None:

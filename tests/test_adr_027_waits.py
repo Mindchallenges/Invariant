@@ -40,7 +40,7 @@ from invariant.core.queue import (
 )
 from invariant.core.store import JsonStore
 from invariant.domains.queue import QueueDomain
-from invariant.oracle import chain, chainview, panel
+from invariant.oracle import chain, chainview, panel, projectreads
 from invariant.oracle.chain import ChainSettings
 from invariant.oracle.chainstep import ChainHands, ChainStep
 from invariant.oracle.notify import RecordingNotifier
@@ -535,7 +535,7 @@ class TestTheReaders:
         assert chain.read_inputs(project).items is None
         domain.add("b", waits_on=[item])
         assert chain.read_inputs(project).items[item] == (ITEM_OPEN, "proposed")
-        assert chain.read_standings(project)[item] == (ITEM_OPEN, "proposed")
+        assert projectreads.backlog_of(str(project)).standings[item] == (ITEM_OPEN, "proposed")
 
 
 # -- the step ---------------------------------------------------------------------
@@ -675,7 +675,7 @@ class TestThePhone:
         removes = {o["arg"] for o in out["offered"] if o["action"] == "remove"}
         assert removes == {"Q2", "Q3"}
 
-    def test_the_standings_are_read_again_once_a_minute(self, tmp_path):
+    def test_the_standings_are_as_old_as_the_read(self, tmp_path):
         q = _labels("a")
         q.find("Q1").waits_on = ["IDEA_1"]
         reads: list[str] = []
@@ -689,10 +689,7 @@ class TestThePhone:
                                        standings=standings, clock=lambda: clock["now"],
                                        ledger=lambda home: {"projects": {}})
         reader.read(_doc())
-        clock["now"] += 30
-        reader.read(_doc())
-        assert len(reads) == 1
-        clock["now"] += 31
+        clock["now"] += 5
         reader.read(_doc())
         assert len(reads) == 2
 

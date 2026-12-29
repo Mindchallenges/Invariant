@@ -6,8 +6,8 @@ which way is looser and what a change would do is asked of the engine
 (``core/settings``, ``domains/settings``); this words it for boards 5 to 8 and
 begins the one command that writes. It writes nothing itself.
 
-**Every project is resolved once for all its rows** and kept until one of its
-files changes. One that cannot be read says so on its own button, and the
+**Every project is resolved once for all its rows,** and anew for each look, from
+its files as they are then. One that cannot be read says so on its own button, and the
 others are shown.
 
 **How a change goes on** once it is planned is no setting's own: the turn it is
@@ -23,9 +23,8 @@ to run there.
 from __future__ import annotations
 
 import shlex
-import threading
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any
@@ -37,7 +36,7 @@ from ..core.plainwords import plain
 from ..core.settings import Facts, Found
 from ..core.settings_orders import known_unset
 from ..core.settings_values import NotAValue, as_typed, read, typed
-from ..core.settings_words import unit_words
+from ..core.settings_words import UNCHECKED, unit_words
 from ..core.signing import Signer
 from ..domains.settingplaces import ON_THIS_MAC, MacPlace, Place
 from ..domains.settingread import Reading, Standing
@@ -81,8 +80,6 @@ SCREEN = "settings"
 #: The most a plan may be, since a value can be a command or a mapping.
 PLAN_CAP = 16 * 1024
 
-UNCHECKED = ("Your call: your own settings on this Mac cannot be checked, so nothing starts by "
-             "itself. Look at it on the Mac.")
 UNTIL = "Until you do, nothing starts by itself."
 #: How many settings that wait are named, before the rest is counted.
 NAMED = 3
@@ -191,8 +188,6 @@ class Ports:
     standing: Callable[[Path], Standing]
     place: Callable[[Path], Place]
     mac: Callable[[], MacPlace]
-    #: The files a project's settings are read from, beside its own.
-    files: Callable[[Standing], Sequence[Path]]
     use: Settings
     runs: SignedRuns
     #: The registered signers, of whom those of this page's name may sign.
@@ -230,11 +225,10 @@ class _About:
     places: tuple[Place, ...]
 
 
-@dataclass
+@dataclass(frozen=True)
 class _Read:
-    """One project as it was read, and the state of its files then."""
+    """One project as it was read, ``None`` where it could not be."""
 
-    stamp: tuple[Any, ...]
     standing: Standing | None
     rows: tuple[Reading, ...] = ()
 
@@ -279,8 +273,6 @@ class SettingsPage:
     """The feature: its routes over :class:`Ports`."""
 
     ports: Ports
-    _read: dict[Path, _Read] = field(default_factory=dict)
-    _lock: threading.RLock = field(default_factory=threading.RLock)
 
     def __post_init__(self) -> None:
         #: What follows any plan of the feature, not only a setting's.
@@ -314,41 +306,24 @@ class SettingsPage:
     # -- reading ---------------------------------------------------------------------
 
     def _standing(self, project: Named) -> _Read:
-        """The project as it stands, read again once one of its files changed."""
-        with self._lock:
-            held = self._read.get(project.root)
-            if held is not None and held.stamp == self._stamp(project, held.standing):
-                return held
-            try:
-                standing = self.ports.standing(project.root)
-                read_ = _Read((), standing, tuple(standing.rows()))
-            except (InvariantError, OSError):
-                read_ = _Read((), None)
-            read_.stamp = self._stamp(project, read_.standing)
-            self._read[project.root] = read_
-            return read_
-
-    def _stamp(self, project: Named, standing: Standing | None) -> tuple[Any, ...]:
-        files = self.ports.files(standing) if standing is not None else (
-            project.root / ".claude" / "invariant.yaml",)
-        found = []
-        for path in files:
-            try:
-                state = Path(path).stat()
-                found.append((state.st_mtime_ns, state.st_size, state.st_ino))
-            except OSError:
-                found.append(None)
-        return tuple(found)
+        """The project as its files have it now (DEC_ADR_050_D7)."""
+        try:
+            standing = self.ports.standing(project.root)
+            return _Read(standing, tuple(standing.rows()))
+        except (InvariantError, OSError):
+            return _Read(None)
 
     def _list(self, call: Call) -> Answer:
         projects = tuple(self.ports.projects())
+        key = call.query.get("project") or (projects[0].key if projects else None)
+        shown = next((p for p in projects if p.key == key), None)
+        if shown is not None:                           # its house rules are counted at the end
+            self.ports.rules.expects([shown.root])
         reads = {project.key: self._standing(project) for project in projects}
         buttons = tuple(contract.SettingsProject(
             p.key, p.name, p.tint, None if reads[p.key].standing is not None else UNREAD)
             for p in projects)
         asked, waits = self._waits()
-        key = call.query.get("project") or (projects[0].key if projects else None)
-        shown = next((p for p in projects if p.key == key), None)
         if shown is None:
             if key is None:
                 return Data(contract.Settings(asked, (), None, LOCK, None, ()))

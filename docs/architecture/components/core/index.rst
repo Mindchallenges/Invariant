@@ -73,3 +73,6 @@ One page per module of ``core/``, or per family of modules that change together.
    plainwords
    pictures
    spoken
+   yamlread
+   kept
+   onelook

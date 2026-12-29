@@ -776,6 +776,20 @@ def test_as_soon_as_it_is_asked_where_the_project_says_so(world, aloud):
     assert world.steps.due()[0].still is False
 
 
+def test_each_project_is_asked_for_its_settings_once_in_a_step_and_again_in_the_next(world, aloud):
+    """A year's questions are kept, and what a project says of them is read from its files."""
+    asked = []
+    world.steps.settings = lambda project: asked.append(project) or world.settings
+    world.file(parts(), parts(), parts())
+    asked.clear()
+    world.now += DAY
+    world.steps.due(lambda _question: 1000.0)
+    assert asked == [BILLING.project]
+    world.settings = QuestionSettings(voice_after=None)
+    assert not any(duty.kind == "offer" for duty in world.steps.due(lambda _question: 1000.0))
+    assert asked == [BILLING.project] * 2
+
+
 def test_never_is_never(world, aloud):
     world.settings = QuestionSettings(voice_after=None, voice_hours=None)
     world.now += DAY

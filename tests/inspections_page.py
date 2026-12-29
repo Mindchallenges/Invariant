@@ -290,13 +290,11 @@ def record(folder: Path) -> dict[str, Any]:
     whole.sent_back("parts.one-job")
     landings["back"] = whole.landing()
     whole.project("Billing", backlog=False)
-    whole.reader._found.clear()
     whole.queues["Billing"].clear()
     whole._line("Billing")
     landings["no_backlog"] = whole.landing()
     gone = whole.landing("/k/Billing|s9", 404)
     whole.torn.append("Billing")
-    whole.reader._found.clear()
     return _moved({"lists": lists, "landings": landings, "sheet": sheet,
                    "refused": {"gone": gone, "unread": whole.landing(status=503)}})
 

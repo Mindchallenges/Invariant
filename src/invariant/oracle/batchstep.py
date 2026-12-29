@@ -43,15 +43,16 @@ BATCHES_KEPT = 10
 #: The least time between two starts the step makes for a batch, on the whole machine, so that
 #: the measurement before the second can see the first (D7).
 START_GAP_SECONDS = 60
-#: The queue is read when what runs has changed, else this often.
+#: An entry whose start was refused is asked for again when what runs has changed, else this often.
 READ_SECONDS = 60
 
 #: Why nothing new starts in a batch any more.
 FINISHED, OFF = "finished", "off"
 #: What holds every start, beside the limits ``chain.withheld`` names.
 ROOM, SCAN, FAILURES, SHARED = "room", "scan", "failures", "shared"
-#: Those that are asked again at every tick, not only with the next look at the queue.
-_ASKED_AGAIN = (None, ROOM, SCAN)
+#: Those that only a start's own look can end. Each is asked for again in the same step, and is the
+#: reason until that has answered.
+_LOOKED_AT = (ROOM, SCAN)
 #: What is said once in a batch, until it is no longer so.
 _WAITING, _UNMEASURED = "waiting", "unmeasured"
 
@@ -85,7 +86,7 @@ class Around:
     entry's session was set aside since a time; ``usage`` why the week's allowance
     holds, or a loosened setting in its place, and ``limit_named`` which of the two a limit is.
     ``files`` answers :class:`HeldFiles`, beginning the record where a batch has none; ``measure``
-    reads the machine, ``machine_cap`` is the most sessions it may run, and ``log`` the watcher's.
+    reads the machine, ``machine_cap`` answers the most sessions it may run now, and ``log`` the watcher's.
     """
 
     store: HomeStore
@@ -107,7 +108,7 @@ class Around:
     limit_named: Callable[[str], str | None]
     files: Callable[[str], HeldFiles | None]
     measure: Callable[[], Reading]
-    machine_cap: int | None
+    machine_cap: Callable[[], int | None]
     log: Callable[[str], None]
 
 
@@ -169,36 +170,37 @@ class BatchStep:
         if files is None or shared is None:
             return False
         self._all_wait(ledger, state, shared, name, actions)
+        self.around.mirror(name, key, state, now, actions)
+        inputs = self.around.inputs(name, root)
+        if inputs is not None and self.around.strand(name, key, state, inputs, now, actions,
+                                                     ledger):
+            inputs = self.around.inputs(name, root)
+        if inputs is None:
+            return False
         seen = _seen(state, shared)
         if found.get("seen") != seen or now - (found.get("read_epoch") or 0) >= READ_SECONDS:
-            self.around.mirror(name, key, state, now, actions)
-            inputs = self.around.inputs(name, root)
-            if inputs is not None and self.around.strand(name, key, state, inputs, now, actions,
-                                                         ledger):
-                inputs = self.around.inputs(name, root)
-            if inputs is None:
-                return False
             found.update(seen=seen, read_epoch=now, refused={})
-            follow_queue(state, inputs.queue, inputs.items)
-            choice = self._walk(state, inputs, files, shared, now)
-            if over(state, choice, shared):
-                self.end(ledger, state, files, name, now, actions, inputs.queue)
-                return False
-            if not found["entries"] and not found["winding"]:
-                found["winding"] = FINISHED
-            self._note(state, choice, files)
-            to_start = bool(found["next"] or found["passed"]) and not found["winding"]
-            found["hold"] = (
-                to_start and self._failures(ledger, state, inputs.settings, name, actions)
-                or found["next"] and self._limits(ledger, state, inputs.settings, now,
-                                                  self.around.usage())) or None
+        follow_queue(state, inputs.queue, inputs.items)
+        choice = self._walk(state, inputs, files, shared, now)
+        if over(state, choice, shared):
+            self.end(ledger, state, files, name, now, actions, inputs.queue)
+            return False
+        if not found["entries"] and not found["winding"]:
+            found["winding"] = FINISHED
+        self._note(state, choice, files)
+        to_start = bool(found["next"] or found["passed"]) and not found["winding"]
+        may_start = _gap_over(ledger, now)
+        looked = (found["hold"] if may_start and (found["hold"] or {}).get("kind") in _LOOKED_AT
+                  else None)
+        found["hold"] = (
+            to_start and self._failures(ledger, state, inputs.settings, name, actions)
+            or found["next"] and self._limits(ledger, state, inputs.settings, now,
+                                              self.around.usage()) or looked)
         wanted = bool(found["next"] and not state["paused"] and places(state))
         if not wanted and (found["hold"] or {}).get("kind") != FAILURES:
             # That it gave up stands until a resume; what else holds a start is asked of the next.
             found["hold"] = None
-        # A limit is asked again with the next look at the queue, the machine at every tick.
-        return (wanted and (found["hold"] or {}).get("kind") in _ASKED_AGAIN
-                and _gap_over(ledger, now))
+        return wanted and found["hold"] in (None, looked) and may_start
 
     def _shared(self, key: str, name: str,
                 found: dict[str, Any]) -> tuple[HeldFiles | None, Sharing | None]:
@@ -312,7 +314,7 @@ class BatchStep:
         today, live = self.around.counts(ledger, state, now)
         held = chain.withheld(settings, datetime.fromtimestamp(now, timezone.utc).astimezone(),
                               started_today=today, machine_live=live,
-                              machine_cap=self.around.machine_cap, usage_hold=usage)
+                              machine_cap=self.around.machine_cap(), usage_hold=usage)
         return {"kind": self.around.limit_named(held[0]), "why": held[1]} if held else None
 
     def _failures(self, ledger, state, settings: ChainSettings, name: str,
@@ -610,7 +612,7 @@ def tries_again(ledger: dict[str, Any], state: Mapping[str, Any], now: float) ->
 
 
 def _seen(state: Mapping[str, Any], shared: Sharing) -> str:
-    """What runs, in one line: whether it changed says whether the queue is to be read."""
+    """What runs, in one line: whether it changed says whether a refused entry is asked for again."""
     return json.dumps([[s.get("entry") for s in state["current"]], sorted(
         [t.key, t.looking, t.put_back, list(t.parts or ()), shared.halted(t.key)]
         for t in shared.tasks.values()), sorted(shared.files), bool(state["paused"]),

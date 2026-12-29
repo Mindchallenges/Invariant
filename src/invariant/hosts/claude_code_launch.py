@@ -129,6 +129,7 @@ carry no flag that leaves Claude's default permission mode
 from __future__ import annotations
 
 import calendar
+import ctypes
 import hashlib
 import json
 import os
@@ -141,6 +142,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Iterable
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
@@ -960,8 +962,11 @@ def process_facts(pid: int) -> ProcessFacts | None:
     except (OSError, subprocess.SubprocessError):
         return None
     line = (proc.stdout or "").strip()
-    if proc.returncode != 0 or not line:
-        return None
+    return _facts_in(line) if proc.returncode == 0 and line else None
+
+
+def _facts_in(line: str) -> ProcessFacts:
+    """The facts in one line of ``ps -o tty=,lstart=,comm=``."""
     tty, _, rest = line.partition(" ")
     rest = rest.strip()
     match = _LSTART.match(rest)
@@ -974,8 +979,61 @@ def process_facts(pid: int) -> ProcessFacts | None:
     )
 
 
+def facts_of_all(pids: Iterable[int]) -> dict[int, ProcessFacts]:
+    """:func:`process_facts` of each of ``pids``, from one ``ps`` (DEC_ADR_050_D7).
+
+    A pid that is not in the answer is one ``ps`` said nothing of; its caller asks for
+    it alone, or takes it as unknown.
+    """
+    wanted = sorted({int(pid) for pid in pids})
+    if not wanted:
+        return {}
+    try:
+        proc = subprocess.run(
+            ["ps", "-o", "pid=,tty=,lstart=,comm=", "-p", ",".join(map(str, wanted))],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+            env={**os.environ, "TZ": PS_ZONE},
+        )
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    found = {}
+    for line in (proc.stdout or "").splitlines():
+        pid, _, rest = line.strip().partition(" ")
+        if pid.isdigit() and int(pid) in wanted and rest.strip():
+            found[int(pid)] = _facts_in(rest.strip())
+    return found
+
+
+#: ``proc_pidinfo``'s question for where a process works, how long its answer is, and where in it the
+#: path stands (``<sys/proc_info.h>``: a ``vnode_info`` of 152 bytes, then the path, for the working
+#: directory and then for the root).
+_PATHS_OF_A_PROCESS, _PATHS_SIZE, _PATH_AT, _PATH_SIZE = 9, 2352, 152, 1024
+
+
+def _cwd_from_the_kernel(pid: int) -> str | None:
+    """The working directory of ``pid`` as a Mac's kernel says it, asked for in this
+    process: a few microseconds, where ``lsof`` takes a tenth of a second. ``None``
+    where it does not answer in full."""
+    try:
+        said = ctypes.create_string_buffer(_PATHS_SIZE)
+        length = ctypes.CDLL(None).proc_pidinfo(
+            int(pid), _PATHS_OF_A_PROCESS, ctypes.c_uint64(0), said, _PATHS_SIZE)
+    except (AttributeError, OSError, TypeError, ValueError, ctypes.ArgumentError):
+        return None
+    if length != _PATHS_SIZE:
+        return None
+    path = os.fsdecode(said.raw[_PATH_AT:_PATH_AT + _PATH_SIZE].split(b"\0", 1)[0])
+    return path if path.startswith("/") else None
+
+
 def process_cwd(pid: int) -> str | None:
-    """The working directory of ``pid``, from ``lsof``, or ``None`` when it cannot say.
+    """The working directory of ``pid``, or ``None`` when nobody can say.
+
+    A Mac's kernel says it (:func:`_cwd_from_the_kernel`). Elsewhere, and where it does not
+    answer, ``lsof`` is asked.
 
     ``lsof -a -p PID -d cwd -Fn`` reads one file descriptor of one process
     the user owns: no privilege, about a tenth of a second. Its field output
@@ -1103,6 +1161,13 @@ class ClaudeCodeProbe:
 
     def process_facts(self, pid: int) -> ProcessFacts | None:
         return self.facts_of(pid)
+
+    def facts_of_all(self, pids: Iterable[int]) -> dict[int, ProcessFacts]:
+        """From one look at the process table; where ``facts_of`` was handed in, from that."""
+        if self.facts_of is process_facts:
+            return facts_of_all(pids)
+        found = {pid: self.facts_of(pid) for pid in pids}
+        return {pid: facts for pid, facts in found.items() if facts is not None}
 
     def process_cwd(self, pid: int) -> str | None:
         return self.cwd_of(pid)

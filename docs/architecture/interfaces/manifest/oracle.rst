@@ -248,7 +248,7 @@ the dialog from opening where an alert reaches the user, and leaves one line in 
 question waits for you in Oracle."; where none does, the window asks all the same;
 ``window_first`` opens the dialog at once and holds the notice back for ``window_minutes``. ``incomplete: mark`` shows a question that leaves out what the user needs, with
 what is missing named, instead of sending it back to its agent. After ``keep_days`` a question that is
-over is deleted with everything sent for it. The three ``voice_*`` keys say when a question nobody
+over is deleted with everything sent for it. While these settings cannot be read, none is deleted and none is offered aloud. The three ``voice_*`` keys say when a question nobody
 answered is offered aloud, with one alert more (:need:`DEC_ADR_045_I11`): under ``standstill`` once its
 agent has had nothing left to do for ``voice_after`` minutes, under ``waiting`` that long after it was
 asked, and only inside ``voice_hours``, a span that may go over midnight (``[22, 6]``). They act where an

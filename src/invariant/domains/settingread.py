@@ -8,6 +8,7 @@ resolved once for all its rows. Nothing here writes.
 from __future__ import annotations
 
 import datetime
+import functools
 from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -140,14 +141,23 @@ class Standing:
     def _source(self, found: Found, value: Any, mac: bool) -> tuple[str, bool]:
         if mac:
             return (_SHIPPED, False) if value is None else (_ON_MAC, True)
-        dotted = ".".join(found.way)
-        labels = [label for key, label in self.manifest.provenance.items()
-                  if key == dotted or key.startswith(dotted + ".")]
+        labels = self._labels.get(".".join(found.way), ())
         label = next((one for one in labels if one.startswith(("repo:", "store:"))),
                      next((one for one in labels if one.startswith("user:")),
                           labels[0] if labels else ""))
         said = next((words for start, words in _SOURCES if label.startswith(start)), _SHIPPED)
         return said, label.startswith(("user:", "store:", "repo:"))
+
+    @functools.cached_property
+    def _labels(self) -> Mapping[str, Sequence[str]]:
+        """Where each value of the configuration came from, by its key and by every key above
+        it, in the order of the configuration."""
+        found: dict[str, list[str]] = {}
+        for key, label in self.manifest.provenance.items():
+            steps = key.split(".")
+            for depth in range(1, len(steps) + 1):
+                found.setdefault(".".join(steps[:depth]), []).append(label)
+        return found
 
     # -- whose word it rests on -----------------------------------------------------
 

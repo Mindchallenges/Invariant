@@ -27,6 +27,8 @@ Asking the user: the plug-in ``ask`` and its desk
    (the command, the web agent, the watcher), so that they cannot disagree on what a secret
    is, which settings a project has or what counts as typed by a person. ``HeardInWindow``
    answers from the prompt hook's record (``patterns.rst#gof.strategy``);
+   ``ProjectSettings`` reads what a project says of its questions each time it is asked and keeps nothing (:need:`DEC_ADR_050_D7`), and a step of the watcher asks it once for each project; where
+   that cannot be read, none is offered aloud or deleted;
    ``shown_on_the_page`` says whether a paired device can open a question whole: one is
    paired, and the built app has the plug-in. ``filed_questions`` lists what each session
    waits on for today's page, each with its address in the app, or none where the served app

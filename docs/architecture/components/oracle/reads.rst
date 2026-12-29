@@ -13,14 +13,14 @@ shows and none guesses (:need:`DEC_ADR_045_I5`, :need:`DEC_ADR_045_I14`).
    (``patterns.rst#domain.value-object``): each ``Project`` with its tasks, the starts the
    chain follows, its sessions, its circles and what is offered now, the week's ``Usage``, which
    also says whether a loosened setting holds every project, and which settings those are
-   (``loosened``). ``Reader`` fills them from the scan's assessed rows, the chain as
+   (``loosened``), or that they cannot be checked (``Usage.unchecked``). ``Reader`` fills them from the scan's assessed rows, the chain as
    ``chainview`` reads it, the history and the backlog's titles, a new one each time it is asked. When it is asked, and who gets
    which read, is :need:`COMP_ORACLE_AHEAD`'s (:need:`DEC_ADR_050`). ``Project.alone`` says whether nothing else starts beside what
    runs, which is never so in a batch until it is ending, and what holds a batch stands in ``idle`` as an idle chain's hold does
    (:need:`DEC_ADR_046_I8`). What a
    read does not say is ``None`` here, never a guess, and a project that cannot be read says where the reading failed.
    ``Project.items`` are its work items by id (``Item``: the title, how it stands, open, delivered or closed, and the needs it says
-   decide it), out of the same read of the backlog the titles are from, kept for a minute; a ``Task`` has the item it ``serves``, the ``increments`` it
+   decide it), out of the same read of the backlog the titles are from (:need:`COMP_ORACLE_PROJECTREADS`); a ``Task`` has the item it ``serves``, the ``increments`` it
    carries and the ``commit`` its landing is, for who leads from a task to its design, and says whether it ``sorts_notes``, whether the
    backlog put it on the line (``mirrored``), which then starts it by a setting of its own, and whether the line goes past it, since it is only a
    suggestion (``aside``) (:need:`DEC_ADR_045_I24B`).

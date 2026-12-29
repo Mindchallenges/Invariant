@@ -298,6 +298,13 @@ class TestAFolder:
             "A folder in Billing", says, "Billing", 0)
         assert mac.asked == ["/work/billing-old"]
 
+    def test_git_may_begin_with_all_of_them_before_the_first_is_asked(self):
+        mac, told = Mac(folder("/work/a"), talk(), folder("/work/b")), []
+        leftovers.leftovers(mac.reads(), leftovers.Lent(
+            step=stepwords.of, said=mac.said.get, expects=lambda paths: told.append(list(paths)),
+            unlanded=lambda path: told.append(path)))
+        assert told == [["/work/a", "/work/b"], "/work/a", "/work/b"]
+
     def test_the_first_screen_asks_nothing_of_git(self):
         mac = Mac(folder())
         assert leftovers.count(mac.reads()).says == "1 leftover, nothing is asked"
@@ -751,18 +758,13 @@ class TestTheRoute:
 
 
 class TestWhatNeverLanded:
-    def test_a_folder_is_asked_about_once_a_minute(self, repo, tmp_path):  # noqa: F811
-        at = [100.0]
+    def test_a_folder_is_asked_about_as_it_is_now(self, repo, tmp_path):  # noqa: F811
         sh(repo, "checkout", "-q", "master")
         tree = tmp_path / "old"
         sh(repo, "worktree", "add", "-q", str(tree), "work")
-        never = task_wiring.never_landed(lambda: at[0])
-        assert never(str(tree)) == 0
+        assert task_wiring.never_landed(str(tree)) == 0
         write(tree, "new.py", "n\n")
-        at[0] += 59
-        assert never(str(tree)) == 0
-        at[0] += 1
-        assert never(str(tree)) == 1
+        assert task_wiring.never_landed(str(tree)) == 1
 
     def test_what_landed_is_told_by_the_main_copys_branch(self, repo, tmp_path):  # noqa: F811
         tree = tmp_path / "old"
@@ -770,12 +772,12 @@ class TestWhatNeverLanded:
         write(tree, "one.py", "1\n")
         sh(tree, "add", "-A")
         sh(tree, "commit", "-qm", "one")
-        assert task_wiring.never_landed()(str(tree)) == 1
+        assert task_wiring.never_landed(str(tree)) == 1
         sh(repo, "merge", "-q", "--ff-only", "side")
-        assert task_wiring.never_landed()(str(tree)) == 0
+        assert task_wiring.never_landed(str(tree)) == 0
 
     def test_where_it_cannot_be_told_there_is_no_answer(self, repo, tmp_path):  # noqa: F811
-        never = task_wiring.never_landed()
+        never = task_wiring.never_landed
         assert never(str(tmp_path / "gone")) is None
         tree = tmp_path / "old"
         sh(repo, "worktree", "add", "-q", "-b", "side", str(tree))

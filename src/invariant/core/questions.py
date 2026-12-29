@@ -301,7 +301,7 @@ class QuestionSettings:
     where: str = "both"
     window_minutes: int = 10
     incomplete: str = "refuse"
-    keep_days: int = 30
+    keep_days: float = 30
     #: ``standstill``, or ``waiting``: as soon as it is filed.
     voice_when: str = "standstill"
     #: The minutes until it is offered aloud; ``None``: never.

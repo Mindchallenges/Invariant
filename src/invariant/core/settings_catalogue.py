@@ -24,6 +24,7 @@ from typing import Any
 
 import yaml
 
+from . import onelook, yamlread
 from .errors import ManifestError
 from .manifest import DATA_DIR
 
@@ -230,19 +231,38 @@ class Catalogue:
         family's own key, whose value is all its parts at once. Last, the
         nearest setting above it: ``steps.deploy.run`` is part of ``steps``.
         """
-        for entry in self.entries:
-            if entry.key == key or (entry.family and entry.base == key):
-                return Found(key, entry)
-        families = [(entry, part) for entry in self.entries
-                    if entry.family and (part := _part(entry, key)) is not None]
+        own = self._by_name.get(key)
+        if own is not None:
+            return Found(key, own)
+        families = [(entry, part) for entry in self._families
+                    if (part := _part(entry, key)) is not None]
         if families:
             entry, part = max(families, key=lambda pair: pair[0].key.count("."))
             return Found(key, entry, part, entry.members.get(part))
-        for entry in self.entries:
-            if (entry.shape == "mapping" and not entry.family
-                    and key.startswith(entry.key + ".")):
+        for entry in self._mappings:
+            if key.startswith(entry.key + "."):
                 return Found(key, entry, key[len(entry.key) + 1:])
         return None
+
+    # A screen asks for some hundred settings of each project, so what does not change is
+    # worked out once for the catalogue.
+
+    @functools.cached_property
+    def _by_name(self) -> Mapping[str, Entry]:
+        """Each entry by its key, a family by the way to its parts; the first of a name."""
+        named: dict[str, Entry] = {}
+        for entry in self.entries:
+            for name in (entry.key, entry.base) if entry.family else (entry.key,):
+                named.setdefault(name, entry)
+        return named
+
+    @functools.cached_property
+    def _families(self) -> tuple[Entry, ...]:
+        return tuple(entry for entry in self.entries if entry.family)
+
+    @functools.cached_property
+    def _mappings(self) -> tuple[Entry, ...]:
+        return tuple(e for e in self.entries if e.shape == "mapping" and not e.family)
 
 
 def _part(entry: Entry, key: str) -> str | None:
@@ -263,17 +283,18 @@ def _part(entry: Entry, key: str) -> str | None:
 def load(path: Path | None = None) -> Catalogue:
     """Read and check a catalogue, the shipped one unless ``path`` is given.
 
-    Read once per file as it stands, since every surface asks it, many times.
+    Read once per file as it stands, since every surface asks it, many times, and in a look
+    (``core/onelook``) looked at once.
     """
     path = CATALOGUE if path is None else Path(path)
-    return _read(path, path.stat().st_mtime_ns)
+    return onelook.once(("the settings' catalogue", path), lambda: _read(path, path.stat().st_mtime_ns))
 
 
 @functools.lru_cache(maxsize=8)
 def _read(path: Path, _mtime: int) -> Catalogue:
     where = f"the settings catalogue {path}"
     try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+        raw = yamlread.safe_load(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as exc:
         raise ManifestError(f"{where} is not valid YAML: {exc}") from exc
     if not isinstance(raw, Mapping):

@@ -73,8 +73,8 @@ is ``panel``'s chain set.
 | The chain read                   | ``loops``, ``hold`` and each entry's         |
 |                                  | ``loop``, ``held`` and ``needs`` are judged  |
 |                                  | under the project's own ``oracle.chain``     |
-|                                  | settings (``chain.read_settings``, read      |
-|                                  | again once a minute while an entry waits),   |
+|                                  | settings (read with each read while an entry |
+|                                  | waits),                                      |
 |                                  | as the hand-over judges them; ``status`` is  |
 |                                  | ``loop_held`` as the screen row above says   |
 +----------------------------------+----------------------------------------------+

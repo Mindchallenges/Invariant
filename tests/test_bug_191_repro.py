@@ -210,7 +210,7 @@ def test_BUG_191_the_oracle_page_offers_a_start_for_an_idle_chain(tmp_path):
     reader = chainview.ChainReader(
         home, usage=lambda: PlanUsage(weekly=10.0, weekly_resets_at=None, five_hour=1.0,
                                       five_hour_resets_at=None, read_at=now - 60),
-        cap=95, clock=lambda: now, queues=lambda r: queue,
+        cap=lambda: 95, clock=lambda: now, queues=lambda r: queue,
         titles=lambda r, ref: None)
     document = {"now": now, "projects": [
         {"project": {"key": key, "name": "demo", "root": root}, "rows": []}]}

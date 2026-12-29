@@ -31,6 +31,7 @@ file, no host and no page.
 
 from __future__ import annotations
 
+import functools
 import os
 import secrets
 import time
@@ -744,11 +745,13 @@ class Questions:
         ``None`` while it works or where that is not known.
         """
         held = self.shelf.shelf().questions
+        # One answer for each project in this step: most questions are over and only wait for their days.
+        settings = functools.cache(self.settings)
         noticed, offered = _told_of(held, "notice"), _told_of(held, "offer")
         shown = _told_of(held, ON_THE_MAC)
         owed = []
         for one in held:
-            kind, group = self._owed(one), one.batch or one.id
+            kind, group = self._owed(one, settings(one.project)), one.batch or one.id
             if kind == "notice":
                 if group in noticed and ON_THE_MAC not in one.told:
                     kind = None                         # filed together, one interruption
@@ -758,7 +761,7 @@ class Questions:
                 owed.append(Duty(kind, one, on_the_mac=kind == "notice" and group in shown))
             elif group in noticed and group not in offered:
                 still = self._still_since(one, ended(one))
-                if self._may_be_offered(one, still, noticed[group]):
+                if self._may_be_offered(one, settings(one.project), still, noticed[group]):
                     offered[group] = self.clock()
                     owed.append(Duty("offer", one, still is not None))
         return tuple(owed)
@@ -775,11 +778,12 @@ class Questions:
             return one.waiting.get("first", one.waiting.get("since"))
         return None if ended is None else _waits_since(one, ended)
 
-    def _may_be_offered(self, one: Question, still: float | None, noticed: float) -> bool:
+    def _may_be_offered(self, one: Question, settings: QuestionSettings, still: float | None,
+                        noticed: float) -> bool:
         """Whether ``one`` is to be asked aloud now (ruling 22): open, whole, the
         user's to answer and on nobody's screen; inside the hours; and
         unanswered for the minutes since the last that happened to it."""
-        now, settings = self.clock(), self.settings(one.project)
+        now = self.clock()
         since = one.filed if settings.voice_when == "waiting" else still
         if (since is None or settings.voice_after is None or one.state != OPEN or one.lacks
                 or core.asked_back(one) or not core.inside(settings.voice_hours, self.hour(now))):
@@ -790,8 +794,8 @@ class Questions:
         looked = self.shelf.looked(one.id)
         return looked is None or not 0 <= now - looked < ON_SCREEN_SECONDS
 
-    def _owed(self, one: Question) -> str | None:
-        now, settings = self.clock(), self.settings(one.project)
+    def _owed(self, one: Question, settings: QuestionSettings) -> str | None:
+        now = self.clock()
         if one.closed is not None:
             return "delete" if now - one.closed > settings.keep_days * _DAY else None
         waits = self._waits(one)

@@ -2,7 +2,8 @@
 
 ``scan_project`` reads one registered project and returns its rows. Nothing it
 does writes: sessions, pipelines and attention records are read through an
-:class:`~invariant.core.store.InertStore` built on the project's state root,
+:class:`~invariant.core.store.InertStore` built on the project's state root (a
+``KeptStore``, which opens one again only where it changed),
 the manifest and the machines are only parsed, and git is only asked
 ``worktree list``. A scan that wrote would race every host in every project it
 read, and the oracle's whole claim is that a project behaves the same whether
@@ -55,10 +56,10 @@ project's privacy patterns flag masked by ``core/privacy``'s own redaction
 clear. :func:`replay_values` reads it back from the session's record at the
 moment a confirmed step runs, for that one run of that one pipeline only.
 
-**Cheap on a second pass.** :class:`ScanCache` keeps the git-backed answers
-(worktree lists, transcript roots) and the process-name checks for a short
-time, so a watcher calling this every few seconds re-reads only small JSON
-files, directory listings and the tails of the transcripts that changed.
+**Cheap on a second pass, and nothing in it old** (DEC_ADR_050_D7). :class:`ScanCache`
+keeps nothing by its age. A record that did not change is not opened again, a
+transcript that did not is not read again, and git, the process table and the
+windows are asked once in each scan, side by side while the files are read.
 """
 
 from __future__ import annotations
@@ -66,16 +67,18 @@ from __future__ import annotations
 import os
 import re
 import time
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 from typing import Any, Protocol
 
-from ..core import doclock, git
+from ..core import doclock, git, onelook
 from ..core import steps as steps_reader
 from ..core.errors import InvariantError, ManifestError, StateError, UnknownRuleError
 from ..core.fsm import Machine
+from ..core.kept import KeptStores
 from ..core.machines import ABANDON_ROLE
 from ..core.manifest import Manifest
 from ..core.privacy import PrivacyScanner
@@ -136,9 +139,6 @@ DISCOVERY_ENV_PREFIX = "INVARIANT_"
 
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
-#: How long a git-backed answer or a process-name check is reused.
-CACHE_TTL_SECONDS = 60.0
-
 
 class TranscriptIndex(Protocol):
     """A host's transcripts for one project."""
@@ -158,6 +158,14 @@ class TranscriptIndex(Protocol):
 
         Optional: an index without it diagnoses no stall, and every stall
         reads as of no known cause.
+        """
+        ...
+
+    def look_again(self) -> None:
+        """Another scan begins: whose transcripts are the project's is to be asked
+        anew. What is remembered of a transcript that did not change may stay.
+
+        Optional: an index without it is made anew for each scan.
         """
         ...
 
@@ -213,6 +221,14 @@ class HostProbe(Protocol):
     def host_processes(self) -> Iterable[HostProcess]:
         """Every running host's per-process record. Raises when the source
         cannot be used (missing, unreadable, an unexpected shape)."""
+        ...
+
+    def facts_of_all(self, pids: Iterable[int]) -> Mapping[int, ProcessFacts]:
+        """:meth:`process_facts` of each of ``pids`` that it can say it of, from one
+        look at the process table (DEC_ADR_050_D7).
+
+        Optional: without it each pid is asked by itself.
+        """
         ...
 
     def process_facts(self, pid: int) -> ProcessFacts | None:
@@ -336,20 +352,24 @@ def docs_lock_views(
 
 
 class ScanCache:
-    """The answers a scan reuses across passes, each for ``ttl`` seconds."""
+    """What a scan asks of others, once in it, and what stays true from one scan to the
+    next: records and transcripts for as long as they are the same, and what a program
+    was given when it was started for as long as it runs. Nothing is kept by its age
+    (DEC_ADR_050_D7). :meth:`look` begins a scan."""
 
     def __init__(
         self,
         probe: HostProbe | None = None,
-        ttl: float = CACHE_TTL_SECONDS,
-        monotonic: Callable[[], float] = time.monotonic,
         pid_alive: Callable[[int | None], bool] = pid_exists,
         build: BuildWatch | None = None,
         windows: WindowProbe | None = None,
         asked: Callable[[], Mapping[tuple[str, str], int]] | None = None,
         dialogs: Callable[[], Mapping[tuple[str, str], str]] | None = None,
+        records: KeptStores | None = None,
     ) -> None:
         self.probe = probe
+        #: Each project's records, read again only where one changed.
+        self.records = records if records is not None else KeptStores()
         #: How many filed questions each session waits on, by its project's key
         #: and its id (ADR-045 I8); ``None``, and none waits on any.
         self._asked = asked
@@ -364,10 +384,14 @@ class ScanCache:
         #: The installed tree this process started from: made with the cache,
         #: which a long-lived command makes when it starts (BUG_089).
         self.build = build if build is not None else BuildWatch()
-        self.ttl = ttl
-        self.monotonic = monotonic
         self.pid_alive = pid_alive
-        self._entries: dict[tuple[str, Any], tuple[float, Any]] = {}
+        #: Each project's transcript index, and which of them this scan asked.
+        self._sources: dict[str, TranscriptIndex] = {}
+        self._sources_asked: set[str] = set()
+        #: What each program was given when it was started, by its pid, with the facts
+        #: that tell it from another with that pid; and which were asked for in this scan.
+        self._given: dict[int, tuple[ProcessFacts, list[str]]] = {}
+        self._pids_asked: set[int] = set()
         #: Whether the last :meth:`host_processes` read was used, and why not.
         self.host_process_status: dict[str, Any] = _source_status(False, 0, "not read yet")
 
@@ -382,32 +406,72 @@ class ScanCache:
         except InvariantError:
             self.asks, self.dialogs = {}, {}
 
-    def _cached(self, kind: str, key: Any, compute: Callable[[], Any]) -> Any:
-        now = self.monotonic()
-        hit = self._entries.get((kind, key))
-        if hit is not None and now - hit[0] < self.ttl:
-            return hit[1]
-        value = compute()
-        self._entries[(kind, key)] = (now, value)
-        return value
+    def look(self, roots: Iterable[Path]) -> None:
+        """A scan of the projects at ``roots`` begins, in the look its caller opened
+        (``core/onelook``), which holds what it is told and ends with it. What it needs
+        of git and of the process table is asked now, side by side, and found there when
+        it is needed."""
+        asked, self._pids_asked = self._pids_asked, set()
+        self._given = {pid: given for pid, given in self._given.items() if pid in asked}
+        self._sources = {root: source for root, source in self._sources.items()
+                         if root in self._sources_asked}
+        self._sources_asked = set()
+        self.records.looked()
+        for root, source in list(self._sources.items()):
+            again = getattr(source, "look_again", None)
+            if again is None:
+                del self._sources[root]
+            else:
+                again()
+        roots = list(roots)
+        onelook.ahead([
+            *(partial(ask, root) for root in roots for ask in (git.main_checkout, git.worktrees)),
+            lambda: self._table(asked)])
+
+    def _table(self, before: Collection[int] = ()) -> Mapping[int, ProcessFacts]:
+        """The facts of every program the host's records name or the last scan asked
+        about, from one look at the process table; empty where the probe has none."""
+        def read() -> Mapping[int, ProcessFacts]:
+            ask = getattr(self.probe, "facts_of_all", None)
+            if ask is None:
+                return {}
+            named = {record.pid for records in self.host_processes().values()
+                     for record in records}
+            pids = {pid for pid in named | set(before) if self.pid_alive(pid)}
+            try:
+                return dict(ask(pids)) if pids else {}
+            except Exception:  # noqa: BLE001 - each is then asked by itself
+                return {}
+
+        return onelook.once((id(self), "process table"), read) if onelook.is_open() else {}
+
+    def _once(self, kind: str, key: Any, compute: Callable[[], Any]) -> Any:
+        """``compute``'s answer, asked once in a scan and never remembered beyond it.
+        Outside of one it is asked each time. An error is not remembered."""
+        return onelook.once((id(self), kind, key), compute)
 
     def worktrees(self, root: Path) -> list[git.Worktree]:
-        """``git worktree list`` for ``root``, reused for ``ttl``."""
-        return self._cached("worktrees", str(root), lambda: git.worktrees(root))
+        """``git worktree list`` for ``root``, as it is in this scan."""
+        return self._once("worktrees", str(root), lambda: git.worktrees(root))
+
+    def _transcripts(self, root: Path) -> TranscriptIndex:
+        """The project's transcript index. It stays from scan to scan where it can look
+        again, with what it remembers of transcripts that did not change."""
+        self._sources_asked.add(str(root))
+        if str(root) not in self._sources:
+            self._sources[str(root)] = self.probe.transcripts(root)  # type: ignore[union-attr]
+        return self._sources[str(root)]
 
     def transcript_activity(self, root: Path) -> dict[str, float]:
         """Host id to its last transcript turn, for the project at ``root``.
 
-        The transcript source is built once per ``ttl``, because building it
-        asks git for the project's worktrees; asking it again is a directory
-        read plus a tail read of each transcript that changed since. No probe,
-        or one that fails, answers nothing.
+        A directory read plus a tail read of each transcript that changed since
+        the last scan. No probe, or one that fails, answers nothing.
         """
         if self.probe is None:
             return {}
         try:
-            source = self._cached("transcripts", str(root), lambda: self.probe.transcripts(root))
-            return dict(source.activity())
+            return dict(self._transcripts(root).activity())
         except Exception:  # noqa: BLE001 - a host format we cannot read costs one column
             return {}
 
@@ -420,8 +484,7 @@ class ScanCache:
         if self.probe is None:
             return {}
         try:
-            source = self._cached("transcripts", str(root), lambda: self.probe.transcripts(root))
-            ends = getattr(source, "turn_ends", None)
+            ends = getattr(self._transcripts(root), "turn_ends", None)
             return dict(ends()) if callable(ends) else {}
         except Exception:  # noqa: BLE001 - a format we cannot read diagnoses nothing
             return {}
@@ -431,31 +494,32 @@ class ScanCache:
 
         The process must exist, checked every time because that is cheap and a
         host can exit at any moment, and it must still be the host, because a
-        pid is reused after its process exits (ADR-007 D7). The name check
-        costs a ``ps``, so its answer is kept for ``ttl`` and dropped as soon
-        as the pid is seen dead.
+        pid is reused after its process exits (ADR-007 D7). The name is in the one
+        look at the process table (:meth:`_table`), or asked for this pid alone.
         """
         if not isinstance(pid, int) or isinstance(pid, bool):
             return None
+        self._pids_asked.add(pid)
         if not self.pid_alive(pid):
-            for kind in ("host", "env"):
-                self._entries.pop((kind, pid), None)
             return False
         if self.probe is None:
             return True
+        known = self._table().get(pid)
+        if known is not None:
+            return bool(known.is_host)
         try:
-            return bool(self._cached("host", pid, lambda: self.probe.is_host_process(pid)))
+            return bool(self._once("host", pid, lambda: self.probe.is_host_process(pid)))
         except Exception:  # noqa: BLE001 - an unanswerable check is unknown, not dead
             return None
 
     def host_processes(self) -> dict[str, list[HostProcess]]:
-        """The host's per-process records by host session id, read once per ``ttl``.
+        """The host's per-process records by host session id, read once in a scan.
 
         :attr:`host_process_status` says whether the source was used. A probe
         without the read, or a read that raises, is "not used", and the scan
         then behaves exactly as it did before the records existed.
         """
-        by_host, status = self._cached("processes", None, self._read_host_processes)
+        by_host, status = self._once("processes", None, self._read_host_processes)
         self.host_process_status = status
         return by_host
 
@@ -478,62 +542,74 @@ class ScanCache:
     def attachable(self, tty: str | None) -> str | None:
         """The name the window on ``tty`` is attached by, or ``None``.
 
-        The port's answer is read once per ``ttl`` for every tty. ``None``
+        The port's answer is read once in a scan for every tty. ``None``
         without a port or a tty, and for a read that raises or answers
         anything but a mapping: an unread listing attaches nothing.
         """
         if self.windows is None or not tty:
             return None
         try:
-            found = self._cached("windows", None, self.windows.attachable)
+            found = self._once("windows", None, self.windows.attachable)
         except Exception:  # noqa: BLE001 - an unread listing is no attachable window
             return None
         name = found.get(tty) if isinstance(found, Mapping) else None
         return name if isinstance(name, str) and name else None
 
     def facts(self, pid: int) -> ProcessFacts | None:
-        """``ps`` on a live ``pid``, kept for ``ttl``; ``None`` when it cannot say.
+        """What the process table says of a live ``pid``; ``None`` when it cannot say.
 
-        The same cached answer :meth:`process_alive` reads, so a pid asked
-        both ways costs one ``ps``. A probe without the read, or a read that
-        raises, cannot say.
+        From the one look at the table (:meth:`_table`), else asked for this pid
+        alone, once in a scan. A probe without the read, or a read that raises,
+        cannot say.
         """
+        self._pids_asked.add(pid)
+        known = self._table().get(pid)
+        if known is not None:
+            return known
         ask = getattr(self.probe, "process_facts", None)
         if ask is None:
             return None
         try:
-            return self._cached("facts", pid, lambda: ask(pid))
+            return self._once("facts", pid, lambda: ask(pid))
         except Exception:  # noqa: BLE001 - an unanswerable check is unknown, not dead
             return None
 
     def process_cwd(self, pid: int) -> str | None:
-        """``pid``'s working directory, kept for ``ttl``; ``None`` when it cannot be read."""
+        """``pid``'s working directory in this scan; ``None`` when it cannot be read."""
         ask = getattr(self.probe, "process_cwd", None)
         if ask is None:
             return None
         try:
-            cwd = self._cached("cwd", pid, lambda: ask(pid))
+            cwd = self._once("cwd", pid, lambda: ask(pid))
         except Exception:  # noqa: BLE001 - an unread folder is unknown, never a guess
             return None
         return cwd if isinstance(cwd, str) and cwd else None
 
     def inherited(self, pid: int) -> list[str] | None:
-        """The markers the live host ``pid`` inherited, sorted, kept for ``ttl``
-        and dropped when the pid is seen dead (IDEA_035).
+        """The markers the live host ``pid`` inherited, sorted (IDEA_035).
 
-        ``[]`` is clean; ``None`` is a probe without the read, a read that
-        raises, or one that cannot say.
+        They are what the program was given when it was started, so they are asked once
+        for each program, which its pid and its facts tell apart, and hold for as long as
+        it runs. One nothing is known of is asked in each scan. ``[]`` is clean;
+        ``None`` is a probe without the read, a read that raises, or one that cannot say.
         """
         ask = getattr(self.probe, "inherited_markers", None)
         if ask is None:
             return None
+        facts = self.facts(pid)
+        given = self._given.get(pid)
+        if given is not None and facts is not None and given[0] == facts:
+            return list(given[1])
         try:
-            found = self._cached("env", pid, lambda: ask(pid))
+            found = self._once("env", pid, lambda: ask(pid))
         except Exception:  # noqa: BLE001 - an unread environment is unknown, never clean
             return None
         if found is None:
             return None
-        return sorted(name for name in found if isinstance(name, str))
+        names = sorted(name for name in found if isinstance(name, str))
+        if facts is not None and facts.start:
+            self._given[pid] = (facts, names)
+        return list(names)
 
     def process_alive(self, pid: int | None, start: str | None) -> tuple[bool | None, str | None]:
         """Whether a recorded pid is still that host, and its terminal.
@@ -541,23 +617,17 @@ class ScanCache:
         :meth:`host_alive`'s two checks, plus one: when the record and the
         process table both give a start, they must be equal, because a pid is
         reused after its process exits and a reused pid can be another
-        ``claude``. A start either side cannot give is not compared. The
-        facts are kept for ``ttl`` and dropped when the pid is seen dead, as
-        the name check is. A live pid ``ps`` cannot describe is unknown.
+        ``claude``. A start either side cannot give is not compared. A live
+        pid ``ps`` cannot describe is unknown.
         """
         if not isinstance(pid, int) or isinstance(pid, bool):
             return None, None
+        self._pids_asked.add(pid)
         if not self.pid_alive(pid):
-            for kind in ("facts", "host", "cwd", "env"):
-                self._entries.pop((kind, pid), None)
             return False, None
-        ask = getattr(self.probe, "process_facts", None)
-        if ask is None:
+        if getattr(self.probe, "process_facts", None) is None:
             return self.host_alive(pid), None
-        try:
-            facts = self._cached("facts", pid, lambda: ask(pid))
-        except Exception:  # noqa: BLE001 - an unanswerable check is unknown, not dead
-            return None, None
+        facts = self.facts(pid)
         if facts is None:
             return None, None
         if not facts.is_host:
@@ -899,8 +969,18 @@ def scan_project(
 
     Under ``skew``, a load that failed the way an older build fails leaves the
     project ``unread`` instead (:func:`_older_build_failure`).
+
+    A scan of its own: nothing it says is older than its beginning.
     """
     cache = cache if cache is not None else ScanCache()
+    with onelook.look():
+        cache.look([Path(entry.root)])
+        return _scan_project(entry, clock, cache, skew)
+
+
+def _scan_project(entry: ProjectEntry, clock: Callable[[], float], cache: ScanCache,
+                  skew: Skew | None) -> ProjectSnapshot:
+    """One project's part of the scan that is under way."""
     started = time.perf_counter()
     now = clock()
     snapshot = ProjectSnapshot(project=entry, scanned_at=now, skew=skew)
@@ -934,9 +1014,11 @@ def scan_all(
     """Every registered project, or the one ``select`` names (key, root or name)."""
     entries = [index.match(select)] if select else index.list()
     cache = cache if cache is not None else ScanCache()
-    skew = cache.build.check()
-    cache.look_at_questions()
-    return [scan_project(entry, clock, cache, skew) for entry in entries]
+    with onelook.look():
+        cache.look([Path(entry.root) for entry in entries])
+        skew = cache.build.check()
+        cache.look_at_questions()
+        return [_scan_project(entry, clock, cache, skew) for entry in entries]
 
 
 class _NoManifest(ManifestError):
@@ -961,6 +1043,22 @@ def _older_build_failure(exc: BaseException, skew: Skew | None) -> bool:
 # -- reading one project ------------------------------------------------------
 
 
+@dataclass(frozen=True)
+class _Known:
+    """What a scan needs of every session on record, live or over: a value
+    (``patterns.rst#domain.value-object``)."""
+
+    id: str
+    state: str
+    worktree: str | None
+    #: The hosts it had, as :func:`_hosts_of` orders them.
+    hosts: tuple[str, ...]
+
+
+def _known(session: Session) -> _Known:
+    return _Known(session.id, session.state, session.worktree, tuple(_hosts_of(session)))
+
+
 class _ProjectReader:
     """The read of one project, over an inert store on its state root."""
 
@@ -977,7 +1075,7 @@ class _ProjectReader:
         self.now = now
         self.cache = cache
         self.manifest = Manifest.locate(root)
-        self.store = InertStore(Path(entry.key))
+        self.store = cache.records.of(Path(entry.key))
         self.sessions = SessionDomain(self.manifest, store=self.store)
         self.pipelines = PipelineDomain(self.manifest, store=self.store)
         self.attention = AttentionStore(self.store)
@@ -1000,7 +1098,7 @@ class _ProjectReader:
 
     def rows(self) -> list[Row]:
         records, errors = self._records()
-        live = [s for s in records if self.stages.get(s.state, STAGE_EARLY) != STAGE_ENDED]
+        live = self._live(records, errors)
         self._transcripts = self.cache.transcript_activity(self.root)
         self._ends = self.cache.transcript_ends(self.root)
         self._processes = self.cache.host_processes()
@@ -1014,19 +1112,38 @@ class _ProjectReader:
                     host.attach = self.cache.attachable(host.tty)
         return rows
 
-    def _records(self) -> tuple[list[Session], list[Row]]:
-        """Every session record, each read on its own so one bad file is one row."""
-        records: list[Session] = []
+    def _records(self) -> tuple[list[_Known], list[Row]]:
+        """Every session on record, each read on its own so one bad file is one row, and of
+        each what a scan needs of all: most are over, and only a live one is read whole."""
+        records: list[_Known] = []
         errors: list[Row] = []
         for session_id in self.store.list_ids("sessions"):
             try:
-                session = self.sessions.get(session_id)
+                known = self.sessions.told(session_id, "known", _known)
             except (InvariantError, TypeError, ValueError) as exc:
                 errors.append(self._row(ROW_ERROR, session_id=session_id, error=_describe(exc)))
                 continue
-            if session is not None:
-                records.append(session)
+            if known is not None:
+                records.append(known)
         return records, errors
+
+    def _live(self, records: list[_Known], errors: list[Row]) -> list[Session]:
+        """Those that are not over, each read whole; one that broke since is one row too."""
+        live: list[Session] = []
+        for one in records:
+            if self._is_over(one.state):
+                continue
+            try:
+                session = self.sessions.get(one.id)
+            except (InvariantError, TypeError, ValueError) as exc:
+                errors.append(self._row(ROW_ERROR, session_id=one.id, error=_describe(exc)))
+                continue
+            if session is not None and not self._is_over(session.state):
+                live.append(session)
+        return live
+
+    def _is_over(self, state: str) -> bool:
+        return self.stages.get(state, STAGE_EARLY) == STAGE_ENDED
 
     def _docs_lock(self, live: list[Session]) -> dict[str, dict[str, Any]]:
         """The live sessions' docs-lock views; none when the store cannot be read."""
@@ -1274,7 +1391,7 @@ class _ProjectReader:
         """Vouch for a live orphan's attention pid with the process's own facts.
 
         No per-process record ties the pid to the host, so the evidence is
-        read here, once per ``ttl``, and only for these rows (BUG_099):
+        read here, once in a scan, and only for these rows (BUG_099):
 
         * ``ps``: it is ``claude``, with a start and its terminal;
         * it started before the attention record was last written, so the
@@ -1282,7 +1399,7 @@ class _ProjectReader:
           reused pid;
         * Claude Code's records were read, and none names the pid for
           another host;
-        * ``lsof``: its working directory, for ``rooted_here``.
+        * its working directory, for ``rooted_here``.
 
         All of it read: ``attention+ps``. The first that fails is named in
         ``unverified`` and the pid stays ``attention``. A process ``ps``
@@ -1337,7 +1454,7 @@ class _ProjectReader:
         shown.pop("heard", None)
         return shown, written
 
-    def _orphans(self, records: list[Session], live: list[Session]) -> list[Row]:
+    def _orphans(self, records: list[_Known], live: list[Session]) -> list[Row]:
         """Hosts no live session claims, while alive or recently heard from.
 
         A host bound only to a session that has ended is one of them, and the
@@ -1347,7 +1464,7 @@ class _ProjectReader:
         live_ids = {s.id for s in live}
         claimed = {h for s in live for h in _hosts_of(s)}
         ended_owner = {
-            h: s.id for s in records if s.id not in live_ids for h in _hosts_of(s)
+            h: s.id for s in records if s.id not in live_ids for h in s.hosts
         }
         adoptable = [
             s.id
@@ -1381,7 +1498,7 @@ class _ProjectReader:
             )
         return rows
 
-    def _homes(self, records: list[Session]) -> list[Path]:
+    def _homes(self, records: list[_Known]) -> list[Path]:
         """Where a host of this project may have been started: the root, the
         worktrees git lists, and the worktree every session recorded."""
         paths = [self.root] + [Path(s.worktree) for s in records if s.worktree]

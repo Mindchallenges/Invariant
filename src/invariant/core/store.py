@@ -28,7 +28,7 @@ import fcntl
 import json
 import os
 import time
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager, suppress
 from dataclasses import asdict
 from pathlib import Path
@@ -61,6 +61,7 @@ UNKNOWN_KEYS = "_extra"
 #: `typing.Self` says this more directly and arrives in 3.11; this project
 #: supports 3.10, so the bound TypeVar is the spelling that works on both.
 _R = TypeVar("_R", bound="PreservesUnknownKeys")
+T = TypeVar("T")
 
 
 class PreservesUnknownKeys:
@@ -162,6 +163,20 @@ class JsonStore:
     # -- paths ---------------------------------------------------------
 
     def _path(self, rel: str) -> Path:
+        # Below the root, no part a link and none leading upward: it cannot have left
+        # it. That is every record there is, and following each folder above them
+        # was most of what reading hundreds of them took.
+        # A whole path is none below it, with one slash before it or with two.
+        parts = () if os.path.isabs(rel) else Path(rel).parts
+        path = str(self.root)
+        for part in parts:
+            path = f"{path}{os.sep}{part}"
+            if part == os.pardir or os.path.islink(path):
+                return self._resolved(rel)
+        return Path(path) if parts else self._resolved(rel)
+
+    def _resolved(self, rel: str) -> Path:
+        """``rel`` with every link followed, wherever it leads, and refused outside of the root."""
         path = (self.root / rel).resolve()
         root = self.root.resolve()
         # A relative path that escapes the state root is a bug in the caller,
@@ -185,10 +200,17 @@ class JsonStore:
 
     def read(self, rel: str, default: Any = None) -> Any:
         path = self._path(rel)
-        if not path.is_file():
-            return default
+        return self._load(path, rel) if path.is_file() else default
+
+    def made(self, rel: str, what: str, make: Callable[[Any], T]) -> T:
+        """What ``make`` makes of the record at ``rel``, of ``None`` where there is none. ``what``
+        names it, so that a store that keeps what it read (``core/kept``) can keep this instead."""
+        return make(self.read(rel))
+
+    def _load(self, path: Path, rel: str) -> Any:
+        """What the record at ``path`` says; ``rel`` is what an error calls it."""
         try:
-            with path.open("r", encoding="utf-8") as handle:
+            with open(path, encoding="utf-8") as handle:
                 return json.load(handle)
         except json.JSONDecodeError as exc:
             raise StateError(

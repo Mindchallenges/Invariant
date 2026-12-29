@@ -28,6 +28,7 @@ class Mac:
         self.looks: list[float] = []           # the ``after`` each look was asked with
         self.fails: Exception | None = None
         self.newer = False
+        self.prepared = 0
         self.begins = lambda: None             # what happens while the machine is read
         self.ahead = ReadAhead(self, lambda document, at: SimpleNamespace(at=at, n=document["n"]),
                                clock=lambda: self.wall, timer=lambda: self.tick, pace=Pace(**pace))
@@ -44,6 +45,9 @@ class Mac:
 
     def due(self, since: float) -> bool:
         return self.newer
+
+    def prepare(self) -> None:
+        self.prepared += 1
 
     def passes(self, seconds: float) -> None:
         self.wall += seconds
@@ -203,6 +207,19 @@ def test_a_screen_is_made_with_the_read_while_it_is_asked_for(mac):
     assert made == [2, 3, 5]
 
 
+def test_no_screen_is_made_of_a_read_that_is_over_before_it_is_done(mac):
+    """Something was done while it was read, so nobody who asks from then on is given it."""
+    made = []
+    mac.ahead.screen(lambda reads: made.append(reads.n))()
+    looks(mac)
+    mac.begins = mac.ahead.drop
+    mac.ahead.step()
+    assert made == [1]
+    mac.begins = lambda: None
+    mac.ahead.step()
+    assert made == [1, 3]
+
+
 def test_a_screen_that_cannot_be_made_costs_the_read_nothing(mac):
     def make(reads):
         raise OSError("no")
@@ -238,6 +255,27 @@ def until(true, seconds=10.0) -> None:
             return
         waited.wait(0.005)
     raise AssertionError("it did not come to that")
+
+
+def test_the_source_prepares_once_while_nobody_waits(running):
+    mac = running
+    until(lambda: mac.prepared == 1)
+    late = asked(mac, lambda call: (mac.ahead.drop(), Data(mac.ahead.read()))[1])
+    mac.gate.release()
+    late.thread.join(10)
+    assert late.answer.value.n == 2 and mac.prepared == 1
+
+
+def test_a_source_that_cannot_prepare_costs_nothing(mac):
+    def broken():
+        mac.prepared += 1
+        raise OSError("no")
+
+    mac.prepare = broken
+    with mac.ahead.running():
+        until(lambda: mac.prepared == 1)
+        assert asked(mac).thread.join(10) is None
+        assert mac.ahead._thread is not None
 
 
 def asked(mac, handler=None):

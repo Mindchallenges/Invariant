@@ -273,7 +273,7 @@ def test_a_desk_has_what_its_one_module_asks_and_no_more():
     def methods(port):
         return {name for name, said in vars(port).items()
                 if inspect.isfunction(said) and not name.startswith("_")}
-    assert methods(rulebook.RuleDesk) == {"book", "looks_at", "breaks", "draft"}
+    assert methods(rulebook.RuleDesk) == {"expects", "book", "looks_at", "breaks", "draft"}
     assert methods(phones.DeviceDesk) == {
         "devices", "permissions", "nonce", "take_back", "trusted_with", "is_open", "stop"}
 

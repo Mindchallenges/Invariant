@@ -33,17 +33,23 @@ def reading(weekly: float | None = 62.0, ago: float = 4 * MINUTE, begins: float 
     return PlanUsage(weekly, begins and NOW + begins, hours, anew and NOW + anew, NOW - ago)
 
 
-def mac(read: PlanUsage | None = None, cap: float = 80.0, given: float | None = None,
+def mac(read: PlanUsage | None = None, cap: float | None = 80.0, given: float | None = None,
         torn: bool = False, machine: Machine | None = None) -> Machine:
     """A machine whose hold, and whose way past it, are what the chain makes of the reading.
-    ``given`` is how long ago the user said go ahead; ``torn`` is a ledger nobody can read."""
+    ``given`` is how long ago the user said go ahead; ``torn`` is a ledger nobody can read,
+    and no ``cap`` a file of the user's that nobody can."""
+    def limit() -> float:
+        if cap is None:
+            raise InvariantError("it is not valid YAML")
+        return cap
+
     def ledger(home: Path) -> dict[str, Any]:
         if torn:
             raise InvariantError("it is torn")
         at = {"at": "then", "at_epoch": NOW - given} if given is not None else None
         return {"projects": {}, "usage": {"greenlight": at}}
 
-    said = chainview.ChainReader(Path("/nowhere"), usage=lambda: read, cap=cap,
+    said = chainview.ChainReader(Path("/nowhere"), usage=lambda: read, cap=limit,
                                  clock=lambda: NOW, ledger=ledger).read({"projects": []})
     machine = machine or billing([entry("Q1")])
     machine.chains.update(usage=said["usage"], offered=said["offered"], error=said["error"])

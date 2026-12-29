@@ -9,7 +9,7 @@ lines, :doc:`/architecture/functions/queue/usage-hold`.
    :part_of: SUB_ORACLE
    :uses: COMP_ORACLE_READS, COMP_ORACLE_LINEWORDS, COMP_ORACLE_CONTRACT
 
-   **Owns:** ``reads.Usage`` as the contract's ``Budget``: which of its four cases holds, by one table, and what each says; the two limits of the plan and when each starts anew, in the Mac's own days; how a share is said (``share``); the first screen's figure, with how old
+   **Owns:** ``reads.Usage`` as the contract's ``Budget``: which of its five cases holds, by one table, and what each says; the two limits of the plan and when each starts anew, in the Mac's own days; how a share is said (``share``); the first screen's figure, with how old
    it is once the reading counts no more (``counted``); and what follows if nobody does anything. :need:`COMP_ORACLE_LINEROUTES` serves its route and :need:`COMP_ORACLE_LINESCREENS` names its screen.
 
    **Never does:** word when something comes (``coming`` of :need:`COMP_ORACLE_LINEWORDS`); decide whether the lines are held (``oracle/usage`` does); lift the hold: "Go ahead" is the chain's own action, by its key; round a share up.

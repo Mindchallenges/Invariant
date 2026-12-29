@@ -7,7 +7,7 @@ ADR-050 — The Oracle app answers a tap from a read made ahead, and each screen
    :id: DEC_ADR_050
    :status: accepted
    :amends: DEC_ADR_045_I5, DEC_ADR_045_I15
-   :affects: COMP_ORACLE_AHEAD, COMP_ORACLE_LASTLOOK, COMP_ORACLE_GLANCES, COMP_ORACLE_READS, COMP_ORACLE_CONVERSATIONS, COMP_ORACLE_APPAPI, COMP_ORACLE_REVIEWS, COMP_ORACLE_WATCHER, COMP_APP_ENTITIES, COMP_APP_USE_CASES, COMP_APP_UI
+   :affects: COMP_ORACLE_AHEAD, COMP_ORACLE_LASTLOOK, COMP_ORACLE_GLANCES, COMP_ORACLE_READS, COMP_ORACLE_CONVERSATIONS, COMP_ORACLE_APPAPI, COMP_ORACLE_REVIEWS, COMP_ORACLE_WATCHER, COMP_APP_ENTITIES, COMP_APP_USE_CASES, COMP_APP_UI, COMP_CORE_KEPT, COMP_CORE_YAMLREAD, COMP_CORE_ONELOOK
 
    - **Status:** Accepted (2026-12-28). The user ordered it on 2026-12-27: the app first, then its
      performance, "it's extremely slow"; measured first, then a budget for each screen, a test that keeps
@@ -137,10 +137,18 @@ Decisions
      its sheet is closed, is not counted.
    - **What is read once is not counted:** further stops, what was said before, a page of the Library. Nor are the Library's notes and the tasks behind
      a page, which are read at a slower beat of their own and would call every page stale between two of them.
-   - **What the age does not say.** Some things a read rests on are themselves read again only once a minute, as they were before:
-     each project's settings, its backlog with the titles and how each item stands, the house rules' titles, which programs and working
-     folders there are, how many tasks began today, and what git says of a folder. So these may be up to a minute older than the age. To keep them by
-     the stamp of their files, or to count them in, is part of increment 2.
+   - **What the age does not say.** Until increment 2 some things were read again only once a minute, and could be that much older
+     than the age: settings, backlog, house rules' titles, programs and their folders, the tasks that began today, what git says of a folder. The week's limit was read once, when the page began to be served. Now each of
+     them is read, looked at or asked with the read itself (:need:`DEC_ADR_050_D7`). Where the user's own file cannot be read, nothing from before stands in its place: the screen says that it
+     cannot be checked and that nothing starts by itself until it can, which is what the watcher does then. Three things are left. *Which of two variables a program was given when it
+     was started* is asked once for each program: that is over when it starts, so it cannot become another. *What the checkpoints answered* comes from the
+     background, and is marked as an earlier answer where the task has moved since. Where something else changed that they look at, as a file in the task's folder, the answer can be older than the read and
+     does not say so. The step itself asks anew when it is taken. *Why a line waits* is what the watcher
+     wrote down at its last step, which judges it anew each time. It can be up to one step older than the read, about five seconds, longer on a busy Mac. So what ended just now can be named until the next step; a start
+     is judged again before it is made. While the watcher does not run it stands as it was, and nothing starts by itself either. The whole list is in
+     :doc:`/architecture/components/oracle/reads-made-ahead`.
+   - **What acts is as fresh as what is shown.** A setting the page reads with each read is asked anew by the program that acts on it too, at each of its steps. Else the page would say truly what is set,
+     and untruly what comes of it.
    - **One request, one read.** All of an answer is of the same moment, also where a new read came meanwhile.
 
 .. dec:: What was done is seen by the next look, and what decides is read anew
@@ -251,7 +259,54 @@ Decisions
 
    **Three figures were not met** when increment 1 was measured: the first look after a pause in one of three, and in two of twelve the first after something was
    done; and the Mac's part of the inspections was over once, the first time they were asked for (:need:`DEC_ADR_050_I1`). No figure was changed for that.
-   Increment 2 is to meet the first two.
+   Increment 2 met the first two, and the inspections took 29 ms that first time. In its own rows Settings was over in eight of 49 looks and a new task in one of 49, on a Mac that was not quiet
+   (:need:`DEC_ADR_050_I2`). No figure was changed for that either.
+
+.. dec:: What did not change is known by its text or its stamp, never by a clock
+   :id: DEC_ADR_050_D7
+   :status: accepted
+   :part_of: DEC_ADR_050
+   :affects: COMP_CORE_KEPT, COMP_CORE_ITEMS, COMP_ORACLE_SCAN, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_REVIEWS, COMP_ORACLE_KEPTRULES, COMP_ORACLE_SETTINGS
+
+   How: :doc:`/architecture/components/core/kept`.
+
+   - **By its text** where a value follows from one text alone: YAML and a page of the backlog. The file is read each time, which takes a
+     twentieth of a millisecond, and only the parsing is saved. *Why not by the file's stamp:* a text is known for certain, and no question is left of which files a value was made from.
+     So it may serve a gate too. A machine of states is kept so as well.
+   - **By its stamp** where reading itself is what costs: the hundreds of records of a project. Only Oracle's readers have that. A command reads its records as before.
+   - **What is made of several files,** a project's settings above all, is not kept. It is made anew from kept parts, in 2 to 6 ms a project. A ruleset takes up to 100 ms, so it is kept by all
+     it was made from (:need:`COMP_ORACLE_KEPTRULES`).
+   - **What has no file is asked with each read:** git, the table of programs, the windows. Side by side while the files are read, and each question once
+     (:need:`DEC_ADR_050_D9`). That is two small programs for each project with each scan, two for all of them together, and two more for each project
+     where a read is made of it, where 77 ran once a minute. *What it costs:* more of them in all, some ten milliseconds of the processor each, and far less than the parsing that is gone.
+   - *Weighed:* counting a minute's keeping into the age would call every screen stale, since the app does so from 15 s on. Keeping git's
+     answers by the files of ``.git`` was not taken: what git answers rests on more of them than can be named (its settings may include others).
+
+.. dec:: The fast parser reads only what both parsers are known to read alike
+   :id: DEC_ADR_050_D8
+   :status: accepted
+   :part_of: DEC_ADR_050
+   :affects: COMP_CORE_YAMLREAD, COMP_CORE_MANIFEST, COMP_CORE_GUIDELINES, COMP_CORE_ITEMS
+
+   ``core/yamlread`` is the one place that knows of two parsers. How it chooses, and how the forms were found: :doc:`/architecture/components/core/yamlread`.
+
+   - **Every error is the slow parser's,** so its words and its place are what they were.
+   - **Sorted out beforehand, not afterwards.** The fast parser reads thousands of texts the slow one refuses, so "try the fast one first" would have let a broken settings file pass.
+   - **Who goes through it:** whatever is on the way of a read or of a screen of the app. The others may follow, one line each. ``yaml.compose``, which says where in a text something stands, stays the slow parser's:
+     it is asked only for a change.
+
+.. dec:: What several readers ask of one moment is asked once
+   :id: DEC_ADR_050_D9
+   :status: accepted
+   :part_of: DEC_ADR_050
+   :affects: COMP_CORE_ONELOOK, COMP_CORE_GIT, COMP_ORACLE_PROJECTREADS, COMP_ORACLE_SCAN, COMP_ORACLE_READS, COMP_ORACLE_AHEAD
+
+   A look is a scan, the read made of its document, or one request that only shows something: :doc:`/architecture/components/core/onelook`.
+   In it a project's settings, its backlog and git's word on a folder are asked once.
+
+   - **It ends with the look,** so it never makes anything older than the look's beginning, which is what the age says.
+   - **Not for what decides.** A request that changes something opens none, nor does any command. A scan opens one of its own, so a scan that is made for a decision asks everything anew.
+   - *Weighed:* handing the settings from reader to reader. The readers are four, made in three places, and each would have had to know what the others need.
 
 Increments
 ----------
@@ -274,13 +329,13 @@ measured (:need:`DEC_ADR_050_I1`); the savings of 2 to 7 are expected, from what
      - The first six rows of the budget hold, but for what :need:`DEC_ADR_050_I1` lists as not measured or not met; BUG_243 is closed
      - ``src/invariant/oracle/``, ``src/invariant/cli/``, ``oracle-app/src/``
    * - 2
-     - What did not change is not parsed again: settings files, house rules, records and the backlog are kept by their
-       stamp, and YAML is read by the fast parser where it is there, with the same results, the same errors and their places
+     - **Built.** What did not change is not parsed again: settings files, house rules, records and the backlog are kept by their
+       text or their stamp (D7, D9), and YAML is read by the fast parser where that is certain, with the same results, the same errors and their places (D8)
      - 0.5 s at each look at a new task, 1 s at Settings and 3 s at the house rules where a minute has passed, about 1 s of
        the look after a pause and of the one after something was done; the watcher's own look gets shorter for all
      - Rows 7 and 8 and the three figures below the table hold; every text of an error is the same with either parser; nothing shown is older than
        its age says (D3, "What the age does not say")
-     - ``src/invariant/core/manifest.py``, ``src/invariant/core/guidelines.py``, ``src/invariant/core/items.py``, ``src/invariant/oracle/scan.py``, ``src/invariant/oracle/rulebook.py``
+     - ``src/invariant/core/``, ``src/invariant/oracle/``, ``src/invariant/cli/``, ``src/invariant/hosts/``
    * - 3
      - The Library reads its marks once a look and not once a page, and asks git once for all pages of a task
      - 12 s at its first opening after each start of Oracle, 1.5 s at each "Tasks behind this page"
@@ -312,3 +367,4 @@ measured (:need:`DEC_ADR_050_I1`); the savings of 2 to 7 are expected, from what
    :maxdepth: 1
 
    ADR-050/I1
+   ADR-050/I2

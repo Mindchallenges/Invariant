@@ -27,12 +27,15 @@ from test_guidelines_verdicts_complete import context
 from invariant.cli import main as cli
 from invariant.cli import ruling_commit
 from invariant.cli.rule_wiring import HouseRules, RulesAsKept
+from invariant.core import git as core_git
+from invariant.core import onelook
 from invariant.core.errors import InvariantError
 from invariant.core.rules import read_standings
 from invariant.core.verdicts import MISSING
 from invariant.oracle import rulebook
 from invariant.oracle.contract.rulebook import RulePlanning
 from invariant.oracle.home import oracle_home
+from invariant.oracle.keptrules import KeptRules
 
 NO_PRINT = "style.no-print"
 LAYER = "layers.inner-depends-inward"
@@ -133,14 +136,34 @@ class TestTheBook:
             f'digest: "aaaaaaaaaaaa"}}\n'))
         assert held(desk, shop, OCP).came == "default"
 
-    def test_it_is_read_again_once_its_file_changed_and_not_before(self, shop, desk, monkeypatch):
+    def test_it_is_made_again_where_its_rules_are_others_and_not_before(self, shop, tmp_path):
+        desk = HouseRules(oracle_home(), rules=lambda root: cli._rules_apart(cli.Context(root)),
+                          admit=None, today=cli._today, load=KeptRules().load)
         first = desk.book(shop)
-        monkeypatch.setattr(desk, "_rules", None)
         assert desk.book(shop) is first
-        monkeypatch.undo()
         path = shop / RULESET_REL
         path.write_text(path.read_text().replace("title: No print", "title: No prints at all"))
         assert held(desk, shop, NO_PRINT).title == "No prints at all"
+
+    def test_it_follows_whatever_level_says_which_file_the_rules_are_in(self, shop, desk, monkeypatch,
+                                                                        tmp_path):
+        """Not only the project's own file: nothing of its settings is kept."""
+        path = shop / RULESET_REL
+        other = path.with_name("others.yaml")
+        other.write_text(path.read_text().replace("title: No print", "title: Of the other file"))
+        assert held(desk, shop, NO_PRINT).title != "Of the other file"
+        manifest = shop / ".claude" / "invariant.yaml"
+        manifest.write_text(manifest.read_text().replace(RULESET_REL, RULESET_REL.replace(
+            "ruleset.yaml", "others.yaml")))
+        assert held(desk, shop, NO_PRINT).title == "Of the other file"
+
+    def test_what_is_asked_of_git_is_asked_for_all_at_once(self, shop, desk, monkeypatch):
+        asked, beside = [], core_git._run_beside
+        monkeypatch.setattr(core_git, "_run_beside", lambda args, cwd: asked.append(args[-1]) or beside(args, cwd))
+        with onelook.look():
+            desk.expects([shop])
+            assert desk.book(shop) is not None
+        assert sorted(asked) == sorted(set(asked))
 
     def test_a_project_without_any_and_one_that_cannot_be_read(self, shop, desk, tmp_path):
         from test_domains import git_project

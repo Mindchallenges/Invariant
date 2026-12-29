@@ -50,6 +50,7 @@ What the oracle's modules call, each arrow with what it carries:
            OAPPAPI["appapi, appfiles, exchange, keepalive, routes, contract: the app's side of the web agent (ADR-045 I4)"]
            OREADS["reads, sessionreads, titles, waits: the machine as values (ADR-045 I5)"]
            OAHEAD["ahead, lastlook, glances: the machine read before it is asked for (ADR-050)"]
+           OPROJ["projectreads, keptrules: what a read asks of a project (ADR-050 D7, D9)"]
            OHIST["history: when each start ended (ADR-045 I5)"]
            ODEEDS["deeds, deedwords, actionroutes: what a task's sheet may do (ADR-045 I7)"]
            OSHEETS["sheets: what a command is on a sheet, for both pages (ADR-045 I27B)"]
@@ -236,6 +237,11 @@ What the oracle's modules call, each arrow with what it carries:
        OCLOSE -- "WAITING, TURN_IDLE" --> OSIG
        OAHEAD -- "one document, one moment" --> OREADS
        OAHEAD -- "snapshot.json, where it will do" --> OWATCH
+       OREADS -- "a project's backlog" --> OPROJ
+       OCHAINVIEW -- "settings, backlog, the queue's place" --> OPROJ
+       OREVIEWS -- "settings, the queue's place, the ruleset" --> OPROJ
+       OPROJ --> CGUIDE
+       OPROJ --> MANIFEST
        OREADS --> OSCAN
        OREADS --> OHIST
        OREADS --> OSIG

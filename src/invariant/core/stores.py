@@ -25,7 +25,7 @@ from typing import Any
 
 import yaml
 
-from . import git
+from . import git, yamlread
 from .doclock import parse_docs_lock
 from .errors import ManifestError, StateError
 from .home import (
@@ -125,10 +125,10 @@ class StoreLevels:
 
 def _read_yaml(path: Path, what: str) -> Any:
     try:
-        return yaml.safe_load(path.read_text(encoding="utf-8"))
+        return yamlread.safe_load(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as exc:
         raise ManifestError(f"{what} {path} is not valid YAML: {exc}") from exc
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         raise ManifestError(f"{what} {path} cannot be read: {exc}") from exc
 
 
@@ -331,7 +331,7 @@ def store_root_of(path: Path) -> Path | None:
         if not (candidate / STORE_MANIFEST).is_file():
             return None
         try:
-            raw = yaml.safe_load((candidate / STORE_MANIFEST).read_text(encoding="utf-8"))
+            raw = yamlread.safe_load((candidate / STORE_MANIFEST).read_text(encoding="utf-8"))
         except (OSError, yaml.YAMLError):
             return None
         block = raw.get("store") if isinstance(raw, Mapping) else None

@@ -40,6 +40,7 @@ from test_oracle_webpage import _state
 
 from invariant.cli import main as cli_main
 from invariant.cli.main import main
+from invariant.core import onelook
 from invariant.core.errors import InvariantError
 from invariant.hosts import claude_code_launch as launch
 from invariant.hosts import terminal_tabs, tmux
@@ -251,13 +252,15 @@ class TestTheScan:
         assert host.alive is False and host.attach is None
         assert windows.read == 0
 
-    def test_the_answer_is_kept_for_the_caches_ttl(self):
+    def test_the_answer_is_of_the_scan_it_is_asked_in(self):
         windows = Windows()
-        cache = ScanCache(windows=windows, monotonic=lambda: 5.0)
-        assert cache.attachable("ttys004") == NAME
-        assert cache.attachable("ttys004") == NAME
-        assert cache.attachable(None) is None
-        assert windows.read == 1
+        cache = ScanCache(windows=windows)
+        for scans in (1, 2):
+            with onelook.look():
+                assert cache.attachable("ttys004") == NAME
+                assert cache.attachable("ttys004") == NAME
+                assert cache.attachable(None) is None
+            assert windows.read == scans
 
     def test_an_answer_that_is_not_a_mapping_is_nothing(self):
         class Odd:

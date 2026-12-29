@@ -22,14 +22,17 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
 
 from invariant.cli import main as cli_main
 from invariant.cli.main import main
+from invariant.core import kept, onelook
 from invariant.core.errors import StateError
 from invariant.core.fsm import Machine
+from invariant.core.kept import KeptStores
 from invariant.core.machines import load_session_machine
 from invariant.core.manifest import MANIFEST_RELPATH, Manifest
 from invariant.core.store import JsonStore
@@ -548,31 +551,119 @@ class TestStages:
 
 
 class TestCache:
-    def test_git_is_asked_once_per_ttl(self, machine_world, monkeypatch):
-        calls = []
-        real = scan_module.git.worktrees
+    def test_git_is_asked_with_each_scan_and_nothing_twice_in_one(self, machine_world, monkeypatch):
+        """Nothing in a scan is older than its beginning (DEC_ADR_050_D7)."""
+        ran, run = [], scan_module.git._run_beside
+        monkeypatch.setattr(scan_module.git, "_run_beside",
+                            lambda args, cwd: ran.append((tuple(args), str(cwd))) or run(args, cwd))
+        cache = ScanCache(probe=machine_world["probe"])
+        for _ in range(3):
+            ran.clear()
+            scan_all(machine_world["index"], clock=lambda: NOW, cache=cache)
+            assert len(ran) == len(set(ran))
+            assert [args[0] for args, _ in ran].count("worktree") == 3
 
-        def counting(root):
-            calls.append(root)
-            return real(root)
+    def test_what_changed_between_two_scans_is_in_the_second(self, machine_world):
+        index, probe = machine_world["index"], machine_world["probe"]
+        cache = ScanCache(probe=probe, windows=SimpleNamespace(attachable=lambda: dict(windows)))
+        windows = {}
+        first = scan_all(index, clock=lambda: NOW, cache=cache)
+        gamma = Path(next(e.root for e in index.list() if e.name == "gamma"))
+        new = add_worktree(Manifest.locate(gamma), "new")
+        manifest = gamma / MANIFEST_RELPATH
+        manifest.write_text(yaml.safe_dump({**yaml.safe_load(manifest.read_text()),
+                                            "oracle": {"chain": {"stall_after": 7}}}))
+        second = scan_all(index, clock=lambda: NOW, cache=cache)
 
-        monkeypatch.setattr(scan_module.git, "worktrees", counting)
-        ticks = [0.0]
-        cache = ScanCache(probe=machine_world["probe"], ttl=60, monotonic=lambda: ticks[0])
+        def of(snapshots):
+            return next(s.rows for s in snapshots if s.project.name == "gamma")
+
+        assert str(new) not in {row.path for row in of(first)}
+        assert str(new) in {row.path for row in of(second)}
+        assert {row.stall_after for row in of(second) if row.kind == ROW_SESSION} == {7.0}
+
+    def test_an_unchanged_record_is_not_opened_again(self, machine_world, monkeypatch):
+        opened, load = [], json.load
+        monkeypatch.setattr(json, "load", lambda handle: opened.append(handle.name) or load(handle))
+        cache = ScanCache(probe=machine_world["probe"], records=KeptStores(clock=lambda: time.time() + 60))
+        first = [s.to_dict()["rows"] for s in scan_all(machine_world["index"], clock=lambda: NOW, cache=cache)]
+        once = [one for one in opened if "/sessions/" in one]
+        opened.clear()
+        again = [s.to_dict()["rows"] for s in scan_all(machine_world["index"], clock=lambda: NOW, cache=cache)]
+        assert once and not [one for one in opened if "/state/" in one]
+        assert again == first
+
+    def test_a_transcript_source_that_looks_again_stays(self, machine_world):
+        class Lasting:
+            def __init__(self):
+                self.looks = 0
+
+            def activity(self):
+                return {}
+
+            def look_again(self):
+                self.looks += 1
+
+        built = []
+        probe = SimpleNamespace(is_host_process=lambda pid: False,
+                                transcripts=lambda root: built.append(Lasting()) or built[-1])
+        cache = ScanCache(probe=probe)
         for _ in range(3):
             scan_all(machine_world["index"], clock=lambda: NOW, cache=cache)
-        assert len(calls) == 3
-        assert len(machine_world["probe"].built) == 3
-        ticks[0] = 61.0
-        scan_all(machine_world["index"], clock=lambda: NOW, cache=cache)
-        assert len(calls) == 6
+        assert [one.looks for one in built] == [2, 2, 2]
+
+    def test_one_asking_for_every_program_of_a_scan(self):
+        facts = SimpleNamespace(is_host=True, start="2026-01-01T00:00:00", tty="ttys001", started=1.0)
+        asked, one_by_one = [], []
+        probe = SimpleNamespace(
+            host_processes=lambda: [SimpleNamespace(session_id=f"h{n}", pid=n, start=facts.start, name=None,
+                                                    cwd=None, started=None, status=None) for n in (11, 12)],
+            facts_of_all=lambda pids: asked.append(sorted(pids)) or {pid: facts for pid in pids if pid != 13},
+            process_facts=lambda pid: one_by_one.append(pid),
+            is_host_process=lambda pid: one_by_one.append(pid))
+        cache = ScanCache(probe=probe, pid_alive=lambda pid: True)
+        with onelook.look():
+            cache.look([])
+            assert cache.process_alive(11, facts.start) == (True, "ttys001")
+            assert cache.host_alive(12) is True and cache.facts(13) is None
+        with onelook.look():
+            cache.look([])                              # and those the last scan asked about
+            assert cache.host_alive(11) is True
+        assert asked == [[11, 12], [11, 12, 13]] and one_by_one == [13]
+
+    def test_what_a_program_was_started_with_is_asked_once_while_it_runs(self):
+        now = {"start": "a"}
+        given = []
+        probe = SimpleNamespace(
+            process_facts=lambda pid: SimpleNamespace(is_host=True, start=now["start"], tty=None, started=1.0),
+            inherited_markers=lambda pid: given.append(pid) or ("COLORTERM",))
+        cache = ScanCache(probe=probe, pid_alive=lambda pid: True)
+        for _ in range(3):
+            cache.look([])
+            assert cache.inherited(7) == ["COLORTERM"]
+        assert given == [7]
+        now["start"] = "b"                              # the number went to another program
+        cache.look([])
+        cache.inherited(7)
+        assert given == [7, 7]
+
+    def test_a_project_that_is_gone_is_let_go_of(self, machine_world):
+        cache = ScanCache(probe=machine_world["probe"])
+        scan_all(machine_world["index"], cache=cache)
+        assert len(cache.records) == 3
+        for _ in range(3):
+            scan_all(machine_world["index"], cache=cache, select="alpha")
+        assert len(cache.records) == 1 and len(cache._sources) == 1
 
     def test_the_process_name_is_asked_once_per_pid(self):
         probe = FakeProbe()
         cache = ScanCache(probe=probe, pid_alive=lambda pid: True)
-        assert cache.host_alive(THE_HOST_PID) is True
-        assert cache.host_alive(THE_HOST_PID) is True
+        with onelook.look():
+            assert cache.host_alive(THE_HOST_PID) is True
+            assert cache.host_alive(THE_HOST_PID) is True
         assert probe.asked == [THE_HOST_PID]
+        assert cache.host_alive(THE_HOST_PID) is True       # no scan is under way: as it is now
+        assert probe.asked == [THE_HOST_PID] * 2
 
     def test_a_dead_pid_is_not_asked_its_name_and_not_remembered(self):
         probe = FakeProbe()
@@ -663,6 +754,7 @@ class TestClaudeCodeProbe:
         source, path = self._transcript(tmp_path, "h1.jsonl", [turn], mtime=5000.0)
         reads: list[Path] = []
         real = telemetry.last_turn
+        monkeypatch.setattr(kept, "SETTLES_SECONDS", 0.0)       # it was written just now
 
         def counting(where, *args, **kwargs):
             reads.append(where)
@@ -717,6 +809,7 @@ class TestClaudeCodeProbe:
         )
         reads: list[Path] = []
         real = telemetry.last_turn
+        monkeypatch.setattr(kept, "SETTLES_SECONDS", 0.0)       # it was written just now
 
         def counting(where, *args, **kwargs):
             reads.append(where)

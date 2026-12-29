@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 import subprocess
 import threading
 from collections import OrderedDict
@@ -18,6 +19,8 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple, TypeVar
+
+from . import onelook
 
 #: Whether the git calls made in this context must take no optional lock.
 _NO_OPTIONAL_LOCKS: ContextVar[bool] = ContextVar("git_no_optional_locks", default=False)
@@ -138,6 +141,33 @@ def _run(args: list[str], cwd: Path, timeout: float | None = 30) -> tuple[int, s
     return proc.returncode, proc.stdout.strip(), proc.stderr.strip()
 
 
+def _where(args: list[str], cwd: Path) -> tuple[int, str, str]:
+    """:func:`_run` for the questions about where a folder belongs, which several readers of one
+    look ask alike: asked once in it (``core/onelook``), and each time where none is open."""
+    if not onelook.is_open():
+        return _run(args, cwd)
+    return onelook.once(("git", str(cwd), *args), lambda: _run_beside(args, cwd))
+
+
+def _run_beside(args: list[str], cwd: Path) -> tuple[int, str, str]:
+    """:func:`_run` for a look, which asks a dozen of these while other threads work. Started
+    without a copy of this process, which stops all of them for some milliseconds each time: Python
+    does so for a program named by its whole path that is given no folder to start in (git is
+    told by ``-C``) and no list of files to close (Python's own are not handed on)."""
+    git = shutil.which("git")
+    if git is None:
+        return _run(args, cwd)
+    try:
+        proc = subprocess.run(
+            [git, "-C", str(cwd), *args], capture_output=True, text=True, timeout=30, check=False,
+            env=repository_env(cwd), close_fds=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return 1, "", "git unavailable"
+    except UnicodeDecodeError:
+        return 1, "", "git output is not text"
+    return proc.returncode, proc.stdout.strip(), proc.stderr.strip()
+
+
 def _run_bytes(args: list[str], cwd: Path, given: bytes | None = None,
                index: Path | None = None) -> tuple[int, bytes]:
     """Like :func:`_run`, undecoded and unstripped.
@@ -186,14 +216,14 @@ def current_branch(cwd: Path) -> str | None:
     `session start` derives the base branch from it — cannot record a base no
     later command can resolve.
     """
-    code, out, _ = _run(["rev-parse", "--abbrev-ref", "HEAD"], cwd)
+    code, out, _ = _where(["rev-parse", "--abbrev-ref", "HEAD"], cwd)
     if code != 0 or not out or out == "HEAD":
         return None
     return out
 
 
 def toplevel(cwd: Path) -> Path | None:
-    code, out, _ = _run(["rev-parse", "--show-toplevel"], cwd)
+    code, out, _ = _where(["rev-parse", "--show-toplevel"], cwd)
     return Path(out) if code == 0 and out else None
 
 
@@ -223,13 +253,13 @@ def common_dir(cwd: Path) -> Path | None:
     The same absolute path from the main checkout and from every linked
     worktree, which is what makes it the right home for cross-worktree state.
     """
-    code, out, _ = _run(["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd)
+    code, out, _ = _where(["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd)
     return Path(out).resolve() if code == 0 and out else None
 
 
 def main_checkout(cwd: Path) -> Path | None:
     """The main working tree's path, from anywhere in the repository."""
-    code, common, _ = _run(["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd)
+    code, common, _ = _where(["rev-parse", "--path-format=absolute", "--git-common-dir"], cwd)
     if code != 0 or not common:
         return None
     git_common = Path(common).resolve()
@@ -238,7 +268,7 @@ def main_checkout(cwd: Path) -> Path | None:
 
 
 def worktrees(cwd: Path) -> list[Worktree]:
-    code, out, _ = _run(["worktree", "list", "--porcelain"], cwd)
+    code, out, _ = _where(["worktree", "list", "--porcelain"], cwd)
     if code != 0:
         return []
     result: list[Worktree] = []

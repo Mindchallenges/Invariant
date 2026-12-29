@@ -63,11 +63,11 @@ ACTIONS: dict[str, Place] = {
 
 HOLDS: dict[str, Place] = {
     **each("not_running stopped paused loop_held window_held held held/over held/unknown "
-           "limit_held/hours limit_held/daily_cap limit_held/machine_cap limit_held/unallowed "
+           "limit_held/hours limit_held/daily_cap limit_held/machine_cap limit_held/unallowed held/unchecked "
            "starting_soon", engine="oracle.linehalts:HALTS", tests=(
                _STANDS, f"{_LINES}::test_the_worst_of_its_stops")),
     **each("running starting reopening stuck hand_held limit_held unread idle waiting not_yet "
-           "starting_next batch_ending", engine="oracle.lines:line", tests=(
+           "starting_next batch_ending unread/unchecked", engine="oracle.lines:line", tests=(
                _STANDS, ("tests/test_adr_046_states.py::"
                          "test_what_the_page_and_the_app_say_is_so"))),
 }

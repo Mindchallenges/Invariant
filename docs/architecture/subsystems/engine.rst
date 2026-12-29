@@ -61,6 +61,9 @@ What a rule asks, how the house rules are judged, and who is asked which ways pa
            CQSTORE["questionstore: where questions are kept (ADR-045 I8)"]
            CROUTES["routes (ADR-044 D1): the ways past a block, Returns, Case, Choices"]
            CBLOCKED["blocked (ADR-044 D12): what stopped, as cases"]
+           CYAMLREAD["yamlread: what a YAML text says, by the fast parser where it is certain (ADR-050 D8)"]
+           CKEPT["kept: by the text, by the stamp (ADR-050 D7)"]
+           CONELOOK["onelook: a question once in a look (ADR-050 D9)"]
        end
        CONFDATA["data: conformance/*/"]
        DOCSD["domains: docs"]
@@ -193,6 +196,10 @@ Where a project's settings and records come from, who may change them, and what 
        MANIFEST -- "level_problems: docs.levels at load (ADR-047 D1)" --> CLEVELS
        MANIFEST -- "DEFAULT_LIMIT: docs.pages.max_lines (ADR-047 D2)" --> CPAGES
        MANIFEST --> GIT
+       MANIFEST -- "safe_load: what a settings file says (ADR-050 D8)" --> CYAMLREAD["yamlread (ADR-050 D8)"]
+       CYAMLREAD -- "Kept: a text read before" --> CKEPT["kept (ADR-050 D7)"]
+       CKEPT -- "InertStore: KeptStore's contract" --> STORE
+       GIT -- "once: where a folder belongs" --> CONELOOK["onelook (ADR-050 D9)"]
        MANIFEST -- "load_user_config: the user level, 5a" --> CHOME
        CIDENT -- "set_local_config: writes invariant.id" --> GIT
        MANIFEST -- "locate: read_pointer, find_store, store_levels; an in-repo data store (ADR-035 D5): find_store by identity, store_levels, StoreAbsent" --> CSTORES

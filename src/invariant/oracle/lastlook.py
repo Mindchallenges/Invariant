@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ..core import kept
 from .watcher import SNAPSHOT_FILE, SNAPSHOT_VERSION
 
 #: The watcher's look will do for this long, in seconds. A tick of a busy Mac takes many, and a
@@ -52,7 +53,7 @@ class LastLook:
         self._scan = scan
         self._build = build
         self._clock = clock
-        self._stamp: tuple[int, int] | None = None
+        self._stamp: kept.Stamp | None = None
         self._last: Look | None = None
 
     def take(self, after: float) -> Look:
@@ -69,6 +70,13 @@ class LastLook:
         seen = self._usable()
         return seen.at > since if seen is not None else self._clock() - since >= OWN
 
+    def prepare(self) -> None:
+        """Scan once for itself, where so far the watcher did. What is read once for as long as it
+        stays the same (``core/kept``) is then there when somebody does something, and only a scan of
+        this process will do."""
+        if self._usable() is not None:
+            self._scan()
+
     def _usable(self) -> Look | None:
         seen = self._watched()
         return seen if seen is not None and 0 <= self._clock() - seen.at <= USABLE else None
@@ -76,9 +84,8 @@ class LastLook:
     def _watched(self) -> Look | None:
         """What the watcher wrote last, however old; read again only when its file changed."""
         try:
-            found = self._file.stat()
-            stamp = (found.st_mtime_ns, found.st_size)
-            if stamp != self._stamp:
+            stamp = kept.stamp(self._file)
+            if stamp is None or stamp != self._stamp:
                 self._last = _look(json.loads(self._file.read_text("utf-8")), self._build)
                 self._stamp = stamp
         except (OSError, ValueError):

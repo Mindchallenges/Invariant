@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import math
 import stat
 from dataclasses import replace
 
@@ -16,6 +17,7 @@ from test_questiondraft import question
 from invariant.cli import question_desk as desk
 from invariant.core.errors import StateError
 from invariant.core.home import invariant_home
+from invariant.core.manifest import MANIFEST_RELPATH
 from invariant.core.questions import READ, TAKEN_BACK, QuestionSettings
 from invariant.core.questionstore import question_store
 from invariant.core.store import JsonStore
@@ -136,7 +138,7 @@ def test_the_settings_are_the_projects_and_the_defaults_where_it_has_none(make_m
     manifest = make_manifest({"oracle": {"questions": {"where": "window_first",
                                                        "window_minutes": 3}}})
     assert desk.settings_of(manifest) == QuestionSettings("window_first", 3)
-    now, asked = [0.0], []
+    asked = []
 
     def root_of(project):
         asked.append(project)
@@ -144,12 +146,22 @@ def test_the_settings_are_the_projects_and_the_defaults_where_it_has_none(make_m
             raise StateError("not registered")
         return str(manifest.root)
 
-    settings = desk.ProjectSettings(root_of, monotonic=lambda: now[0])
-    assert settings("billing").where == settings("billing").where == "window_first"
-    assert asked == ["billing"] and settings("gone") == QuestionSettings()
-    now[0] = desk.SETTINGS_SECONDS
-    settings("billing")
-    assert asked == ["billing", "gone", "billing"]
+    settings = desk.ProjectSettings(root_of)
+    assert settings("billing").where == "window_first" and settings("gone") == QuestionSettings()
+    path = manifest.root / MANIFEST_RELPATH
+    said = path.read_text()
+    path.write_text(said.replace("window_minutes: 3", "window_minutes: 7"))
+    assert settings("billing").window_minutes == 7, "as it stands now, not half a minute ago"
+
+
+def test_while_they_cannot_be_read_none_is_asked_aloud_and_none_is_deleted(make_manifest):
+    """The user may have said never aloud, or a year: the shipped hours and days are not theirs."""
+    manifest = make_manifest({"oracle": {"questions": {"voice_after": None, "keep_days": 365}}})
+    settings = desk.ProjectSettings(lambda _: str(manifest.root))
+    (manifest.root / MANIFEST_RELPATH).write_text("oracle: [")
+    found = settings("billing")
+    assert (found.voice_after, found.keep_days) == (None, math.inf)
+    assert found.where == QuestionSettings().where, "it is shown all the same"
 
 
 def test_null_says_never_aloud_and_at_any_hour(make_manifest):

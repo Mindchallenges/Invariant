@@ -554,7 +554,7 @@ class TestThePhone:
         rows = {e["id"]: e for e in out["entries"]}
         assert rows["Q3"]["needs"] == "Q4"
         reader.read(_doc())
-        assert asked == ["/work/demo"]
+        assert asked == ["/work/demo"] * 2, "once in each read, and none of a minute ago"
 
     def test_the_settings_are_read_only_when_an_entry_waits(self, tmp_path):
         def never(root):

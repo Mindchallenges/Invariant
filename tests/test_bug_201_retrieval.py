@@ -568,7 +568,7 @@ class TestAnIdleChain:
     ])
     def test_a_limit_the_user_set_holds_it_and_is_named(self, home, settings, cap):
         idle = _Idle(home, settings=settings)
-        idle.step.machine_cap = cap
+        idle.step.user_limits = lambda: chainstep.UserLimits(machine_cap=cap)
         if settings.daily_cap:
             store = idle.step.store
             with store.lock(chainstep.LEDGER_FILE):

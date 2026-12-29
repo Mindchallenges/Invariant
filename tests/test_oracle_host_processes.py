@@ -431,17 +431,14 @@ class TestTheSourceNotUsed:
 
 
 class TestTheCache:
-    def test_the_records_are_read_once_per_ttl(self, project):
-        ticks = [0.0]
+    def test_the_records_and_the_process_table_are_read_with_each_scan(self, project):
+        """And in one scan once, so its rows are no older than it says (DEC_ADR_050_D3)."""
         probe = RecordProbe([Rec("h-bound", LIVE)])
-        cache = ScanCache(probe=probe, pid_alive=alive_pids, monotonic=lambda: ticks[0])
-        for _ in range(3):
+        cache = ScanCache(probe=probe, pid_alive=alive_pids)
+        for scans in (1, 2, 3):
             scan_all(ProjectIndex(oracle_home()), clock=lambda: NOW, cache=cache)
-        assert probe.read == 1
-        assert probe.facts_asked == [LIVE]
-        ticks[0] = 61.0
-        scan_all(ProjectIndex(oracle_home()), clock=lambda: NOW, cache=cache)
-        assert probe.read == 2
+            assert probe.read == scans
+            assert probe.facts_asked == [LIVE] * scans
 
     def test_a_dead_pid_drops_its_facts(self, project):
         alive = {"now": True}

@@ -18,12 +18,13 @@ import shlex
 import unicodedata
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 from typing import Any
 
 import yaml
 
-from ..core import guidelines, routes
+from ..core import git, guidelines, onelook, routes, yamlread
 from ..core.guidelines import (
     YOUR_OWN,
     Guideline,
@@ -128,23 +129,28 @@ class HouseRules:
 
     ``home`` is Oracle's folder on this Mac, ``rules`` what a project's rules are read
     with, in its main checkout and never in a task's own, ``admit`` who holds its
-    documents.
+    documents, and ``load`` how a ruleset is read (``oracle/keptrules`` reads one again
+    only where it would be another).
     """
 
     def __init__(self, home: Path, *, rules: Callable[[Path], RuleContext],
-                 admit: Callable[[Path], Admit], today: Callable[[], datetime.date]) -> None:
+                 admit: Callable[[Path], Admit], today: Callable[[], datetime.date],
+                 load: Callable[..., Ruleset] = guidelines.load) -> None:
         self._files = HandedFiles(home, "rule")
         self._rules = rules
         self._admit = admit
         self._today = today
-        self._read: dict[Path, tuple[tuple[Any, ...], Ruleset | None, RulesAsKept | None]] = {}
+        self._load = load
+        #: Each project's rules as the feature reads them, and the ruleset they were made of.
+        self._books: dict[Path, tuple[Ruleset, RulesAsKept]] = {}
 
     # -- reading -------------------------------------------------------------------------
 
+    def expects(self, roots: Sequence[Path]) -> None:
+        """Git says where each one's records and rules lie, and is asked for all of them at once."""
+        onelook.ahead(partial(ask, root) for root in roots for ask in (git.common_dir, git.toplevel))
+
     def book(self, root: Path) -> RulesAsKept | None:
-        held = self._read.get(root)
-        if held is not None and held[0] == tuple(_state(path) for path, *_ in held[0]):
-            return held[2]
         return self._as_read(root, self._rules(root))[1]
 
     def looks_at(self, root: Path, rule: str, path: str) -> bool | None:
@@ -171,24 +177,22 @@ class HouseRules:
 
     def _as_read(self, root: Path, rules: RuleContext
                  ) -> tuple[Ruleset | None, RulesAsKept | None]:
-        """The rules and the same as the feature reads them, read again once their file
-        or the project's settings changed."""
+        """The rules as they are now, and the same as the feature reads them, which is made
+        once for each ruleset."""
+        ruleset = ruleset_or_refuse(rules, self._load)
+        if ruleset is None:
+            return None, None
         source = policy_relpath(rules, rules.manifest.get("guidelines.ruleset"))
-        files = [Path(rules.manifest.path)]
-        if source is not None:
-            files.append(guidelines_tree(rules) / source)
-        # Looked at before it is read: a change meanwhile is read the next time.
-        stamp = tuple(_state(path) for path in files)
-        held = self._read.get(root)
-        if held is not None and held[0] == stamp:
-            return held[1], held[2]
-        ruleset = ruleset_or_refuse(rules)
-        book = None if ruleset is None else RulesAsKept(
+        held = self._books.get(root)
+        if held is not None and held[0] is ruleset and held[1].file == str(source):
+            return held
+        book = RulesAsKept(
             file=str(source), keeps_rulings=ruleset.version >= 2, topics=ruleset.sections,
             own_topic=next((one.title for one in ruleset.sections if one.id == YOUR_OWN["id"]),
                            YOUR_OWN["title"]),
-            rules=tuple(_kept(ruleset, rule) for rule in _in_order(ruleset, files[-1])))
-        self._read[root] = (stamp, ruleset, book)
+            rules=tuple(_kept(ruleset, rule) for rule in _in_order(
+                ruleset, guidelines_tree(rules) / str(source))))
+        self._books[root] = (ruleset, book)
         return ruleset, book
 
     # -- a change --------------------------------------------------------------------------
@@ -222,21 +226,12 @@ class HouseRules:
                 *(told.named if file is None else (str(file),)))
 
 
-def _state(path: Path) -> tuple[Any, ...]:
-    """A file and how it stands, so that it is known again unchanged."""
-    try:
-        now = path.stat()
-    except OSError:
-        return (path,)
-    return (path, now.st_mtime_ns, now.st_size)
-
-
 def _in_order(ruleset: Ruleset, path: Path) -> list[Guideline]:
     """Every rule, the switched off among them, as they are written; those that follow
     from a list come last."""
     if not ruleset.paused:
         return list(ruleset.rules)
-    written = yaml.safe_load(path.read_text(encoding="utf-8")).get("rules") or []
+    written = yamlread.safe_load(path.read_text(encoding="utf-8")).get("rules") or []
     at = {rule.get("id"): number for number, rule in enumerate(written)}
     return sorted((*ruleset.rules, *ruleset.paused),
                   key=lambda rule: at.get(rule.id, len(written)))

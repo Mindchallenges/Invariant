@@ -16,7 +16,7 @@ module is that read and nothing else:
   stamped (``evidence["landed"]``), else a store project's ``landing.repo``.
   Only a session file written inside the project's ``oracle.reviews.days`` is
   opened, each parsed once per change, and a project's state root and window
-  are found again once a minute.
+  are found with each read (DEC_ADR_050_D3).
 * **One verdict** (:func:`verdict_view`): as the landing's screen shows it.
 * **Why a landing is worth a look** (ADR-043 D6, increment 3): its standing
   verdicts, the last on each rule (an earlier one is ``superseded``); a
@@ -57,10 +57,12 @@ from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
 
+from ..core import kept, onelook
 from ..core.errors import InvariantError
-from ..core.queue import DONE, Queue, queue_path, read_queue
+from ..core.queue import DONE, Queue, read_queue
 from ..core.verdicts import OVERTURNED_KEY, evidence_lines, followup_title
 from ..domains.pipeline import LANDINGS_KEY
+from . import projectreads
 
 if TYPE_CHECKING:
     from ..core.manifest import Manifest
@@ -69,9 +71,6 @@ if TYPE_CHECKING:
 DAY = 86_400.0
 #: The window when a project's manifest cannot say (``oracle.reviews.days``).
 DEFAULT_DAYS = 14
-#: A project's state root and window are found again after this many seconds:
-#: finding them reads the manifest and asks git, too much for every read.
-PROJECT_SECONDS = 60.0
 #: The session transition a landing is: its history reaching it.
 LANDED = "merged"
 #: The evidence key ``session merge`` stamps the landed commit under.
@@ -171,21 +170,20 @@ def _checkpoints() -> Mapping[str, str]:
     return {spec.id: spec.title for spec in all_rules()}
 
 
-def project_settings(root: str) -> ProjectSettings:
+def project_settings(root: str, load: Callable[..., Any] | None = None) -> ProjectSettings:
     """The project at ``root``: its state root, its ``oracle.reviews.days``,
     its queue's path, ``None`` where the queue cannot be found here, and its
-    rules' titles (:func:`rule_titles`), none with why where its ruleset does
+    rules' titles (:func:`rule_titles`, by ``load``), none with why where its ruleset does
     not load."""
     from ..core import guidelines
-    from ..core.manifest import Manifest
 
-    manifest = Manifest.locate(Path(root))
+    manifest = projectreads.settings_of(root)
     try:
-        queue: Path | None = queue_path(manifest)
+        queue: Path | None = projectreads.queue_of(root)
     except InvariantError:
         queue = None
     try:
-        titles, error = rule_titles(manifest), None
+        titles, error = rule_titles(manifest, load), None
     except guidelines.RulesetError as exc:
         titles, error = {}, str(exc)
     return ProjectSettings(manifest.state_root,
@@ -206,13 +204,13 @@ def _ruleset_place(manifest: Manifest) -> tuple[Path, Path] | None:
     return tree / configured, tree
 
 
-def rule_titles(manifest: Manifest) -> dict[str, str]:
+def rule_titles(manifest: Manifest, load: Callable[..., Any] | None = None) -> dict[str, str]:
     """Each rule's title by its id, active or paused, from the project's
     ruleset as ``core/guidelines.load`` validates it against the engine's rule
     ids. Empty where the project names no ruleset: it then has no judgement
     rule, and a verdict recorded before goes by its id, as a retired rule's
     does. A named ruleset that cannot be read or does not validate raises
-    ``RulesetError``."""
+    ``RulesetError``. ``load`` stands in for that one, as ``keptrules`` does."""
     from ..core import guidelines
     from ..core.rules import all_rules
 
@@ -220,7 +218,8 @@ def rule_titles(manifest: Manifest) -> dict[str, str]:
     if place is None:
         return {}
     path, tree = place
-    ruleset = guidelines.load(path, registered=[spec.id for spec in all_rules()], root=tree)
+    ruleset = (load or guidelines.load)(
+        path, registered=[spec.id for spec in all_rules()], root=tree)
     return {rule.id: rule.title for rule in (*ruleset.rules, *ruleset.paused)}
 
 
@@ -461,11 +460,9 @@ def _read_json(path: Path) -> Any:
     return InertStore(path.parent).read(path.name)
 
 
-def _mtime(path: Path) -> float | None:
-    try:
-        return path.stat().st_mtime
-    except OSError:
-        return None
+def _written(of: kept.Stamp | None) -> float | None:
+    """When a file was last written, by its stamp."""
+    return None if of is None else of[3] / 1e9
 
 
 @dataclass
@@ -479,19 +476,23 @@ class ReviewReader:
 
     clock: Callable[[], float] = time.time
     settings: Callable[[str], ProjectSettings] = project_settings
-    _found: dict[str, tuple[ProjectSettings, float]] = field(default_factory=dict, repr=False)
-    _parsed: dict[str, tuple[tuple[float, float | None], dict[str, Any] | None]] = field(
+    #: Each landing by its session's record, and the stamps of the two records it was read from.
+    _parsed: dict[str, tuple[tuple[kept.Stamp | None, ...], dict[str, Any] | None]] = field(
         default_factory=dict, repr=False)
-    _queues: dict[str, tuple[float, list[str]]] = field(default_factory=dict, repr=False)
 
     def read(self, document: Mapping[str, Any]) -> dict[str, Any]:
+        """A part of the look it is made in: no older than that (DEC_ADR_050_D3)."""
+        with onelook.same_look():
+            return self._read(document)
+
+    def _read(self, document: Mapping[str, Any]) -> dict[str, Any]:
         now = self.clock()
         landings: list[dict[str, Any]] = []
         errors: list[dict[str, str]] = []
         windows: list[int] = []
         for key, name, root in _projects(document):
             try:
-                settings = self._settings(root, now)
+                settings = self.settings(root)
                 found = list(self._landings(key, settings, now))
             except (InvariantError, OSError, ValueError) as exc:
                 errors.append({"project": name, "project_key": key, "error": str(exc)})
@@ -510,21 +511,15 @@ class ReviewReader:
                           "project": name, "project_key": key, "backlog": settings.backlog}
                          for landing in found]
         landings.sort(key=lambda landing: -landing["at"])
+        for path in [path for path in self._parsed if not Path(path).exists()]:
+            self._parsed.pop(path, None)
         return {"now": now, "days": max(windows, default=DEFAULT_DAYS),
                 "fewest": min(windows, default=None),
                 "kept_since": COMMIT_KEPT_SINCE, "landings": landings, "errors": errors}
 
     def _follow_ups(self, path: Path | None) -> list[str]:
-        """The open entries' briefs of the queue at ``path``, parsed once per
-        change; none without a queue."""
-        written = _mtime(path) if path is not None else None
-        if path is None or written is None:
-            return []
-        cached = self._queues.get(str(path))
-        if cached is None or cached[0] != written:
-            cached = (written, follow_ups(read_queue(path)))
-            self._queues[str(path)] = cached
-        return cached[1]
+        """The open entries' briefs of the queue at ``path``; none without a queue."""
+        return follow_ups(read_queue(path)) if path is not None and path.exists() else []
 
     def verdicts(self, document: Mapping[str, Any], landing: str) -> list[dict[str, Any]] | None:
         key, sep, sid = landing.rpartition("|")
@@ -534,7 +529,7 @@ class ReviewReader:
         for project, _name, root in _projects(document):
             if project != key:
                 continue
-            settings = self._settings(root, now)
+            settings = self.settings(root)
             found = self._landing(key, settings.state_root / "sessions" / f"{sid}.json",
                                   _since(settings, now))
             if found is None:
@@ -547,13 +542,6 @@ class ReviewReader:
                      "followed": v.get("rule") in back if back is not None else None}
                     for v in found["verdicts"]]
         return None
-
-    def _settings(self, root: str, now: float) -> ProjectSettings:
-        found = self._found.get(root)
-        if found is None or now - found[1] > PROJECT_SECONDS:
-            found = (self.settings(root), now)
-            self._found[root] = found
-        return found[0]
 
     def _landings(self, key: str, settings: ProjectSettings,
                   now: float) -> Iterator[dict[str, Any]]:
@@ -568,11 +556,13 @@ class ReviewReader:
 
     def _landing(self, key: str, path: Path, since: float) -> dict[str, Any] | None:
         """The landing the session file at ``path`` records, inside the window."""
-        written = _mtime(path)
-        if written is None or written < since:
+        # Stamped before it is read: what is written meanwhile is read the next time.
+        session_stamp = kept.stamp(path)
+        written = _written(session_stamp)
+        if session_stamp is None or written is None or written < since:
             return None
         record = path.parent.parent / "pipelines" / path.name
-        stamp = (written, _mtime(record))
+        stamp = (session_stamp, kept.stamp(record))
         cached = self._parsed.get(str(path))
         if cached is not None and cached[0] == stamp:
             found = cached[1]
@@ -580,7 +570,10 @@ class ReviewReader:
             session = _read_json(path)
             pipelines = _read_json(record) if stamp[1] is not None else None
             found = landing_of(key, session, pipelines) if isinstance(session, Mapping) else None
-            self._parsed[str(path)] = (stamp, found)
+            if all(one is None or kept.settled(one, time.time()) for one in stamp):
+                self._parsed[str(path)] = (stamp, found)
+            else:
+                self._parsed.pop(str(path), None)
         return found if found is not None and found["at"] >= since else None
 
 

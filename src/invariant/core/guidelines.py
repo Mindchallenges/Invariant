@@ -104,7 +104,7 @@ import yaml
 
 from . import needs as needs_reader
 from . import pages as page_reader
-from . import routes
+from . import routes, yamlread
 from .errors import InvariantError
 from .manifest import glob_matches, project_relative
 from .routes import Refusal, Returns
@@ -3640,7 +3640,7 @@ def parse(
     Without it no such comparison is made.
     """
     try:
-        raw = yaml.safe_load(text)
+        raw = yamlread.safe_load(text)
     except yaml.YAMLError as exc:
         raise RulesetError([f"the ruleset is not valid YAML: {exc}"]) from exc
     if not isinstance(raw, Mapping):
@@ -5295,7 +5295,7 @@ class _Reader:
         if data is None:
             return None
         try:
-            document = yaml.safe_load(data.decode("utf-8"))
+            document = yamlread.safe_load(data.decode("utf-8"))
         except UnicodeDecodeError as exc:
             self.problem(f"catalogue {rel} could not be read: {exc}")
             return None
@@ -5567,7 +5567,7 @@ class _Reader:
         if data is None:
             return None
         try:
-            raw = yaml.safe_load(data.decode("utf-8"))
+            raw = yamlread.safe_load(data.decode("utf-8"))
         except UnicodeDecodeError as exc:
             self.problem(f"registry {rel} could not be read: {exc}")
             return None

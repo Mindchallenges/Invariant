@@ -21,8 +21,8 @@ be another ``claude``. Claude Code writes ``procStart`` in UTC and ``ps`` prints
 environment unchanged) and both sides spell one instant the same way; neither
 is converted between zones (BUG_086: compared across zones, every live host
 on a machine outside UTC read as a reused pid). A start either side cannot read (another locale's
-spelling, a missing field) is not compared. The facts are kept for 60 seconds
-and dropped when the pid is seen dead, as the name check is. A live pid ``ps``
+spelling, a missing field) is not compared. One ``ps`` answers
+for every pid of a scan (``ClaudeCodeProbe.facts_of_all``), with each scan. A live pid ``ps``
 cannot describe is unknown, not gone.
 
 .. mermaid::
@@ -63,9 +63,11 @@ started from a Claude tool shell, IDEA_035) writes no per-process record,
 so only its attention record names its pid. For such a host the scan reads
 the evidence the record would have given, and only when the row is a live
 orphan, because only an orphan can be offered Close: one ``ps`` (the same
-``process_facts`` read, kept for 60 seconds) for the name, the start and the
-tty, and one ``lsof -a -p PID -d cwd -Fn`` (``ClaudeCodeProbe.process_cwd``,
-kept for 60 seconds, dropped with the pid) for its working directory. What
+``process_facts`` read) for the name, the start and the
+tty, and its working directory (``ClaudeCodeProbe.process_cwd``), which the
+system is asked for itself where it answers (``proc_pidinfo`` on a Mac), and
+``lsof -a -p PID -d cwd -Fn`` elsewhere: that takes a tenth of a second, too
+much for every scan. What
 ties the pid to the host, the job the record's ``sessionId`` does, is the
 attention record itself: one host writes it, so a process that started
 before its last write is the process that wrote the pid, not a later one on
@@ -88,7 +90,8 @@ or inverse blocks. The cure is the user's: quit Terminal.app fully and
 relaunch it from the Dock. The scan names such a host on its row so the
 user sees it, from the phone too. For each live host whose pid is its own,
 the probe's ``inherited_markers(pid)`` (``ClaudeCodeProbe``, through
-``ScanCache.inherited``, kept for 60 seconds and dropped with the pid) reads
+``ScanCache.inherited``, once for each program: kept with its start for as
+long as it runs) reads
 the ``claude`` process's OWN environment, as it was started: ``ps -ww -o command=`` and ``ps -E -ww -o command=`` on that pid, and only what follows the
 argv, so a note on the command line that mentions a marker is not one. Only
 the two names count, ``COLORTERM`` only as ``truecolor``, and only when the

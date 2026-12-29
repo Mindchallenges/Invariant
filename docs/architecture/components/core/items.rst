@@ -28,3 +28,7 @@ order of their ids; an item lies on the page with the highest first id not above
 write that makes a page too long cuts it, new pages first. No page is ever renamed, an index that is
 there is never changed, and an id on two pages is refused by name. It uses ``core/pages`` for length,
 packing, sections and signposts.
+
+**A page is read each time and taken apart once** (:need:`DEC_ADR_050_D7`). What stands on a page follows from its text alone, so
+its entries are kept by that text (:need:`COMP_CORE_KEPT`), a copy for each who asks. Which pages there are is looked up each time, so one that is new or gone is
+seen at once. A page that cannot be read is read again each time, for its error.
