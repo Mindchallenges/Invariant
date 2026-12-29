@@ -27,7 +27,7 @@ import hashlib
 import json
 import os
 import shutil
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import Any
@@ -41,6 +41,7 @@ from .pages import Mark, Page, PartBody
 from .why import Why
 
 STATE = "state.json"
+_NOT_HERE = "That page is not here any more."
 
 
 class Gone(InvariantError):
@@ -77,17 +78,33 @@ class Book:
     pages: tuple[Leaf, ...]
 
 
+def _parsed(text: str) -> Any:
+    try:
+        return json.loads(text)
+    except ValueError as exc:
+        raise Gone(_NOT_HERE) from exc
+
+
+def _number(files: Mapping[str, int], name: str) -> int:
+    if name not in files:
+        raise Gone("There is no such page in these documents.")
+    return files[name]
+
+
 class Edition:
     """One finished build, read from its folder."""
 
     def __init__(self, folder: Path) -> None:
         self.folder = folder
 
-    def _load(self, name: str) -> Any:
+    def _read(self, name: str) -> str:
         try:
-            return json.loads((self.folder / name).read_text(encoding="utf-8"))
+            return (self.folder / name).read_text(encoding="utf-8")
         except (OSError, ValueError) as exc:
-            raise Gone("That page is not here any more.") from exc
+            raise Gone(_NOT_HERE) from exc
+
+    def _load(self, name: str) -> Any:
+        return _parsed(self._read(name))
 
     def is_whole(self) -> bool:
         """Whether this build can be read by the invariant that asks."""
@@ -102,13 +119,13 @@ class Edition:
         return Book(raw["title"], raw["front"], tuple(
             Leaf(*(leaf[name] for name in names)) for leaf in raw["pages"]))
 
-    def _file(self, name: str) -> int:
-        """The number a page is kept under: a name comes from a request, so it
+    def _files(self) -> dict[str, int]:
+        """The number each page is kept under: a name comes from a request, so it
         is looked up and never made part of a path."""
-        for leaf in self._load("book.json")["pages"]:
-            if leaf["name"] == name:
-                return int(leaf["file"])
-        raise Gone("There is no such page in these documents.")
+        return {leaf["name"]: int(leaf["file"]) for leaf in self._load("book.json")["pages"]}
+
+    def _file(self, name: str) -> int:
+        return _number(self._files(), name)
 
     def page(self, name: str) -> Page:
         return Page.from_plain(self._load(f"pages/{self._file(name)}.json"))
@@ -119,7 +136,20 @@ class Edition:
 
     def marks(self, name: str) -> tuple[Mark, ...]:
         """The marks of the page ``name``, one for each of its blocks, in order."""
-        return tuple(map(Mark.from_plain, self._load(f"pages/{self._file(name)}.marks.json")))
+        (_, text), = self.marks_texts([name])
+        return self.marks_in(text)
+
+    def marks_texts(self, names: Iterable[str]) -> Iterator[tuple[str, str]]:
+        """Each of these pages with its marks as they are written, for who reads many pages: the
+        table of contents is read once for all of them."""
+        files = self._files()
+        for name in names:
+            yield name, self._read(f"pages/{_number(files, name)}.marks.json")
+
+    @staticmethod
+    def marks_in(text: str) -> tuple[Mark, ...]:
+        """The marks that ``text`` holds."""
+        return tuple(map(Mark.from_plain, _parsed(text)))
 
     @property
     def needs_file(self) -> Path:

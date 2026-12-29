@@ -1,0 +1,122 @@
+ADR-050: I3, the Library opens at once
+======================================
+
+.. dec:: ADR-050 increment 3: the last looks are read once a look, a page is compared again only where it or its look is another, git is asked once for all landings, and no clock says what a task has changed
+   :id: DEC_ADR_050_I3
+   :status: accepted
+   :part_of: DEC_ADR_050
+   :affects: COMP_ORACLE_DOCUMENTS_LOOKED, COMP_ORACLE_DOCUMENTS_KEPT, COMP_ORACLE_DOCUMENTS_TASKS, COMP_ORACLE_DOCUMENTS_ROUTES, COMP_ORACLE_DOCUMENTS_SOURCES, COMP_ORACLE_DOCUMENTS_INDEX, COMP_CORE_GIT
+
+   Designed before the code. It builds what :need:`DEC_ADR_050_D7` and :need:`DEC_ADR_050_D9` say, for the Library.
+
+   **What the time went into,** found before anything was designed, over a copy of this Mac's records: six projects, 1553 pages, 754 of them in the largest book. 485 of these pages are not as the user last saw them.
+
+   - **The first opening, 11 s.** Of these 8.2 s went into the file with the user's last looks. It was read and parsed whole for each page that had changed, 490 times, where there are five of them. Another 1.4 s went into
+     each build's table of contents, read again for each page to find its number. The comparing itself took 0.1 s.
+   - **It was not only the first.** What is new was kept until a look was noted, and the app notes one after five seconds at a page. So *each time* somebody read a page and went back, the Library took
+     7.1 to 7.4 s again. The measurements before increment 1 did not show it, since they asked twice with no look between. A landing had the same price.
+   - **"Tasks behind this page", 0.7 s each time.** What a landing changed is kept, but for landings git cannot name any more: their history was rewritten since. Nine such were asked about at each look, each with a search for where the
+     documents lie and two programs.
+   - **A search for a common word, 0.2 to 0.3 s of the processor.** Of the words around, those of every page found were read, 547 pages for "queue", where an answer holds fifty of a book. The measurements before had asked for rarer words, so this
+     too came out only now.
+   - **A page, 0.12 s for each task under way,** once in fifteen seconds: git was asked what the task has changed, one task after the other, and its answer was then believed for a quarter of a minute.
+
+   **What is built.**
+
+   - **The last looks are read once** (``Looked.looks``), and every page's marks are found through one reading of the table of contents (``Edition.marks_texts``).
+   - **A page is compared again only where something it rests on is another** (``Looked.news``): the look at it, the text of its marks, or how a need on it stands and what it is called. All three are looked at each time, and what was made of them is kept
+     for that page. So a noted look costs no comparison, since the page is then as it was seen, and a landing as many as pages it changed. One ``Looked`` for each project now lives as long as the page is served.
+   - **The whole answer** is kept by the stamp of the file of last looks, which now has the file's number and both its times and not one time alone, and not at all while the file is younger than two seconds, as
+     :need:`COMP_CORE_KEPT` does it.
+   - **git is asked once for all landings of a look** (``git.paths_of_commits``): one program is given every commit nobody asked about yet, and leaves out those it does not have. Where the documents lie is asked once for each build that is shown, since
+     that is what the build's pages are named from.
+   - **What a task has changed is asked for each look, and no clock keeps it.** All tasks of the project are asked side by side: first where each worktree lies and what the project is on, then what each has committed and what lies there uncommitted.
+     So a file a task saved a moment ago is seen at the next look, where it could take fifteen seconds.
+   - **A search reads the words around for the rows it shows** and only counts the others. The answers are the same to the letter, compared over eight searches in the copy; the inspection compared 1296 made-up searches and found every field the same.
+   - **A commit named as a file is named too:** ``git.commit_paths`` could not say what such a commit changed, since git asked back which was meant. Found by the test that holds the two questions to one answer.
+   - **The first look at a project's documents** notes each page as seen. It reads the table of contents once too.
+
+   **Weighed and not taken.**
+
+   - *Making the Library's answer ahead, in its thread:* it would hide the work and not take it away, and who comes back from a page right after a look was noted would wait all the same.
+   - *One keeping by the page's own mark, without its marks:* that mark is the same as long as every word is, but the names of places on a page are none of its words, and they decide which paragraph is told from which.
+   - *Remembering that git has no such commit:* a fetch may bring it back. It costs one program for all of them, so it is asked.
+   - *The stamp and the look of the engine's core* (``core/kept``, ``core/onelook``): the Library is a plug-in, and neither is among what the host lends one. To lend them is a change of the rules' map for four lines of code.
+
+   - **SOLID.** *Single responsibility:* ``looked`` still says what is new and what a look was; ``kept`` alone knows a page's number; ``sources`` alone asks what a worktree has changed; ``core/git`` alone knows how one program is asked about many
+     commits; ``search`` still orders and shows. *Open/closed:* the three ways to a task's pages stay a table; the third is handed what the landings changed. *Liskov substitution:* no interface gets another implementation. *Interface segregation:* ``TaskPages`` is
+     lent one function, for many commits, in place of one for a single one. *Dependency inversion:* it is still handed that function and imports no way to ask.
+   - **Patterns.** ``Looked`` stays a Repository (``patterns.rst#enterprise.repository``). What it keeps of a comparison (``_Said``) is a value (``patterns.rst#domain.value-object``). No other abstraction is new.
+   - **Plug-ins:** ``oracle-documents``, and one more question in ``core/git``, which the host lends already. No entry of the map changes.
+   - **Not changed:** what any screen of the Library says, the contract's types, the files that are kept, when a look is noted, any figure of the budget.
+
+   *What it came to,* measured on 2026-12-29. Both builds ran in turn and in the same way, each over a copy of the same records with a look-only watcher of its own, at a load of 3 to 5 on sixteen processors. One task was under way in the
+   project whose pages were asked for.
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 28 26 28 18
+
+      * - What
+        - Before
+        - After
+        - Budget
+      * - The Library, the first time since Oracle began, on the Mac alone, seven starts
+        - 10 570 to 11 805 ms
+        - 693 to 800 ms
+        - 3000 ms: met
+      * - The same from the tap, once
+        - 12 038 ms
+        - 616 ms
+        - 3000 ms: met
+      * - The Library after a look at a page of the largest book was noted, on the Mac alone, five times
+        - 7206 to 7850 ms
+        - 164 to 193 ms
+        - 200 ms: met, by little
+      * - The same from the tap, five times
+        - 7605 to 7796 ms
+        - 130 to 312 ms
+        - 1000 ms: met
+      * - The Library again, nothing noted since, on the Mac alone
+        - 10 ms at the median, 31 ms at worst
+        - 13 ms at the median, 54 ms at worst
+        - 200 ms: met
+      * - A page, on the Mac alone, 36 looks at three pages
+        - 15 to 19 ms at the median; 154 to 196 ms where git was asked, which was once in fifteen seconds
+        - 109 to 116 ms at the median, 159 ms at worst, git asked each time
+        - 200 ms: met
+      * - A page from the tap, five times
+        - 220 to 608 ms
+        - 254 to 604 ms
+        - 1000 ms: met
+      * - The tasks behind a page, on the Mac alone, 36 looks
+        - 710 to 740 ms at the median, 965 ms at worst
+        - 40 to 42 ms at the median, 121 ms at worst
+        - 200 ms: met
+      * - A search over all projects, on the Mac alone, 60 of five words
+        - 18 to 274 ms at the median, 638 ms at worst; the two common words were over in each of 24
+        - 19 to 50 ms at the median, 360 ms at worst; 2 of 60 were over, with 201 and 360 ms
+        - 200 ms: **not met** in 2 of 60
+      * - A search from its first letter, five times
+        - 347 to 617 ms
+        - 322 to 390 ms
+        - 1000 ms: met
+      * - What git is asked for the tasks under way of a page, with four of them, beside the page itself
+        - 540 to 563 ms
+        - 147 to 157 ms
+        - none of its own
+      * - The lines, a line, inspections, settings, four stops, a page's notes, on the Mac alone, eight looks each
+        - 3, 7, 11, 88, 7 to 26 and 289 ms at the median
+        - 3, 7, 11, 88, 6 to 24 and 278 ms at the median
+        - as they were
+
+   - **A page became dearer at the median,** by about 0.1 s, since it says now what the tasks have changed *now*. Its worst became shorter. With four tasks under way it takes about 170 ms, which is reckoned from the parts and was not measured
+     on a page.
+   - **A page's notes became dearer too,** once two or more tasks can be written to, since they ask what the tasks have changed. Programs started for four looks two seconds apart: with two tasks 8 each time,
+     where it was 9 and then 1, 1, 1; with four tasks 14 each time, where it was 17 and then 1, 1, 1. The app asks every two seconds while a message that was sent is being typed to an agent. The row for a page's notes above was
+     measured with one task. The time this takes was not measured.
+   - **The two searches over the budget** were single ones among the same words that took 45 ms otherwise. What held them was not looked at; the web agent reads the machine beside them.
+   - **After a landing** each page that has changed is compared, and the biggest book took 0.17 s when all 248 of its changed pages were. That was taken with the parts and not with a landing, and no log of it was kept.
+   - **Not measured:** a phone in the hand; the Library on a Mac that is busy; a page while several tasks are really under way.
+   - **Found and left:** ``GET /notes`` looks at the whole machine anew for each look, about 0.28 s, though it only shows; that is lent to the Library by the command line. ``git.branch_files`` names a file with other letters than ASCII in git's own
+     writing, so a page in such a file is not said to be changed by a task that committed it.

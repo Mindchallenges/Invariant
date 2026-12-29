@@ -15,7 +15,7 @@ tables whose first row that holds is taken.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from http import HTTPStatus
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -57,18 +57,20 @@ class TaskPages:
     """The design of a task and the tasks behind a page.
 
     ``reads`` is the machine as every feature reads it, ``landed`` a project's landed documents,
-    ``None`` where there are none to read, and ``changed`` the paths a commit changed, ``None``
-    where git cannot say.
+    ``None`` where there are none to read, and ``changed`` the paths each of several commits
+    changed, without those git cannot read.
     """
 
     def __init__(self, reads: Callable[[], Reads],
                  landed: Callable[[str], tuple[Registered, Reading] | None],
-                 changed: Callable[[Path, str], Sequence[str] | None]) -> None:
+                 changed: Callable[[Path, Sequence[str]], Mapping[str, Sequence[str]]]) -> None:
         self._reads = reads
         self._landed = landed
         self._changed = changed
-        #: The documents a commit changed. It never changes, so git is asked of it once.
-        self._documents: dict[tuple[Path, str], tuple[str, ...]] = {}
+        #: The documents a commit changed under a folder. It never changes, so git is asked of it once.
+        self._documents: dict[tuple[Path, str, str], tuple[str, ...]] = {}
+        #: Where in a project the documents of the build that is shown lie, with that build.
+        self._folders: dict[Path, tuple[str, str | None]] = {}
         self._ways = (self._by_increment, self._by_item, self._by_landing)
 
     # -- a task's page -----------------------------------------------------------------
@@ -97,7 +99,7 @@ class TaskPages:
             if landed is None:
                 break
             try:
-                return self._places(project, task, *landed)
+                return self._places(project, [task], *landed)[0]
             except Gone:
                 continue
         return ()
@@ -116,8 +118,9 @@ class TaskPages:
         if landed is None or page not in landed[1].leaves:
             return Refused(HTTPStatus.NOT_FOUND, said.NO_PAGE)
         found = []
-        for number, task in enumerate(project.tasks):
-            if any(page == name for name, _ in self._places(project, task, *landed)):
+        designs = self._places(project, project.tasks, *landed)
+        for number, (task, places) in enumerate(zip(project.tasks, designs, strict=True)):
+            if any(page == name for name, _ in places):
                 rank, says = _stands(project, task, call.clock())
                 found.append(((rank, *_newest(project, task, number)), task, says))
         found.sort(key=lambda row: row[0])
@@ -128,61 +131,78 @@ class TaskPages:
 
     # -- the three ways ----------------------------------------------------------------
 
-    def _places(self, project: Project, task: Task, registered: Registered,
-                reading: Reading) -> tuple[Place, ...]:
-        """The pages the task's work is designed on, by the first way that names any."""
+    def _places(self, project: Project, tasks: Sequence[Task], registered: Registered,
+                reading: Reading) -> list[tuple[Place, ...]]:
+        """For each of ``tasks`` the pages its work is designed on, by the first way that names any.
+        A way is asked of all that are left at once, so that git is."""
+        found: list[tuple[Place, ...]] = [()] * len(tasks)
         for way in self._ways:
-            places = tuple(dict.fromkeys(way(project, task, registered.root, reading)))
-            if places:
-                return places
-        return ()
+            left = [number for number, places in enumerate(found) if not places]
+            named = way(project, [tasks[number] for number in left], registered.root, reading)
+            for number, places in zip(left, named, strict=True):
+                found[number] = tuple(dict.fromkeys(places))
+        return found
 
     @staticmethod
-    def _by_increment(project: Project, task: Task, root: Path, reading: Reading) -> Iterable[Place]:
+    def _by_increment(project: Project, tasks: Sequence[Task], root: Path,
+                      reading: Reading) -> Iterator[list[Place]]:
         """An increment has a need of its own where its record gave it one."""
-        for increment in task.increments:
-            record, _, number = increment.partition("#")
-            yield from _on_pages((f"{record}_I{number}", record), reading)[:1]
+        for task in tasks:
+            named = [increment.partition("#") for increment in task.increments]
+            yield [place for record, _, number in named
+                   for place in _on_pages((f"{record}_I{number}", record), reading)[:1]]
 
     @staticmethod
-    def _by_item(project: Project, task: Task, root: Path, reading: Reading) -> Iterable[Place]:
-        for name in (task.ref, task.serves):
-            item = project.items.get(name) if name is not None else None
-            if item is not None:
-                yield from _on_pages(item.designs, reading)
+    def _by_item(project: Project, tasks: Sequence[Task], root: Path,
+                 reading: Reading) -> Iterator[list[Place]]:
+        for task in tasks:
+            items = [project.items.get(name) for name in (task.ref, task.serves) if name is not None]
+            yield [place for item in items if item is not None
+                   for place in _on_pages(item.designs, reading)]
 
-    def _by_landing(self, project: Project, task: Task, root: Path,
-                    reading: Reading) -> Iterable[Place]:
-        if task.commit is None:
-            return
-        changed = self._documents_of(root, task.commit)
-        if not changed:
-            return
-        pages = {leaf.source: leaf.name for leaf in reading.leaves.values()}
-        none = reading.lists.union(reading.pages_of_needs.get(item, "") for item in project.items)
-        for source in changed:
-            if source in pages and pages[source] not in none:
-                yield pages[source], None
+    def _by_landing(self, project: Project, tasks: Sequence[Task], root: Path,
+                    reading: Reading) -> Iterator[list[Place]]:
+        changed = self._changed_by([task.commit for task in tasks if task.commit is not None],
+                                   root, reading)
+        pages = {leaf.source: leaf.name for leaf in reading.leaves.values()} if changed else {}
+        none = reading.lists.union(reading.pages_of_needs.get(item, "") for item in project.items) \
+            if changed else frozenset()
+        for task in tasks:
+            yield [(pages[source], None) for source in changed.get(task.commit or "", ())
+                   if source in pages and pages[source] not in none]
 
-    def _documents_of(self, root: Path, commit: str) -> tuple[str, ...]:
-        """The files ``commit`` changed under the documents, named from their folder. What
+    def _changed_by(self, commits: Sequence[str], root: Path,
+                    reading: Reading) -> Mapping[str, tuple[str, ...]]:
+        """The files each commit changed under the documents, named from their folder. What
         cannot be said now is not kept, and asked again."""
-        kept = self._documents.get((root, commit))
-        if kept is not None:
-            return kept
+        folder = self._folder(root, reading) if commits else None
+        if folder is None:
+            return {}
+        under = "" if folder == "." else f"{folder}/"
+        new = [commit for commit in dict.fromkeys(commits)
+               if (root, folder, commit) not in self._documents]
+        for commit, names in (self._changed(root, new) if new else {}).items():
+            self._documents[root, folder, commit] = tuple(
+                name.removeprefix(under) for name in names if name.startswith(under))
+        return {commit: self._documents[root, folder, commit] for commit in commits
+                if (root, folder, commit) in self._documents}
+
+    def _folder(self, root: Path, reading: Reading) -> str | None:
+        """The folder in the project at ``root`` that the pages of ``reading`` are named from.
+        ``None`` where it lies elsewhere, or where nobody can say now, which is asked again:
+        documents kept in a repository of their own are changed by no landing of the project."""
+        made_of, folder = self._folders.get(root, (None, None))
+        if made_of == reading.made_of:
+            return folder
         try:
             source, top = sources.landed(root), git.toplevel(root)
         except (InvariantError, OSError):
-            return ()
-        names = self._changed(root, commit)
-        if names is None or top is None:
-            return ()
-        # Documents kept in a repository of their own are changed by no landing of the project.
-        ours = source.top.resolve() == top.resolve()
-        under = "" if source.folder == "." else f"{source.folder}/"
-        found = tuple(name.removeprefix(under) for name in names if ours and name.startswith(under))
-        self._documents[root, commit] = found
-        return found
+            return None
+        if top is None:
+            return None
+        folder = source.folder if source.top.resolve() == top.resolve() else None
+        self._folders[root] = (reading.made_of, folder)
+        return folder
 
 
 def _on_pages(needs: Iterable[str], reading: Reading) -> list[Place]:

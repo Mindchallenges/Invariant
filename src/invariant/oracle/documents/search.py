@@ -24,9 +24,9 @@ from __future__ import annotations
 import contextlib
 import sqlite3
 import time
-from collections import Counter
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from itertools import islice
 from pathlib import Path
 from typing import Literal
 
@@ -333,19 +333,23 @@ class _Asking:
         return found
 
 
-def _booked(hits: Sequence[Hit]) -> Iterator[FoundRow]:
-    """The hits as rows, each book with more than a few of them as one, where
-    its first stands."""
-    counts = Counter(hit.project for hit in hits)
-    done = set()
-    for hit in hits:
-        if counts[hit.project] <= APART:
-            yield FoundRow(hit.project, hit.places, 1, (hit,))
-        elif hit.project not in done:
-            done.add(hit.project)
-            own = [other for other in hits if other.project == hit.project]
-            yield FoundRow(hit.project, sum(other.places for other in own), len(own),
-                           tuple(own[:MAX_ROWS]))
+def _booked(asking: _Asking, order: Sequence[tuple[str, str]],
+            pages: Mapping[tuple[str, str], _Page]) -> Iterator[FoundRow]:
+    """The pages in their ``order`` as rows, each book with more than a few of them as one,
+    where its first stands. All are counted, and only those a row holds are read."""
+    def hit(at: tuple[str, str]) -> Hit:
+        return asking.hit(pages[at].best, len(pages[at].places))
+
+    books: dict[str, list[tuple[str, str]]] = {}
+    for at in order:
+        books.setdefault(at[0], []).append(at)
+    for at in order:
+        own = books[at[0]]
+        if len(own) <= APART:
+            yield FoundRow(at[0], len(pages[at].places), 1, (hit(at),))
+        elif at == own[0]:
+            yield FoundRow(at[0], sum(len(pages[other].places) for other in own), len(own),
+                           tuple(map(hit, own[:MAX_ROWS])))
 
 
 def _found(asking: _Asking, typed: str, project: str | None, page: str | None) -> Found:
@@ -356,12 +360,12 @@ def _found(asking: _Asking, typed: str, project: str | None, page: str | None) -
     pages = _by_page(rows)
     exact = asking.exact(typed, scope)
     first = [asking.hit(row, len(pages[at].places) if at in pages else 1, True)
-             for at, row in exact.items()][:MAX_ROWS]
+             for at, row in islice(exact.items(), MAX_ROWS)]
     order = sorted((at for at in pages if at not in exact),
                    key=lambda at: (pages[at].rank, -len(pages[at].places), at))
-    others = [asking.hit(pages[at].best, len(pages[at].places)) for at in order]
-    booked = [FoundRow(hit.project, hit.places, 1, (hit,)) for hit in first] + list(_booked(others))
-    return Found(tuple(booked[:MAX_ROWS]), len(first) + len(others),
+    booked = [FoundRow(hit.project, hit.places, 1, (hit,)) for hit in first]
+    booked += _booked(asking, order, pages)
+    return Found(tuple(booked[:MAX_ROWS]), len(first) + len(order),
                  sum(row.places for row in booked))
 
 
@@ -371,9 +375,9 @@ def _on_page(asking: _Asking, rows: Iterable[tuple]) -> Found:
     for row, rank, _, _, place, need in rows:
         at = need or place
         best[at] = min(best.get(at, (rank, row)), (rank, row))
-    hits = [asking.hit(row, 1) for row in sorted(row for _, row in best.values())]
-    return Found(tuple(FoundRow(hit.project, 1, 1, (hit,)) for hit in hits[:MAX_ROWS]),
-                 min(len(hits), 1), len(hits))
+    shown = [asking.hit(row, 1) for row in sorted(row for _, row in best.values())[:MAX_ROWS]]
+    return Found(tuple(FoundRow(hit.project, 1, 1, (hit,)) for hit in shown),
+                 min(len(best), 1), len(best))
 
 
 def find(path: Path, typed: str, *, project: str | None = None, page: str | None = None,

@@ -34,9 +34,10 @@ The part of the Library that is the user's own (:need:`DEC_ADR_045_I24B`): what 
    :uses: COMP_ORACLE_DOCUMENTS_SOURCES, COMP_ORACLE_DOCUMENTS_ROUTES, COMP_ORACLE_DOCUMENTS_KEPT, COMP_ORACLE_READS, COMP_ORACLE_CONTRACT, COMP_ORACLE_ROUTES, COMP_ORACLE_SLOTS, COMP_CORE_GIT
 
    **Owns:** which pages a task's work is designed on, by one table of three ways, read both ways (``TaskPages``): "Read its design" on a stop's sheet and on a task's screen, and
-   ``/documents/tasks``, the tasks behind a page. What a landing changed is asked of git once and kept, since a commit never changes; a page that only leads to others, or that holds items, is none of it.
+   ``/documents/tasks``, the tasks behind a page. What a landing changed is kept, since a commit never changes, and git is asked once a look about all landings that are not
+   kept yet, those it has no more among them (:need:`DEC_ADR_050_I3`). Where the documents lie is asked once for each build that is shown. A page that only leads to others, or that holds items, is none of it.
 
-   **Never does:** name a page the landed documents do not have; build one.
+   **Never does:** name a page the landed documents do not have; build one; ask git task by task.
 
 How it works
 ------------
@@ -54,5 +55,5 @@ How it works
        TASKS --> READS
        NOTES -- "to an agent" --> TALK["oracle/talk: Talker"]:::component
        NOTES -- "one read of a conversation" --> TREADS["oracle/talkreads"]:::component
-       TASKS -- "pages a landing changed" --> GIT["core/git"]:::component
+       TASKS -- "pages the landings changed, asked once" --> GIT["core/git"]:::component
        CMD["invariant oracle notes"]:::component --> BOOK

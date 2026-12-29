@@ -9,6 +9,7 @@ draft is built from is another test's (``test_docs_reader_builds``).
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -22,6 +23,7 @@ from invariant.oracle.appapi import AppFront, Offered
 from invariant.oracle.contract import documents as contract
 from invariant.oracle.contract.check import check
 from invariant.oracle.contract.core import document
+from invariant.oracle.documents import looked as looked_module
 from invariant.oracle.documents import making, routes, sources
 from invariant.oracle.documents.builds import Builds, LiveTask, Standing
 from invariant.oracle.documents.kept import Edition, Failure, Shelf
@@ -398,7 +400,32 @@ def test_a_look_is_noted_with_the_edition_that_was_shown(landed):
     done = landed.post(look)
     assert (done.status, json.loads(done.body)["data"]) == (200, None)
     assert landed.ask("/documents")["fresh"] == []
-    assert Looked(landed.home, BILLING).last("index").when == NOW
+    assert Looked(landed.home, BILLING).looks()["index"].when == NOW
+
+
+def test_after_a_landing_what_was_new_before_is_not_said_again(landed, monkeypatch):
+    """The answer is kept, and the build is part of what it is kept by (DEC_ADR_050_I3)."""
+    Looked(landed.home, BILLING).meet(landed.shelf().edition(), 1.0)
+    # As though the record had lain for a while: only then has it a stamp to keep an answer by.
+    monkeypatch.setattr(looked_module, "SETTLES_SECONDS", -60.0)
+    assert landed.ask("/documents")["fresh"] == []
+    landed.land("c2", pages={**PAGES, "index": ("Billing", "<p>other</p>", None)})
+    assert [f["page"] for f in landed.ask("/documents")["fresh"]] == ["index"]
+
+
+def test_a_noted_look_does_not_have_every_page_compared_again(landed, monkeypatch):
+    """What was compared is kept from one request to the next (DEC_ADR_050_I3)."""
+    Looked(landed.home, BILLING).meet(landed.shelf().edition(), 1.0)
+    changed = {name: (title, "<p>other</p>", part)
+               for name, (title, _, part) in PAGES.items() if name != "long"}
+    landed.land("c2", pages={**PAGES, **changed})
+    made, real = [], looked_module.what_changed
+    monkeypatch.setattr(looked_module, "what_changed", lambda *a: made.append(1) or real(*a))
+    assert len(landed.ask("/documents")["fresh"]) == len(made) == 3
+    assert landed.post({"project": BILLING, "page": "index", "edition": "c2"}).status == 200
+    made.clear()
+    assert len(landed.ask("/documents")["fresh"]) == 2
+    assert made == []
 
 
 # -- drafts --------------------------------------------------------------------
@@ -408,8 +435,8 @@ def test_a_look_is_noted_with_the_edition_that_was_shown(landed):
 def drafted(landed, monkeypatch):
     """A task under way that has changed one page and written another."""
     landed.tasks[BILLING] = [LiveTask("s-1", "Bills by date", landed.tmp / "wt")]
-    monkeypatch.setattr(sources, "touched", lambda root, worktree: frozenset({
-        "design/bill.rst", "fresh.rst"}))
+    monkeypatch.setattr(sources, "touched", lambda root, worktrees: dict.fromkeys(
+        worktrees, frozenset({"design/bill.rst", "fresh.rst"})))
     standing = {}
     monkeypatch.setattr(landed.builds, "draft", lambda project, session, worktree: standing.get(
         "now") or landed.builds.standing(project, session))
@@ -427,6 +454,48 @@ def test_a_page_a_task_changes_says_so_and_is_still_what_landed(drafted):
                              "says": "A task under way is changing this page: “Bills by date”."}
     assert page["edition"] == "c1"
     assert drafted.ask("/documents/page", project=BILLING, page="index")["draft"] is None
+
+
+def test_what_a_task_saved_a_moment_ago_is_said_at_the_next_look(drafted, monkeypatch):
+    """No clock keeps what git said before (DEC_ADR_050_I3)."""
+    says = {"files": frozenset()}
+    monkeypatch.setattr(sources, "touched", lambda root, worktrees: dict.fromkeys(worktrees, says["files"]))
+    def draft():
+        return drafted.ask("/documents/page", project=BILLING, page="design/bill")["draft"]
+
+    assert draft() is None
+    says["files"] = frozenset({"design/bill.rst"})
+    assert draft()["session"] == "s-1"
+    says["files"] = frozenset()
+    assert draft() is None
+
+
+def test_git_is_asked_once_for_all_tasks_and_the_first_of_them_is_named(drafted, monkeypatch):
+    drafted.tasks[BILLING] = [LiveTask(f"s-{n}", f"Task {n}", drafted.tmp / f"wt{n}") for n in range(4)]
+    asked = []
+
+    def touched(root, worktrees):
+        asked.append(list(worktrees))
+        return {tree: frozenset({"design/bill.rst"} if tree.name in ("wt2", "wt3") else ()) for tree in worktrees}
+
+    monkeypatch.setattr(sources, "touched", touched)
+    page = drafted.ask("/documents/page", project=BILLING, page="design/bill")
+    assert page["draft"]["session"] == "s-2"
+    assert asked == [[drafted.tmp / f"wt{n}" for n in range(4)]]
+
+
+def test_a_page_is_shown_where_nobody_can_say_what_the_tasks_changed(drafted, monkeypatch, capsys):
+    def broken(root, worktrees):
+        raise sources.NotReadable("unreadable")
+
+    monkeypatch.setattr(sources, "touched", broken)
+    assert drafted.ask("/documents/page", project=BILLING, page="design/bill")["draft"] is None
+    assert "NotReadable" in capsys.readouterr().err
+
+
+def test_no_task_under_way_asks_nothing_of_git(landed, monkeypatch):
+    monkeypatch.setattr(sources.git, "resolve_commit", lambda *_: pytest.fail("git was asked"))
+    assert landed.ask("/documents/page", project=BILLING, page="index")["draft"] is None
 
 
 def test_a_draft_still_being_made_keeps_the_landed_page(drafted):
@@ -491,7 +560,7 @@ def test_tasks_that_cannot_be_read_hide_no_page(landed, capsys):
     assert "OSError" in capsys.readouterr().err
 
 
-def test_which_files_a_task_has_touched(tmp_path):
+def test_which_files_each_task_has_touched(tmp_path):
     root = tmp_path / "billing"
     root.mkdir()
     write_manifest(root, {"version": 1, "project": {"name": "Billing"}, "docs": {"format": "sphinx"}})
@@ -506,13 +575,51 @@ def test_which_files_a_task_has_touched(tmp_path):
     git(root, "init", "-q", "-b", "main")
     git(root, "add", "-A")
     git(root, "commit", "-qm", "x")
-    git(root, "worktree", "add", "-q", str(tmp_path / "wt"), "-b", "s")
-    assert sources.touched(root, tmp_path / "wt") == frozenset()
-    (tmp_path / "wt/docs/b.rst").write_text("b", encoding="utf-8")
-    git(tmp_path / "wt", "commit", "-qam", "y")
-    (tmp_path / "wt/docs/architecture/new.rst").write_text("n", encoding="utf-8")
-    (tmp_path / "wt/src/x.py").write_text("n", encoding="utf-8")
-    assert sources.touched(root, tmp_path / "wt") == {"b.rst", "architecture/new.rst"}
+    one, other, gone = (tmp_path / name for name in ("wt", "wt2", "gone"))
+    for tree in (one, other):
+        git(root, "worktree", "add", "-q", str(tree), "-b", tree.name)
+    assert sources.touched(root, [one, other]) == {one: frozenset(), other: frozenset()}
+    (one / "docs/b.rst").write_text("b", encoding="utf-8")
+    git(one, "commit", "-qam", "y")
+    (one / "docs/architecture/new.rst").write_text("n", encoding="utf-8")
+    (one / "src/x.py").write_text("n", encoding="utf-8")
+    (other / "docs/architecture/a.rst").write_text("n", encoding="utf-8")
+    # What landed since a task began is not the task's.
+    (root / "docs/b.rst").write_text("landed", encoding="utf-8")
+    git(root, "commit", "-qam", "z")
+    # One whose folder went meanwhile hides nothing of the others.
+    assert sources.touched(root, [one, gone, other]) == {
+        one: {"b.rst", "architecture/new.rst"}, gone: frozenset(), other: {"architecture/a.rst"}}
+    (other / "docs/b.rst").write_text("just now", encoding="utf-8")
+    assert sources.touched(root, [other]) == {other: {"architecture/a.rst", "b.rst"}}
+    assert sources.touched(root, []) == {}
+
+
+def test_the_index_of_a_worktree_is_left_as_it_is(tmp_path):
+    """An agent works there, so what Oracle asks takes no lock on it and writes nothing."""
+    root = tmp_path / "billing"
+    root.mkdir()
+    write_manifest(root, {"version": 1, "project": {"name": "Billing"}, "docs": {"format": "sphinx"}})
+
+    def git(cwd, *args):
+        return subprocess.run(["git", "-c", "user.name=T", "-c", "user.email=t@example.invalid", "-c",
+                               "commit.gpgsign=false", *args], cwd=cwd, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    for name in ("docs/conf.py", "docs/b.rst"):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text("a", encoding="utf-8")
+    git(root, "init", "-q", "-b", "main")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "x")
+    tree = tmp_path / "wt"
+    git(root, "worktree", "add", "-q", str(tree), "-b", "wt")
+    index = Path(git(tree, "rev-parse", "--absolute-git-dir")) / "index"
+    # The same words at another time: a plain ``git status`` would write the index anew for this.
+    os.utime(tree / "docs/b.rst", (NOW, NOW))
+    before = index.read_bytes()
+    assert sources.touched(root, [tree]) == {tree: frozenset()}
+    assert index.read_bytes() == before
 
 
 # -- the builds are told which drafts are in use -------------------------------

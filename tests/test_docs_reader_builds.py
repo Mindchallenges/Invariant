@@ -578,7 +578,7 @@ def test_the_first_build_of_a_project_is_noted_as_seen(made, billing, project, t
     made.look()
     made.step()
     looked = Looked(tmp_path / "home", project.key)
-    assert looked.last("index") is not None
+    assert "index" in looked.looks()
     write(billing, "docs/index.rst", "second")
     commit(billing)
     made.look()

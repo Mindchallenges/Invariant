@@ -332,3 +332,48 @@ def test_it_is_a_program_of_its_own(tmp_path):
     path = tmp_path / "s.sqlite"
     assert index_module.main([str(edition.folder), str(path), "a", "c1"]) == 0
     assert Index(path).filled() == {"a": "c1"}
+
+
+# -- what is read for an answer (DEC_ADR_050_I3) -------------------------------
+
+
+@pytest.fixture(scope="module")
+def many(tmp_path_factory):
+    """Two books that say one word on far more pages than are shown, and one that says it on two."""
+    folder = tmp_path_factory.mktemp("many")
+    index = Index(folder / "search.sqlite")
+    for name, count in (("one", 70), ("two", 60), ("few", 2)):
+        pages = {f"p{n}": (f"Page {n}", f"<p>A ledger of {name}.</p>") for n in range(count)}
+        index.fill(name, "c1", documents(folder / name, pages))
+    return index.path
+
+
+def test_the_words_around_are_read_for_the_rows_that_are_shown_and_no_other(many, monkeypatch):
+    made, excerpt = [], search.excerpt
+    monkeypatch.setattr(search, "excerpt", lambda *a: made.append(1) or excerpt(*a))
+    found = find(many, "ledger")
+    assert (found.pages, found.places) == (132, 132)
+    assert {(row.project, row.pages, row.places, len(row.hits)) for row in found.rows} == {
+        ("one", 70, 70, 50), ("two", 60, 60, 50), ("few", 1, 1, 1)}
+    assert len(found.rows) == 4 and len(made) == 102
+
+
+def test_a_long_page_reads_the_words_of_the_places_it_shows(tmp_path, monkeypatch):
+    index = Index(tmp_path / "search.sqlite")
+    index.fill("k", "c", documents(tmp_path / "e", {"index": ("Billing", "".join(
+        f'<section id="s{n}"><h2>Part {n}</h2><p>A ledger.</p></section>' for n in range(70)))}))
+    made, excerpt = [], search.excerpt
+    monkeypatch.setattr(search, "excerpt", lambda *a: made.append(1) or excerpt(*a))
+    found = find(index.path, "ledger", project="k", page="index")
+    assert (found.pages, found.places, len(found.rows), len(made)) == (1, 70, 50, 50)
+    assert [row.hits[0].place for row in found.rows] == [f"s{n}" for n in range(50)]
+
+
+def test_of_more_pages_named_as_typed_than_are_shown_only_the_shown_are_read(tmp_path, monkeypatch):
+    index = Index(tmp_path / "search.sqlite")
+    index.fill("k", "c", documents(tmp_path / "e", {f"p{n}": ("Ledger", "<p>x</p>") for n in range(60)}))
+    made, excerpt = [], search.excerpt
+    monkeypatch.setattr(search, "excerpt", lambda *a: made.append(1) or excerpt(*a))
+    found = find(index.path, "ledger")
+    assert len(made) == len(found.rows) == 50
+    assert all(row.hits[0].named for row in found.rows)

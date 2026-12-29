@@ -17,9 +17,13 @@ from __future__ import annotations
 import os
 import shutil
 import tarfile
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from functools import partial
+from itertools import chain
 from pathlib import Path, PurePosixPath
+from typing import TypeVar
 
 from ...core import git
 from ...core import needs as needs_reader
@@ -27,6 +31,10 @@ from ...core.errors import InvariantError
 from ...core.manifest import Manifest
 from ...domains import docs
 from .why import Why
+
+#: How many programs are asked side by side.
+AT_ONCE = 8
+_T = TypeVar("_T")
 
 
 class NotReadable(InvariantError):
@@ -104,25 +112,53 @@ def changed(source: Source, since: str) -> bool:
     return any(name.startswith(f"{source.folder}/") for name in names)
 
 
-def _touched(worktree: Path, main: str, folder: str) -> frozenset[str]:
-    """The files under ``folder`` that are others in ``worktree`` than in the
-    commit ``main`` it left from, committed or not, named from ``folder``."""
-    under = f"{folder}/" if folder != "." else ""
+def _at_once(asks: Iterable[Callable[[], _T]]) -> list[_T]:
+    """What each of ``asks`` answers, in their order. They wait for a program each, so they are
+    asked side by side."""
+    with ThreadPoolExecutor(AT_ONCE, thread_name_prefix="touched") as helpers:
+        return [asked.result() for asked in [helpers.submit(ask) for ask in asks]]
+
+
+def _committed(worktree: Path, main: str) -> list[str]:
+    """What the commits of ``worktree`` changed since it left ``main``."""
+    return [path.as_posix() for path in git.branch_files(worktree, main) or ()]
+
+
+def _loose(worktree: Path, folder: str) -> list[str]:
+    """What lies in ``worktree`` under ``folder`` and is in no commit."""
     with git.without_optional_locks():
-        names = [path.as_posix() for path in git.branch_files(worktree, main) or ()]
-        names += git.changed_under(worktree, [folder]) or []
-    return frozenset(name.removeprefix(under) for name in names if name.startswith(under))
+        return git.changed_under(worktree, [folder]) or []
 
 
-def touched(root: Path, worktree: Path) -> frozenset[str]:
-    """The files of the documents of the project at ``root`` that the task in
-    ``worktree`` has changed, named from the documents' folder."""
+def _touched(folders: Mapping[Path, str], main: str) -> dict[Path, frozenset[str]]:
+    """For each worktree the files under its folder that are others there than in the
+    commit ``main`` it left from, committed or not, named from that folder."""
+    committed = [partial(_committed, worktree, main) for worktree in folders]
+    loose = [partial(_loose, worktree, folder) for worktree, folder in folders.items()]
+    names = _at_once([*committed, *loose])
+    found = {}
+    for (worktree, folder), *both in zip(folders.items(), names, names[len(folders):], strict=False):
+        under = f"{folder}/" if folder != "." else ""
+        found[worktree] = frozenset(name.removeprefix(under) for name in chain.from_iterable(both)
+                                    if name.startswith(under))
+    return found
+
+
+def touched(root: Path, worktrees: Sequence[Path]) -> dict[Path, frozenset[str]]:
+    """The files of the documents of the project at ``root`` that the task in each of
+    ``worktrees`` has changed, named from the documents' folder: as they are now, so
+    each is asked about anew. None where git cannot say."""
+    if not worktrees:
+        return {}
     manifest, _ = _documents(root)
-    mine, top = needs_reader.srcdir_of(manifest, tree=worktree), git.toplevel(worktree)
-    main = git.resolve_commit(root, "HEAD")
-    if mine is None or top is None or main is None or not mine.is_relative_to(top.resolve()):
-        return frozenset()
-    return _touched(worktree, main, mine.relative_to(top.resolve()).as_posix())
+    main, *tops = _at_once([partial(git.resolve_commit, root, "HEAD"),
+                            *(partial(git.toplevel, worktree) for worktree in worktrees)])
+    folders = {}
+    for worktree, top in zip(worktrees, tops, strict=True):
+        mine = needs_reader.srcdir_of(manifest, tree=worktree)
+        if mine is not None and top is not None and mine.is_relative_to(top.resolve()):
+            folders[worktree] = mine.relative_to(top.resolve()).as_posix()
+    return {**dict.fromkeys(worktrees, frozenset()), **(_touched(folders, main) if main else {})}
 
 
 def draft(root: Path, worktree: Path) -> Source:
@@ -138,7 +174,7 @@ def draft(root: Path, worktree: Path) -> Source:
         # Documents kept in a store have no copy of their own in a worktree.
         raise NotReadable("unchanged")
     folder = mine.relative_to(top.resolve()).as_posix()
-    if not _touched(worktree, main, folder):
+    if not _touched({worktree: folder}, main)[worktree]:
         raise NotReadable("unchanged")
     return Source(top, folder, python, tools, needs_reader.tree_digest(mine))
 

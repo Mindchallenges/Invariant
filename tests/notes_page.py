@@ -96,8 +96,8 @@ class NoteMac(docs.Mac):
         self.book = self.library._notebook
         #: The files each task has changed: git is not asked here.
         self.touches: dict[str, set[str]] = {}
-        self.library._touched = lambda project, live: frozenset(  # type: ignore[method-assign]
-            self.touches.get(live.session, ()))
+        self.library._touched = lambda project, tasks: {  # type: ignore[method-assign]
+            task.session: frozenset(self.touches.get(task.session, ())) for task in tasks}
         self.front = AppFront(
             None, [self.library.group()], offered=lambda: Offered(False, False, None),
             own_page=lambda headers: headers.get("origin") == "own", body_cap=4096,

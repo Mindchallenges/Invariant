@@ -18,13 +18,16 @@ import sys
 import threading
 import time
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import quote
 
 import pytest
 import yaml
+from test_docs_routes import make
 from test_oracle_scan import (
     FakeProbe,
+    git,
     iso,
     make_project,
     put_attention,
@@ -35,13 +38,19 @@ from test_oracle_web import TS4, _get, _paired
 from web_seams import builds_seam, speech_seam  # noqa: F401
 
 from invariant.cli import main as cli
+from invariant.core import git as core_git
 from invariant.core import home, kept, onelook, yamlread
 from invariant.core.kept import Kept
+from invariant.core.manifest import Manifest
 from invariant.core.questionstore import question_store
 from invariant.core.queue import Entry, Queue, queue_path, write_queue
 from invariant.core.settings_words import UNCHECKED
 from invariant.oracle import appapi, appfiles, lastlook
 from invariant.oracle.devices import DeviceStore
+from invariant.oracle.documents import index, looked
+from invariant.oracle.documents.builds import FOLDER
+from invariant.oracle.documents.kept import Shelf
+from invariant.oracle.documents.looked import Looked
 from invariant.oracle.home import oracle_home
 from invariant.oracle.reads import Reader
 from invariant.oracle.recommend import assess
@@ -52,6 +61,9 @@ from invariant.oracle.usage import record_usage
 from invariant.oracle.watcher import Watcher
 
 PROJECTS, SESSIONS, QUESTIONS, ENTRIES = 6, 60, 60, 25
+#: The Library of one of them: its pages, of which all but the first are not as they were last seen, and the tasks of
+#: its line that landed, each on a page of its own. Git has lost the commit of the last few.
+PAGES, LANDINGS, LOST = 40, 12, 4
 
 ASKED_FOR = {
     "question": "Which way shall it go?", "about": "The page draws a line of tasks.",
@@ -92,6 +104,20 @@ ANEW = {
 #: what it says made of it, on the Mac in milliseconds; and how many programs it may start for each project, with
 #: how many beside.
 READ_ANEW = (1000, 4, 2)
+#: The Library, whose budget is 200 ms, its first opening 3000 ms: how many small programs each may start, and how often each
+#: may open the file with the last looks, however many pages and landings there are (DEC_ADR_050_I3). A page asks what the project
+#: is on, and of each of the five tasks under way where it lies, what it committed and what it has not.
+LIBRARY = {
+    "/documents": (200, 0, 0),
+    "/documents/page?project={project}&page=p1": (200, 1 + 3 * 5, 0),
+    "/documents/tasks?project={project}&page=p1": (200, 1, 0),
+    "/documents/search?words=page": (200, 0, 0),
+}
+#: The same for the first of each since Oracle began, and for the Library after a look was noted.
+LIBRARY_FIRST = {
+    "/documents": (3000, 0, 1),
+    "/documents/tasks?project={project}&page=p1": (1000, 6, 0),
+}
 #: How much longer the processor may take where other programs fill its caches.
 SLACK = 3
 #: What the browser fetches before the first screen can be drawn, in bytes.
@@ -295,6 +321,89 @@ def test_a_screen_that_looks_at_the_projects_files_parses_none_again(machine, se
 
     served(test)
     assert said == {path: (0, [], 0, True, True) for path in ANEW}
+
+
+@pytest.fixture
+def library(machine, monkeypatch):
+    """The first project has documents that landed, a user who saw all pages before they changed, and
+    tasks that landed on them."""
+    entry = cli._project_index().list()[0]
+    root, home = Path(entry.root), oracle_home()
+    (root / "docs/architecture").mkdir(parents=True)
+    (root / "docs/conf.py").write_text("project = 'x'\n")
+    (root / "docs/.gitignore").write_text(".venv\n")
+    python = root / "docs/.venv/bin/python"
+    python.parent.mkdir(parents=True)
+    python.touch()
+    commits = []
+    for n in range(LANDINGS):
+        (root / f"docs/p{n}.rst").write_text("x")
+        git(root, "add", "-A")
+        git(root, "commit", "-qm", f"page {n}")
+        commits.append(core_git.resolve_commit(root, "HEAD"))
+    commits[-LOST:] = [f"{n:040x}" for n in range(LOST)]
+    manifest = Manifest.locate(root)
+    path = queue_path(manifest)
+    for n, commit in enumerate(commits):
+        put_session(manifest, id=f"d-{n}", name=f"landed-{n}", state="torn_down", worktree=str(root),
+                    heartbeat=time.time() - 60, history=[{"to": "merged"}], landing={"repo": commit})
+    line = [Entry(f"Q{n}", f"Do the work number {n} of the list") for n in range(1, ENTRIES + 1)]
+    write_queue(path, Queue(next=ENTRIES + LANDINGS + 1, entries=line + [
+        Entry(f"Q{ENTRIES + n + 1}", f"Write page {n}", state="done", session=f"d-{n}") for n in range(LANDINGS)]))
+
+    def built(words):
+        folder = Path(entry.root).parent / f"built-{words}"
+        shelf.put(make(folder, needs=[], pages={f"p{n}": (f"Page {n}", (
+            f"<section id='s'><h1>Page {n}</h1><p>{words if n else 'the same'} {n}</p></section>"), None)
+            for n in range(PAGES)}), words, time.time())
+        return shelf.edition()
+
+    shelf = Shelf(home / FOLDER, entry.key)
+    Looked(home, entry.key).meet(built("then"), 1.0)
+    index.Index(home / FOLDER / index.FILE).fill(entry.key, "now", built("now"))
+    # A file written just now is read each time, as in the machine around it.
+    monkeypatch.setattr(looked, "SETTLES_SECONDS", 0.0)
+    core_git.forget()
+    return entry.key
+
+
+def test_the_library_asks_and_reads_once_however_many_pages_there_are(machine, library, served):
+    said, first = {}, {}
+
+    def cost(ask, asked, budget):
+        (answer, took), waited = machine.waited(lambda: COUNTED.during(lambda: ask(asked), everybody=True))
+        body = json.loads(answer.body)
+        assert answer.status == 200 and body["data"], asked
+        looks = sum("/web/looked/" in one for one in COUNTED.opened)
+        return body["data"], (waited, len(COUNTED.started), looks, COUNTED.parsed, took <= SLACK * budget or took)
+
+    def test(ask):
+        assert ask("/lines").status == 200 and machine.prepared.wait(60)
+        for path, (budget, *_) in LIBRARY_FIRST.items():
+            shown, first[path] = cost(ask, path.format(**machine.names), budget)
+            if path == "/documents":
+                assert len(shown["fresh"]) == 20 and shown["more"] == f"and {PAGES - 21} more pages"
+            else:
+                assert [one["title"] for one in shown["tasks"]] == ["Write page 1"]
+        for path, (budget, *_) in LIBRARY.items():
+            assert ask(path.format(**machine.names)).status == 200, path
+            shown, said[path] = cost(ask, path.format(**machine.names), budget)
+        # What another device looked at is in the next answer, and nothing else is read again for it.
+        home = oracle_home()
+        edition = Shelf(home / FOLDER, library).edition()
+        Looked(home, library).saw(edition, "p1", time.time())
+        shown, after = cost(ask, "/documents", LIBRARY["/documents"][0])
+        assert shown["more"] == f"and {PAGES - 22} more pages" and after[1:4] == (0, 1, 0) and after[4] is True
+
+    served(test)
+
+    def held(said, table):
+        return {path: (0, one[1] <= table[path][1] or one[1], one[2], 0, one[4])
+                for path, one in said.items()}
+
+    assert held(first, LIBRARY_FIRST) == {
+        path: (0, True, looks, 0, True) for path, (_, _, looks) in LIBRARY_FIRST.items()}
+    assert held(said, LIBRARY) == {path: (0, True, looks, 0, True) for path, (_, _, looks) in LIBRARY.items()}
 
 
 def test_a_whole_read_opens_no_record_and_parses_no_text_that_is_as_it_was(machine):

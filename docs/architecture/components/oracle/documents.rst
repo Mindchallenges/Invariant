@@ -42,7 +42,9 @@ Made from a build
    **Owns:** where a project's documents are, asked of the manifest and ``domains/docs``, and
    a copy of them to build from: the files of the main branch's commit out of git
    (``git archive``), those of a task's draft out of its worktree. It says whether anything
-   under the documents differs between two commits, and what a task has changed.
+   under the documents differs between two commits, and what each of several tasks has changed: their
+   worktrees are asked side by side, at each look, so what was saved a moment ago is in it
+   (:need:`DEC_ADR_050_I3`).
 
    **Never does:** write in the project.
 
@@ -136,7 +138,8 @@ What is kept
    **Owns:** ``Shelf``, the kept builds of one project, a Repository
    (``patterns.rst#enterprise.repository``): one ``Edition`` landed and the drafts in use, each
    a folder that is whole or not there, and ``state.json``, what is shown and what failed
-   last. Whoever reads while a build lands reads the old one or the new one.
+   last. Whoever reads while a build lands reads the old one or the new one. A page's number in it is
+   looked up in the build's table of contents, once for however many pages are asked for together.
 
    **Never does:** let anybody else know where an edition lies.
 
@@ -150,7 +153,8 @@ Looked for, compared, answered
 
    **Owns:** the words of every project's landed documents in one SQLite file, filled by a
    program of its own after a build (``index``); what a typed query means, the order of what
-   is found and the words shown around it (``search``); and what a word is to both, "ü", "ue"
+   is found and the words shown around it (``search``), which are read for the rows an answer shows and
+   no others, since a common word stands on hundreds of pages; and what a word is to both, "ü", "ue"
    and "u" alike (``words``). A query is made of our own words around letters and digits, so
    nothing typed reaches SQLite as its language.
 
@@ -165,9 +169,11 @@ Looked for, compared, answered
    (``compare``), what is left without a pair matched by the sketch of its words that a
    mark keeps; and when the user last looked at a page and what is new since (``looked``),
    one record a user in ``<oracle home>/web/looked/``. A project met for the first time is
-   noted as seen, so nothing old is called new.
+   noted as seen, so nothing old is called new. ``Looked`` is one for each project for as long as the
+   page is served. It reads the record once a look, and compares a page again only where the look at it, the text of its marks or
+   how a need on it stands is another than when it was compared last (:need:`DEC_ADR_050_I3`).
 
-   **Never does:** read a page's words to compare them.
+   **Never does:** read a page's words to compare them; keep an answer by its age.
 
 .. comp:: ``documents/routes``, ``reading``, ``said`` and ``why``
    :id: COMP_ORACLE_DOCUMENTS_ROUTES
@@ -180,7 +186,8 @@ Looked for, compared, answered
    (``patterns.rst#gof.facade``), answers from what is kept and asks for a build of the draft
    somebody opens; ``Reading`` turns an edition into the contract's values
    (``patterns.rst#gof.adapter``); ``said`` and ``why`` hold its sentences; how a
-   note stands, what becomes of one and how a task stands are said in the tables of ``notes`` and ``tasks``. What is not ready
+   note stands, what becomes of one and how a task stands are said in the tables of ``notes`` and ``tasks``. What is new in a project is kept
+   until its last looks or its build are others, and which tasks change a page is asked at each look. What is not ready
    says why, and what there is, is shown.
 
    **Never does:** make a path of anything asked for; keep the reader from an older page

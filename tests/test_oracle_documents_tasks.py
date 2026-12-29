@@ -60,7 +60,8 @@ class Mac:
         self.machine = billing()
         self.items: dict[str, Item] = {}
         self.changed: dict[str, list[str] | None] = {}
-        self.asked: list[tuple[Path, str]] = []
+        self.asked: list[tuple[Path, list[str]]] = []
+        self.made_of = "c1"
         self.landings = True
         self.pages = TaskPages(self.reads, self.landed, self.paths)
         self.source = sources.Source(tmp_path, "docs", Path("python"), "", "c1")
@@ -76,11 +77,11 @@ class Mac:
     def landed(self, key):
         if key != BILLING or not self.landings:
             return None
-        return Registered(BILLING, "Billing", 0, self.root), Reading(self.edition, "c1")
+        return Registered(BILLING, "Billing", 0, self.root), Reading(self.edition, self.made_of)
 
-    def paths(self, root, commit):
-        self.asked.append((root, commit))
-        return self.changed.get(commit)
+    def paths(self, root, commits):
+        self.asked.append((root, list(commits)))
+        return {commit: self.changed[commit] for commit in commits if self.changed.get(commit) is not None}
 
     def design(self, entry_id):
         """The page and the place "Read its design" opens for an entry."""
@@ -208,7 +209,41 @@ class TestWhatALandingChanged:
         self.line(mac, COMMIT)
         for _ in range(3):
             assert mac.design("Q0") == ("parts", None) and mac.behind("parts")
-        assert mac.asked == [(mac.root, COMMIT)]
+        assert mac.asked == [(mac.root, [COMMIT])]
+
+    def test_git_is_asked_once_for_all_landings_of_a_look(self, mac):
+        """Those it cannot name are among them, and are asked about again with the next look."""
+        commits = [letter * 40 for letter in "abcdef"]
+        mac.changed = {commit: ["docs/parts.rst"] for commit in commits[:4]}
+        self.line(mac, *commits, None, commits[0])
+        assert len(mac.behind("parts")) == 5
+        assert [set(asked) for _, asked in mac.asked] == [set(commits)]
+        assert len(mac.asked[0][1]) == 6                        # each once
+        mac.changed[commits[5]] = ["docs/parts.rst"]
+        assert len(mac.behind("parts")) == 6
+        assert [set(asked) for _, asked in mac.asked[1:]] == [set(commits[4:])]
+
+    def test_where_the_documents_lie_is_asked_once_for_each_build(self, mac, monkeypatch):
+        """What a landing changed is named from the documents' folder, which another build may have elsewhere."""
+        asked, commits = [], ["a" * 40, "b" * 40]
+        monkeypatch.setattr(sources, "landed", lambda root: asked.append(root) or mac.source)
+        mac.changed = {commits[0]: ["docs/parts.rst"], commits[1]: ["manual/parts.rst"]}
+        self.line(mac, *commits)
+        for _ in range(3):
+            assert mac.behind("parts") == [("Q0", "It landed.")]
+        assert len(asked) == 1
+        mac.source, mac.made_of = sources.Source(mac.root, "manual", Path("python"), "", "c2"), "c2"
+        for _ in range(3):
+            assert mac.behind("parts") == [("Q1", "It landed.")]
+        assert len(asked) == 2
+
+    def test_a_project_git_cannot_place_now_is_asked_about_again(self, mac, monkeypatch):
+        mac.changed = {COMMIT: ["docs/parts.rst"]}
+        self.line(mac, COMMIT)
+        with monkeypatch.context() as patched:
+            patched.setattr(git, "toplevel", lambda path: None)
+            assert mac.design("Q0") is None and mac.asked == []
+        assert mac.design("Q0") == ("parts", None)
 
     def test_what_git_could_not_say_is_asked_again(self, mac):
         self.line(mac, COMMIT)
@@ -230,7 +265,7 @@ class TestWhatALandingChanged:
         mac.source = sources.Source(tmp_path / "store", "docs", Path("python"), "", "c1")
         mac.changed = {COMMIT: ["docs/parts.rst"]}
         self.line(mac, COMMIT)
-        assert mac.design("Q0") is None
+        assert mac.design("Q0") is None and mac.behind("parts") == [] and mac.asked == []
 
     def test_documents_nobody_finds_now(self, mac, monkeypatch):
         def none(root):
@@ -260,7 +295,7 @@ class TestWhatALandingChanged:
                           landings={f"{BILLING}|s1": commit})
         monkeypatch.setattr(sources, "_tools", lambda srcdir: (python, ""))
         pages = TaskPages(machine.read, lambda key: (
-            Registered(BILLING, "Shop", 0, root), Reading(edition, "c1")), git.commit_paths)
+            Registered(BILLING, "Shop", 0, root), Reading(edition, "c1")), git.paths_of_commits)
         reads = machine.read()
         (action,) = pages.actions(reads.projects[0].task("Q1"), reads)
         assert action.opens.query == {"project": BILLING, "page": "parts"}

@@ -1,0 +1,46 @@
+Bugs from BUG_281
+=================
+
+.. bug:: The sheet that makes a passkey can use a challenge that has run out, and leaves a passkey that signs nothing
+   :id: BUG_281
+   :status: filed
+   :severity: low
+   :priority: medium
+   :area: oracle
+   :affects: COMP_APP_SIGNING
+
+   **Symptom:** In the Oracle app's sheet that makes a passkey, a tap can have the device make a passkey that the Mac then refuses as too late. The user is left with a passkey that signs nothing.
+
+   **Expected:** No passkey is made for a challenge that has run out.
+
+   **Repro:** Open the sheet, let the first request be answered, then let the list of passkeys go unanswered for more than five minutes. When it comes, tap within the next 20 seconds. Reproduced in a test over a made-up Mac by the guideline judge, not on a device.
+
+   **Cause:** Confirmed by reading the code. ``use-cases/making.ts`` of the signing feature asks for the Mac's challenge first and waits for the list after it. The challenge is good for 300 seconds, and the button becomes ready with it whatever its age.
+
+   **Affected:** :need:`COMP_APP_SIGNING`.
+
+   **Fix sketch / next step:** Wait for the list first and ask for the challenge after it. Failing test first. In the same change, hold one line of ``use-cases/newest.ts`` with a test: ``isSaid = false`` has to come after ``poll.start()``, and nothing breaks today where the two are swapped.
+
+   **Found:** 2026-12-29, by the guideline judge in ADR-050 increment 4, whose wait for the list brought it. Rare: it needs a silence of more than five minutes and a tap within 20 seconds.
+
+.. bug:: A waiting passkey is told from another by its name and device alone, so a yes can be said of the wrong one
+   :id: BUG_282
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: oracle
+   :affects: COMP_APP_SIGNING,COMP_ORACLE_SIGNERKEYS
+
+   **Symptom:** The Oracle app can say that a waiting passkey can sign now, or that it is gone, though that happened to another passkey of the same name on the same device.
+
+   **Expected:** What is said of a passkey is told from that very passkey.
+
+   **Repro:** Two passkeys of the same name wait on one device, or on a device nobody knows. A yes to one gets no answer; during that silence the other is approved elsewhere and this one refused. The screen then says the yes worked. Read in the code, not reproduced on a device. The sheet that makes a passkey has the same gap where it was left open through a silence.
+
+   **Cause:** Confirmed by reading the code. The contract names no key id for a waiting passkey (``NewKey``), so the app tells them apart by name and device alone.
+
+   **Affected:** :need:`COMP_APP_SIGNING`, :need:`COMP_ORACLE_SIGNERKEYS`.
+
+   **Fix sketch / next step:** The Mac says a waiting passkey's key id with the list, which changes the contract, and the app goes by it. Nothing is signed or allowed by the wrong sentence: the Mac judges each signature.
+
+   **Found:** 2026-12-29, while ADR-050 increment 4 was built; older than that change, which narrowed it from a count to name and device.

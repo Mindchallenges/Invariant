@@ -13,7 +13,7 @@ import shutil
 import subprocess
 import threading
 from collections import OrderedDict
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -1694,9 +1694,10 @@ def commit_paths(cwd: Path, sha: str) -> list[str] | None:
     A root commit adds every file it holds. A deleted path carries no
     content, so it is not listed. ``None`` when git cannot read the commit.
     """
+    # The two dashes: a file may be named as a commit is.
     if not _is_revision(cwd, sha):
         return None
-    code, out, _ = _run(["rev-list", "--parents", "-n", "1", sha], cwd)
+    code, out, _ = _run(["rev-list", "--parents", "-n", "1", sha, "--"], cwd)
     if code != 0 or not out:
         return None
     parents = out.split()[1:]
@@ -1704,10 +1705,55 @@ def commit_paths(cwd: Path, sha: str) -> list[str] | None:
         code, raw = _run_bytes(["ls-tree", "-r", "--name-only", "-z", sha], cwd)
     else:
         code, raw = _run_bytes(
-            ["diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", parents[0], sha],
+            ["diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", parents[0], sha, "--"],
             cwd,
         )
     return None if code != 0 else _nul_separated(raw)
+
+
+def paths_of_commits(cwd: Path, shas: Iterable[str]) -> dict[str, list[str]]:
+    """The paths each of ``shas`` added or changed against its first parent, as
+    :func:`commit_paths` reads one commit, for many at once (DEC_ADR_050_I3).
+
+    Whole commit ids are put to one program, and each has an entry only where
+    that program answers by the very name it was given: an annotated tag's own
+    id, or a whole id with letters after it, can have none. Any other name is
+    asked alone. The order of a commit's paths is not promised.
+
+    One that git cannot read has no entry: history that was rewritten leaves
+    such names behind, and another fetch may bring them back.
+    """
+    asked = list(dict.fromkeys(shas))
+    # The program reads one whole id a line, and nothing else safely. A git that does not know
+    # how to show a merge so refuses, and each is asked alone.
+    whole = [sha for sha in asked if _WHOLE_ID.fullmatch(sha)]
+    code, raw = _run_bytes(
+        ["diff-tree", "--stdin", "--always", "--root", "-r", "--diff-merges=first-parent",
+         "--no-renames", "--diff-filter=d", "--name-status", "-z"],
+        cwd, "".join(f"{sha}\n" for sha in whole).encode()) if whole else (0, b"")
+    if code == 1:
+        return {}               # it did not answer at all, and would not one by one
+    found = _named_by_commit(raw) if code == 0 else None
+    said = {sha: found.get(sha) if found is not None and _WHOLE_ID.fullmatch(sha)
+            else commit_paths(cwd, sha) for sha in asked}
+    return {sha: names for sha, names in said.items() if names is not None}
+
+
+def _named_by_commit(raw: bytes) -> dict[str, list[str]] | None:
+    """The answer of ``diff-tree``: a commit's id, then a letter and a path for each file. So a
+    file that is named as a commit is no commit. ``None`` for anything that does not read so."""
+    said = iter(_nul_separated(raw))
+    found: dict[str, list[str]] = {}
+    names: list[str] | None = None
+    for token in said:
+        if _WHOLE_ID.fullmatch(token):
+            names = found.setdefault(token, [])
+            continue
+        name = next(said, None)
+        if names is None or name is None or not re.fullmatch("[A-Z]", token):
+            return None
+        names.append(name)
+    return found
 
 
 def commit_message(cwd: Path, sha: str) -> str | None:

@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import threading
 from collections import OrderedDict
-from collections.abc import Callable, Hashable, Iterable
+from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import asdict, dataclass
 from http import HTTPStatus
 from pathlib import Path
@@ -61,10 +61,8 @@ SCREENS = ("documents", "page")
 
 #: How many pages the first screen names as new.
 MOST_FRESH = 20
-#: How many readings and comparisons are kept, and for how many seconds what a
-#: task has touched is taken as it was: git is asked for it.
+#: How many readings and comparisons are kept.
 KEPT_READINGS = 12
-TOUCHED_SECONDS = 15.0
 
 _PICTURES = {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp"}
 _NO_SEARCH = {"no-module": said.NO_SEARCH, "no-index": said.NO_INDEX, "too-long": said.SLOW_SEARCH}
@@ -169,9 +167,11 @@ class Library:
             self._notebook = Notebook(home, sorter, over=self._over(lent),
                                   clock=lambda: self._builds.clock())
             self._notes = NotePages(self._notebook, lent, registered, self.landed, self._changing)
-            self._behind = TaskPages(lent.reads, self.landed, git.commit_paths)
+            self._behind = TaskPages(lent.reads, self.landed, git.paths_of_commits)
         self._readings = _Kept(KEPT_READINGS)
         self._answers = _Kept(KEPT_READINGS * 4)
+        #: The user's last looks, by the project's key.
+        self._looks: dict[str, Looked] = {}
 
     def contribution(self) -> Contribution:
         """The feature as the host is handed it: the builds go on while the page is served, and
@@ -262,8 +262,10 @@ class Library:
         """The tasks under way that have touched the file of a page."""
         landed = self.landed(project.key)
         leaf = landed[1].leaves.get(page) if landed is not None else None
-        return frozenset(live.session for live in self._live(project)
-                         if leaf is not None and leaf.source in self._touched(project, live))
+        if leaf is None:
+            return frozenset()
+        touched = self._touched(project, self._live(project))
+        return frozenset(session for session, files in touched.items() if leaf.source in files)
 
     def _live(self, project: Registered) -> tuple[LiveTask, ...]:
         """The tasks under way; none where they cannot be read, since a page is
@@ -317,9 +319,17 @@ class Library:
             if newest is not None and newest.changed is not None else None, None)
 
     def _news(self, project: Registered, reading: Reading) -> tuple[News, ...]:
-        looked = Looked(self._home, project.key)
-        return self._answers.get(("news", project.key, reading.made_of, looked.stamp),
-                                 lambda: looked.news(reading.edition))
+        looked = self._last_looks(project)
+        stamp = looked.stamp            # before the file is read: what is noted meanwhile has another
+
+        def news() -> tuple[News, ...]:
+            return looked.news(reading.edition, lambda: reading.heads)
+        return news() if stamp is None else self._answers.get(
+            ("news", project.key, reading.made_of, stamp), news)
+
+    def _last_looks(self, project: Registered) -> Looked:
+        """One for each project for as long as the page is served, since it keeps what it compared."""
+        return self._looks.setdefault(project.key, Looked(self._home, project.key))
 
     def _book(self, call: Call) -> Answer:
         project = self._project(call.query.get("project"))
@@ -446,8 +456,10 @@ class Library:
         """What is said above a page of the task that changes it: the one whose
         draft was asked for, else the first that has touched its file."""
         if not session:
-            changing = next((live for live in self._live(project)
-                             if reading.leaves[name].source in self._touched(project, live)), None)
+            tasks = self._live(project)
+            touched = self._touched(project, tasks)
+            changing = next((live for live in tasks
+                             if reading.leaves[name].source in touched[live.session]), None)
             return contract.Draft(changing.session, changing.title, said.changing(changing.title),
                                   None, False) if changing is not None else None
         if task is None or standing is None:
@@ -462,17 +474,16 @@ class Library:
             words = said.CHANGES_MARKED if changes else said.UNCHANGED
         return contract.Draft(session, task.title, words, why, shows)
 
-    def _touched(self, project: Registered, task: LiveTask) -> frozenset[str]:
-        """The files a task has changed. Git is asked, so not for every page."""
-        moment = int(self._builds.clock() // TOUCHED_SECONDS)
-
-        def asked() -> frozenset[str]:
-            try:
-                return sources.touched(project.root, task.worktree)
-            except (InvariantError, OSError) as exc:
-                log_failure(exc)
-                return frozenset()
-        return self._answers.get(("touched", project.key, task.session, moment), asked)
+    @staticmethod
+    def _touched(project: Registered, tasks: Sequence[LiveTask]) -> dict[str, frozenset[str]]:
+        """The files each of ``tasks`` has changed, by its session: git is asked with each look,
+        of all of them at once."""
+        try:
+            touched = sources.touched(project.root, [task.worktree for task in tasks])
+        except (InvariantError, OSError) as exc:
+            log_failure(exc)
+            touched = {}
+        return {task.session: touched.get(task.worktree, frozenset()) for task in tasks}
 
     # -- search and views ------------------------------------------------------
 
@@ -534,5 +545,5 @@ class Library:
             raise _Refusal(HTTPStatus.NOT_FOUND, said.NO_PAGE)
         if call.request.edition != reading.made_of:
             raise _Refusal(HTTPStatus.CONFLICT, said.NEWER)
-        Looked(self._home, project.key).saw(reading.edition, call.request.page, call.clock())
+        self._last_looks(project).saw(reading.edition, call.request.page, call.clock())
         return Data(None)

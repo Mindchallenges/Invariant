@@ -7,7 +7,7 @@ ADR-050 — The Oracle app answers a tap from a read made ahead, and each screen
    :id: DEC_ADR_050
    :status: accepted
    :amends: DEC_ADR_045_I5, DEC_ADR_045_I15
-   :affects: COMP_ORACLE_AHEAD, COMP_ORACLE_LASTLOOK, COMP_ORACLE_GLANCES, COMP_ORACLE_READS, COMP_ORACLE_CONVERSATIONS, COMP_ORACLE_APPAPI, COMP_ORACLE_REVIEWS, COMP_ORACLE_WATCHER, COMP_APP_ENTITIES, COMP_APP_USE_CASES, COMP_APP_UI, COMP_CORE_KEPT, COMP_CORE_YAMLREAD, COMP_CORE_ONELOOK
+   :affects: COMP_ORACLE_AHEAD, COMP_ORACLE_LASTLOOK, COMP_ORACLE_GLANCES, COMP_ORACLE_READS, COMP_ORACLE_CONVERSATIONS, COMP_ORACLE_APPAPI, COMP_ORACLE_REVIEWS, COMP_ORACLE_WATCHER, COMP_APP_ENTITIES, COMP_APP_USE_CASES, COMP_APP_UI, COMP_CORE_KEPT, COMP_CORE_YAMLREAD, COMP_CORE_ONELOOK, COMP_ORACLE_DOCUMENTS_LOOKED, COMP_ORACLE_DOCUMENTS_TASKS
 
    - **Status:** Accepted (2026-12-28). The user ordered it on 2026-12-27: the app first, then its
      performance, "it's extremely slow"; measured first, then a budget for each screen, a test that keeps
@@ -261,6 +261,7 @@ Decisions
    done; and the Mac's part of the inspections was over once, the first time they were asked for (:need:`DEC_ADR_050_I1`). No figure was changed for that.
    Increment 2 met the first two, and the inspections took 29 ms that first time. In its own rows Settings was over in eight of 49 looks and a new task in one of 49, on a Mac that was not quiet
    (:need:`DEC_ADR_050_I2`). No figure was changed for that either.
+   Increment 3 met its row but for two searches of sixty, of 201 and 360 ms (:need:`DEC_ADR_050_I3`).
 
 .. dec:: What did not change is known by its text or its stamp, never by a clock
    :id: DEC_ADR_050_D7
@@ -337,10 +338,10 @@ measured (:need:`DEC_ADR_050_I1`); the savings of 2 to 7 are expected, from what
        its age says (D3, "What the age does not say")
      - ``src/invariant/core/``, ``src/invariant/oracle/``, ``src/invariant/cli/``, ``src/invariant/hosts/``
    * - 3
-     - The Library reads its marks once a look and not once a page, and asks git once for all pages of a task
-     - 12 s at its first opening after each start of Oracle, 1.5 s at each "Tasks behind this page"
+     - **Built.** The Library reads its marks once a look and not once a page, and asks git once for all pages of a task
+     - 12 s at its first opening after each start of Oracle and 7 s each time somebody comes back to it from a page, 1.5 s at each "Tasks behind this page"
      - Row 9 holds, its first opening within 3000 ms
-     - ``src/invariant/oracle/documents/``
+     - ``src/invariant/oracle/documents/``, ``src/invariant/core/git.py``
    * - 4
      - The app keeps each screen's last answer in its memory and draws it at once, with its age; what was let go for
        privacy is not kept
@@ -368,3 +369,4 @@ measured (:need:`DEC_ADR_050_I1`); the savings of 2 to 7 are expected, from what
 
    ADR-050/I1
    ADR-050/I2
+   ADR-050/I3

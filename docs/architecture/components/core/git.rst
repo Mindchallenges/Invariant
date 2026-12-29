@@ -44,7 +44,8 @@
    prompt and the time limit, called only after the screen passed; the
    commits a push of a tip publishes (``commits_to_publish``, what the
    remote's tracking refs reach left out), the paths a commit adds or
-   changes (``commit_paths``), its message (``commit_message``) and one
+   changes (``commit_paths``), the same for many commits asked of one program, which leaves out those git cannot
+   read (``paths_of_commits``, :need:`DEC_ADR_050_I3`), its message (``commit_message``) and one
    value of the local config alone (``local_config_value``). For a move
    between homes (ADR-014 D12, increment 7a): the files under given paths,
    tracked, untracked or ignored (``files_under``), every path ``git status``

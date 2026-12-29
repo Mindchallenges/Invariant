@@ -4,7 +4,7 @@ A page of the library
 .. func:: A page of the library
    :id: FUNC_APP_LIBRARY
    :uses: COMP_ORACLE_DOCUMENTS, COMP_DATA_DOCS_READER, COMP_CORE_NEEDVIEWS, COMP_APP_DOCUMENTS
-   :decided_by: DEC_ADR_045_D9, DEC_ADR_045_D10, DEC_ADR_045_D11, DEC_ADR_045_I20, DEC_ADR_045_I21, DEC_ADR_045_I22, DEC_ADR_045_I23
+   :decided_by: DEC_ADR_045_D9, DEC_ADR_045_D10, DEC_ADR_045_D11, DEC_ADR_045_I20, DEC_ADR_045_I21, DEC_ADR_045_I22, DEC_ADR_045_I23, DEC_ADR_050_I3
 
    Every registered project's documents, as they landed or as a task is changing them, are
    read, searched and compared on a phone, with no markup of theirs ever reaching the page.
@@ -67,6 +67,18 @@ last look, one for all of the user's devices. "What's new" compares marks and ne
 "new page", "new decision", "decision accepted", "2 points added", "changed". A **draft** is
 compared with the landed page the same way: only what changed is marked, down to one point of
 a long decision, and what the draft takes away stands struck through.
+
+Why it opens at once
+--------------------
+
+What a build holds never changes, and neither does what a commit changed. So the Library asks again only for what can be another
+(:need:`DEC_ADR_050_I3`):
+
+- **Which pages are new to you.** The record of your last looks is read once for a project, and a page is compared again only where your look at it, its
+  marks or how a need on it stands is another. A look noted from any device is so in the next answer, and so is a build that landed.
+- **Which tasks change this page.** git is asked at each look, all tasks under way side by side. What a task saved or committed a moment ago counts.
+- **Which tasks are behind it.** git is asked once about all landings it was not asked about before.
+- **What a search found.** All pages with the words are counted and put in order, and only those that are shown are read for the words around.
 
 When it goes wrong
 ------------------
