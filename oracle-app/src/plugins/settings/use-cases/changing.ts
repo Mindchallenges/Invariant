@@ -33,8 +33,8 @@ export function createChanging({ project, key, onChanged, ...ports }: ChangingPa
   const { become, ...drafting } = createDrafting<Setting, Draft>({
     ...ports,
     of: settingOf(project, key),
-    source: createPoll(() => reader.read(getSetting, { query: { project, key } }), clock),
-    plan: (draft) => sender.send(postSettingsPlan, { project, key, ...draft }, { most: MOST }),
+    source: createPoll(reader.again(getSetting, { query: { project, key } }), clock),
+    plan: (draft) => sender.send(postSettingsPlan, { project, key, ...draft }, { most: MOST, changes: [] }),
     isOpen: ({ by }) => by !== "nothing",
     isTouched,
     isWhole,

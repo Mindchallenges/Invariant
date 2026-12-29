@@ -20,7 +20,7 @@ import type {
   TaskModelPlanning,
 } from "../entities/contract";
 import type { Passkey, Reader, Sender } from "../../../sdk/use-cases";
-import type { aHost } from "../../../../tests/a-host";
+import { type aHost, remembering } from "../../../../tests/a-host";
 import { settled } from "../../../../tests/hand-clock";
 import { createChanging } from "../use-cases/changing";
 import recorded from "./recorded.json";
@@ -111,7 +111,7 @@ export function aMacWith(
     "/devices/code/stop": () => mac.stopCode(),
     "/devices/permission/remove": (body) => mac.takeBack(body as PermissionBack),
   };
-  const reader: Reader = {
+  const plain: Reader = {
     async read({ path }, asked) {
       const from = path.replace("/api/v1", "");
       looks.push(`${from}?${new URLSearchParams(asked?.query).toString()}`);
@@ -125,6 +125,7 @@ export function aMacWith(
       return (await takes[to]?.(body)) as Answer<never>;
     },
   };
+  const reader = remembering(plain, clock);
   const passkey = {
     can: (): boolean => true,
     assert: async (): ReturnType<Passkey["assert"]> => GIVEN,

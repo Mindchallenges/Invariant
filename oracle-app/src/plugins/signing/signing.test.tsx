@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { aHost } from "../../../tests/a-host";
 import { showScreen } from "../../../tests/a-screen";
 import signing from ".";
-import type { Signers, Signoff } from "./entities/contract";
+import { type Signers, type Signoff, getSigningSigners } from "./entities/contract";
 import {
   APPROVED, ASKED_INSTEAD, ASKS, DECLINED, ENDED, FILE, LAPTOP, PHONE, PLAIN, QUIET, REMOVED, SIGNED, SIGNERS, SIGNOFF, TABLET,
   UNREACHED, aMacWith, answered, bodies, later, refused, settled,
@@ -346,6 +346,21 @@ describe("who can sign", () => {
     await tap("It is not mine");
     expect(screen.getByText("The Mac did not answer. Looking whether your answer arrived there.")).toBeTruthy();
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "It is not mine" }).disabled).toBe(true);
+  });
+  it("says that nothing was sent where the Mac has not said yet how the list stands now", async () => {
+    const base = aHost();
+    const { mac, reader, sender, passkey, sent } = aMacWith(base);
+    await reader.again(getSigningSigners).ask();
+    const slow = later<Signers>();
+    mac["/signers"] = slow.say;
+    await showScreen(signing, "signers", { host: { ...base, installed: EVERYWHERE, reader, sender, passkey } });
+    await tap("Approve with my passkey");
+    const says = "The Mac has not said yet whether this passkey still waits, so nothing was sent. Try again in a moment.";
+    const block = screen.getByRole("region", { name: "A new device wants to sign as Ada:" });
+    expect(within(block).getByRole("status").textContent).toBe(says);
+    expect(sent).toEqual([]);
+    await act(async () => (slow.come(answered(SIGNERS)), settled()));
+    expect(screen.queryByText(says)).toBeNull();
   });
   it("has the Mac's line for one this page cannot approve", async () => {
     await signers({ ...SIGNERS, waiting: [{ ...TABLET, ask: null, device: null }] });

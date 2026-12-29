@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { aHost } from "../../../tests/a-host";
+import { aHost, remembering } from "../../../tests/a-host";
 import { showScreen } from "../../../tests/a-screen";
 import { settled } from "../../../tests/hand-clock";
 import sessions from ".";
@@ -17,7 +17,7 @@ async function show(task: Task = TASK, { set = () => {}, screens = EVERYWHERE, q
   set(at);
   const ended = { id: "j7", state: "done", ok: true, over: null, headline: "Not run", line: "", why: null, output: "" };
   const base = aHost({ "GET /api/v1/job?id=j7": answered(ended) });
-  const host = { ...base, installed: { screens, documentBlocks: [], projectSheets: [] }, reader: at.reader, sender: at.sender };
+  const host = { ...base, installed: { screens, documentBlocks: [], projectSheets: [] }, reader: remembering(at.reader, base.clock), sender: at.sender };
   const shown = await showScreen(sessions, "task", { host, query });
   const next = async (more: Task) => {
     at.mac["/task"] = () => answered(more);

@@ -1,6 +1,7 @@
 import type { PollState } from "../entities/poll";
 import { type Poll, runningPolls } from "./poll";
 import type { Cancel } from "./ports";
+import { shut } from "./shut";
 import { createWatched } from "./watched";
 
 /**
@@ -26,4 +27,24 @@ export function createAgeing<T>(own: Poll<T>): Ageing<T> {
   const state = createWatched(told());
   runningPolls.watch(() => state.set(told()));
   return { state: state.get, watch: state.watch };
+}
+
+/**
+ * Something that is drawn beside a poll's answer, from the memory, and is older than that. It
+ * counts in the page's age from when it is said until null is: it was read again, or its screen
+ * was closed. It names no pattern: it puts one figure on the list of what is counted.
+ *
+ * @param letGo takes it off the screen: the Mac speaks to this page no more
+ */
+export function createOlder(letGo: () => void): (readAt: number | null) => void {
+  let readAt: number | null = null;
+  let unhear: Cancel | null = null;
+  const mine = { state: () => ({ readAt }) };
+  return (from) => {
+    readAt = from;
+    unhear?.();
+    unhear = from === null ? null : shut.watch(letGo);
+    const others = runningPolls.get().filter((one) => one !== mine);
+    runningPolls.set(from === null ? others : [...others, mine]);
+  };
 }

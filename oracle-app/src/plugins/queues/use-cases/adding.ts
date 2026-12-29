@@ -4,8 +4,8 @@ import {
 } from "../entities/contract";
 import { type Wanted, holdsAny, isBlank, keptIn, taskOf, textOf, wantedIn } from "../entities/wanted";
 import {
-  type Answer, type Busy, type Cancel, type ChangeState, type Clock, type Kept, type Passkey, type Poll, type PollState, type Reader, type Sender,
-  answered, createChange, createPoll, createWatched, isDone,
+  type Answer, type Busy, type Cancel, type ChangeState, type Clock, type KeepingReader, type Kept, type Passkey, type Poll, type PollState, type Sender,
+  answered, createChange, createOlder, createPoll, createWatched, isDone,
 } from "../../../sdk/use-cases";
 
 /** Milliseconds without a letter before the words are asked about. */
@@ -55,7 +55,7 @@ export interface AddingOne {
 
 export interface AddingParts {
   readonly project: string;
-  readonly reader: Reader;
+  readonly reader: KeepingReader;
   readonly sender: Sender;
   readonly clock: Clock;
   readonly passkey: Pick<Passkey, "can" | "assert">;
@@ -84,7 +84,7 @@ export function createAdding({ project, reader, sender, clock, passkey, busy, ke
   const before = keptIn(kept.read(), project);
   const change = createChange<Wanted, AddingPlan>({
     steps: {
-      plan: (wanted) => sender.send(postAddingPlan, taskOf(wanted), { most: MOST }),
+      plan: (wanted) => sender.send(postAddingPlan, taskOf(wanted), { most: MOST, changes: [] }),
       apply: async (turn) => changeOf(await sender.send(postAddingApply, { turn })),
       look: async (turn) => changeOf(await reader.read(getAddingAdded, { query: { turn } })),
       sign: async (signed) => changeOf(await sender.send(postAddingSign, signed)),
@@ -99,9 +99,13 @@ export function createAdding({ project, reader, sender, clock, passkey, busy, ke
     busy,
     before: before.run,
   });
+  const asks = (of: string) => createPoll(reader.again(getAdding, { query: { project: of } }), clock);
+  let source = asks(before.wanted.project);
+  const { data: known } = source.state();
+
   const state = createWatched<AddingState>({
     ...change.state(),
-    data: null, problem: null, failures: 0, isRead: false,
+    data: known, problem: null, failures: 0, isRead: known !== null,
     wanted: before.wanted,
     marks: [], wentBack: null, stop: null, off: null,
   });
@@ -117,19 +121,29 @@ export function createAdding({ project, reader, sender, clock, passkey, busy, ke
 
   // -- what a task can be, read again and again
 
-  let source = createPoll(() => reader.read(getAdding, { query: { project: before.wanted.project } }), clock);
   let unwatch: Cancel | null = null;
   let running = false;
+  /** When the names were read that stand there of the project before this one; null where there are none. */
+  let named: number | null = null;
+  const older = createOlder(() => {
+    named = null;
+    older(null);
+    set({ data: null });
+  });
 
   function read(): void {
     const wasAskable = isAskable(state.get());
     const { data, problem, failures } = source.state();
-    set({ problem, failures, ...(data === null ? {} : { data, isRead: true }) });
+    const { isRead, data: was } = state.get();
+    if (data !== null) older((named = null));
+    // Of the project before this one the names stay; what was said of this one and holds no more goes.
+    set({ problem, failures, isRead: data !== null, data: data ?? (isRead ? null : was) });
     // Words typed while the line could not be read are asked about once it can.
     if (isAskable(state.get()) !== wasAskable) plan(0);
   }
 
   function follow(): void {
+    older(named);
     unwatch = source.watch(read);
     source.start();
   }
@@ -137,6 +151,7 @@ export function createAdding({ project, reader, sender, clock, passkey, busy, ke
   function unfollow(): void {
     unwatch?.();
     unwatch = null;
+    older(null);
     source.stop();
   }
 
@@ -208,6 +223,8 @@ export function createAdding({ project, reader, sender, clock, passkey, busy, ke
       if (after !== null) return after.start();
       follow();
       change.start();
+      // Known from before: words that were left here are asked about, though nothing new is read yet.
+      if (isAskable(state.get())) plan(0);
     },
     stop() {
       running = false;
@@ -221,9 +238,12 @@ export function createAdding({ project, reader, sender, clock, passkey, busy, ke
     move(to) {
       const { wanted, run } = state.get();
       if (run !== null || to === wanted.project) return;
+      const { readAt } = source.state();
       unfollow();
-      source = createPoll(() => reader.read(getAdding, { query: { project: to } }), clock);
-      set({ isRead: false, problem: null, failures: 0 });
+      source = asks(to);
+      const { data } = source.state();
+      named = data === null ? (readAt ?? named) : null;
+      set({ isRead: data !== null, problem: null, failures: 0, ...(data === null ? {} : { data }) });
       become(wantedIn(to, wanted.words), 0);
       follow();
     },

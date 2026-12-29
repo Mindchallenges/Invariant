@@ -5,7 +5,7 @@
  * `./use-cases`, `./adapters`): this one reaches the components, which they must
  * not. What each thing is for stands in the app's README.
  */
-export const SDK_VERSION = "0.10.1";
+export const SDK_VERSION = "0.11.0";
 
 export * from "./plugin";
 export * from "./adapters";

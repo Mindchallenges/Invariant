@@ -97,3 +97,7 @@ by the increment that builds it):
 - Several choices may be taken where the agent allows it, with boxes in place of
   rings.
 - Technical ids stand under Technical details at the end of board 14.
+- A question that was open before stands there at once (:need:`DEC_ADR_050_D10`). Whoever sends, asks
+  back or puts it off before the Mac has said how it stands now reads "The Mac has not said yet how
+  this question stands now, so nothing was sent. Try again in a moment.", where a sending that failed
+  is told. It goes when the Mac has said it.

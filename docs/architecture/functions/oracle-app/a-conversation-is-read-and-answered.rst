@@ -65,6 +65,7 @@ What the page holds
 
 What was said, what is typed and what was sent are in the page's memory and nowhere else. What is typed, picked and
 opened is kept apart from what the Mac says, so no answer touches it. Leaving the screen or loading the page again loses all of it.
+So it is read anew each time it is opened: the memory other screens are drawn from (:need:`DEC_ADR_050_D10`) never has any of it.
 
 Hidden, the page asks nothing, and a search for a sending nobody answered rests with it; it goes on when somebody looks.
 A read or an answer that was under way brings no text back. After a minute every text of the conversation goes from the screen and from memory

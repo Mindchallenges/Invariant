@@ -5,6 +5,7 @@
  */
 
 import type { Answer } from "../entities/answer";
+import type { Last } from "../entities/last";
 import type { Assertion, Attestation, PasskeyAsk, PasskeyFault, PasskeyMaking } from "../entities/passkey";
 import type { Body, Bytes, Route } from "../entities/route";
 
@@ -29,6 +30,22 @@ export interface Reader {
   read<T>(route: Route<null, T>, asked?: Asked): Promise<Answer<T>>;
 }
 
+/** One thing that is asked again and again, with what was last said to it. */
+export interface Repeated<T> {
+  ask(): Promise<Answer<T>>;
+  /** That, for as long as a screen may be drawn from it; null else. It asks nobody, and nothing may be decided on it. */
+  last(): Last<T> | null;
+}
+
+/** For who polls: what is asked with `again` is remembered, so that its screen is drawn at once the next time. */
+export interface KeepingReader extends Reader {
+  /**
+   * Never for what must go once nobody looks, as what was said in a conversation, and never for a
+   * code or a key the Mac could not tell from a newer one: those are asked with `read`.
+   */
+  again<T>(route: Route<null, T>, asked?: Asked): Repeated<T>;
+}
+
 /** The files a route answers: their bytes, with no envelope around them. */
 export interface Files {
   read(route: Route<null, Bytes>, asked?: Asked): Promise<Answer<Blob>>;
@@ -37,6 +54,11 @@ export interface Files {
 export interface Sending extends Asked {
   /** The most bytes this route takes, where it takes more than the usual. */
   readonly most?: number;
+  /**
+   * The routes whose answers it changes, where that is less than all of them: what was last said
+   * by any other can still be drawn. None for what writes nothing, as a plan.
+   */
+  readonly changes?: readonly Pick<Route<unknown, unknown>, "path">[];
 }
 
 /**

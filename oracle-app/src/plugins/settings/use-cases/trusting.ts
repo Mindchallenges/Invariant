@@ -59,7 +59,7 @@ const NO_CODE = { code: null, problem: null, fault: null, stopping: false, lost:
 
 export function createTrusting({ reader, sender, clock, passkey, busy, onChanged }: TrustingParts): Trusting {
   const change = createChange<DevicePlanning>({
-    steps: { plan: (wanted) => sender.send(postDevicesPlan, wanted), ...stepsAfter(reader, sender) },
+    steps: { plan: (wanted) => sender.send(postDevicesPlan, wanted, { changes: [] }), ...stepsAfter(reader, sender) },
     clock,
     passkey,
     busy,

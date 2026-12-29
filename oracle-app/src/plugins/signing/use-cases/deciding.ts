@@ -5,14 +5,15 @@ import {
   type Busy,
   type Cancel,
   type Clock,
+  type KeepingReader,
   type Kept,
   type Passkey,
   type PasskeyFault,
   type Problem,
-  type Reader,
   type Sender,
   createSigning,
   createWatched,
+  happened,
 } from "../../../sdk/use-cases";
 import { NOT_ARRIVED, type NotArrived, createNewest } from "./newest";
 
@@ -60,7 +61,7 @@ export interface Deciding {
 
 export interface DecidingParts {
   readonly id: string;
-  readonly reader: Reader;
+  readonly reader: KeepingReader;
   readonly sender: Sender;
   readonly clock: Clock;
   readonly passkey: Pick<Passkey, "can" | "assert">;
@@ -70,15 +71,18 @@ export interface DecidingParts {
 
 const SIGN: Deed = { what: "sign" };
 
+/** What of a request says that something has come of it. */
+const standsAs = ({ state, said }: Signoff): string => JSON.stringify([state, said]);
+
 /** Whether a request that ended like this may have ended by that answer. */
 const endsAs = (deed: Deed, { state }: Signoff): boolean => state === (deed.what === "sign" ? "signed" : "declined");
 
 export function createDeciding({ id, reader, sender, clock, passkey, busy, kept }: DecidingParts): Deciding {
-  const newest = createNewest(() => reader.read(getSigningRequest, { query: { id } }), clock);
+  const newest = createNewest(reader.again(getSigningRequest, { query: { id } }), clock);
   const state = createWatched<DecidingState>({
-    request: null,
+    request: newest.state().data,
     problem: null,
-    others: null,
+    others: newest.state().data?.others ?? null,
     draft: draftOf(kept.read()),
     doing: null,
     unsure: false,
@@ -89,7 +93,9 @@ export function createDeciding({ id, reader, sender, clock, passkey, busy, kept 
 
   newest.watch(() => {
     const { data, problem } = newest.state();
-    const { doing, unsure, others } = state.get();
+    const { doing, unsure, others, request: was } = state.get();
+    // It was answered, here or elsewhere, or what was signed has run: later than anything was sent.
+    if (was !== null && data !== null && standsAs(was) !== standsAs(data)) happened();
     // Found, in the same step: whoever draws it never sees it as answered by somebody else.
     const isFound = unsure && doing !== null && data !== null && endsAs(doing, data);
     set({ request: data, problem, others: data?.others ?? others, ...(isFound ? over(doing) : {}) });

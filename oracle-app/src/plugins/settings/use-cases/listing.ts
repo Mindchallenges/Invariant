@@ -1,5 +1,5 @@
 import { type Settings, getSettings } from "../entities/contract";
-import { type Answer, type Clock, type Poll, type PollState, type Reader, createPoll, createWatched } from "../../../sdk/use-cases";
+import { type Clock, type Poll, type PollState, type KeepingReader, type Repeated, createPoll, createWatched } from "../../../sdk/use-cases";
 
 /** One project's list of something, read again and again. */
 export interface Listing<T = Settings> extends Poll<T> {
@@ -8,16 +8,17 @@ export interface Listing<T = Settings> extends Poll<T> {
 }
 
 /** What is read of a project, whatever it is. */
-export function createListingOf<T>(read: (project: string | null) => Promise<Answer<T>>, clock: Clock, first: string | null): Listing<T> {
+export function createListingOf<T>(of: (project: string | null) => Repeated<T>, clock: Clock, first: string | null): Listing<T> {
   let wanted = first;
-  const poll = createPoll(async () => {
+  const ask = async () => {
     for (;;) {
       const asked = wanted;
-      const answer = await read(asked);
+      const answer = await of(asked).ask();
       // An answer about the project before this one would show the wrong values.
       if (asked === wanted) return answer;
     }
-  }, clock);
+  };
+  const poll = createPoll({ ask, last: () => of(wanted).last() }, clock);
   const state = createWatched<PollState<T>>(poll.state());
   poll.watch(() => state.set(poll.state()));
   return {
@@ -29,11 +30,12 @@ export function createListingOf<T>(read: (project: string | null) => Promise<Ans
       wanted = project;
       // Why the one before could not be read says nothing of this one.
       state.set({ ...state.get(), problem: null });
+      poll.recall();
       void poll.wake();
     },
   };
 }
 
 /** The settings of the project that is looked at. */
-export const createListing = (reader: Reader, clock: Clock, first: string | null): Listing =>
-  createListingOf((project) => reader.read(getSettings, project === null ? {} : { query: { project } }), clock, first);
+export const createListing = (reader: KeepingReader, clock: Clock, first: string | null): Listing =>
+  createListingOf((project) => reader.again(getSettings, project === null ? {} : { query: { project } }), clock, first);

@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { aHost } from "../../../tests/a-host";
+import { aHost, remembering } from "../../../tests/a-host";
 import { showScreen } from "../../../tests/a-screen";
 import { settled } from "../../../tests/hand-clock";
 import reviews from ".";
@@ -117,7 +117,8 @@ describe("the list of the landings", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
   it("reads before the first answer is there", async () => {
-    const host = { ...aMac({}), reader: { read: () => new Promise<never>(() => undefined) } };
+    const at = aMac({});
+    const host = { ...at, reader: remembering({ read: () => new Promise<never>(() => undefined) }, at.clock) };
     await showScreen(reviews, "inspections", { host });
     expect(screen.getByRole("status").textContent).toBe("Reading…");
   });
@@ -296,7 +297,7 @@ describe("what is typed about which finding", () => {
     const waits: ((answer: Answer<Landing>) => void)[] = [];
     const read = vi.fn(() => new Promise<Answer<Landing>>((done) => waits.push(done)));
     const { clock } = aHost();
-    const reading = createLanding({ read } as never, clock, ID);
+    const reading = createLanding(remembering({ read } as never, clock), clock, ID);
     reading.start();
     reading.say(RULE, NOTE);
     const again = reading.again();

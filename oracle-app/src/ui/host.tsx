@@ -7,12 +7,12 @@ import type { ActionState, Actions } from "../use-cases/action";
 import type { Busy } from "../use-cases/busy";
 import type { Places } from "../use-cases/places";
 import { type Poll, createPoll } from "../use-cases/poll";
-import type { Address, Cancel, Clock, Files, Here, Navigation, Passkey, Reader, Sender } from "../use-cases/ports";
+import type { Address, Cancel, Clock, Files, Here, KeepingReader, Navigation, Passkey, Repeated, Sender } from "../use-cases/ports";
 import type { DocumentBlock, ProjectSheet } from "../sdk/plugin";
 
 /** What the host lends a screen that reads. */
 export interface HostPorts {
-  readonly reader: Reader;
+  readonly reader: KeepingReader;
   readonly files: Files;
   readonly clock: Clock;
   readonly navigation: Navigation;
@@ -122,10 +122,14 @@ export interface Runs {
   wake?(): unknown;
 }
 
-/** Runs it for as long as the screen is there, and wakes it when the page is looked at again. */
+/**
+ * Runs it for as long as the screen is there, and wakes it when the page is looked at again.
+ * It begins before the browser paints: what a screen is first drawn from may be old, and the
+ * header is to say so with that drawing.
+ */
 export function useRunning(runs: Runs): void {
   const { onReturn } = useLent();
-  useEffect(() => {
+  useLayoutEffect(() => {
     runs.start();
     const leave = onReturn(() => void runs.wake?.());
     return () => {
@@ -135,21 +139,29 @@ export function useRunning(runs: Runs): void {
   }, [runs, onReturn]);
 }
 
-/** Reads again and again for as long as the screen is there. What is read is settled at its first drawing. */
-export function usePolled<T>(read: () => Promise<Answer<T>>): PollState<T> {
+/**
+ * Reads again and again for as long as the screen is there, best with `reader.again`, so that it is
+ * drawn at once the next time. What is read is settled at its first drawing.
+ */
+export function usePolled<T>(read: Repeated<T> | (() => Promise<Answer<T>>)): PollState<T> {
   const { clock } = useLent();
   const [poll] = useState(() => createPoll(read, clock));
   useRunning(poll);
   return usePoll(poll);
 }
 
+const NEVER_CHANGES = () => () => undefined;
+
 /** The time, by default once a second; 0 until the page runs in a browser. */
 export function useNow(clock: Clock, every = 1000): number {
-  const [now, setNow] = useState(0);
+  // An exported page is drawn once more as it was exported, and knows no time there either. Any
+  // other screen knows it in its first drawing, or all that hangs on it would be drawn twice.
+  const runs = useSyncExternalStore(NEVER_CHANGES, () => true, () => false);
+  const [now, setNow] = useState(() => (runs ? clock.now() : 0));
   useEffect(() => {
-    const tick = () => setNow(clock.now());
-    tick();
-    return clock.every(every, tick);
+    setNow((was) => was || clock.now());
+    return clock.every(every, () => setNow(clock.now()));
   }, [clock, every]);
-  return now;
+  // As it is at this drawing: a phone that slept has had no beat since.
+  return now === 0 ? 0 : clock.now();
 }

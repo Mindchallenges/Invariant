@@ -2,6 +2,7 @@ import type { Answer, Problem } from "../entities/answer";
 import type { Change, Planned } from "../entities/contract/shared";
 import type { Signed } from "../entities/passkey";
 import type { Busy } from "./busy";
+import { happened } from "./deeds";
 import type { Cancel, Clock, Passkey } from "./ports";
 import { type SignState, type Signing, createSigning } from "./sign";
 import { createWatched } from "./watched";
@@ -167,6 +168,7 @@ export function createChange<A, P extends Begins = Planned>({ steps, clock, pass
     if (isDone(state.get().change)) return;
     if (change.state === "not_done") return toWish({ kind: "not-done", says: change.says });
     if (isDone(change)) {
+      happened();
       begin();
       wanted = null;
       return set({ change, unsure: false, plan: null });
@@ -176,6 +178,8 @@ export function createChange<A, P extends Begins = Planned>({ steps, clock, pass
   }
 
   function toWish(why: WhyNotDone): void {
+    // Some of it may have been done all the same.
+    happened();
     begin();
     set({ ...NO_RUN, why });
     wish(0);

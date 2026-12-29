@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import config from "../next.config";
 import { policyOf, wrongIn } from "../scripts/lib/pages.mjs";
 import { placesOf } from "../scripts/lib/places.mjs";
 import { recordOf } from "../scripts/lib/record.mjs";
@@ -56,6 +57,12 @@ describe("the pages that are shipped", () => {
       expect(policy, path).toContain("manifest-src 'self'");
       expect(policy, path).toContain("worker-src 'self'");
     }
+  });
+});
+
+describe("a page that was opened", () => {
+  it("is kept by the router for as long as the app is loaded, and not for the five minutes of its own", () => {
+    expect(config.experimental?.staleTimes?.static).toBe(Infinity);
   });
 });
 

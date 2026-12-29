@@ -1,6 +1,6 @@
 import { type Answer, answered, failed } from "../../../sdk/entities";
 import type { Passkey, Reader, Sender } from "../../../sdk/use-cases";
-import type { aHost } from "../../../../tests/a-host";
+import { type aHost, remembering } from "../../../../tests/a-host";
 import { settled } from "../../../../tests/hand-clock";
 import type { Answered, Change, Making, NewKey, Signers, SigningKey, Signoff, Way, Ways } from "../entities/contract";
 
@@ -178,7 +178,7 @@ export function aMacWith({ clock, busy, kept }: Pick<ReturnType<typeof aHost>, "
     "/signers/removal/stop": (() => answered(CHANGE)) as Said<Change>,
   };
   const toOf = (path: string) => path.replace("/api/v1/signing", "") as keyof typeof mac;
-  const reader: Reader = {
+  const plain: Reader = {
     async read(route, asked) {
       const query = new URLSearchParams(asked?.query).toString();
       looks.push(`${toOf(route.path)}${query && `?${query}`}`);
@@ -191,6 +191,7 @@ export function aMacWith({ clock, busy, kept }: Pick<ReturnType<typeof aHost>, "
       return (await mac[toOf(route.path)]()) as Answer<never>;
     },
   };
+  const reader = remembering(plain, clock);
   const passkey = {
     can: (): boolean => true,
     assert: async (): ReturnType<Passkey["assert"]> => GIVEN,

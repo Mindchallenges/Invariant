@@ -6,8 +6,8 @@ The app's SDK
    :part_of: SUB_ORACLE_APP
    :uses: COMP_APP_ENTITIES, COMP_APP_USE_CASES, COMP_APP_ADAPTERS, COMP_APP_UI
 
-   **Owns:** all a plug-in may import of the host, version 0.10.1
-   (:need:`DEC_ADR_045_D14`, :need:`DEC_ADR_045_I4`). ``definePlugin`` takes what a feature
+   **Owns:** all a plug-in may import of the host, version 0.11.0
+   (:need:`DEC_ADR_045_D14`, :need:`DEC_ADR_045_I4`). What a screen reads again and again is asked with ``reader.again``, and is then drawn at once when the screen is opened again (:need:`DEC_ADR_050_D10`). ``definePlugin`` takes what a feature
    contributes: tabs, screens, each saying which tab is lit on it, blocks beside a
    document, and sheets on a project's screen (``projectSheets``, :need:`DEC_ADR_045_I26D`): the screen draws a button for each, in the registry's order (``ProjectSheetButtons``), and the one that is open
    (``OpenProjectSheet``), and knows none of them. It has a door for each layer, or a plug-in's inner layers would point outward

@@ -1,10 +1,11 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { aHost } from "../../tests/a-host";
 import { createHandClock } from "../../tests/hand-clock";
 import { UNREAD, type PollState } from "../entities/poll";
 import { Header } from "./Header";
-import { HostProvider, useBusy, useHost, usePolled, useRunning } from "./host";
+import { HostProvider, useBusy, useHost, useNow, usePolled, useRunning } from "./host";
 import { FullScreen } from "./parts/FullScreen";
 import { Button, LinkButton } from "./parts/Button";
 import { Line } from "./parts/Line";
@@ -258,5 +259,35 @@ describe("what runs for as long as a screen is there", () => {
   it("need not have anything to look at", () => {
     const { host } = showing({ start: () => undefined, stop: () => undefined });
     expect(() => host.returned()).not.toThrow();
+  });
+});
+
+describe("a screen's first drawing", () => {
+  it("knows the time where the page runs already, and none in an exported page", () => {
+    const [clock, drawn]: [ReturnType<typeof createHandClock>, number[]] = [createHandClock(), []];
+    const Now = () => {
+      const now = useNow(clock);
+      drawn.push(now);
+      return <p>{now}</p>;
+    };
+    expect(renderToString(<Now />)).toBe("<p>0</p>");
+    drawn.length = 0;
+    render(<Now />);
+    expect(drawn).toEqual([clock.now()]);
+    expect(screen.getByText(String(clock.now()))).toBeTruthy();
+  });
+  it("is told the time as it goes on, also where it began as an exported page", async () => {
+    const clock = createHandClock();
+    const Now = () => <p>{useNow(clock, 5000)}</p>;
+    const container = document.createElement("div");
+    container.innerHTML = renderToString(<Now />);
+    document.body.append(container);
+    render(<Now />, { container, hydrate: true });
+    expect(container.textContent).toBe(String(clock.now()));
+    const first = clock.now();
+    await act(() => clock.pass(4999));
+    expect(container.textContent).toBe(String(first));
+    await act(() => clock.pass(1));
+    expect(container.textContent).toBe(String(first + 5000));
   });
 });

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
-import type { Route } from "../src/sdk/entities";
-import { definePlugin, useHere, useHost, useQuery } from "../src/sdk";
+import type { Bytes, Route } from "../src/sdk/entities";
+import { definePlugin, useHere, useHost, useQuery, useSender } from "../src/sdk";
 
 type Query = Readonly<Record<string, string>> | null;
 
@@ -9,6 +9,12 @@ export const told: { readonly screen: string; readonly query: Query }[] = [];
 
 const getProbe: Route<null, unknown> = { method: "GET", path: "/api/v1/probe" };
 
+/** A picture, which comes without the reader. */
+const getFile: Route<null, Bytes> = { method: "GET", path: "/api/v1/probe/file" };
+
+/** Something a user does, in no feature's name. */
+const postProbe: Route<null, unknown> = { method: "POST", path: "/api/v1/probe" };
+
 const SCREENS = ["probe", "probe-two"] as const;
 
 /** A screen that notes what it is told and reads by it, as every screen reads by its query. */
@@ -16,8 +22,8 @@ const probe = (screen: string, other: string) =>
   function View() {
     const query = useQuery();
     told.push({ screen, query });
-    const { reader, navigation } = useHost();
-    const here = useHere();
+    const { reader, files, navigation } = useHost();
+    const [here, sender] = [useHere(), useSender()];
     useEffect(() => {
       if (query !== null) void reader.read(getProbe, { query: { screen, ...query } });
     }, [reader, query]);
@@ -25,7 +31,10 @@ const probe = (screen: string, other: string) =>
       <>
         <p>{query === null ? "reading" : `${screen} is told ${JSON.stringify(query)}`}</p>
         <button onClick={() => navigation.go(other, { of: other })}>To the other</button>
+        <button onClick={() => navigation.go(screen, { of: "next" })}>To the next</button>
         <button onClick={() => here.push({ ...query, more: "1" })}>More</button>
+        <button onClick={() => void files.read(getFile)}>Look at a picture</button>
+        <button onClick={() => void sender.send(postProbe, null)}>Do something</button>
       </>
     );
   };

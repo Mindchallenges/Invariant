@@ -11,8 +11,12 @@ export function middleOf({ past, now, next, earlier, later }: Shown): Shown {
 /** What is left beyond the stops of one side. */
 export const atEnd = (shown: Shown, side: Side): End | null => (side === "past" ? shown.earlier : shown.later);
 
-/** With more stops at one end. */
-export function withMore(shown: Shown, side: Side, { stops, end }: Stops): Shown {
+const keysOf = ({ past, now, next }: Pick<Shown, "past" | "now" | "next">): ReadonlySet<string> => new Set([...past, ...now, ...next].map(({ key }) => key));
+
+/** With more stops at one end. One that stands on the line already stays where the line has it. */
+export function withMore(shown: Shown, side: Side, { stops: read, end }: Stops): Shown {
+  const there = keysOf(shown);
+  const stops = read.filter(({ key }) => !there.has(key));
   return side === "past"
     ? { ...shown, past: [...stops, ...shown.past], earlier: end }
     : { ...shown, next: [...shown.next, ...stops], later: end };
@@ -26,7 +30,7 @@ export function withMore(shown: Shown, side: Side, { stops, end }: Stops): Shown
 export function joined(line: Shown, last: Shown | null): Shown {
   if (last === null) return middleOf(line);
   const { past, now, next } = line;
-  const there = new Set([...past, ...now, ...next].map(({ key }) => key));
+  const there = keysOf(line);
   const beyond = (loaded: readonly Stop[]) => loaded.filter(({ key }) => !there.has(key));
 
   const first = line.earlier === null ? -1 : last.past.findIndex(({ key }) => key === past[0]?.key);

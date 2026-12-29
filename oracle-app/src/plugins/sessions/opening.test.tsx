@@ -684,3 +684,27 @@ describe("what is typed", () => {
     expect(name().value).toBe("");
   });
 });
+
+describe("the sheet that was open before", () => {
+  it("stands there at once and looks at what is typed at once, before the Mac says anew what can be opened", async () => {
+    const sheet = await shown();
+    await act(() => window.history.back());
+    await act(settled);
+    act(() => sheet.host.here.replace({ project: BILLING }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    sheet.mac[NEW] = new Promise(() => undefined);
+    const before = plans(sheet).length;
+    fireEvent.click(button("New conversation"));
+    expect(text()).toContain(FIRST);
+    await act(settled);
+    expect(plans(sheet).length).toBeGreaterThan(before);
+    expect(isDisabled("Open the conversation")).toBe(false);
+  });
+  it("is empty of what the Mac refuses to say again", async () => {
+    const sheet = await shown();
+    act(() => sheet.host.here.replace({ project: BILLING }));
+    sheet.mac[NEW] = refused("Billing is not registered on this Mac any more.", 404);
+    await tap("New conversation");
+    expect(text()).not.toContain(FIRST);
+  });
+});

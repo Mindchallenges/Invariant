@@ -98,6 +98,20 @@ describe("a question, whole", () => {
     expect(screen.getByText("This question is not here any more.")).toBeTruthy();
     expect(button("Back to the lines")).toBeTruthy();
   });
+  it("says that nothing was sent where it stands there from before and the Mac has not said it since, and keeps what was picked", async () => {
+    const { host, says, unmount } = await open();
+    unmount();
+    let come: (answer: ReturnType<typeof answered>) => void = () => undefined;
+    says[`GET ${AT}`] = new Promise((then) => (come = then)) as never;
+    await showScreen(questions, "question", { query: { id: "q1" }, host });
+    fireEvent.click(screen.getByLabelText("Smaller"));
+    await tap("Send my answer");
+    expect(screen.getByText(/has not said yet how this question stands now, so nothing was sent/)).toBeTruthy();
+    expect(host.sent).toEqual([]);
+    await act(async () => (come(answered(aQuestion())), await settled()));
+    expect(screen.queryByText(/has not said yet/)).toBeNull();
+    expect(screen.getByLabelText<HTMLInputElement>("Smaller").checked).toBe(true);
+  });
   it("leads to the lines where the address names none, and Back does not come here again", async () => {
     const { host } = await open(null, {}, {});
     expect(host.navigation.instead.mock.calls).toEqual([[""]]);

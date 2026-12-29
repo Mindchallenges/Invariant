@@ -1,27 +1,21 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { type Reader, useAfterAction, useHere, useHost, useRunning } from "../../../sdk";
+import { type KeepingReader, useAfterAction, useHere, useHost, useRunning } from "../../../sdk";
 import type { Lines, Project, Stop } from "../entities/contract";
-import { type Looking, type LookingState, createFront, createOne } from "../use-cases/lines";
+import { type Looking, type LookingState, type Place, createFront, createOne, newPlace } from "../use-cases/lines";
 import type { Known } from "./StopSheet";
 import { useOpenTask } from "./task";
 
-interface Lasting {
-  front: Looking<Lines> | null;
-  readonly projects: Map<string, Looking<Project>>;
-}
+/** What a reader did on each screen of lines, by its project, "" for the first screen: for as long as the page is open. */
+const PLACES = new WeakMap<KeepingReader, Map<string, Place>>();
 
-/**
- * What was read and loaded outlives its screen, for as long as the page is open:
- * whoever comes back finds each line where they left it, and at once.
- */
-const LASTING = new WeakMap<Reader, Lasting>();
-
-function lastingOf(reader: Reader): Lasting {
-  const lasting = LASTING.get(reader) ?? { front: null, projects: new Map() };
-  LASTING.set(reader, lasting);
-  return lasting;
+function placeOf(reader: KeepingReader, project: string): Place {
+  const places = PLACES.get(reader) ?? new Map<string, Place>();
+  PLACES.set(reader, places);
+  const place = places.get(project) ?? newPlace();
+  places.set(project, place);
+  return place;
 }
 
 function useLooking<T>(looking: Looking<T>): [LookingState<T>, Looking<T>] {
@@ -33,18 +27,13 @@ function useLooking<T>(looking: Looking<T>): [LookingState<T>, Looking<T>] {
 
 export function useFront(): [LookingState<Lines>, Looking<Lines>] {
   const { reader, clock } = useHost();
-  const [front] = useState(() => (lastingOf(reader).front ??= createFront(reader, clock)));
+  const [front] = useState(() => createFront(reader, clock, placeOf(reader, "")));
   return useLooking(front);
 }
 
 export function useOne(project: string): [LookingState<Project>, Looking<Project>] {
   const { reader, clock } = useHost();
-  const [one] = useState(() => {
-    const { projects } = lastingOf(reader);
-    const found = projects.get(project) ?? createOne(reader, clock, project);
-    projects.set(project, found);
-    return found;
-  });
+  const [one] = useState(() => createOne(reader, clock, project, placeOf(reader, project)));
   return useLooking(one);
 }
 

@@ -52,14 +52,24 @@ export function aWholeMac() {
   return {
     /** How old its read is that an answer to a screen rests on, in seconds; what it says of itself rests on none. */
     age: null as number | null,
+    /** While this is set no answer to a screen comes back: what is asked waits for it. */
+    waits: null as Promise<void> | null,
+    /** What every screen is told in place of its answer, where it is a refusal. */
+    refuses: null as number | null,
+    /** The same for what it says of itself, which the header reads. */
+    refusesItself: null as number | null,
     asked,
     unknown,
-    async fetch(address: string): Promise<Response> {
+    async fetch(address: string, { method = "GET" }: RequestInit = {}): Promise<Response> {
       asked.push(address);
       const { pathname, searchParams } = new URL(address, "http://mac");
       const path = pathname.slice(BELOW.length);
-      const answer = path === "/meta" ? { data: meta } : answerTo(path, searchParams);
-      if (answer !== undefined) return Response.json({ ...from, data: answer.data, age: path === "/meta" ? null : this.age });
+      if (path === "/meta" && this.refusesItself !== null) return Response.json({ ...from, error: "The Mac says no." }, { status: this.refusesItself });
+      if (path === "/meta") return Response.json({ ...from, data: meta, age: null });
+      if (method === "GET" && this.waits !== null) await this.waits;
+      if (method === "GET" && this.refuses !== null) return Response.json({ ...from, error: "The Mac says no." }, { status: this.refuses });
+      const answer = answerTo(path, searchParams);
+      if (answer !== undefined) return Response.json({ ...from, data: answer.data, age: this.age });
       unknown.push(address);
       return Response.json({ ...from, error: "The Mac knows nothing of it." }, { status: 404 });
     },

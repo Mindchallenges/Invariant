@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { aHost } from "../../../../tests/a-host";
 import { GIVEN, aBrowser } from "../tests/a-browser";
 import { ALERTS, type AMac, UNREACHED, aMacWith, answered, bodies, refused, settled } from "../tests/a-mac";
+import { getAlerts } from "../entities/contract";
 import { createAlerting, standingHere } from "./alerting";
 
 const { off: OFF, on: ON, lost: LOST, plain: PLAIN } = ALERTS;
@@ -23,6 +24,11 @@ describe("how the alerts of this device stand", () => {
     expect(standingHere(alerting.state())).toEqual({ step: "off" });
     expect(standingHere({ alerts: ON, here: null })).toEqual({ step: "unread" });
     expect(standingHere({ alerts: null, here })).toEqual({ step: "unread" });
+  });
+  it("is never remembered for the next time: the browser is given a key out of it", async () => {
+    const { at, alerting } = await open();
+    expect(alerting.state().alerts).toEqual(OFF);
+    expect(at.reader.again(getAlerts).last()).toBeNull();
   });
   it("is on where both have it, and let go of where only the Mac has", () => {
     expect(standingHere({ alerts: ON, here })).toEqual({ step: "on" });

@@ -6,11 +6,11 @@ import {
   type Cancel,
   type ChangeState,
   type Clock,
+  type KeepingReader,
   type Kept,
   type Passkey,
   type Poll,
   type Problem,
-  type Reader,
   type Sender,
   createChange,
   createWatched,
@@ -53,7 +53,7 @@ export interface Drafting<T, D, P extends Planned = Planned> {
 
 /** What it takes of the host, the same for whatever is changed. */
 export interface DraftingPorts {
-  readonly reader: Reader;
+  readonly reader: KeepingReader;
   readonly sender: Sender;
   readonly clock: Clock;
   readonly passkey: Pick<Passkey, "can" | "assert">;
@@ -88,17 +88,20 @@ export function createDrafting<T, D, P extends Planned = Planned>(parts: Draftin
   });
   const state = createWatched<DraftingState<T, D, P>>({
     ...change.state(),
-    data: null,
+    data: source.state().data,
     problem: null,
     draft: before?.draft ?? null,
   });
   const set = (more: Partial<DraftingState<T, D, P>>) => state.set({ ...state.get(), ...more });
 
   let unwatch: Cancel | null = null;
+  /** Nothing was asked about yet of what it is by now. */
+  let isUnasked = true;
   function read(): void {
-    const isFirst = state.get().data === null;
     set({ data: source.state().data, problem: source.state().problem });
     const { data, draft } = state.get();
+    const isFirst = isUnasked;
+    isUnasked = data === null;
     if (data === null) return;
     if (draft !== null && !isOpen(data)) become(null, data, 0);
     // What was kept from before a reload is asked about once there is something to ask about.

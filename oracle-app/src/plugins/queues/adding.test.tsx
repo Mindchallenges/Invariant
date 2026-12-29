@@ -699,3 +699,30 @@ describe("what is typed", () => {
     expect(kept()).toBeNull();
   });
 });
+
+describe("the sheet that was open before", () => {
+  const close = (host: ReturnType<typeof aHost>) => act(() => host.here.replace({ project: BILLING }));
+
+  it("stands there at once, and asks about words that were left in it", async () => {
+    const { host, mac, pass } = await opened();
+    type(WORDS);
+    await pass(600);
+    close(host);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    mac[ADDING] = new Promise(() => undefined);
+    const before = plans(host).length;
+    fireEvent.click(button("Add a task"));
+    expect(text()).toContain(FIRST);
+    expect(field().value).toBe(WORDS);
+    await act(settled);
+    expect(plans(host).length).toBe(before + 1);
+  });
+  it("is empty of what the Mac refuses to say again", async () => {
+    const { host, mac } = await opened();
+    close(host);
+    mac[ADDING] = refused("This project is not registered on this Mac any more.");
+    await tap("Add a task");
+    expect(text()).not.toContain(FIRST);
+    expect(text()).toContain("not registered");
+  });
+});

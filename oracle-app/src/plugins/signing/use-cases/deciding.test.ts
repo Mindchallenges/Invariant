@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { aHost, createHandKept } from "../../../../tests/a-host";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { aHost, createHandKept, onDeed } from "../../../../tests/a-host";
 import { textOf } from "../entities/draft";
 import type { Signoff } from "../entities/contract";
 import { ASK, ASKED_INSTEAD, DECLINED, ENDED, PLAIN, SIGNED, SIGNOFF, UNREACHED, WAYS, aMacWith, answered, bodies, later, refused, settled } from "../tests/a-desk";
@@ -191,5 +191,45 @@ describe("the newest", () => {
     const before = at.looks.length;
     await at.clock.pass(60_000);
     expect(at.looks).toHaveLength(before);
+  });
+});
+
+describe("a sign-off that was open before", () => {
+  it("is there at once, and can be answered: the Mac judges it", async () => {
+    const { at, deciding } = await start();
+    deciding.stop();
+    at.mac["/request"] = () => new Promise(() => undefined);
+    const again = createDeciding({ id: SIGNOFF.id, ...at });
+    expect(again.state()).toMatchObject({ request: SIGNOFF, others: SIGNOFF.others, problem: null });
+    again.start();
+    at.mac["/sign"] = () => refused("The request ended.");
+    void again.sign();
+    await settled();
+    expect(again.state()).toMatchObject({ fault: { why: { says: "The request ended." } }, answered: null });
+  });
+  it("goes where the Mac knows it no more, unless it was the answer to what was sent", async () => {
+    const { at, deciding } = await start();
+    deciding.stop();
+    at.mac["/request"] = () => refused("There is no such request.", 404);
+    const again = createDeciding({ id: SIGNOFF.id, ...at });
+    again.start();
+    await settled();
+    expect(again.state()).toMatchObject({ request: null, problem: { kind: "refused" } });
+  });
+  it("tells other screens once something has come of it, and not with each look", async () => {
+    const { at, state, deciding } = await start();
+    const told = vi.fn();
+    onTestFinished(onDeed(told));
+    const looks = async (now: Signoff) => {
+      at.mac["/request"] = () => answered(now);
+      await deciding.wake();
+      return told.mock.calls.splice(0).length;
+    };
+    expect(await looks(SIGNOFF)).toBe(0);
+    expect(await looks(SIGNED)).toBe(1);
+    expect(await looks(SIGNED)).toBe(0);
+    // What was signed has run: it stands as before, and more is said of it.
+    expect(await looks({ ...SIGNED, said: { ...SIGNED.said!, says: ["It is done."] } })).toBe(1);
+    expect(state().request?.state).toBe("signed");
   });
 });

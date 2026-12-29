@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { onDeed } from "../../../../tests/a-host";
 import { createHandClock, settled as once } from "../../../../tests/hand-clock";
 import type { Conversation, Sent } from "../entities/contract";
 import type { Outgoing } from "../entities/mine";
@@ -231,5 +232,25 @@ describe("while nobody looks", () => {
     at.reads(talked);
     const answer = await at.exchange.look();
     expect([answer.ok && answer.data.turns[0]?.text, at.exchange.newest()?.turns]).toEqual([THEIRS, []]);
+  });
+});
+
+describe("other screens may show what a sending changed", () => {
+  it("so they are told when it stands otherwise than before, and not with each look", async () => {
+    const at = open();
+    const told = vi.fn();
+    onTestFinished(onDeed(told));
+    const looks = async (...sends: Sent[]) => {
+      at.reads({}, sends);
+      await at.exchange.look();
+      return told.mock.calls.splice(0).length;
+    };
+    expect(await looks(HELD)).toBe(0);
+    expect(await looks(HELD)).toBe(0);
+    expect(await looks({ ...HELD, state: "typed" })).toBe(1);
+    expect(await looks({ ...HELD, state: "typed" })).toBe(0);
+    expect(await looks({ ...HELD, state: "delivered" })).toBe(1);
+    // One that is new or gone changed nothing by that.
+    expect(await looks({ ...HELD, id: "other" })).toBe(0);
   });
 });

@@ -16,7 +16,7 @@ import { WORDS } from "./words";
 /** The library: one search over every project, what's new, and every book (boards 9 and 10). */
 export function DocumentsScreen() {
   const { reader } = useHost();
-  const { data, problem } = usePolled(() => reader.read(getDocuments));
+  const { data, problem } = usePolled(reader.again(getDocuments));
   const { words, open, part, say } = useSaid();
   const whole = useRef<HTMLDivElement>(null);
   useBack(whole, data !== null);

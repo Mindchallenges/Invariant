@@ -2,6 +2,7 @@ import type { Problem } from "../entities/answer";
 import { type Confirm, type Job, getConfirm, getJob, postAct } from "../entities/contract/actions";
 import { pauseAfter } from "../entities/poll";
 import type { Busy } from "./busy";
+import { happened } from "./deeds";
 import type { Cancel, Clock, Kept, Reader, Sender } from "./ports";
 import { createWatched } from "./watched";
 
@@ -68,6 +69,8 @@ export function createActions({ reader, sender, clock, busy, kept }: ActionParts
       release?.();
       release = null;
     }
+    // It ran, or may have, and that is over later than its yes was sent.
+    if (now.step === "done" || now.step === "stopped") happened();
     state.set(now);
   }
 

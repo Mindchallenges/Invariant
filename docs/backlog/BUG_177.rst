@@ -244,6 +244,7 @@ Bugs from BUG_177
    :priority: high
    :area: hand-over
    :affects: COMP_CLI_SESSION_NEXT
+   :residue: Seen again on 2026-12-24 in another managed project (reported, not reproduced\; proposed as queue entry Q379): a continuation started by session next could not bind its fresh window while the old window was alive. session resume was refused\; with --force it reported the session as resumed, but the hook that binds the host session still refused, since it does not see the force\; only session adopt with --force bound the window, and the session then showed two resumes for one takeover. Read in the code, not run: the hook calls adopt_host_session without force (hosts/claude_code.py, _bind_claimed_session), and resume counts a resume also where it bound no host. Expected besides the above: a forced resume binds the window by itself, and one takeover counts one resume.
 
    **Symptom:** In a managed project (2026-12-07) a session window ran invariant session next --wait --keep-open to hand its own continuation to a fresh window. The new window's first step, invariant session resume <name>, was refused: 'bound to a LIVE host session ... Wait for that host to end, or pass force'. The launching window stayed open because of --keep-open, and session next waited for the new window to bind, so neither could move: the queue entry failed ('no invariant session was bound to the hand-over's window, twice') and a second one was queued. The user had to close the old window by hand before resume worked.
 

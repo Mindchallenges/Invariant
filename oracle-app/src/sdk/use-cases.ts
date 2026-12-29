@@ -11,6 +11,8 @@ export {
   createChange,
   isDone,
 } from "../use-cases/change";
+export { createOlder } from "../use-cases/ageing";
+export { happened } from "../use-cases/deeds";
 export { type Poll, createPoll } from "../use-cases/poll";
 export type {
   Address,
@@ -19,10 +21,12 @@ export type {
   Clock,
   Files,
   Here,
+  KeepingReader,
   Kept,
   Navigation,
   Passkey,
   Reader,
+  Repeated,
   Sender,
   Sending,
 } from "../use-cases/ports";

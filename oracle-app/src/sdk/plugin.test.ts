@@ -29,5 +29,5 @@ it("refuses a screen that does not say which tab it belongs to", () => {
 });
 
 it("has a version of its own", () => {
-  expect(SDK_VERSION).toBe("0.10.1");
+  expect(SDK_VERSION).toBe("0.11.0");
 });

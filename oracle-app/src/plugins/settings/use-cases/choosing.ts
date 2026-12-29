@@ -21,8 +21,8 @@ export function createChoosing({ stop, ...ports }: ChoosingParts): Choosing {
   const { become, ...drafting } = createDrafting<TaskModel, Picked>({
     ...ports,
     of: stop,
-    source: createPoll(() => reader.read(getSettingsTask, { query: { stop } }), clock),
-    plan: (picked) => sender.send(postSettingsTaskPlan, { stop, ...picked }),
+    source: createPoll(reader.again(getSettingsTask, { query: { stop } }), clock),
+    plan: (picked) => sender.send(postSettingsTaskPlan, { stop, ...picked }, { changes: [] }),
     isOpen: ({ fixed }) => fixed === null,
     isTouched: isAnother,
     isWhole: () => true,

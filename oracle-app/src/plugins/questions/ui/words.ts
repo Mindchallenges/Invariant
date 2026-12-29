@@ -167,6 +167,8 @@ export function wordsOfFault({ what, why }: Fault): string {
     case "moved":
     case "other-version":
       return "The Mac has a newer page than this one, so nothing was sent. Load the page again: what you wrote stays.";
+    case "not-looked":
+      return "The Mac has not said yet how this question stands now, so nothing was sent. Try again in a moment.";
     case "unreached":
     case "not-arrived":
       return NOT_THERE[what];

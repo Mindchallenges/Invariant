@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Answer, Reader } from "../../../sdk/use-cases";
-import { aHost } from "../../../../tests/a-host";
+import { aHost, remembering } from "../../../../tests/a-host";
 import { settled } from "../../../../tests/hand-clock";
 import { BILLING, WEBSITE, at, end, good, line, lines, project, refused, run, stop, stops } from "../tests/a-line";
 import { createFront, createOne } from "./lines";
@@ -76,9 +76,17 @@ describe("more of a line", () => {
     front.more(WEBSITE, "past");
     expect(of()?.loading).toBeNull();
   });
+  it("is said to have come in as far as it was put there: one that stands on the line already is not counted", async () => {
+    const now = [stop("Q28", "running"), stop("Q40", "running")];
+    const { front, of } = await started({ [GET]: good(lines({ lines: [middle({ now })] })), [more("next", "Q36")]: good(stops(run(37, 46, "ready"), end(14, "more", "Q46"))) });
+    front.more(BILLING, "next");
+    await settled();
+    expect(of()?.shown.next).toHaveLength(8 + 9);
+    expect(of()?.added).toEqual({ side: "next", tasks: 9, number: 1 });
+  });
   it("is asked once, however often the reader is near the end", async () => {
     const { host, front } = await started({ [GET]: good(lines({ lines: [middle()] })) });
-    const read = vi.spyOn(host.reader, "read");
+    const read = vi.spyOn(host.reader, "again");
     front.more(BILLING, "past");
     front.more(BILLING, "past");
     expect(read).toHaveBeenCalledTimes(1);
@@ -143,7 +151,7 @@ describe("more of a line", () => {
     const slow: Reader = { read: (route) => (route.path.endsWith("stops") ? new Promise((give) => (answer = give as typeof answer)) : Promise.resolve(good(lines({ lines: [now] })))) as never };
     let now = middle();
     const host = aHost();
-    const front = createFront(slow, host.clock);
+    const front = createFront(remembering(slow, host.clock), host.clock);
     front.start();
     await settled();
     front.more(BILLING, "past");

@@ -1,0 +1,229 @@
+ADR-050: I4, a screen that was open before is drawn at once
+============================================================
+
+.. dec:: ADR-050 increment 4: one memory of last answers for the whole app, the first drawing made from it, its true age in the header, and what empties it
+   :id: DEC_ADR_050_I4
+   :status: accepted
+   :part_of: DEC_ADR_050
+   :affects: COMP_APP_ENTITIES, COMP_APP_USE_CASES, COMP_APP_UI, COMP_APP_SDK, COMP_APP_QUEUES, COMP_APP_QUESTIONS, COMP_APP_DOCUMENTS, COMP_APP_SETTINGS, COMP_APP_SIGNING, COMP_APP_SESSIONS, COMP_APP_REVIEWS
+
+   Designed before the code. It builds :need:`DEC_ADR_050_D10`.
+
+   **What a screen did until now.** Each screen made its poll anew, knew nothing, and said "Opening it." until the Mac had answered, though the same answer had been there a moment before. The lines and a project's
+   screen were the exception: their feature kept all of their state for as long as the page was open. So they were drawn at once, but also with what stood there from before an answer the user had just given, and from any time.
+
+   **What is built.**
+
+   - **One memory for the app** (``use-cases/memory.ts``). It stands between the screens and the client of the Mac. A question that is asked again and again is made with ``reader.again(route, asked)``. Its answers are remembered by the whole address they came
+     from, project and query included, so no screen can be given another one's. A question asked with ``reader.read`` is asked as before and leaves nothing behind.
+   - **The poll draws from it.** A poll that is made over such a question begins with the last answer instead of with nothing, so it is in the screen's very first drawing, and asks the Mac in the same moment. A feature writes ``createPoll(reader.again(getBudget), clock)``
+     and has all of it. The host names no feature, and a feature that is not there leaves nothing out.
+   - **What must not be remembered is not, unless somebody asks for it.** That is why it is a word of its own and not what every read does: a new screen with an agent's words on it is private until its author writes otherwise.
+   - **The reading begins before the browser paints** (``useRunning``), so the header counts a drawn answer from its first moment. ``useNow`` knows the time in a screen's first drawing too; it began with none, and every "3 min ago" was drawn a second time.
+   - **The lines keep what their reader did and not what they read:** which folds are open, where each line was scrolled to, and how far it was loaded (``Place`` in ``use-cases/lines.ts``). The line itself and what was loaded around it come out of the memory, under its rules.
+     So there is one keeping of answers and no second one.
+   - **What was done empties it** (``use-cases/deeds.ts``): the port that sends says so before and after each sending, an action and a change when they are over, the conversation when a message that was sent stands otherwise than before, and a sign-off when it does.
+   - **What shuts this page out empties it too** (``use-cases/shut.ts``): that the device is not trusted any more, the page has moved or the Mac speaks another version. It is said once for the page by whoever is told it, a read, a sending or a file, and heard by the memory, by each poll that runs and by what is drawn beside one.
+   - **A screen's page is asked for once** (``Kept`` in ``src/app/Frame.tsx``). The app's screens are exported pages, and the router asked the Mac for the page again at each opening by a link, before anything could be drawn. So a screen whose answer lay in the memory
+     still waited for the way to the Mac and back, and without a connection it did not open at all. Found by measuring, when all of the above was built. Now the router is told to keep the page of each address somebody came to (``router.prefetch``), and keeps it for as long as the app is loaded (``staleTimes.static`` in ``next.config.ts``).
+     What an open screen writes into its own address, a sheet over it or a word that is searched for, needs no page and fetches none.
+     That a page is a plain file with nothing of the Mac's in it is what lets it be kept so long, and for the screens that are not remembered too.
+
+   **The questions of the design, one by one.**
+
+   1. *True age.* A drawn answer has the time it is from, and is on the list of running polls from the moment it is drawn until a newer one takes its place. The header goes by the oldest on that list. **What was loaded around a line** is read once and was never counted. Drawn from the memory it
+      is counted (``createOlder``), and it is read again with the first new answer, also where the line itself says the same; after that it is not counted, as :need:`DEC_ADR_050_D3` has it. **A page of the Library** with its parts, its notes, the tasks behind it, the chapters of a book, a drawing of what is
+      linked, and a search are not kept: the header does not count them, so nobody would say that they are old.
+   2. *How old at most.* Ten minutes by the phone's own time of day, which goes on while it sleeps. A visit to the app is shorter; after a longer pause what stood there is more often wrong than right. It is longer than the two minutes of :need:`DEC_ADR_050_D1`, since it is another question: there an old answer *ends* the waiting,
+      and here the Mac is asked in the same moment and the old one only stands until it says something. A screen that was left open shows the same, however old, and says so in the same words. An answer from later than now, since the phone's clock was set back, is not drawn, and it goes at once: it would hold off each newer one, and be called young when the clock has caught up with it.
+      What is too old goes too, and is not only not drawn: whenever the memory is asked or takes something, and by a timer of its own for the oldest that is left. So no text outlives its ten minutes while the page runs. A phone that sleeps runs no timer; it goes when the phone wakes.
+   3. *After something was done* nothing from before is drawn. The memory is emptied when a sending begins, so a screen opened while it is on its way does not show what was before; and once more when it has ended, since an answer asked for in between may be from before or after.
+      Whatever is on its way at either moment is not remembered. A screen that was closed takes no answer any more, but the memory does, where nothing was done meanwhile. A poll that is started again asks anew and does not take the answer it was still waiting for.
+      A sending that changes nothing says so (``changes: []``): the plan of a change, which writes nothing. The note that a page of the Library was looked at names the one thing it changes, the list of what is new.
+   4. *What decides* is judged by the Mac each time, on whatever the screen rests:
+
+      .. list-table::
+         :header-rows: 1
+         :widths: 26 74
+
+         * - Where
+           - What holds
+         * - A button on a stop, a line, the budget, a landing
+           - its key is asked about first (``/confirm``), which scans anew; the yes needs the code of that answer, and that is not remembered
+         * - A question
+           - **nothing is sent from a kept one.** The turn that goes with an answer is a seal over the device, the question and how often the user has answered it, asked back or put it off. It does not cover what the agent replied (:need:`DEC_ADR_045_I8`), so the Mac would take an answer from somebody who has not seen the newest reply. So the app sends once the Mac has said the question again,
+             a moment after it was opened. A tap before that is answered with a sentence, and what was typed and picked stays
+         * - A sign-off
+           - what is signed is the request itself, and the Mac checks that it is open and that the signature fits
+         * - A passkey that waits
+           - what is signed is that passkey and no other, and the Mac checks it as with a sign-off. But where nobody answers a yes or "It is not mine", the app tells what came of it by who could sign before. So **neither goes out from a kept list,** as with a question: a tap before the Mac has said the list again is answered with a sentence, and no passkey is asked for.
+             A new passkey is made only once the Mac has said who waits already, for the same reason; its sheet says "One moment" until then
+         * - A setting, a task's model, a house rule, a device, a new task, a new conversation
+           - the Mac makes the plan from what stands there now, and the yes is to that plan
+         * - A standing permission
+           - it is asked about when it is tapped, and what lets it be taken back once comes with that answer
+         * - The alerts of this device
+           - **not kept.** The browser is given a key out of the answer, and the Mac could not tell that it was an old one
+         * - The code for a new device, a job, a turn, what a choice of a permission does
+           - **not kept**
+   5. *Privacy.* A conversation, what was said before, a task's own screen and what was left behind hold what agents and the user said, and go after a minute unseen (:need:`DEC_ADR_029_D24`, :need:`DEC_ADR_029_D30`). They are asked with ``read``, so no copy of them is ever made, whenever the answer comes and
+      whatever screen is open by then. The notes on a page are not kept either.
+      **Some of what is kept has words of an agent or of the user in it:** a question with its talk and the user's answer, a sign-off's reason, what an inspector wrote with the user's own reason against it, and the brief in the sheet of a waiting task. They may stay, since the rule that makes texts go after a minute is about what was said in a conversation, and each of these is
+      a record that is filed to be read by the user, who may leave it open as long as they like. They are gone after ten minutes at most, with the page, and with anything that is sent. What is typed was never in an answer. Nothing is written to a store of the browser: loading the page again empties the memory.
+   6. *Not trusted any more, refused, gone.* An answer from the memory that the Mac refuses to give again goes from the screen, and the Mac's words stand alone, as where nothing was known. Only silence leaves it, with its age. The memory forgets that one address; where the device is not trusted, the page has moved or the Mac
+      speaks another version, all of them, also where another screen, a sending, a picture or the header's own poll was told so. Then what an open screen has from the memory alone goes from it in the same moment, with the reason in its place, and does not wait for its own read, which may get no answer.
+   7. *Whose answer.* The key is the address. Twenty are remembered, and the one read longest ago goes first.
+   8. *Another build.* Which build the Mac serves is said by each of its answers, and the app loads itself again where it is another, held off only while something is typed or signed (:need:`COMP_APP_USE_CASES`). That empties what the router keeps along with the memory, so nothing outlives it. Until then a page that was kept fits the scripts that run, where before each
+      opening could bring a page of the newer build. Only an address opened for the first time in between still does.
+   9. *Where it sits.* In the host, made once by the composition root. The app without any plug-in has it and never asks it anything.
+
+   **For which screens the last row of the budget cannot hold,** by this design: a conversation, a task and what was left behind (privacy); a page of the Library, its search and an opened book's chapters (their age would not be said); the alerts' sheet (its key); and any screen the first time it is opened
+   after something was sent, or after ten minutes. Each still has its own row. They wait for the answer alone, and not for their page any more, where somebody came to that address before.
+   An address that was only reached from inside an open screen is another matter: a page of the Library that was opened from another one, a sheet, a place in a text. The screen wrote it itself and the router was never led there, so a link to it fetches the page once more. Back does not. To have it kept, the router would have to be told at each step inside a screen, and a page of the Library makes one at every rest of a finger.
+
+   **What it does not see.** What ends later on the Mac than anybody looks, as an action whose sheet was put away, a message that is typed after its conversation was left, or a signed run after its screen was left, lets go of nothing on the phone. The Mac's next answer has it. Until then the drawn one says its age, as with what is done at the keyboard (:need:`DEC_ADR_050_D4`).
+   And a phone whose clock is set back by hand calls each answer younger by that much, whether it is drawn from the memory or stands there already. One that is from later than now by then is not drawn any more.
+
+   **What the inspection found,** with every test green, and what came of it. A task that had begun stood on its line twice, once running and once among the stops that were loaded further on: no stop is put on a line that has it (``withMore``). The names of another project stood uncounted on the sheet that adds a task: they count until the new project is read.
+   An answer from later than now held off each newer one. A sending that was told that the device is not trusted emptied nothing where it had said that it changes nothing. An open screen kept what it had from the memory when only another read was told so. An answer could be sent on a question whose newest reply was not there. A text that was too old lay in the memory until twenty newer ones pushed it out.
+   And looking for more of the same: stops that were loaded from the memory stayed on a line where the Mac refused to say them again, and a permission that had just been taken back came back on the screen where the next read got no answer.
+
+   **What the second inspection found,** and what came of it. Two pages of stops that were loaded further on, read before and after a task was moved, can lead back to each other. Then neither has a stop the line does not have, and putting them on the line never ended: the app stood still in its first drawing. Now a page that adds nothing is the last one, from the memory and from the Mac alike.
+   A screen reader was told how many tasks a page brought, also where some of them stood on the line already: it is told how many were put there.
+   A yes to a waiting passkey that nobody answered was said to have worked wherever more passkeys could sign than on a list that may have been ten minutes old. So one that was refused elsewhere could be said to sign now. Nothing is sent from such a list any more, and what is said is told from the passkey itself: whether one signs now that could not before, with that name and on that device.
+   The same holds for "It is not mine": it is said to be gone only where no such passkey signs by now. The other screens tell what came of a sending from the thing that was sent, by its own turn or number, or read how things stand before each sending.
+
+   **Weighed and not taken.**
+
+   - *Every read remembered by itself:* no feature would write a word for it, and one that forgot to say "not this" would keep a conversation.
+   - *The screens kept alive behind the open one:* they would keep what is typed and what is private too, and the page would grow with each.
+   - *A store of the browser:* it would outlive the page, against what ADR-045 rules on what is written there.
+   - *Buttons that wait for the new answer:* it would tell nothing the Mac does not tell, since a screen that has stood for five seconds is as old, and it would take the use out of drawing at once.
+   - *Two minutes, as the Mac has it:* whoever reads a question for three minutes and goes back would wait for the lines, which were there at once before.
+   - *A longer keeping by the router alone* (``staleTimes`` and nothing else): tried, and it keeps nothing here. What the router learns about an exported page by opening it is thrown away at once, since the export marks it as made too early. Only what it was told to fetch ahead is kept.
+     ``staleTimes.dynamic`` is not needed beside it: it is for pages a server makes.
+   - *Every screen's page fetched when the app opens:* the first opening of each would save the way too, but eighteen screens are some fifty requests in the first load. *Every link's page, as it comes into view:* the lines have hundreds of links. Only the tabs do that, as before.
+   - *One page for all queries of a screen:* the page is the same file for each project and each question, but the router keeps an exported page by its whole address and has no plain way to be told so. So another project's screen asks for its page the first time.
+   - *A turn that covers the agent's replies too:* the Mac would then refuse by itself. It would undo what :need:`DEC_ADR_045_I8` settled on purpose, that a reply which comes while the user writes does not spoil what they are writing, and would do so for screens that have nothing from the memory. Only the kept question is new, so only that waits.
+   - *Keeping how the lines were loaded over something that was done:* what was loaded far down the line may be the very thing that was moved. After a deed a line opens as it is read, at the stop its reader was at where that is there.
+
+   - **SOLID.** *Single responsibility:* ``memory`` knows what may be drawn again, ``deeds`` that something was done, ``shut`` that this page is spoken to no more, ``poll`` what is drawn, ``ageing`` how old that is; ``lines`` still joins what it is given. *Open/closed:* another screen is one call of ``again``; another thing that ends later is one call of ``happened``; a new screen's page is kept without a word of its own. *Liskov substitution:* the memory is a ``Reader`` and answers
+     ``read`` as the one behind it does; the sender that tells is a ``Sender``. *Interface segregation:* ``KeepingReader`` is asked for by those who poll; who reads once names ``Reader``, as before. *Dependency inversion:* the features name the port, and the composition root puts the memory behind it.
+   - **Patterns.** ``createMemory`` is a Proxy (``patterns.rst#gof.proxy``) for the reader: it stands in its place and keeps answers. ``createTelling`` is a Decorator (``patterns.rst#gof.decorator``) of the sender. ``deeds`` is the subject of an Observer (``patterns.rst#gof.observer``), one for the page and not lent, as the list of running polls is, so that no feature
+     can forget it. ``shut`` is another of the same kind, and ``createHearing`` a Decorator of the port that reads files. ``Repeated``, one thing that is asked again and again with what was last said to it, names none: two functions that belong together. ``Last`` and ``Place`` are values (``patterns.rst#domain.value-object``). ``createOlder`` names none: it puts one figure on the list of what is counted.
+   - ``Kept`` names no pattern either: it tells the router one address and draws nothing. It tells it where the path is another one, or where the app itself led to the address, as from one question to the next.
+   - **Held by tests:** ``src/app/again.test.tsx`` opens every screen of the whole app a second time over a Mac that says nothing yet, and looks at what a browser would paint first: the answer with its age where it is kept, and nothing of it where it is not, where something was sent, where it is too old, and after a 401, a 403 and a 404. It also asks that the router was told to keep each address somebody came to, and no other, nor what a screen writes into its own, and that the build keeps a page longer than an answer. That the router then asks for nothing is its own work and
+     was seen in a browser: by a link, by the app's own steps, by Back, eleven minutes and a day later, and with no connection.
+     Each thing the inspection found was a failing test before it was mended (``memory.test.ts``, ``drawn.test.ts``, and the tests of the lines, the sheet that adds a task, the question and the devices), and each line that mends one was undone in a copy to see a test fail.
+   - **Plug-ins:** the host, and each of the seven by the word ``again`` in its own files. The SDK becomes 0.11.0: it lends more and takes nothing away. No entry of the map changes.
+   - **What it costs:** three small requests, some 6 KB, the first time somebody comes to an address, after its own answer was asked for. The first load asks for no more than those three, and at a tab for none, since the tabs' pages are fetched ahead already.
+   - **Not changed:** what the Mac answers and how often it is asked for an answer, the contract, any figure of the budget. Of the words of the screens two sentences are new: what a question (:doc:`/architecture/interfaces/oracle-app/questions`) and a passkey that waits (:doc:`/architecture/interfaces/oracle-app/sign-off`) say to a tap that comes before the Mac has said how they stand now.
+
+   *What it came to,* measured on 2026-12-29 in the browser of the budget, from the step to the screen to the first frame with content. Both builds ran in turn and in the same way, each over a fresh copy of the same records with a look-only watcher of its own, at a load of 3 to 6 on sixteen
+   processors: three rounds, in which each screen was opened once, left, and opened again three times, about 25 seconds apart.
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 24 28 26 22
+
+      * - Opened again
+        - Before
+        - After
+        - Budget
+      * - The lines
+        - 105 to 126 ms, 114 at the median
+        - 106 to 130 ms, 114 at the median
+        - 100 ms: **not met** in 9 of 9
+      * - A project
+        - 86 to 92 ms, 90 at the median
+        - 36 to 43 ms, 40 at the median
+        - 100 ms: met
+      * - A question
+        - 115 to 133 ms, 131 at the median
+        - 18 to 25 ms, 20 at the median
+        - 100 ms: met
+      * - Inspections
+        - 169 to 493 ms, 184 at the median
+        - 56 to 110 ms, 72 at the median
+        - 100 ms: **not met** in 2 of 9, with 107 and 110 ms
+      * - The week's budget
+        - 116 to 131 ms, 129 at the median
+        - 17 to 20 ms, 19 at the median
+        - 100 ms: met
+      * - Settings
+        - 125 to 162 ms, 132 at the median
+        - 20 to 25 ms, 23 at the median
+        - 100 ms: met
+      * - House rules
+        - 172 to 202 ms, 179 at the median
+        - 37 to 46 ms, 41 at the median
+        - 100 ms: met
+      * - Trusted devices
+        - 128 to 132 ms, 132 at the median; its words changed once more until 178 to 183
+        - 45 to 52 ms, 48 at the median; once more until 62 to 65
+        - 100 ms: met
+      * - The Library
+        - 65 to 151 ms, 80 at the median
+        - 33 to 38 ms, 35 at the median
+        - 100 ms: met
+      * - A task, which is not kept
+        - 116 to 169 ms, 120 at the median
+        - 66 to 82 ms, 69 at the median
+        - 100 ms: met here, but it waits for the Mac's answer, so **not** over a longer way
+      * - A conversation, which is not kept
+        - 129 to 139 ms, 134 at the median
+        - 79 to 87 ms, 84 at the median
+        - as a task
+      * - What was left behind, which is not kept
+        - 313 to 381 ms, 332 at the median
+        - 248 to 299 ms, 296 at the median
+        - 100 ms: **not met**, by design
+      * - A page of the Library, which is not kept
+        - 186 to 254 ms, 204 at the median
+        - 149 to 270 ms, 172 at the median
+        - 100 ms: **not met**, by design
+
+   The same over a poor connection, 300 ms away, two openings each:
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 34 33 33
+
+      * - Opened again
+        - Before
+        - After
+      * - The lines
+        - 122 ms
+        - 108 and 123 ms
+      * - A project
+        - 350 and 353 ms
+        - 41 and 42 ms
+      * - A question
+        - 647 and 648 ms
+        - 21 and 22 ms
+      * - Inspections
+        - 696 and 706 ms
+        - 65 and 72 ms
+      * - The week's budget
+        - 648 and 666 ms
+        - 28 ms
+      * - Settings
+        - 330 and 332 ms
+        - 19 and 20 ms
+      * - House rules
+        - 653 ms
+        - 36 and 40 ms
+      * - Trusted devices
+        - 648 and 649 ms
+        - 48 and 62 ms
+      * - The Library
+        - 330 and 333 ms
+        - 36 and 38 ms
+
+   The words of Trusted devices changed once more there, when the Mac had said how this device's alerts stand, which is not kept: at 332 ms, and at 963 and 965 before.
+
+   - **Where the time went.** The lines and a project were drawn from memory before this increment too. What a project's screen waited for was its page, asked for again at each opening. The first build of this increment kept the answers alone, and a browser showed that way still there on every screen but
+     the tabs', whose pages are fetched ahead: about 50 ms here and 300 on the poor connection. It is gone.
+     What is left is the drawing. For the lines it takes longer than the budget: each line is laid out once, so that it can be put where its reader was, and nothing of that is done twice.
+   - **What the header said** in that first frame was the time since the screen was last open, 16 to 26 s, so "Stale", until the new answer was there.
+   - **Not measured:** a phone in the hand, a busy Mac, a real tap on a link in these rounds (the kit takes the app's own step), and how much memory twenty answers take.

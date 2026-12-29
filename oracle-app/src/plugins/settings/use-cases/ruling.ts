@@ -51,7 +51,7 @@ export function createRuling<T>({ project, rule, act, lent, isOpen, onChanged, .
     ...ports,
     of: JSON.stringify([project, rule, act]),
     source: borrowed(lent),
-    plan: (draft) => sender.send(postRulebookPlan, planningOf(named, act, draft), { most: MOST }),
+    plan: (draft) => sender.send(postRulebookPlan, planningOf(named, act, draft), { most: MOST, changes: [] }),
     isOpen,
     isTouched: (draft) => !isUntouched(draft),
     isWhole: (draft) => isFilled(act, draft),

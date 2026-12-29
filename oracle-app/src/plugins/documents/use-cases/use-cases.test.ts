@@ -6,6 +6,7 @@ import { type Answer, type Reader, type Sender, answered, failed } from "../../.
 import type { PageRead } from "../entities/contract";
 import type { Where } from "../entities/where";
 import { createAsking } from "./asking";
+import { getDocuments } from "../entities/contract";
 import { createLooking } from "./looking";
 import { createReading } from "./reading";
 import { createSpots } from "./spots";
@@ -75,7 +76,7 @@ describe("a look at a page", () => {
     expect(send).not.toHaveBeenCalled();
     front.on = true;
     await clock.pass(2000);
-    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ method: "POST" }), looked);
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ method: "POST" }), looked, { changes: [getDocuments] });
     looking.at(looked);
     await clock.pass(9000);
     expect(send).toHaveBeenCalledTimes(1);

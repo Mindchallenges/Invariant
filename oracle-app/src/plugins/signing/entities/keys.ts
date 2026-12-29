@@ -22,6 +22,13 @@ export function oneName(keys: readonly SigningKey[]): string {
 export const heldHere = (keys: readonly SigningKey[], butFor: string): boolean =>
   keys.some(({ signer, here }) => here && signer !== butFor);
 
+/**
+ * Whether one that waited signs by now: one does that could not before, with its name and, where that
+ * is known, on its device. The Mac calls it by another word from then on, so there is no surer sign.
+ */
+export const signsNow = ({ name, device }: NewKey, keys: readonly SigningKey[], before: readonly SigningKey[]): boolean =>
+  keys.some((key) => key.name === name && (device === null || key.devices.includes(device)) && !before.some(({ signer }) => signer === key.signer));
+
 /** The newest of those that wait and did not wait before. */
 export function newcomerIn(waiting: readonly NewKey[], before: readonly string[]): NewKey | null {
   const others = waiting.filter(({ pending }) => !before.includes(pending));

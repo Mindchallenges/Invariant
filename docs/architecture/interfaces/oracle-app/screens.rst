@@ -63,7 +63,8 @@ The header, on every screen
 
 "Oracle" at the left and under it how old the page is, "Live, updated 2 s ago", in ``bad`` once it is
 stale. It is as old as the oldest of what the open screen and its sheets read again and again, by the Mac's own read and not by the answer
-that brought it; what is read once, as a page of the Library, is not counted (:need:`DEC_ADR_050_D3`). At the right, on a phone below, one rounded bar with **Lines**, **Library** and **Settings**. The
+that brought it; what is read once, as a page of the Library, is not counted (:need:`DEC_ADR_050_D3`). A screen that was open in the last ten minutes stands there at once as it was, and the header says how long ago that was until the new answer is there: "Stale, updated 120 s ago"
+(:need:`DEC_ADR_050_D10`). Not so a conversation, a task, what was left behind, a page of the Library with its search and the alerts of this device, nor any screen after something was sent: those say first that they are being opened. At the right, on a phone below, one rounded bar with **Lines**, **Library** and **Settings**. The
 current one is filled with ``ink``; a screen without a tab of its own lights the one it belongs to. What is
 wrong with the page itself stands under it, a sentence each. While the lines are open the tab's own name counts what calls, "(3) Lines · Oracle", and is plain without a call. At the right of the title is a small link, "Old page", for as long as the
 old page is there: it leads to ``/old``, whose header has "New app" to lead back

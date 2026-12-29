@@ -20,7 +20,9 @@ const config: NextConfig = {
   // The build runs the type check itself, before the export. TypeScript 7 has
   // no compiler interface in JavaScript, so Next.js is told to use its command.
   typescript: { ignoreBuildErrors: true },
-  experimental: { useTypeScriptCli: true },
+  // A page fetched ahead is kept for as long as the app is loaded: it is a file with nothing of the
+  // Mac's in it, and another build loads the app again (DEC_ADR_050_I4).
+  experimental: { useTypeScriptCli: true, staleTimes: { static: Infinity } },
 };
 
 export default config;

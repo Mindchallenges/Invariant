@@ -182,6 +182,10 @@ Each a *design reading*, the smallest that fits.
   ago."
 - *A waiting passkey whose device is not known* has "it was made" in its place, before how long ago (*design reading*).
 - *Approved:* "Ada's iPad can sign now." *Refused:* "It is gone, and it never signed anything." Both are read out.
+- *A yes, or "It is not mine", before the Mac has said how the list stands now,* where the screen was open before and stands there at once (:need:`DEC_ADR_050_D10`): "The Mac has not
+  said yet whether this passkey still waits, so nothing was sent. Try again in a moment.", in the passkey's own block. No passkey is asked for. The sentence goes when the Mac has said it.
+- *The Mac did not answer* one of the two: it is looked for, as with a sign-off. Then what came of it is told from that passkey: that it can sign now only where one signs that could not before, with its
+  name and on its device; that it is gone only where none does. Where it waits no more and the other was done, elsewhere, nothing is said of it, and the list shows how it is. Where it still waits: "The Mac did not answer, and it waits as before. Try again."
 - *One this page cannot approve* has its line in place of the button: "It is approved at the Mac, with this line:". "It is not mine"
   stays.
 - *Your name* is filled in where all passkeys sign with one name. An empty name makes nothing.

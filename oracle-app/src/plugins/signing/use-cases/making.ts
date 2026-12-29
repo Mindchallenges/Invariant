@@ -89,6 +89,9 @@ export function createMaking({ signers, sender, clock, passkey, busy, kept }: Ma
       if (answer.problem.kind !== "refused") next = clock.after(TRY, () => void begin());
       return;
     }
+    // Whether the new one arrived is told by who waited before it, and inside the tap it is too late to ask.
+    if (!signers.isSaid()) await signers.sure();
+    if (mine !== count) return;
     from = answer.data;
     const left = from.expires * 1000 - clock.now() - PATIENCE;
     const hold = Math.max(LEAST, Math.min(left, MOST));

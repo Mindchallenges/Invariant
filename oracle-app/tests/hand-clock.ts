@@ -31,5 +31,5 @@ export function createHandClock(): Clock & { pass(milliseconds: number): Promise
 
 /** Lets every answer that is already there arrive. */
 export async function settled(): Promise<void> {
-  for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
+  for (let turn = 0; turn < 40; turn += 1) await Promise.resolve();
 }

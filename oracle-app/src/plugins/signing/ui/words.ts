@@ -1,6 +1,7 @@
 import { wordsOfNotSigned } from "../../../sdk";
 import type { SigningKey } from "../entities/contract";
 import type { WhyNot } from "../use-cases/deciding";
+import type { NotLooked } from "../use-cases/newest";
 
 /** The words of this feature's own controls. What is signed, and what follows, is worded by the Mac. */
 export const WORDS = {
@@ -62,6 +63,7 @@ export const WORDS = {
     approved: (device: string | null) => `${device ?? "The new device"} can sign now.`,
     refused: "It is gone, and it never signed anything.",
     notArrived: "The Mac did not answer, and it waits as before. Try again.",
+    notLooked: "The Mac has not said yet whether this passkey still waits, so nothing was sent. Try again in a moment.",
     unnamed: "A passkey",
     here: "This device.",
     added: (day: string) => `Added on ${day}.`,
@@ -118,11 +120,13 @@ export const wordsOfUnanswered = (why: WhyNot): string =>
   });
 
 /** Why one that waits is neither approved nor gone. */
-export const wordsOfUnapproved = (why: WhyNot): string =>
-  wordsOf(why, WORDS.signers.notArrived, {
-    "not-given": "No passkey was given, so it still cannot sign. Try again.",
-    failed: "The passkey could not be used, so it still cannot sign. Try again.",
-  });
+export const wordsOfUnapproved = (why: WhyNot | NotLooked): string =>
+  why.kind === "not-looked"
+    ? WORDS.signers.notLooked
+    : wordsOf(why, WORDS.signers.notArrived, {
+        "not-given": "No passkey was given, so it still cannot sign. Try again.",
+        failed: "The passkey could not be used, so it still cannot sign. Try again.",
+      });
 
 /** Why there is no new passkey. */
 export const wordsOfUnmade = (why: WhyNot): string =>

@@ -4,7 +4,7 @@ import {
 } from "../entities/contract";
 import { NOTHING_WANTED, type WantedTalk, isNothing, keptIn, openingOf, withKept, withoutWords } from "../entities/wanted-talk";
 import {
-  type Answer, type Busy, type Cancel, type ChangeState, type Clock, type Kept, type Passkey, type Poll, type PollState, type Problem, type Reader, type Sender,
+  type Answer, type Busy, type Cancel, type ChangeState, type Clock, type KeepingReader, type Kept, type Passkey, type Poll, type PollState, type Problem, type Sender,
   type WhyNotDone, answered, createChange, createPoll, createWatched, isDone,
 } from "../../../sdk/use-cases";
 
@@ -51,7 +51,7 @@ export interface OpeningOne {
 
 export interface OpeningParts {
   readonly project: string;
-  readonly reader: Reader;
+  readonly reader: KeepingReader;
   readonly sender: Sender;
   readonly clock: Clock;
   readonly passkey: Pick<Passkey, "can" | "assert">;
@@ -87,7 +87,7 @@ export function createOpening({ project, reader, sender, clock, passkey, busy, k
   }
   const change = createChange<WantedTalk, OpeningPlan>({
     steps: {
-      plan: (wanted) => sender.send(postConversationNewPlan, openingOf(project, wanted), { most: MOST }),
+      plan: (wanted) => sender.send(postConversationNewPlan, openingOf(project, wanted), { most: MOST, changes: [] }),
       apply: async (turn) => changeOf(await sender.send(postConversationNewOpen, { turn })),
       look: async (turn) => changeOf(await look(turn)),
       sign: async (signed) => changeOf(await sender.send(postConversationNewSign, signed)),
@@ -102,9 +102,10 @@ export function createOpening({ project, reader, sender, clock, passkey, busy, k
     busy,
     before: before.run,
   });
+  const source = createPoll(reader.again(getConversationNew, { query: { project } }), clock);
   const state = createWatched<OpeningState>({
     ...change.state(),
-    data: null, problem: null, failures: 0,
+    data: source.state().data, problem: null, failures: 0,
     conversation: null, waits: false,
     wanted: before.wanted,
     marks: [], wentBack: null, looked: null,
@@ -121,7 +122,6 @@ export function createOpening({ project, reader, sender, clock, passkey, busy, k
 
   // -- what one can be, read again and again
 
-  const source = createPoll(() => reader.read(getConversationNew, { query: { project } }), clock);
   let unwatch: Cancel | null = null;
   let running = false;
 
@@ -226,6 +226,8 @@ export function createOpening({ project, reader, sender, clock, passkey, busy, k
       unwatch = source.watch(read);
       source.start();
       change.start();
+      // Looked at as soon as the sheet opens, also where what can be opened is known from before.
+      if (isAskable(state.get())) plan(0);
     },
     stop() {
       running = false;

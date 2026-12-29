@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { LAPTOP, PHONE, TABLET } from "../tests/a-desk";
+import { APPROVED, LAPTOP, PHONE, TABLET } from "../tests/a-desk";
 import { NOTHING, draftOf, isTouched, saidIn, textOf, written } from "./draft";
-import { heldHere, holdersOf, newcomerIn, oneName } from "./keys";
+import { heldHere, holdersOf, newcomerIn, oneName, signsNow } from "./keys";
 
 describe("what is typed", () => {
   it("is one note and one text a way, and comes back out of what was kept", () => {
@@ -40,5 +40,14 @@ describe("the passkeys", () => {
     expect(newcomerIn([newer, TABLET], [])).toBe(newer);
     expect(newcomerIn([newer, TABLET], ["p2"])).toBe(TABLET);
     expect(newcomerIn([TABLET], ["p1"])).toBeNull();
+  });
+  it("say whether one that waited signs by now: by its name, its device, and that it could not before", () => {
+    const [, , tablet] = APPROVED.keys as [typeof PHONE, typeof PHONE, typeof PHONE];
+    const before = [PHONE, LAPTOP];
+    const signs = (more: Partial<typeof PHONE>, one = TABLET) => signsNow(one, [...before, { ...tablet, ...more }], before);
+    expect([signs({}), signs({ devices: ["Ada’s Mac"] }), signs({ devices: [] }), signs({ name: "Eve" })]).toEqual([true, false, false, false]);
+    expect(signsNow(TABLET, APPROVED.keys, APPROVED.keys)).toBe(false);
+    // Nobody knows its device, so its name is all there is.
+    expect([signs({ devices: [] }, { ...TABLET, device: null }), signs({ name: "Eve" }, { ...TABLET, device: null })]).toEqual([true, false]);
   });
 });

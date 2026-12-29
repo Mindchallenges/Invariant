@@ -9,8 +9,8 @@ import {
   type Busy,
   type Cancel,
   type Clock,
+  type KeepingReader,
   type Problem,
-  type Reader,
   type Sender,
   createPoll,
   createWatched,
@@ -55,7 +55,7 @@ export interface Devices {
 }
 
 export interface DevicesParts {
-  readonly reader: Reader;
+  readonly reader: KeepingReader;
   readonly sender: Sender;
   readonly clock: Clock;
   readonly busy: Busy;
@@ -66,19 +66,27 @@ const ASKING: TakingBack = { asked: null, sending: false, problem: null, why: nu
 const isGone = (problem: Problem) => problem.kind === "refused" && problem.status === 404;
 
 export function createDevices({ reader, sender, clock, busy }: DevicesParts): Devices {
-  const state = createWatched<DevicesState>({ data: null, problem: null, back: null });
-  const set = (more: Partial<DevicesState>) => state.set({ ...state.get(), ...more });
-
   /** Counts what was taken back: a look from before it would show it still. */
   let taken = 0;
-  const poll = createPoll(async () => {
+  const trusted = reader.again(getDevices);
+  const look = async () => {
     for (;;) {
       const before = taken;
-      const answer = await reader.read(getDevices);
+      const answer = await trusted.ask();
       if (before === taken) return answer;
     }
-  }, clock);
-  poll.watch(() => set({ data: poll.state().data, problem: poll.state().problem }));
+  };
+  const poll = createPoll({ ask: look, last: trusted.last }, clock);
+  const state = createWatched<DevicesState>({ data: poll.state().data, problem: null, back: null });
+  const set = (more: Partial<DevicesState>) => state.set({ ...state.get(), ...more });
+  /** What the poll said last. Something else that stands there came as an answer, and is newer. */
+  let { data: read } = poll.state();
+  poll.watch(() => {
+    const { data, problem } = poll.state();
+    const { data: stands } = state.get();
+    set({ data: problem === null || stands === read ? data : stands, problem });
+    read = data;
+  });
 
   /** Counts the questions: an answer about one that was put away changes nothing. */
   let asks = 0;

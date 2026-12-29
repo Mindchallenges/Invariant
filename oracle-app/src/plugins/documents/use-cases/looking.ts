@@ -1,6 +1,9 @@
 import type { Cancel, Clock, Sender } from "../../../sdk/use-cases";
-import { type Looked, postDocumentsLooked } from "../entities/contract";
+import { type Looked, getDocuments, postDocumentsLooked } from "../entities/contract";
 import type { Front } from "./ports";
+
+/** It is new no longer in the list of what is new, and nothing else is another for it. */
+const CHANGES = { changes: [getDocuments] } as const;
 
 /** A page counts as looked at once it was in front this long. */
 const SECONDS = 5;
@@ -26,7 +29,7 @@ export function createLooking(sender: Sender, clock: Clock, front: Front) {
         stop();
         told = name;
         // Not told is no harm: the page stays new until the next look.
-        void sender.send(postDocumentsLooked, page);
+        void sender.send(postDocumentsLooked, page, CHANGES);
       });
     },
     leave(): void {

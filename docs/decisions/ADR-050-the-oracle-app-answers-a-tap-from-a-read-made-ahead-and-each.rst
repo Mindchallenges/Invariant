@@ -7,7 +7,7 @@ ADR-050 — The Oracle app answers a tap from a read made ahead, and each screen
    :id: DEC_ADR_050
    :status: accepted
    :amends: DEC_ADR_045_I5, DEC_ADR_045_I15
-   :affects: COMP_ORACLE_AHEAD, COMP_ORACLE_LASTLOOK, COMP_ORACLE_GLANCES, COMP_ORACLE_READS, COMP_ORACLE_CONVERSATIONS, COMP_ORACLE_APPAPI, COMP_ORACLE_REVIEWS, COMP_ORACLE_WATCHER, COMP_APP_ENTITIES, COMP_APP_USE_CASES, COMP_APP_UI, COMP_CORE_KEPT, COMP_CORE_YAMLREAD, COMP_CORE_ONELOOK, COMP_ORACLE_DOCUMENTS_LOOKED, COMP_ORACLE_DOCUMENTS_TASKS
+   :affects: COMP_ORACLE_AHEAD, COMP_ORACLE_LASTLOOK, COMP_ORACLE_GLANCES, COMP_ORACLE_READS, COMP_ORACLE_CONVERSATIONS, COMP_ORACLE_APPAPI, COMP_ORACLE_REVIEWS, COMP_ORACLE_WATCHER, COMP_APP_ENTITIES, COMP_APP_USE_CASES, COMP_APP_UI, COMP_APP_SDK, COMP_CORE_KEPT, COMP_CORE_YAMLREAD, COMP_CORE_ONELOOK, COMP_ORACLE_DOCUMENTS_LOOKED, COMP_ORACLE_DOCUMENTS_TASKS
 
    - **Status:** Accepted (2026-12-28). The user ordered it on 2026-12-27: the app first, then its
      performance, "it's extremely slow"; measured first, then a budget for each screen, a test that keeps
@@ -136,7 +136,8 @@ Decisions
      fails or takes long leaves what stands there as old as it was, so the header counts on. Only what is not asked any more, since its screen or
      its sheet is closed, is not counted.
    - **What is read once is not counted:** further stops, what was said before, a page of the Library. Nor are the Library's notes and the tasks behind
-     a page, which are read at a slower beat of their own and would call every page stale between two of them.
+     a page, which are read at a slower beat of their own and would call every page stale between two of them. **Drawn again from the app's memory it would be older than anybody says,** so it is not kept there; only
+     further stops are, and those are counted until they are read again (:need:`DEC_ADR_050_D10`).
    - **What the age does not say.** Until increment 2 some things were read again only once a minute, and could be that much older
      than the age: settings, backlog, house rules' titles, programs and their folders, the tasks that began today, what git says of a folder. The week's limit was read once, when the page began to be served. Now each of
      them is read, looked at or asked with the read itself (:need:`DEC_ADR_050_D7`). Where the user's own file cannot be read, nothing from before stands in its place: the screen says that it
@@ -262,6 +263,8 @@ Decisions
    Increment 2 met the first two, and the inspections took 29 ms that first time. In its own rows Settings was over in eight of 49 looks and a new task in one of 49, on a Mac that was not quiet
    (:need:`DEC_ADR_050_I2`). No figure was changed for that either.
    Increment 3 met its row but for two searches of sixty, of 201 and 360 ms (:need:`DEC_ADR_050_I3`).
+   **The last row does not hold for every screen,** by the design of increment 4: a conversation, a task, what was left behind, a page of the Library and the alerts' sheet are not kept, and nothing is drawn that is from before something was done or older than ten minutes.
+   :need:`DEC_ADR_050_I4` says why for each, and has what was measured of the others.
 
 .. dec:: What did not change is known by its text or its stamp, never by a clock
    :id: DEC_ADR_050_D7
@@ -309,6 +312,25 @@ Decisions
    - **Not for what decides.** A request that changes something opens none, nor does any command. A scan opens one of its own, so a scan that is made for a decision asks everything anew.
    - *Weighed:* handing the settings from reader to reader. The readers are four, made in three places, and each would have had to know what the others need.
 
+.. dec:: A screen is drawn from its last answer at once, with its age, and never from before something was done
+   :id: DEC_ADR_050_D10
+   :status: accepted
+   :part_of: DEC_ADR_050
+   :affects: COMP_APP_ENTITIES, COMP_APP_USE_CASES, COMP_APP_UI, COMP_APP_SDK, COMP_APP_QUEUES
+
+   The app remembers the last answer to each question it asks again and again, in the page's memory and nowhere else. A screen that is opened again is drawn from it in its first drawing, and asks the Mac in the same moment.
+   How: :need:`COMP_APP_USE_CASES` and :doc:`/architecture/functions/oracle-app/a-tap-finds-its-answer-ready`.
+
+   - **It is as old as it was.** It counts in the header's age from the moment it is drawn, by the time it is from, until a newer answer stands in its place.
+   - **Ten minutes at most,** and twenty answers. The time a phone slept counts. After that an answer is not only not drawn: its text is gone from the memory, whether or not anybody asks for it.
+   - **Whatever is sent empties it,** when it is sent and again when it has ended, and so does an action, a change, a message or a sign-off that the app sees come to its end. What was asked for before that is not remembered when it comes.
+     What is sent and changes nothing, or one thing alone, says so itself.
+   - **A refusal takes it away,** from the screen and from the memory. Silence does not. Where the device is not trusted any more, the page has moved or the Mac speaks another version, everything goes, whoever was told so: a read, a sending or a picture. So does what stands on an open screen from the memory alone. What the Mac said to that very screen stays, as before.
+   - **It decides nothing.** What is sent on the strength of what a screen shows is judged by the Mac as things stand then, as before (:need:`DEC_ADR_050_D4`). Where the Mac could not tell, the answer is not remembered, or nothing is sent from it until the Mac has said it again, as with a question and a passkey that waits.
+   - **What must go for privacy is never in it:** a conversation, a task, what was left behind (:need:`DEC_ADR_029_D24`). An answer is remembered only where its feature asks for that, so to forget to ask keeps nothing.
+   - **By its whole address,** so no screen is drawn with the answer of another.
+   - **The screen's page is kept with it.** The page is a file without anything of the Mac's in it. The router keeps that of each address somebody came to for as long as the app is loaded, so that a screen opened again asks the Mac for nothing before it is drawn, also without a connection.
+
 Increments
 ----------
 
@@ -343,10 +365,10 @@ measured (:need:`DEC_ADR_050_I1`); the savings of 2 to 7 are expected, from what
      - Row 9 holds, its first opening within 3000 ms
      - ``src/invariant/oracle/documents/``, ``src/invariant/core/git.py``
    * - 4
-     - The app keeps each screen's last answer in its memory and draws it at once, with its age; what was let go for
-       privacy is not kept
+     - **Built.** The app keeps each screen's last answer in its memory and draws it at once, with its age; what was let go for
+       privacy is not kept (D10)
      - 0.1 to 0.5 s at each screen that was open before, more on a poor connection, and the words "Opening it."
-     - The last row holds; what is drawn says its true age
+     - The last row holds, but for what :need:`DEC_ADR_050_I4` lists as not kept or not met; what is drawn says its true age
      - ``oracle-app/src/``
    * - 5
      - What was left behind is looked at ahead while its screen is open, and the sheet of an action scans its own project alone
@@ -370,3 +392,4 @@ measured (:need:`DEC_ADR_050_I1`); the savings of 2 to 7 are expected, from what
    ADR-050/I1
    ADR-050/I2
    ADR-050/I3
+   ADR-050/I4

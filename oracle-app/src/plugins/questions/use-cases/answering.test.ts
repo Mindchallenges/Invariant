@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createHandClock, settled } from "../../../../tests/hand-clock";
-import { aHost, createHandKept } from "../../../../tests/a-host";
+import { aHost, createHandKept, remembering } from "../../../../tests/a-host";
 import { type Answer, answered, failed } from "../../../sdk/entities";
 import type { Sender } from "../../../sdk/use-cases";
 import { aQuestion, anAnswer } from "../tests/a-question";
@@ -166,7 +166,7 @@ describe("sending an answer", () => {
     const one = await start();
     let late = () => {};
     const slow = new Promise<void>((go) => (late = go));
-    const reader = { read: async () => (await slow, answered(OPEN)) as never };
+    const reader = remembering({ read: async () => (await slow, answered(OPEN)) as never }, one.clock);
     const { sender } = aHost({ [`POST ${AT}/answer`]: answered(GIVEN) });
     const answering = createAnswering({ id: "q1", reader, sender, clock: one.clock, kept: createHandKept() });
     answering.start();
@@ -291,4 +291,100 @@ it("asks for nothing before it has the question", async () => {
   expect([await answering.send(), await answering.askBack(), await answering.putOff("hour")]).toEqual([false, false, false]);
   answering.change();
   expect([sent, answering.state().changing]).toEqual([[], false]);
+});
+
+describe("a question that was open before", () => {
+  /** Read once, left, and made anew over the same Mac, which has more to say or nothing yet. */
+  async function again(says: Answer<unknown> | Promise<Answer<unknown>>) {
+    const recorded: Record<string, Answer<unknown>> = { [`GET ${AT}`]: answered(OPEN) };
+    const { reader, sender, sent, clock } = aHost(recorded);
+    const make = () => createAnswering({ id: "q1", reader, sender, clock, kept: createHandKept(null) });
+    const first = make();
+    first.start();
+    await settled();
+    first.stop();
+    recorded[`GET ${AT}`] = says as Answer<unknown>;
+    return { answering: make(), recorded, sent, clock };
+  }
+
+  it("is there at once, and nothing is sent from it until the Mac has said it again: its agent may have replied", async () => {
+    let come: (answer: Answer<unknown>) => void = () => undefined;
+    const { answering, recorded, sent } = await again(new Promise((then) => (come = then)));
+    expect(answering.state()).toMatchObject({ question: OPEN, problem: null, fault: null });
+    answering.start();
+    answering.pick([1]);
+    answering.ask("Why?");
+    recorded[`POST ${AT}/answer`] = answered(GIVEN);
+    const why = { kind: "not-looked" };
+    expect(await answering.send()).toBe(false);
+    expect(answering.state()).toMatchObject({ fault: { what: "answer", why }, draft: { choices: [1], asking: "Why?" } });
+    expect(await answering.sendSpoken({ id: "h1", choices: [1], words: "" })).toBe(false);
+    expect(await answering.askBack()).toBe(false);
+    expect(answering.state().fault).toEqual({ what: "ask", why });
+    expect(await answering.putOff("hour")).toBe(false);
+    expect(answering.state().fault).toEqual({ what: "later", why });
+    expect(sent).toEqual([]);
+    const replied = aQuestion({ talk: [{ at: 1, by: "agent", words: "Because." }] });
+    come(answered(replied));
+    await settled();
+    expect(answering.state()).toMatchObject({ question: replied, fault: null });
+    expect(await answering.send()).toBe(true);
+    expect(sent.at(-1)?.body).toMatchObject({ choices: [1], turn: OPEN.turn });
+    expect(answering.state().question).toEqual(GIVEN);
+    answering.stop();
+  });
+  it("is one from before again where its screen was put away and begun anew", async () => {
+    const { answering, recorded, sent } = await again(answered(aQuestion()));
+    answering.start();
+    await settled();
+    answering.pick([1]);
+    answering.stop();
+    recorded[`GET ${AT}`] = new Promise(() => undefined) as never;
+    answering.start();
+    expect(await answering.send()).toBe(false);
+    expect([answering.state().fault?.why.kind, sent]).toEqual(["not-looked", []]);
+    answering.stop();
+  });
+  it("goes with the first read that is told it is gone, whatever was tapped while that was on its way", async () => {
+    let come: (answer: Answer<unknown>) => void = () => undefined;
+    const { answering } = await again(new Promise((then) => (come = then)));
+    answering.start();
+    answering.write("In grey.");
+    await answering.send();
+    come(failed({ kind: "refused", says: "It is gone.", status: 404 }));
+    await settled();
+    expect(answering.state()).toMatchObject({ question: null, problem: { kind: "refused" }, draft: { words: "In grey." } });
+    answering.stop();
+  });
+  it("goes where it is not there any more, with the Mac's words in its place", async () => {
+    const { answering } = await again(failed({ kind: "refused", says: "It is gone.", status: 404 }));
+    answering.start();
+    await settled();
+    expect(answering.state()).toMatchObject({ question: null, problem: { kind: "refused", says: "It is gone." } });
+    answering.stop();
+  });
+  it("stays as the Mac answered it when something was sent on it, whatever it says after that", async () => {
+    const { answering, recorded, clock } = await again(answered(aQuestion()));
+    answering.start();
+    await settled();
+    answering.pick([1]);
+    recorded[`POST ${AT}/answer`] = answered(GIVEN);
+    await answering.send();
+    recorded[`GET ${AT}`] = failed({ kind: "unpaired" });
+    await clock.pass(60_000);
+    expect(answering.state()).toMatchObject({ question: GIVEN, problem: { kind: "unpaired" } });
+    answering.stop();
+  });
+  it("stays where nobody answers, and once the Mac has said it again", async () => {
+    const { answering, recorded, clock } = await again(unreached);
+    answering.start();
+    await settled();
+    expect(answering.state()).toMatchObject({ question: OPEN, problem: { kind: "unreached" } });
+    recorded[`GET ${AT}`] = answered(aQuestion());
+    await clock.pass(10_000);
+    recorded[`GET ${AT}`] = failed({ kind: "unpaired" });
+    await clock.pass(5000);
+    expect(answering.state()).toMatchObject({ question: aQuestion(), problem: { kind: "unpaired" } });
+    answering.stop();
+  });
 });

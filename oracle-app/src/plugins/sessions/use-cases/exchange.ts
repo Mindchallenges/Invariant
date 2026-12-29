@@ -10,7 +10,7 @@ import {
 } from "../entities/contract";
 import { type Mine, type Outgoing, withoutWords } from "../entities/mine";
 import { type Known, isSameAsk } from "../entities/talk";
-import { type Answer, type Clock, type Problem, type Reader, type Sender, answered } from "../../../sdk/use-cases";
+import { type Answer, type Clock, type Problem, type Reader, type Sender, answered, happened } from "../../../sdk/use-cases";
 
 import type { Presence } from "./presence";
 
@@ -94,6 +94,9 @@ function createExchange(of: string, { reader, sender, clock, presence }: Exchang
     const now = { ...answer.data, sends: [...answer.data.sends.filter(({ id }) => !undone.has(id)), ...undone.values()] };
     // It was under way when all texts were let go: whoever asked may look at it, and nothing of it stays here.
     if (times !== presence.times() || presence.isBare()) return answered(now, answer.age);
+    // Typed, arrived or refused: later than it was sent, and other screens may show what it changed.
+    const stood = new Map(newest?.sends.map((sent) => [sent.id, sent.state]));
+    if (now.sends.some(({ id, state }) => stood.has(id) && stood.get(id) !== state)) happened();
     const key = now.turns.at(-1)?.key ?? asked["after"];
     known = key === undefined ? {} : { after: key, mark: now.mark };
     [newest, isSpent, readAt] = [{ ...now, turns: [] }, false, clock.now()];

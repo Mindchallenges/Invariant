@@ -27,8 +27,8 @@ screens and its address with it (:doc:`building`).
    (``project``), the week's budget (``budget``, :need:`DEC_ADR_045_I26B`), whose bar is a drawing of two numbers, the sheet that adds a task (:need:`DEC_ADR_045_I26C`), a button and a place for the sheets other features have there (``projectSheets``), and a stop's sheet over the first two (:need:`DEC_ADR_045_I6`,
    :need:`DEC_ADR_045_I7`). A line is a list the browser scrolls; ``entities/geometry.ts`` is
    the arithmetic left over, ``kept.ts`` joins the newest answer with what was loaded around
-   it, ``tracks.ts`` splits the line where several tasks are under way. What was read
-   outlives its screen while the page is open.
+   it, ``tracks.ts`` splits the line where several tasks are under way. What a reader did there outlives the screen while the page is open: the open folds, where each line was scrolled to and how far it was loaded.
+   What was read is the host's to remember, with what was loaded around it.
 
    **Never does:** decide what a stop is, or word it: marks and controls are its own.
 
@@ -97,7 +97,8 @@ screens and its address with it (:doc:`building`).
    answer nobody confirmed is looked for and never sent a second time. ``use-cases/signers.ts``
    approves a waiting passkey or drops it; ``making.ts`` holds what a browser needs to make one
    ready before the tap, renewed before it runs out; ``removing.ts`` hands the host's change its
-   routes. ``use-cases/newest.ts`` keeps an older read from covering a newer answer.
+   routes. ``use-cases/newest.ts`` keeps an older read from covering a newer answer, and knows
+   whether the Mac has said it since the screen was opened: nothing is sent to a waiting passkey before that (:need:`DEC_ADR_050_D10`).
 
    **Never does:** word what is signed, or what follows; decide who may approve a passkey; ask for
    a passkey outside the tap.

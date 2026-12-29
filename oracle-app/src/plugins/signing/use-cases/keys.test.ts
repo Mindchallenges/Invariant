@@ -69,6 +69,135 @@ describe("a passkey that waits", () => {
     await more.refuse(TABLET);
     expect(more.state().last).toMatchObject({ what: "refuse" });
   });
+  it("is told from itself: another that can sign by now is not this one", async () => {
+    const { at, ring: keys } = await ring();
+    const mac = { ...LAPTOP, signer: "k4", devices: ["Ada’s Mac"] };
+    at.mac["/signers"] = () => answered({ ...QUIET, keys: [PHONE, LAPTOP, mac] });
+    await keys.approve(TABLET);
+    expect(keys.state()).toMatchObject({ doing: null, fault: null, last: null });
+  });
+  it("can sign by the yes that was sent, also where the list said so before the silence was over", async () => {
+    const { at, ring: keys } = await ring();
+    const slow = later<Signers>();
+    at.mac["/signers/approve"] = slow.say;
+    const asked = keys.approve(TABLET);
+    await settled();
+    at.mac["/signers"] = () => answered(APPROVED);
+    await at.clock.pass(5000);
+    slow.come(UNREACHED);
+    await asked;
+    expect(keys.state()).toMatchObject({ fault: null, last: { what: "approve" } });
+  });
+  it("is not said to be gone where it was approved elsewhere before the no came", async () => {
+    const { at, ring: keys } = await ring();
+    at.mac["/signers"] = () => answered(APPROVED);
+    await keys.refuse(TABLET);
+    expect(keys.state()).toMatchObject({ doing: null, fault: null, last: null });
+  });
+});
+
+describe("a list that was open before", () => {
+  /** Read once, left, and made anew over the same Mac, which has more to say or nothing yet. */
+  const again = async () => {
+    const { at, signers: first } = await start();
+    first.stop();
+    const slow = later<Signers>();
+    at.mac["/signers"] = slow.say;
+    const signers = createSignersRead(at.reader, at.clock);
+    return { at, slow, signers, ring: createKeyRing({ ...at, signers }) };
+  };
+  const why = { kind: "not-looked" };
+  it("is there at once, and nothing is sent from it, nor a passkey asked, until the Mac has said it again", async () => {
+    const { at, slow, signers, ring } = await again();
+    const assert = vi.spyOn(at.passkey, "assert");
+    signers.start();
+    expect(signers.state().data).toEqual(SIGNERS);
+    await ring.approve(TABLET);
+    expect(ring.state()).toMatchObject({ doing: null, last: null, fault: { pending: "p1", why } });
+    await ring.refuse(TABLET);
+    expect(ring.state()).toMatchObject({ doing: null, last: null, fault: { pending: "p1", why } });
+    expect([at.sent, assert.mock.calls]).toEqual([[], []]);
+    slow.come(answered(SIGNERS));
+    await settled();
+    expect(ring.state().fault).toBeNull();
+    at.mac["/signers/approve"] = () => answered(APPROVED);
+    await ring.approve(TABLET);
+    expect(ring.state().last).toMatchObject({ what: "approve" });
+  });
+  it("is one from before while nobody answers, and again once its screen was put away", async () => {
+    const { at, slow, signers, ring } = await again();
+    signers.start();
+    await ring.refuse(TABLET);
+    slow.come(UNREACHED);
+    await settled();
+    // A silence says nothing of how it stands.
+    expect(ring.state().fault).toMatchObject({ why });
+    await ring.refuse(TABLET);
+    expect(ring.state().fault).toMatchObject({ why });
+    at.mac["/signers"] = () => answered(SIGNERS);
+    await at.clock.pass(10_000);
+    expect(ring.state().fault).toBeNull();
+    signers.stop();
+    const slower = later<Signers>();
+    at.mac["/signers"] = slower.say;
+    signers.start();
+    await ring.refuse(TABLET);
+    expect([ring.state().fault?.why, at.sent]).toEqual([why, []]);
+  });
+  it("leaves standing why something else came to nothing when the Mac says it once more", async () => {
+    const { at, slow, signers, ring } = await again();
+    signers.start();
+    slow.come(answered(SIGNERS));
+    await settled();
+    at.passkey.assert = async () => "not-given";
+    await ring.approve(TABLET);
+    await signers.wake();
+    expect(ring.state().fault).toMatchObject({ why: { kind: "not-given" } });
+  });
+  it("makes no passkey ready before the Mac has said who waits: one of another device would be taken for this one", async () => {
+    const { at, slow, signers } = await again();
+    signers.start();
+    const one = createMaking({ ...at, signers });
+    one.start();
+    await settled();
+    expect(one.state()).toMatchObject({ step: "preparing", unprepared: null });
+    const theirs = { ...TABLET, pending: "p7", device: "Ada’s Mac", at: TABLET.at + 60 };
+    const now = { ...SIGNERS, waiting: [TABLET, theirs] };
+    slow.come(answered(now));
+    await settled();
+    expect(one.state().step).toBe("ready");
+    at.mac["/signers"] = () => answered(now);
+    await one.make("Ada");
+    expect(one.state()).toMatchObject({ made: null, fault: { kind: "not-arrived" } });
+  });
+  it("is said again by whatever the Mac answers with it, not by its own look alone", async () => {
+    const { at, slow, signers, ring } = await again();
+    signers.start();
+    slow.come(UNREACHED);
+    await settled();
+    expect(signers.isSaid()).toBe(false);
+    at.mac["/signers"] = () => answered(SIGNERS);
+    const one = createMaking({ ...at, signers });
+    one.start();
+    await settled();
+    expect(one.state().step).toBe("ready");
+    at.mac["/signers/refuse"] = () => answered(QUIET);
+    await ring.refuse(TABLET);
+    expect(ring.state()).toMatchObject({ fault: null, last: { what: "refuse" } });
+  });
+  it("begins nothing for a sheet that was closed meanwhile", async () => {
+    const { at, slow, signers } = await again();
+    signers.start();
+    const one = createMaking({ ...at, signers });
+    one.start();
+    await settled();
+    one.stop();
+    slow.come(answered(SIGNERS));
+    await settled();
+    expect(one.state().step).toBe("preparing");
+    await at.clock.pass(300_000);
+    expect(bodies(at, "/signers/begin")).toHaveLength(1);
+  });
 });
 
 describe("making one", () => {

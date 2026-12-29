@@ -38,7 +38,7 @@ export interface RemovingParts {
 
 export function createRemoving({ device, reader, sender, clock, passkey, busy, onChanged, onOut }: RemovingParts): Removing {
   const change = createChange<DevicePlanning>({
-    steps: { plan: (wanted) => sender.send(postDevicesPlan, wanted), ...stepsAfter(reader, sender) },
+    steps: { plan: (wanted) => sender.send(postDevicesPlan, wanted, { changes: [] }), ...stepsAfter(reader, sender) },
     clock,
     passkey,
     busy,

@@ -44,3 +44,115 @@ Bugs from BUG_281
    **Fix sketch / next step:** The Mac says a waiting passkey's key id with the list, which changes the contract, and the app goes by it. Nothing is signed or allowed by the wrong sentence: the Mac judges each signature.
 
    **Found:** 2026-12-29, while ADR-050 increment 4 was built; older than that change, which narrowed it from a count to name and device.
+
+.. bug:: Sweep: tests/test_adr_037_approve_revoke.py::TestSignerRevoke::test_a_revocation_that_does_not_hold_is_refused_exit_2[comments-comments] is flaky
+   :id: BUG_283
+   :status: filed
+   :sweep_key: flaky:tests/test_adr_037_approve_revoke.py::TestSignerRevoke::test_a_revocation_that_does_not_hold_is_refused_exit_2[comments-comments]
+   :sweep_range: 1cbf3f97e36f..8614c6aab1a8
+   :affects: COMP_CLI_SIGNER_REMOVAL
+
+   The 2026-12-30 sweep ran `commands.coverage`: 34679 executed, 5 failing. `tests/test_adr_037_approve_revoke.py::TestSignerRevoke::test_a_revocation_that_does_not_hold_is_refused_exit_2[comments-comments]` failed in the whole-suite run and passed when re-run alone: red under load, green alone.
+
+   Commit range since the last sweep: `1cbf3f97e36f..8614c6aab1a8`. Filed by `invariant sweep run`; this key is not filed again while this item is open.
+
+   .. invariant-history:
+      - field: affects
+        was: null
+        now: COMP_CLI_SIGNER_REMOVAL
+        reason: a sweep bug links the part it concerns
+        date: '2026-12-30'
+
+.. bug:: Sweep: tests/test_idea_035_windows.py::TestTheScanCarriesTheFinding::test_a_dead_pid_drops_the_kept_answer fails
+   :id: BUG_284
+   :status: filed
+   :sweep_key: test:tests/test_idea_035_windows.py::TestTheScanCarriesTheFinding::test_a_dead_pid_drops_the_kept_answer
+   :sweep_range: 1cbf3f97e36f..8614c6aab1a8
+   :affects: COMP_ORACLE_SCAN
+
+   The 2026-12-30 sweep ran `commands.coverage`: 34679 executed, 5 failing. `tests/test_idea_035_windows.py::TestTheScanCarriesTheFinding::test_a_dead_pid_drops_the_kept_answer` failed in the whole-suite run and again when re-run alone.
+
+   Commit range since the last sweep: `1cbf3f97e36f..8614c6aab1a8`. Filed by `invariant sweep run`; this key is not filed again while this item is open.
+
+   .. invariant-history:
+      - field: affects
+        was: null
+        now: COMP_ORACLE_SCAN
+        reason: a sweep bug links the part it concerns
+        date: '2026-12-30'
+
+.. bug:: Sweep: tests/test_oracle_parity.py::TestThePageAndTheAppAsTheyAre::test_each_has_its_place_or_the_reason_it_has_none[tests] fails
+   :id: BUG_285
+   :status: filed
+   :sweep_key: test:tests/test_oracle_parity.py::TestThePageAndTheAppAsTheyAre::test_each_has_its_place_or_the_reason_it_has_none[tests]
+   :sweep_range: 1cbf3f97e36f..8614c6aab1a8
+   :affects: COMP_ORACLE_PARITY
+
+   The 2026-12-30 sweep ran `commands.coverage`: 34679 executed, 5 failing. `tests/test_oracle_parity.py::TestThePageAndTheAppAsTheyAre::test_each_has_its_place_or_the_reason_it_has_none[tests]` failed in the whole-suite run and again when re-run alone.
+
+   Commit range since the last sweep: `1cbf3f97e36f..8614c6aab1a8`. Filed by `invariant sweep run`; this key is not filed again while this item is open.
+
+   .. invariant-history:
+      - field: affects
+        was: null
+        now: COMP_ORACLE_PARITY
+        reason: a sweep bug links the part it concerns
+        date: '2026-12-30'
+
+.. bug:: A list of one project can recommend closing a window that another project's task is using
+   :id: BUG_286
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: oracle
+   :affects: COMP_ORACLE_SCAN
+
+   **Symptom:** ``invariant oracle list --project NAME`` can recommend closing a conversation (a Claude window) that a task of another project is using. The same window in a list of all projects is left alone as claimed.
+
+   **Expected:** The list of one project says what the list of all projects says: the window is claimed by another project's task and is left alone.
+
+   **Repro:** Not run and not reproduced. Found by reading the code on 2026-12-30, while increment 5 of :need:`ADR-050 <DEC_ADR_050>` was being built (session a2e9be59). The defect is older than that increment. The expected trigger is two registered projects, where a live task of the second lists a window whose directory is in the first and that no live task of the first lists; then ``invariant oracle list --project`` on the first, compared with ``invariant oracle list``.
+
+   **Suspected cause:** From reading, not from a run. ``--project`` makes ``scan.scan_all`` read the selected project alone. ``scan.mark_claims`` joins only the projects that were read, so ``claimed_elsewhere`` stays empty and the close guard ``close_claimed`` does not apply.
+
+   **Affected:** :need:`COMP_ORACLE_SCAN` (the one-project read and the claims). The guard that reads the claim is in :need:`COMP_ORACLE_RECOMMEND`, :need:`ADR-009 D7 <DEC_ADR_009_D7>` and :need:`D15 <DEC_ADR_009_D15>`.
+
+   **Limit of the harm:** Nothing is closed wrongly. ``oracle close-host`` scans every project itself and refuses a window that a live task anywhere lists (``closehost.binding_refusal``, read, not run). What is untrue is the recommendation.
+
+   **Fix sketch / next step:** Start with a test over two made-up projects that lists one and expects the claim. Increment 5 of ADR-050, not landed when this was filed, adds ``scan.scan_of``, which reads one project and also the hosts that other projects' live tasks list; a fix could use it once it has landed. Other callers of ``scan_all`` that select one project were not examined.
+
+.. bug:: A suggestion in the Oracle app cannot be read or dismissed where it is shown
+   :id: BUG_287
+   :status: filed
+   :severity: medium
+   :priority: high
+   :area: oracle/app
+   :affects: COMP_ORACLE_LINECARDS,COMP_ORACLE_SLOTS,COMP_ORACLE_CHAINVIEW
+
+   **Symptom:** A suggestion (a proposed queue entry) cannot be read or dismissed where it is shown. Each one is a card on the first screen of the Oracle app, "“<title>” was suggested. It never starts unless you take it.", with one button, "Put it on the line", and no second line. Tapping the card shows nothing more, and nothing on it removes it, so the cards stay. Titles are cut short. On 2026-12-30 there were 42 in four projects, the oldest from 5 December.
+
+   In the user's words: "why they are staying there forever. What's the way out of them? ... I don't get enough information by the short description they have. Tapping on them doesn't open and give more info, and I cannot remove them from there. I can only agree to put them on the line."
+
+   **Expected:** (the user's ruling, 2026-12-30, by dialog)
+
+   * One row per project with the count, for example "<project>: 26 suggestions".
+   * Tapping the row opens the list.
+   * Each suggestion opens with its full text and can be taken, started now, put off or dismissed.
+   * The user approves a mockup before it is built (``oracle.new-surface-gets-a-mockup``).
+
+   **Seen:** The symptom is the user's, from the app. The cause below was read, not reproduced.
+
+   **Suspected cause:** ``_offer_card`` in ``src/invariant/oracle/linecards.py`` takes the first offered action that is not ``dismiss`` and gives no second line. Dismiss, Start it now and the full text are only on the stop's sheet on the project's own line (``docs/architecture/interfaces/oracle-app/screens.rst``, "A suggestion"). Past three of one project the cards fold into "<n> more suggestions" (``src/invariant/oracle/slots.py``), which still lists them one by one in place of a count. This goes against ``oracle.every-row-acts-or-explains`` and ``oracle.information-is-counted``.
+
+   **Workaround:** open the project's own line and tap the stop; its sheet offers Dismiss and Start it now.
+
+   **Affected:** :need:`COMP_ORACLE_LINECARDS`, :need:`COMP_ORACLE_SLOTS`; the offers come from :need:`COMP_ORACLE_CHAINVIEW`.
+
+   **To settle in the design:**
+
+   * What "put off" does, and for how long.
+   * What stands in the place of Dismiss where another task waits for the suggestion (``chainview.py`` leaves Dismiss out there).
+
+   **Fix sketch / next step:** Run bug-reproducer first: a red test on what the first screen says for several suggestions of one project. Then the mockup, and the user's approval of it.
+
+   **Related:** :need:`BUG_160` (proposal cards with no action), :need:`BUG_171` (no action to take a proposal), :need:`IDEA_066 <IDEA_066>` (the dropped proposal flow, with defer), all about the same proposals.

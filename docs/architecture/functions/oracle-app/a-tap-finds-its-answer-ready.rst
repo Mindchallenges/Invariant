@@ -3,10 +3,11 @@ A tap finds its answer ready
 
 .. func:: A tap finds its answer ready
    :id: FUNC_APP_AHEAD
-   :uses: COMP_ORACLE_AHEAD, COMP_ORACLE_LASTLOOK, COMP_ORACLE_READS, COMP_ORACLE_APPAPI, COMP_APP_ENTITIES
+   :uses: COMP_ORACLE_AHEAD, COMP_ORACLE_LASTLOOK, COMP_ORACLE_READS, COMP_ORACLE_APPAPI, COMP_APP_ENTITIES, COMP_APP_USE_CASES, COMP_APP_UI
    :decided_by: DEC_ADR_050
 
-   A screen is answered from a read of the machine that was made before the tap, and says how old that is.
+   A screen is answered from a read of the machine that was made before the tap, and says how old that is. One that was open before
+   is drawn from its last answer meanwhile, and says how old that is too.
 
 From start to end
 -----------------
@@ -39,6 +40,43 @@ From start to end
 5. **Something is done.** What decides it is read anew. From then on only a read that began later is given out, and once more when it
    has really happened: a message was typed, an action ended.
 6. **Nobody looks for five minutes,** and the thread rests.
+
+A screen that was open before
+-----------------------------
+
+.. mermaid::
+
+   sequenceDiagram
+       actor U as You
+       participant S as A screen
+       participant P as Its poll
+       participant M as The app's memory
+       participant A as The web agent
+       U->>S: a tap, and its page is kept from the last time
+       S->>P: made for this address
+       P->>M: what was said last?
+       alt it may be drawn
+           M-->>P: that, and when it is from
+           P-->>S: in the first drawing
+           Note over S,P: the header counts it from its own time
+       else nothing, or not any more
+           P-->>S: "Reading…"
+       end
+       P->>M: the same question
+       M->>A: GET, as ever
+       A-->>M: the new answer, "age": 3.1
+       M->>M: remembered, unless something was done since it was asked for
+       M-->>P: the new one takes its place
+
+It is drawn where it was asked with the same address, is ten minutes old at most, and nothing was sent from the app since. After ten minutes it is gone, whether anybody asks or not. What is kept so, and what is not: :need:`DEC_ADR_050_I4`.
+
+- **Its page is there too.** A screen is a file of the app's own. The first time somebody comes to an address, the router fetches it, and keeps it until the app is loaded again. So nothing is asked for between the tap and the drawing, however the screen is reached: by a link, by a step of the app or by Back. Only an address that a screen wrote for itself, as a page of the Library opened from another, is fetched once more by the first link to it.
+- **Something is sent.** The memory is emptied when it goes out and again when it has ended. So the next screen says "Reading…" until the Mac has said how things stand after it.
+- **The Mac refuses it.** What was drawn from the memory goes, and the Mac's words stand in its place.
+- **The Mac does not trust the device any more,** the page has moved, or the Mac speaks another version. The whole memory goes, and what stands on the open screen from it alone, whichever read or sending was told so.
+- **A question is answered.** Nothing goes out from a kept question before the Mac has said it again: the agent may have replied since. A tap before that is told so, and what was written stays. The same holds for a yes to a passkey that waits, and for "It is not mine": where nobody answers one of them, what came of it is told by who could sign before.
+- **The Mac says nothing,** or there is no connection. What was drawn stays, and the header counts on and calls it stale from fifteen seconds on, as of any screen that is open.
+- **A line that was scrolled far back** is drawn as far as it was loaded, at the stop its reader was at. The header counts what was loaded too, until it is read again right after the new answer.
 
 When it goes wrong
 ------------------

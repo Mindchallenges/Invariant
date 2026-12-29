@@ -7,8 +7,8 @@ const kinds = ["unpaired", "moved", "other-version", "unreached", "too-long"] as
 
 describe("the words of a question", () => {
   it("say of each thing that was not sent why, and that nothing is lost", () => {
-    const ofAnswer = [...kinds, "not-arrived" as const].map((kind) => wordsOfFault({ what: "answer", why: { kind } }));
-    expect(new Set(ofAnswer).size).toBe(4);
+    const ofAnswer = [...kinds, "not-arrived" as const, "not-looked" as const].map((kind) => wordsOfFault({ what: "answer", why: { kind } }));
+    expect(new Set(ofAnswer).size).toBe(5);
     expect(ofAnswer.every((one) => /nothing was sent|still here/i.test(one))).toBe(true);
     const silent = (["answer", "ask", "later"] as const).map((what) => wordsOfFault({ what, why: { kind: "not-arrived" } }));
     expect(new Set(silent).size).toBe(3);

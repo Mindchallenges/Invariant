@@ -24,9 +24,9 @@ import {
   type Answer,
   type Cancel,
   type Clock,
+  type KeepingReader,
   type Kept,
   type Problem,
-  type Reader,
   type Route,
   type Sender,
   answered,
@@ -38,10 +38,13 @@ import {
 /** What can be under way to the Mac. One at a time: they share the turn. */
 export type Sending = "answer" | "ask" | "later";
 
-/** Why something was not sent. `not-arrived`: nobody answered, and it is not there. */
+/**
+ * Why something was not sent. `not-arrived`: nobody answered, and it is not there. `not-looked`: what
+ * stands there is from before, and the Mac has not said how it stands now.
+ */
 export interface Fault {
   readonly what: Sending;
-  readonly why: Problem | { readonly kind: "not-arrived" };
+  readonly why: Problem | { readonly kind: "not-arrived" | "not-looked" };
 }
 
 export interface AnsweringState {
@@ -101,7 +104,7 @@ export interface Answering {
 
 export interface AnsweringParts {
   readonly id: string;
-  readonly reader: Reader;
+  readonly reader: KeepingReader;
   readonly sender: Sender;
   readonly clock: Clock;
   /** Where what is not sent yet outlives a reload, for this question alone. */
@@ -123,8 +126,13 @@ const asksIn = (question: Question, words: string) =>
   question.talk.filter((said) => said.by === "you" && said.words === words).length;
 
 export function createAnswering({ id, reader, sender, clock, kept }: AnsweringParts): Answering {
+  const { ask, last } = reader.again(getQuestionsId, { parts: { id } });
+  /** What was known of it before it was opened, until the Mac has said how it stands. */
+  const known = last()?.data ?? null;
+  /** The Mac has said it to this screen since it was opened. Before that nothing is sent: the agent may have replied since. */
+  let isSaid = false;
   const state = createWatched<AnsweringState>({
-    question: null,
+    question: known,
     problem: null,
     draft: draftOf(kept.read()),
     sending: null,
@@ -142,9 +150,9 @@ export function createAnswering({ id, reader, sender, clock, kept }: AnsweringPa
   /** What was not sent when the answer was opened again. */
   let before: Draft = EMPTY;
 
-  const poll: Poll<Question> = createPoll(async () => {
+  async function look(): Promise<Answer<Question>> {
     const asked = era;
-    const answer = await reader.read(getQuestionsId, { parts: { id } });
+    const answer = await ask();
     const { question } = state.get();
     // Too old to be shown, but proof that the Mac is there. What stands there stays as old as it was.
     if (answer.ok && asked !== era && question !== null) return answered(question, (clock.now() - (poll.state().readAt ?? clock.now())) / 1000);
@@ -152,12 +160,18 @@ export function createAnswering({ id, reader, sender, clock, kept }: AnsweringPa
     // Refused to be shown at all, it holds nothing of ours either.
     else if (answer.problem.kind === "refused" || answer.problem.kind === "unpaired") looking?.(null);
     return answer;
-  }, clock);
-  poll.watch(() => set({ problem: poll.state().problem }));
+  }
+  const poll: Poll<Question> = createPoll({ ask: look, last }, clock);
+  poll.watch(() => {
+    const { data, problem } = poll.state();
+    // The Mac says it no more, and nobody but the memory did.
+    set(data === null ? { problem, question: null } : { problem });
+  });
 
   function saw(question: Question): void {
-    const changing = state.get().changing && canChange(question.answer);
-    set({ question, changing });
+    isSaid = true;
+    const { changing: was, fault } = state.get();
+    set({ question, changing: was && canChange(question.answer), fault: fault?.why.kind === "not-looked" ? null : fault });
     looking?.(question);
   }
 
@@ -168,11 +182,11 @@ export function createAnswering({ id, reader, sender, clock, kept }: AnsweringPa
   const edit = (more: Partial<Draft>) => become({ ...state.get().draft, ...more });
 
   /** The question as the Mac has it after a sending nobody answered; null where it is gone. */
-  function look(): Promise<Question | null> {
-    return new Promise((found) => {
+  function found(): Promise<Question | null> {
+    return new Promise((then) => {
       looking = (question) => {
         looking = null;
-        found(question);
+        then(question);
       };
       void poll.wake();
     });
@@ -189,7 +203,7 @@ export function createAnswering({ id, reader, sender, clock, kept }: AnsweringPa
     const mayBeThere = problem.kind === "unreached" || (problem.kind === "refused" && problem.status === 409);
     if (mayBeThere) {
       set({ unsure: problem.kind === "unreached" });
-      const now = await look();
+      const now = await found();
       if (now !== null && isIn(now)) return landed(now, what, after);
     }
     const why = problem.kind === "unreached" ? { kind: "not-arrived" as const } : problem;
@@ -204,10 +218,13 @@ export function createAnswering({ id, reader, sender, clock, kept }: AnsweringPa
     return true;
   }
 
-  /** The question, where something may be sent to it now. */
-  function free(): Question | null {
+  /** The question, where this may be sent to it now. Where it may not yet, that is said. */
+  function free(what: Sending): Question | null {
     const { question, sending } = state.get();
-    return sending === null ? question : null;
+    if (question === null || sending !== null) return null;
+    if (isSaid) return question;
+    set({ fault: { what, why: { kind: "not-looked" } } });
+    return null;
   }
 
   function answerWith(question: Question, given: Given, spoken: string | null): Promise<boolean> {
@@ -229,7 +246,10 @@ export function createAnswering({ id, reader, sender, clock, kept }: AnsweringPa
   return {
     state: state.get,
     watch: state.watch,
-    start: poll.start,
+    start() {
+      isSaid = false;
+      poll.start();
+    },
     stop: poll.stop,
     wake: poll.wake,
     pick: (choices) => edit({ choices }),
@@ -248,17 +268,19 @@ export function createAnswering({ id, reader, sender, clock, kept }: AnsweringPa
       });
     },
     async send() {
-      const [question, { draft }] = [free(), state.get()];
-      return question !== null && canSend(draft) && answerWith(question, givenOf(draft, question), null);
+      const { draft } = state.get();
+      const question = canSend(draft) ? free("answer") : null;
+      return question !== null && answerWith(question, givenOf(draft, question), null);
     },
     async sendSpoken({ id: heard, choices, words }) {
-      const question = free();
+      const question = free("answer");
       const files = state.get().draft.files.map((one) => one.file);
       return question !== null && answerWith(question, { choices, words, files }, heard);
     },
     async askBack() {
-      const [question, words] = [free(), state.get().draft.asking.trim()];
-      if (question === null || words === "") return false;
+      const words = state.get().draft.asking.trim();
+      const question = words === "" ? null : free("ask");
+      if (question === null) return false;
       const asked = asksIn(question, words);
       return run<Asking>({
         what: "ask",
@@ -269,7 +291,7 @@ export function createAnswering({ id, reader, sender, clock, kept }: AnsweringPa
       });
     },
     async putOff(when) {
-      const question = free();
+      const question = free("later");
       if (question === null) return false;
       return run<Later>({
         what: "later",

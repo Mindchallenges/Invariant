@@ -1,7 +1,7 @@
 import { type Landing, getLanding } from "../entities/contract";
 import { type Disagreeing, NOTHING_SAID, saying, withoutSent } from "../entities/disagreeing";
 import type { PollState } from "../../../sdk/entities";
-import { type Clock, type Poll, type Reader, createPoll, createWatched } from "../../../sdk/use-cases";
+import { type Clock, type KeepingReader, type Poll, createPoll, createWatched } from "../../../sdk/use-cases";
 
 export interface LandingState extends PollState<Landing> {
   /** What is typed about which finding. It is kept here alone, so it is gone with the page. */
@@ -16,14 +16,16 @@ export interface LandingRead extends Omit<Poll<Landing>, "state"> {
   again(): Promise<void>;
 }
 
-export function createLanding(reader: Reader, clock: Clock, id: string): LandingRead {
+export function createLanding(reader: KeepingReader, clock: Clock, id: string): LandingRead {
   let isReading = false;
-  const poll = createPoll(async () => {
+  const { ask, last } = reader.again(getLanding, { query: { id } });
+  const reads = async () => {
     isReading = true;
-    const answer = await reader.read(getLanding, { query: { id } });
+    const answer = await ask();
     isReading = false;
     return answer;
-  }, clock);
+  };
+  const poll = createPoll({ ask: reads, last }, clock);
   const state = createWatched<LandingState>({ ...poll.state(), said: NOTHING_SAID });
   poll.watch(() => {
     const now = poll.state();

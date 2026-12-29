@@ -76,9 +76,9 @@ plug-ins that need the same get it from here.
 | From | What |
 | --- | --- |
 | `sdk/entities` | `Answer`, `Problem`, `Route` and `addressOf` (a route's address, for a picture), `agoOf`, how fresh a poll is |
-| `sdk/use-cases` | the ports (`Reader`, `Files` for a file's bytes, `Sender`, `Clock`, `Kept`, `Here`, `Passkey`, ...), `createPoll`, `createSigning`, `createWatched`; `createChange`: a change planned, said yes to once, signed where it is locked and followed until it is over, over the routes of whoever hands it `ChangeSteps`. A feature with one thing to sign and no plan of its own takes `createSigning` |
+| `sdk/use-cases` | the ports (`Reader`, `KeepingReader`, `Files` for a file's bytes, `Sender`, `Clock`, `Kept`, `Here`, `Passkey`, ...), `createPoll`, `createSigning`, `createWatched`; `createChange`: a change planned, said yes to once, signed where it is locked and followed until it is over, over the routes of whoever hands it `ChangeSteps`. A feature with one thing to sign and no plan of its own takes `createSigning` |
 | `sdk/adapters` | `createKept`: what somebody typed, which outlives a reload of the tab and nothing more. `createStored`: for good, and never what was typed. `lookOfPage` and `onNewLook`: the tokens as values, for a canvas |
-| `sdk`, reading | `usePolled` for a read of its own; `useRunning` for whatever has `start` and `stop`, and `wake` where it has something to look at. Both look again when somebody is back at the page. `useAfterAction`: something to do as soon as an action is over. `useHost`, `useSender`, `usePasskey`, `useActions`, `useBusy`; `useNow`, the time, for what is counted down |
+| `sdk`, reading | `usePolled` for a read of its own, with `reader.again(route, asked)` (see below); `useRunning` for whatever has `start` and `stop`, and `wake` where it has something to look at. Both look again when somebody is back at the page. `useAfterAction`: something to do as soon as an action is over. `useHost`, `useSender`, `usePasskey`, `useActions`, `useBusy`; `useNow`, the time, for what is counted down |
 | `sdk`, moving | `ScreenLink` by a screen's name and query, `useHost().navigation` for a button, `useQuery` (null until the address belongs to this screen: wait for it, and lead nowhere on it) and `useHere` within the screen, `useHasScreen` for what another feature may not have brought, `TODAY` and `todayAt` for the old page, which the code calls today's page, `ScreenFrame` for a screen that is opened from another (the way back above it; `Back` alone where the way back folds away with more), and `ScreenHead` for whose it is, its title and its first lines. No plug-in writes an address of the app or imports `next/link` |
 | `sdk`, over the page | `Sheet` (`over` is the small line above its title), `Step` (what takes the place of the step before it, on a sheet or a screen, takes the keyboard too), `FullScreen`, `useDialog` for neither. `useFocusKept` and `useFocusHeld` give the keyboard on where what had it is gone |
 | `sdk`, to fill in | `Choices` with `Choice` (cards, or `rows`), `Box`, `Select`, `Field` (`figures` for a number, `marks` for words of it that were refused, `whole` to cut nothing that is pasted, `ref` to give it the keyboard), `Button` (`main`, `submit`, `pressed`), `LinkButton` |
@@ -86,6 +86,19 @@ plug-ins that need the same get it from here.
 | `sdk`, to read | `Part` (a piece under its heading), `Columns` and `Column` (beside each other on a Mac), `useRoomBeside` (whether a list and what was tapped in it stand beside each other; with a number, only from so many pixels on, for a third column), `Mark` (a stop's mark on its rail), `Row` (opens in place; a list of them is a `ul`), `Line` (to run at the Mac or to open elsewhere, with a button that copies it, `main` where that is what the screen is for), `Exact` (a text that is run or allowed as it stands, which breaks at its spaces alone), `Card`, `Age`, `Ago`, `Technical`, `Warning`, `DrawingFrame`, `Heard` (read out, not drawn), `DocumentBlocks` (what others put beside a document) |
 | `sdk`, to choose and sign | `PasskeyStep` (board 8: both values, what can go wrong, the button that asks), `Ways` (every way through, each opening in place; the feature keeps what is typed to a way, and gives the button's words, what a tap does and how it went), `Follows` (what comes of a choice; never folded, framed where it is permanent) |
 | `sdk`, words and looks | `wordsOfProblem`, `wordsOfLeft`, `wordsOfNotSigned` (of a change; a feature that signs something else hands in its own sentences), `classes`, `tintOf` (a project's colour) |
+
+What a screen reads again and again it asks with `reader.again(route, asked)`, handed to
+`createPoll` or `usePolled`. The last answer is then remembered for ten minutes, and the
+screen is drawn from it at once when it is opened again, with its true age in the header.
+`reader.read` remembers nothing. Use that for what must go once nobody looks, as what was
+said in a conversation; for a code, a key or a turn; and for what is read once, since the
+header does not count it. Whatever is sent lets go of every answer that is remembered. A
+sending that changes nothing says `changes: []`, one that changes only some answers names
+their routes. `happened()` says that something ended later than it was sent, where only the
+feature can see that. `createOlder` says that something is drawn which is older than the
+poll it stands beside, and takes it away where the Mac speaks to this page no more.
+Nothing that decides may rest on a remembered answer: where the Mac could not tell that it
+was an old one, send nothing until it has said it again.
 
 A style sheet may name every token, and from `src/ui/base.css` the gaps and
 `--sheet-side`. What stands on a sheet has `--sheet-inset` for its ground.

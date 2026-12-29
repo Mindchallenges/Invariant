@@ -1,18 +1,38 @@
-import { vi } from "vitest";
-import type { Answer } from "../src/entities/answer";
+import { onTestFinished, vi } from "vitest";
+import { type Answer, answered } from "../src/entities/answer";
 import { browserHere, createAddress } from "../src/adapters/address";
 import { createRecordedApi } from "../src/adapters/recorded-api";
 import type { Host, Installed } from "../src/ui/host";
 import { createActions } from "../src/use-cases/action";
+import { createAgeing } from "../src/use-cases/ageing";
 import { createBusy } from "../src/use-cases/busy";
+import { createTelling, deeds } from "../src/use-cases/deeds";
+import { createMemory } from "../src/use-cases/memory";
 import { createPlaces } from "../src/use-cases/places";
-import type { Here, Kept, Passkey } from "../src/use-cases/ports";
-import { createHandClock } from "./hand-clock";
+import { createPoll } from "../src/use-cases/poll";
+import type { Clock, Here, KeepingReader, Kept, Passkey, Reader } from "../src/use-cases/ports";
+import { createHandClock, settled } from "./hand-clock";
 
 /** Something kept, without a browser. */
 export function createHandKept(first: string | null = null): Kept {
   let text = first;
   return { read: () => text, write: (next) => ((text = next), true) };
+}
+
+/** A test's own Mac, with what is remembered of its answers, as the app has it. */
+export const remembering = (reader: Reader, clock: Clock): KeepingReader => createMemory(reader, clock);
+
+/** Calls back whenever the app is told that something was done, with the routes it changed, null for all. */
+export const onDeed = (told: (changes: ReturnType<typeof deeds.get>) => void) => deeds.watch(() => told(deeds.get()));
+
+/** How old the header calls the open page, in seconds: what the Mac says of itself is always new, so it goes by the rest. */
+export async function aHeader(clock: Clock): Promise<() => number> {
+  const own = createPoll(async () => answered("meta"), clock);
+  own.start();
+  onTestFinished(own.stop);
+  await settled();
+  const ageing = createAgeing(own);
+  return () => (clock.now() - (ageing.state().readAt ?? 0)) / 1000;
 }
 
 /** The browser's history, and after each step of it the address it leads to, as the router tells it. */
@@ -38,8 +58,9 @@ function addressAlone() {
 
 /** A host with nothing real behind it: recorded answers, and a clock moved by hand. */
 export function aHost(recorded: Readonly<Record<string, Answer<unknown>>> = {}, running: string | null = null) {
-  const { reader, files, sender, sent } = createRecordedApi(recorded);
+  const { files, sent, ...mac } = createRecordedApi(recorded);
   const [clock, busy, address] = [createHandClock(), createBusy(), addressAlone()];
+  const [reader, sender] = [remembering(mac.reader, clock), createTelling(mac.sender)];
   const kept = createHandKept(running);
   const backs = new Set<() => void>();
   return {
