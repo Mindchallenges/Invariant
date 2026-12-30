@@ -118,7 +118,7 @@ class World:
             token=lambda: next(self.tokens),
         )
 
-    def _fresh(self):
+    def _fresh(self, key):
         self.reads += 1
         return json.loads(json.dumps(self.document))
 
@@ -266,7 +266,7 @@ class TestConfirm:
         assert world.remote.confirm(PHONE, world.key()).body["words"] is None
 
 
-def _raises():
+def _raises(key):
     raise RuntimeError("scan broke")
 
 

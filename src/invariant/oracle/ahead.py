@@ -18,6 +18,10 @@ is by the time it is made, and are refused in plain words where none comes for f
 the composition root puts around every route, opens the request, so that all of its answer is of the same moment,
 and writes that moment on the answer. No feature has to think of either.
 
+**A screen that asks for more than the read** is made of each new read as well, for as long as it is
+open itself, and beside the thread that reads: one that takes long holds up no read and no other screen
+(DEC_ADR_050_I5).
+
 **It rests when nobody looks,** never begins a read while one runs, and ends with the page. Before
 :meth:`ReadAhead.running` and after it, each request reads for itself, once.
 
@@ -53,6 +57,9 @@ class Pace:
     glance: float = 0.5
     #: After a read that failed it is tried again.
     own: float = 5.0
+    #: A screen that asks for more than the read is open for so long after it was last asked for: three
+    #: of the app's beats, since it asks every five seconds.
+    open: float = 15.0
     #: The longest rest after a slow read.
     rest: float = 5.0
     #: Up to this age a read is given out at once.
@@ -90,7 +97,7 @@ class Source(Protocol):
 @dataclass
 class _Read:
     """One read, of which document, after how many deeds it began and as the how manieth, the
-    screens made of it, and once it is kept, when that was and how long it took."""
+    screens made of it with whose turn each is, and once it is kept, when that was and how long it took."""
 
     look: Look
     reads: Reads
@@ -99,6 +106,7 @@ class _Read:
     kept: float = 0.0
     took: float = 0.0
     screens: dict[int, Any] = field(default_factory=dict)
+    turns: dict[int, threading.RLock] = field(default_factory=dict)
 
 
 @dataclass
@@ -114,6 +122,7 @@ class Asking:
 @dataclass
 class _Screen:
     make: Callable[[Reads], Any]
+    while_open: bool = False
     asked: float | None = None
 
 
@@ -136,6 +145,8 @@ class ReadAhead:
         self._here = threading.local()
         self._screens: list[_Screen] = []
         self._thread: threading.Thread | None = None
+        #: What makes the screens that ask for more, one at a time.
+        self._beside: threading.Thread | None = None
         self._kept: _Read | None = None
         self._failed: tuple[int, Exception | None] = (0, None)
         self._deeds, self._deed_at = 0, 0.0
@@ -159,21 +170,26 @@ class ReadAhead:
         kept = self._kept
         return kept.reads if kept is not None else self.read()
 
-    def screen(self, make: Callable[[Reads], T]) -> Callable[[], T]:
+    def screen(self, make: Callable[[Reads], T], *, while_open: bool = False) -> Callable[[], T]:
         """A screen as a function of a read: made with each read while somebody asks for it,
-        else when it is asked for, and once for each."""
-        mine = _Screen(make)
+        else when it is asked for, and once for each. ``while_open`` is one that asks for more than
+        the read: it is made beside the thread, and only while it is open itself."""
+        mine = _Screen(make, while_open)
         self._screens.append(mine)
 
         def shown() -> T:
             mine.asked = self._timer()
-            of = self._given()
-            if id(mine) not in of.screens:
-                with self._made_of(of):
-                    of.screens[id(mine)] = make(of.reads)
-            return of.screens[id(mine)]
+            return self._screen_of(self._given(), mine)
 
         return shown
+
+    def _screen_of(self, of: _Read, screen: _Screen) -> Any:
+        """``screen`` of this read, made by whoever needs it first: the others wait for that one."""
+        with of.turns.setdefault(id(screen), threading.RLock()):
+            if id(screen) not in of.screens:
+                with self._made_of(of):
+                    of.screens[id(screen)] = screen.make(of.reads)
+            return of.screens[id(screen)]
 
     def drop(self) -> None:
         """Something was done, so what was read may be so no more. Nobody waits here for a
@@ -195,9 +211,10 @@ class ReadAhead:
             self._cond.notify_all()
 
     def opened(self) -> None:
-        """A page of the app was asked for: its screens are asked for next."""
+        """A page of the app was asked for: its first screen is asked for next."""
         for screen in self._screens:
-            screen.asked = self._timer()
+            if not screen.while_open:
+                screen.asked = self._timer()
         self.looked()
 
     @contextmanager
@@ -304,6 +321,8 @@ class ReadAhead:
                 self._thread = self._kept = None
                 self._cond.notify_all()
             thread.join(timeout=self._pace.ends)
+            if self._beside is not None:
+                self._beside.join(timeout=self._pace.ends)
 
     def _work(self) -> None:
         self._here.works = True
@@ -367,7 +386,7 @@ class ReadAhead:
         try:
             with self._making:
                 found = self._new()
-            self._draw(found)
+            self._draw(found, self._asked_for(while_open=False))
         except Exception as exc:  # noqa: BLE001 - handed to who waits, and tried again
             why = exc
         with self._cond:
@@ -382,6 +401,8 @@ class ReadAhead:
             if found is None:
                 self._failed = (self._failed[0] + 1, why)
             self._cond.notify_all()
+        if found is not None:
+            self._draw_beside(found)
 
     @contextmanager
     def _made_of(self, of: _Read) -> Iterator[None]:
@@ -393,16 +414,28 @@ class ReadAhead:
         finally:
             self._here.making = before
 
-    def _draw(self, of: _Read) -> None:
+    def _asked_for(self, while_open: bool) -> list[_Screen]:
+        """The screens of this kind that somebody still asks for."""
+        most = self._pace.open if while_open else self._pace.looked
+        return [screen for screen in self._screens if screen.while_open == while_open
+                and screen.asked is not None and self._timer() - screen.asked <= most]
+
+    def _draw(self, of: _Read, screens: Iterable[_Screen]) -> None:
         if of.deeds != self._deeds:
             return                                      # none who asks from now on is given it
-        with self._made_of(of), onelook.look():
-            for screen in self._screens:
-                if screen.asked is None or self._timer() - screen.asked > self._pace.looked:
-                    continue
+        with onelook.look():
+            for screen in screens:
                 with suppress(Exception):               # who asks makes it, and hears why
-                    if id(screen) not in of.screens:    # another may be made of it
-                        of.screens[id(screen)] = screen.make(of.reads)
+                    self._screen_of(of, screen)         # there already where another is made of it
+
+    def _draw_beside(self, of: _Read) -> None:
+        """The screens that ask for more, once the read is given out. While the last ones are still
+        being made none is begun: whoever asks makes it then."""
+        screens = self._asked_for(while_open=True)
+        if screens and (self._beside is None or not self._beside.is_alive()):
+            self._beside = threading.Thread(target=self._draw, args=(of, screens),
+                                            name="oracle-ahead-open", daemon=True)
+            self._beside.start()
 
 
 def over(groups: Iterable[RouteGroup], ahead: ReadAhead) -> tuple[RouteGroup, ...]:

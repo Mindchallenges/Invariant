@@ -1,0 +1,152 @@
+ADR-050: I5, what was left behind is looked at ahead, and a sheet scans its own project
+=======================================================================================
+
+.. dec:: ADR-050 increment 5: a screen that asks for more than the read is made of each new read while it is open, beside the thread; an action and its sheet scan the one project they are about, and decide what a scan of all would
+   :id: DEC_ADR_050_I5
+   :status: accepted
+   :part_of: DEC_ADR_050
+   :affects: COMP_ORACLE_AHEAD, COMP_ORACLE_SCAN, COMP_ORACLE_WEBACTIONS, COMP_ORACLE_LEFTOVERS, COMP_ORACLE_TASKS, COMP_CLI_TASK_WIRING
+
+   Designed before the code. It builds on :need:`DEC_ADR_050_D1`, :need:`DEC_ADR_050_D3` and :need:`DEC_ADR_050_D4`, and changes none of them.
+
+   **What was left behind.** The screen asks git of each folder no task uses: where its project's main copy is, on which branch, which commits that has not, and what nobody committed. Four programs one after the other, some 190 ms with the folders side by side, at every look of an open screen.
+
+   - **It is made of each new read while it is open.** ``ReadAhead.screen`` has a second kind, ``while_open``. When a read is given out, such a screen is made of it at once, if it was asked for itself in the last fifteen seconds. The next look of the open screen finds it there and asks git for nothing.
+   - **Its age is the read's.** Git is asked after that read began, so what the screen says of a folder is younger than its ``age`` and never older. It lives and goes with its read: after something was done neither is given out, and both are made anew.
+   - **Nobody has it open, nobody asks.** The open screen asks every five seconds, so fifteen without a word say that it was closed, the phone was put away or the connection is gone. The first screen's five minutes would be the wrong measure: it costs a tenth of what the read does and this one a program or more for each folder. Nor does it begin
+     with the app's page, as the first screen does, since most who open the app do not go there. So **the first tap waits for git as before.**
+   - **Beside the thread, one at a time.** Made on the reading thread, a folder git is slow in would hold up every screen after something was done, which is what :need:`DEC_ADR_050_D5` took away for windows. So it is made on a thread of its own after the read is given out. Where the last one is still being made, no second is begun, and whoever asks makes it as at the first tap.
+     Who asks for one that is being made waits for it. The first screen gets the same care: two devices that ask at once have it made once.
+   - **What an agent said last is on it.** It stays in the web agent's own memory with the read, as the reads' other texts do, and is written nowhere. The phone's rule is untouched: the app does not keep this screen (:need:`DEC_ADR_050_I4`).
+
+   **The sheet of an action.** To say what a button would do the page scanned every project. Of the 240 ms that takes on a quiet Mac some 90 are the project's own.
+
+   - **``fresh`` is asked with the action's key.** Every key begins with its project's: a row's, a line's action, sending a finding back, Open in Terminal, and a start, whose key is the project's own. ``scan_of`` finds the registered project that begins the key and scans that. It is a prefix and not a cut at a sign, since a folder's name may hold any.
+     What belongs to the Mac and to no project, to go on although the week's use is not known, needs no scan.
+   - **The yes goes the same way.** The sheet and the yes must judge alike, so both ask the same function. Scanning all of them for the yes alone would have made it the slower one of two answers that are always the same.
+   - **It decides what a scan of all would.** Each thing an action is judged on, and where it comes from:
+
+     .. list-table::
+        :header-rows: 1
+        :widths: 36 64
+
+        * - What
+          - Where a scan of one project has it from
+        * - A conversation that a task of another project uses (``close_claimed``)
+          - **Was the one fact that came from reading the others.** Their tasks that are not over are read for the conversations they name, wherever the scanned project has a conversation without a task
+        * - Which programs run, since when, in which folder; two records of one conversation
+          - The host's records and the process table, which are the whole Mac's in every scan
+        * - Which windows can be opened in a terminal
+          - The listing of all of them, in every scan
+        * - Filed questions, and what an open dialog asks
+          - Read for all projects at once, in every scan
+        * - A task whose window is lost, a pause, a hold, the most tasks at once, what was started today
+          - The chain's own ledger, read whole by whoever asks, and the project's queue
+        * - The week's limit and how much of it is used
+          - The user's file and the plan's last reading, for the whole Mac
+        * - What the checkpoints answered
+          - Kept by project and task; asked for the scanned one, and nothing is forgotten of the others
+        * - Which other conversation could take up the same task
+          - Of the same project (``adopt_rivals``)
+        * - A landing's findings, and whether one is in hand again
+          - The project's own records and its queue
+        * - Whether a name for a new conversation is taken
+          - The host's records of the whole Mac
+
+   - **A test holds the two against each other** for each kind of action, one that is offered and one that is refused, and for each project's whole part of the document (``tests/test_oracle_one_project.py``). A fact of another project that somebody adds later fails there, or it is not judged on.
+   - **Where they can differ, less is done.** A project whose tasks can be read and whose folders cannot is one error row in a scan of all, and its tasks claim nothing there. Here they do. So a conversation one of them uses is not closed, where it would have been offered.
+   - **Nothing is forgotten of the others.** A scan lets go of what the last one did not ask for. A scan of one project would so throw away what is kept of all others, and the next read of the machine, which comes right after an action, would take a second longer. So it lets go of nothing.
+   - **The command judges again.** ``close-host``, ``teardown``, ``merge`` and the queue's verbs ask what they rest on themselves when they run, over all projects where that matters, as before.
+
+   - **SOLID.** *Single responsibility:* ``ahead`` knows when a screen is made and not what is on it; ``scan`` alone knows what a project's rows rest on; ``webactions`` hands a key on and judges. *Open/closed:* another screen that asks for more is one word at its registration, another kind of action has its project from its key. *Liskov substitution:* ``scan_of`` gives the snapshots ``scan_all`` does, held to by the test.
+     *Interface segregation:* the feature is lent one function that makes a screen, and knows neither threads nor reads made ahead. *Dependency inversion:* the composition root hands both in.
+   - **Patterns.** None is new: ``ReadAhead`` stays the Proxy it is (``patterns.rst#gof.proxy``). ``scan_of`` is a function beside two others.
+   - **Plug-ins:** all of it is the host's, but for a small edit in ``oracle-sessions`` (``oracle/tasks`` has its screen made by what it is lent). No entry of the map changes.
+   - **Not changed:** what any screen or sheet says, the contract, the app, the watcher's document, any figure of the budget that stood. The row of an action's sheet is new in the table: its 700 ms are this increment's own, and the Mac's part is that of every other sheet.
+
+   **Weighed and not taken.**
+
+   - *A sheet from the read made ahead:* it would be there at once, and could be half a minute old. What a sheet says is what the yes agrees to, so it is read when it is asked for.
+   - *The watcher looks at the folders:* it would ask git every five seconds, day and night, for a screen that is seldom open.
+   - *A count kept by the two commits it is of:* what git answers rests on more than can be named (:need:`DEC_ADR_050_D7`), and what nobody committed has no such name at all.
+   - *A cache of its own for the sheets:* nothing would have to be spared for the next scan, and every record would lie in the memory twice, the first sheet as slow as the first scan.
+   - *Reading the other projects' whole rows where a conversation has no task:* the same fact at the price of the scan that was to be saved.
+
+   *What it came to,* measured in the night to 2026-12-30. Both builds ran in turn and in the same way, two rounds each, every run over a fresh copy of the same records with a look-only watcher of its own, at a load of 1.3 to 6 on sixteen processors. There were four folders no task uses and two conversations.
+   "On the Mac alone" is the route's answer to a loop on the Mac, with the lines asked for every five seconds beside it, as the open app does. "From the tap" is the browser of the budget, to the first frame with content. The sheets were of six kinds, in all six projects, asked for in turn for a minute. Before, that was 42 keys, of which 27 might run, and after it 46, of which 28 might, the same in both rounds: the quicker build got further down the longest list of keys in its minute.
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 30 26 26 18
+
+      * - What
+        - Before
+        - After
+        - Budget
+      * - What was left behind while its screen is open, on the Mac alone, 32 looks five seconds apart
+        - 234 ms at the median, 333 ms at worst; 1 was over
+        - 3 ms at the median, 175 ms at worst
+        - 300 ms: met
+      * - The same, asked for every two seconds between other screens
+        - 236 ms at the median, 315 ms at worst; 1 of 40 was over
+        - 2 ms at the median, 247 ms at worst, none of 46 over
+        - 300 ms: met
+      * - The first look at it after nobody had it open for 17 seconds or more, on the Mac alone, eight times
+        - 217 to 304 ms; 1 was over
+        - 229 to 274 ms
+        - 300 ms: met
+      * - From the tap to what was left behind, the first time or after 17 seconds, six times
+        - 272 to 388 ms
+        - 292 to 377 ms
+        - 1000 ms: met
+      * - The same, again after two seconds elsewhere, six times
+        - 268 to 388 ms
+        - 59 to 75 ms
+        - 1000 ms: met
+      * - The sheet of an action, on the Mac alone, 192 before and 252 after
+        - 302 to 310 ms at the median, 632 to 701 at the 90th percentile, 896 ms at worst
+        - 161 to 170 ms at the median, 273 to 320 at the 90th percentile, 691 ms at worst
+        - 250 ms: met at the median, **not met** in more than one of ten
+      * - of a line (pause, move, done)
+        - 325 to 374 ms at the median
+        - 182 to 206 ms at the median
+        - 250 ms: as above
+      * - of a task or a conversation (close, its next step, Open in Terminal)
+        - 258 to 271 ms at the median
+        - 104 to 145 ms at the median
+        - 250 ms: as above
+      * - From the tap to the sheet that closes a conversation, twelve times
+        - 271 to 343 ms
+        - 155 to 177 ms in ten, 383 and 445 ms in two
+        - 700 ms: met
+      * - From the tap to the sheet that pauses a line, twelve times
+        - 341 to 403 ms in eleven, 497 ms once
+        - 205 to 233 ms in seven, 602 to 713 ms in five
+        - 700 ms: **not met** in 1 of 12
+      * - A scan of all projects, and of one, by themselves, after the first in a process
+        - 228 to 244 ms for either
+        - 225 to 255 ms, and 62 to 120 ms by project
+        - none
+      * - The lines after something was done, 24 looks
+        - 657 to 1432 ms
+        - 600 to 735 ms
+        - 1500 ms: met
+      * - The same, with what was left behind open on another device, 24 looks
+        - 641 to 2663 ms; 3 were over, at a load of 6
+        - 624 to 1340 ms
+        - 1500 ms: met
+      * - What was left behind right after something was done, 24 looks
+        - 852 to 2533 ms
+        - 891 to 1653 ms
+        - none of its own: it waits for the new read and then for git, as before
+      * - Beside them, on the Mac alone: Settings, a new task, a new conversation, the house rules, at the median
+        - 88 and 89, 30 and 31, 13, 72 and 75 ms
+        - 82 and 83, 30, 13 and 14, 64 and 71 ms
+        - Settings over 250 ms in 2 of 46 looks (270 ms), before in none of 40
+
+   - **Why a sheet can still be slow.** The slow ones are those whose scan runs while the thread makes its own read: both are work for the one processor Python uses at a time, and a read takes about half a second every five. That was seen in one more run of the taps with a line for each read, scan and request, after this increment; before it the slow ones were not
+     looked into. In the browser it hit the sheet that pauses a line five times in twelve, and before at most once. The steps of the measurement repeat, so how often they meet the watcher's beat of five seconds is chance, and twelve taps are few. Increment 7 makes the read shorter. No figure was changed.
+   - **The two builds said the same.** The 42 sheets both builds were asked for were compared, word for word but for the code: no difference, in either round. The other four were asked of the new build alone.
+   - **The first look is as long as it was.** It waits for git. On a Mac under load it took 353 ms at the median (:need:`DEC_ADR_050_I2`), and will again.
+   - **What it costs:** git is asked as often as before while the screen is open, and up to three times more after it was closed.
+   - **Not measured:** a Mac under heavy load, a phone in the hand, a machine with dozens of forgotten folders, two devices on that screen at once, a sheet whose project's own scan is the slow one.

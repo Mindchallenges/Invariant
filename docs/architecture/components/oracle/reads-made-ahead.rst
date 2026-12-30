@@ -14,6 +14,8 @@ What stands between a tap in the app and a read of the whole machine (:need:`DEC
        RD -- "is this prompt still there?" --> GL["glances: a second at most"]
        RD --> AH
        AH -- "the last read, and its age" --> F["every feature's routes"]
+       AH -- "each new read, while its screen is open" --> OP["a thread for the screens that ask for more"]
+       OP -- "the screen, made of that read" --> AH
        F -- "something was sent" --> AH
 
 .. comp:: ``oracle/ahead``
@@ -24,7 +26,8 @@ What stands between a tap in the app and a read of the whole machine (:need:`DEC
    **Owns:** ``ReadAhead``, a Proxy (``patterns.rst#gof.proxy``) for a read of the machine. While somebody
    looks, and the app does so for as long as it is open, its one thread reads again and again; ``read`` gives the
    last read and ``document`` what that was made of. ``drop`` says that something was done: only a read that began after it is given out from then on. ``screen``
-   takes a screen as a function of a read and has it made with the read while it is asked for. ``latest`` gives
+   takes a screen as a function of a read and has it made with the read while it is asked for. With ``while_open`` it is one that asks for more than the read: it is made of each new read as well, but on a thread beside,
+   and only until fifteen seconds after it was last asked for itself (``Pace.open``). ``latest`` gives
    whatever there is, for a name that decides nothing. ``Pace`` holds the figures of :need:`DEC_ADR_050_D1`. Who calls ``drop`` beside
    ``over`` is the page's audit, with each line it writes: a message that was typed, an action or a signed run that ended (:need:`DEC_ADR_050_D4`).
 
@@ -127,8 +130,8 @@ is kept by a clock (:need:`DEC_ADR_050_D7`).
      - Counted with each read, for the day it is then
      - Nothing
    * - What never landed in a folder no task uses
-     - Git is asked for each look at that screen
-     - Nothing
+     - Git is asked once for each read while that screen is open, after the read began, and by who asks where it was not open before
+     - Nothing beyond that read, so it is younger than the age the answer says
    * - Which of two variables a program was given at its start
      - Once for each program
      - For as long as that program runs. It is what it was *started* with. Only one that starts itself anew in its own place, with the same number and the same start, would still show what it was given
@@ -151,5 +154,9 @@ watcher has looked again, or every five seconds where the web agent scans for it
 Once, when it has nothing to do for the first time, it has the source ``prepare``: the first scan of the web agent takes a second longer than any later one, and
 would else come when somebody has just done something. A screen is not made of a read during which something was done, since nobody who asks from then on is given it.
 
-It ends with the page. A read that is under way then is waited for, ten seconds at most, as for the Library's own threads, so that
+**A screen that asks for more than the read,** as what was left behind asks git, is made of each new read as soon as that is given out. *Beside the thread:* a folder git is slow in so holds up that screen and no other, and no read.
+One is made at a time: where the last one is not done yet, whoever asks makes it, as when the screen is opened first. Who asks for one that is being made waits for that one and does not begin another. *While it is open:* the open screen asks every five seconds,
+so fifteen without a word say that nobody has it open. That the app is open, or its page is loaded, is no reason to make it. After something was done it goes with the read it was made of.
+
+It ends with the page. A read that is under way then is waited for, ten seconds at most, and a screen that is made beside as long, as for the Library's own threads, so that
 nothing is at work once the page has ended.

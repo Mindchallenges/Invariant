@@ -11,6 +11,7 @@ A later increment of ADR-050 lowers its figures here in the change that earns th
 
 from __future__ import annotations
 
+import gzip
 import json
 import os
 import re
@@ -38,6 +39,7 @@ from test_oracle_web import TS4, _get, _paired
 from web_seams import builds_seam, speech_seam  # noqa: F401
 
 from invariant.cli import main as cli
+from invariant.cli import task_wiring
 from invariant.core import git as core_git
 from invariant.core import home, kept, onelook, yamlread
 from invariant.core.kept import Kept
@@ -51,6 +53,7 @@ from invariant.oracle.documents import index, looked
 from invariant.oracle.documents.builds import FOLDER
 from invariant.oracle.documents.kept import Shelf
 from invariant.oracle.documents.looked import Looked
+from invariant.oracle.gates import GateCache
 from invariant.oracle.home import oracle_home
 from invariant.oracle.reads import Reader
 from invariant.oracle.recommend import assess
@@ -59,6 +62,7 @@ from invariant.oracle.scan import ScanCache, scan_all
 from invariant.oracle.talk import RecordingTalk
 from invariant.oracle.usage import record_usage
 from invariant.oracle.watcher import Watcher
+from invariant.oracle.web import WebApp
 
 PROJECTS, SESSIONS, QUESTIONS, ENTRIES = 6, 60, 60, 25
 #: The Library of one of them: its pages, of which all but the first are not as they were last seen, and the tasks of
@@ -100,6 +104,14 @@ ANEW = {
     "/conversation/new?project={project}": (250, 0),
     "/rulebook?project={project}": (300, 2 * PROJECTS),
 }
+#: What was left behind, whose screen asks git of each folder: made with each new read while it is open, so that its next look
+#: costs what one of :data:`LOOKS` does, with the folders there are; and the programs its first look may start (DEC_ADR_050_I5).
+LEFT_BEHIND, FOLDERS, FIRST_LEFT = (300, ()), 3, 2 + 3 * 3
+#: The sheet of an action, on the Mac in milliseconds, and how many programs it may start: git's word on the one project the action
+#: is of, once for its rows and once more for its line, however many projects there are beside it (DEC_ADR_050_I5).
+SHEET = (250, 4)
+SHEETS = ("{project}%7Cs0-1", "{project}%7Cs0-1%7Cattach", "{project}%7Cchain:pause", "{project}%7Cchain:move_down:Q1",
+          "{project}%7Cchain:done:Q2&note=By+hand.", "{project}%7Creview:overturn:s0-9:solid.open-closed&note=No.")
 #: A read of the whole machine after something was done, and the first since nobody looked: a scan with
 #: what it says made of it, on the Mac in milliseconds; and how many programs it may start for each project, with
 #: how many beside.
@@ -121,7 +133,7 @@ LIBRARY_FIRST = {
 #: How much longer the processor may take where other programs fill its caches.
 SLACK = 3
 #: What the browser fetches before the first screen can be drawn, in bytes.
-FIRST_LOAD = 1_100 * 1024
+FIRST_LOAD = 400 * 1024
 
 
 class Counted:
@@ -161,6 +173,16 @@ class Counted:
 
 
 COUNTED = Counted()
+
+
+def until_made(ahead) -> None:
+    """The read that something done asked for is there, and what is made beside it."""
+    for _ in range(4000):
+        kept, beside = ahead._kept, ahead._beside
+        if kept is not None and kept.deeds == ahead._deeds and not (beside is not None and beside.is_alive()):
+            return
+        time.sleep(0.005)
+    raise AssertionError("no read came")
 
 
 @pytest.fixture
@@ -230,7 +252,9 @@ def machine(tmp_path, monkeypatch, capsys):
     watcher = Watcher(cli._project_index(), None, cache=cli._oracle_cache())
     key = str(projects[0].state_root)
     return SimpleNamespace(watcher=watcher, reads=reads, waited=waited, prepared=prepared,
-                           drop=lambda: made[-1].drop(), names={
+                           monkeypatch=monkeypatch, drop=lambda: made[-1].drop(),
+                           until_made=lambda: until_made(made[-1]), closes_screens=lambda: setattr(
+                               made[-1], "_pace", replace(made[-1]._pace, open=-1.0)), names={
         "project": quote(key), "stop": quote(f"{key}|stop:Q1"),
         "task": quote(f"{key}|stop:session:s0-1"), "conversation": quote(f"{key}|s0-1"),
         "question": filed.id})
@@ -321,6 +345,61 @@ def test_a_screen_that_looks_at_the_projects_files_parses_none_again(machine, se
 
     served(test)
     assert said == {path: (0, [], 0, True, True) for path in ANEW}
+
+
+def test_what_was_left_behind_is_there_before_an_open_screen_asks_again(machine, served):
+    """And git is not asked about it once nobody has it open (DEC_ADR_050_I5)."""
+    root = Path(cli._project_index().list()[0].root)
+    for n in range(FOLDERS):
+        git(root, "worktree", "add", "-q", "-b", f"old-{n}", str(root.parent / f"old-{n}"))
+    (root.parent / "old-0" / "new.txt").write_text("x")
+    asked, never = [], task_wiring.never_landed
+    machine.monkeypatch.setattr(task_wiring, "never_landed", lambda path: asked.append(path) or never(path))
+
+    def test(ask):
+        assert ask("/lines").status == 200 and machine.prepared.wait(60)
+        assert asked == []                                 # the app is open, and that screen is not
+        first, _ = COUNTED.during(lambda: ask("/leftovers"), everybody=True)
+        assert len(COUNTED.started) <= FIRST_LEFT
+        folders = json.loads(first.body)["data"]["folders"]
+        assert [one["says"] for one in folders] == [
+            "No task uses it. 1 change in it never landed.", *["No task uses it. Everything in it has landed."] * 2]
+        machine.drop()
+        machine.until_made()
+        (again, took), waited = machine.waited(lambda: COUNTED.during(lambda: ask("/leftovers")))
+        beyond = [one for one in COUNTED.opened if TRUSTED not in one]
+        assert (waited, beyond, COUNTED.started, COUNTED.parsed) == (0, [], [], 0)
+        assert json.loads(again.body)["data"] == json.loads(first.body)["data"]
+        assert took <= SLACK * LEFT_BEHIND[0]
+        asked.clear()
+        machine.closes_screens()
+        machine.drop()
+        assert ask("/lines").status == 200                 # of the new read, by which it would have been begun
+        machine.until_made()
+        assert asked == []
+
+    served(test)
+
+
+def test_a_sheet_asks_of_its_own_project_alone(machine, served):
+    said = {}
+    # What a scan has the checkpoints asked for in the background is no sheet's.
+    machine.monkeypatch.setattr(cli, "_oracle_gates", lambda: GateCache(evaluate=lambda row: ()))
+
+    def test(ask):
+        assert ask("/lines").status == 200 and machine.prepared.wait(60)
+        for key in SHEETS:
+            asked = f"/confirm?key={key.format(**machine.names)}"
+            assert ask(asked).status == 200, asked
+            (answer, took), waited = machine.waited(
+                lambda asked=asked: COUNTED.during(lambda: ask(asked), everybody=True))
+            assert json.loads(answer.body)["data"]["title"], key
+            records = [one for one in COUNTED.opened if re.search(r"/(sessions|pipelines|attention)/", one)]
+            said[key] = (waited, records, COUNTED.parsed, len(COUNTED.started) <= SHEET[1] or COUNTED.started,
+                         took <= SLACK * SHEET[0] or took)
+
+    served(test)
+    assert said == {key: (0, [], 0, True, True) for key in SHEETS}
 
 
 @pytest.fixture
@@ -514,9 +593,23 @@ def test_an_unchanged_machine_is_not_read_again(machine, served, monkeypatch):
     assert len(scans) == 1                                 # once, so that the first after a deed is quick
 
 
-def test_the_first_load_is_no_bigger_than_its_budget():
-    page = (appfiles.FOLDER / "index.html").read_text("utf-8")
-    files = set(re.findall(r'(?:src|href)="/(_next/[^"]+)"', page))
-    assert files
-    assert len(page) + sum((appfiles.FOLDER / one).stat().st_size for one in files) <= FIRST_LOAD
+def test_the_first_load_is_no_bigger_than_its_budget(tmp_path):
+    """Counted as it goes out to a browser: the page, what it names and the typeface its styles name, each with its headers."""
+    store = DeviceStore(tmp_path)
+    app = WebApp(store, lambda: pytest.fail("a file reads no project"), [TS4], app=appfiles.AppFiles.read(appfiles.FOLDER))
+    token, sent = _paired(store), {}
+
+    def fetch(path):
+        answer = _get(app, path, token=token, headers={"accept-encoding": "gzip, deflate, br, zstd"})
+        assert answer.status == 200, path
+        sent[path] = len(answer.body) + sum(len(f"{name}: {value}\r\n") for name, value in answer.headers)
+        body = gzip.decompress(answer.body) if answer.header("content-encoding") == "gzip" else answer.body
+        return body.decode("utf-8", "replace")
+
+    named = set(re.findall(r'(?:src|href)="(/_next/[^"]+)"', fetch("/")))
+    styles = [fetch(one) for one in sorted(named)]
+    for one in {f"/_next/static/{one}" for text in styles for one in re.findall(r"url\(\.\./(media/[^)]+)\)", text)}:
+        fetch(one)
+    assert {one.rpartition(".")[2] for one in sent} == {"/", "js", "css", "woff2"}
+    assert sum(sent.values()) <= FIRST_LOAD, sent
 

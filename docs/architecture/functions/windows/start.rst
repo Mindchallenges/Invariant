@@ -155,7 +155,7 @@ nor ``hosts/``.
        participant Host as hosts/claude_code_launch (via the CLI)
        Page->>Web: GET /api/start/confirm?project=KEY&label=L&prompt=P
        Web->>Srv: confirm_start(device, KEY, L, P)
-       Srv->>Srv: fresh read of the machine
+       Srv->>Srv: fresh read of the project KEY is of
        Srv->>Start: prepare(KEY, L or None, P or None, that project of the read)
        Note over Start: index.match(KEY), manifest, host.kind, name, facts, plan (not staged). A refusal is the command's own
        Start-->>Srv: name, label, argv, cwd, facts

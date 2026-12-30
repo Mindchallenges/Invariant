@@ -94,7 +94,7 @@ class TaskMac(Mac):
         self.remote = RemoteActions(
             Actions(self._run, dict, dict, terminal=lambda _step: "opened",
                     preview=lambda _step: "x"),
-            self.document, AuditLog(tmp_path / "home"), clock=lambda: self.wall,
+            lambda key: self.document(), AuditLog(tmp_path / "home"), clock=lambda: self.wall,
             timer=lambda: self.now, spawn=lambda work: work())
         self.chains = billing(
             entries or [entry("Q1", session="s1", state="started", model="large",

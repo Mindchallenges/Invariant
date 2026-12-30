@@ -8,7 +8,7 @@
 
    **Owns:** The page's confirm-first actions over ``actions``: the confirm view, the
    single-use nonce bound to device and row, the action re-derived from a fresh
-   scan, one at a time per row, its polled result, and the audit log
+   scan of the project its key is of (``fresh``, asked with that key: :need:`DEC_ADR_050_I5`), one at a time per row, its polled result, and the audit log
    ``web/actions.log``, which calls whoever it is handed after each line, written or not
    (``told``, :need:`DEC_ADR_050_D4`). Since ADR-027 increment 3, a chain action on the same
    path: named by its chain key, derived by ``chainview`` from a fresh read

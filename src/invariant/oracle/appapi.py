@@ -17,7 +17,6 @@ have to know all three.
 
 from __future__ import annotations
 
-import gzip
 import json
 import secrets
 from collections.abc import Callable, Iterable, Mapping
@@ -33,15 +32,12 @@ from .contract import API, BASE, meta
 from .contract.check import Mismatch
 from .contract.core import read, to_json
 from .devices import Device
-from .exchange import BASE_HEADERS, Request, Response, log_failure
+from .exchange import BASE_HEADERS, PACKED_FROM, Request, Response, gzipped, log_failure
 from .routes import Answer, Call, Data, Endpoint, Refused, RouteGroup, Router, Sent
 
 #: This start of the web agent, on every answer under ``/api/v1``. One for the
 #: process, since the agent makes an app again whenever the tailnet moves.
 BOOT = secrets.token_hex(8)
-
-#: The shortest answer worth compressing: a smaller one is one packet anyway.
-PACKED_FROM = 1400
 
 #: How long a browser may keep a file whose name changes with its content.
 KEPT_FILE = "private, max-age=31536000, immutable"
@@ -89,8 +85,9 @@ def _below(path: str, root: str) -> bool:
 
 
 def _built(status: int, file: AppFile) -> Response:
-    """One file, a page under its own policy. ``X-Frame-Options`` knows no
-    exception for a sandboxed frame, so there ``frame-ancestors`` alone says it."""
+    """One file as it lies, a page under its own policy. ``X-Frame-Options`` knows no
+    exception for a sandboxed frame, so there ``frame-ancestors`` alone says it. What a
+    route sends as a file is built here too, so nothing is compressed here."""
     base = [(k, KEPT_FILE if file.keep and k == "Cache-Control" else v)
             for k, v in BASE_HEADERS if not (file.framed and k == "X-Frame-Options")]
     return Response(status, file.body, [("Content-Type", file.type),
@@ -107,14 +104,21 @@ def _takes_gzip(headers: Mapping[str, str]) -> bool:
     return False
 
 
-def _packed(response: Response, headers: Mapping[str, str]) -> Response:
-    """``response`` compressed for who takes that. The same answer gives the same
-    bytes, so ``HEAD`` says the length ``GET`` has."""
+def _packed(response: Response, headers: Mapping[str, str], kept: bytes | None = None) -> Response:
+    """``response`` compressed for who takes that; ``kept`` is its body compressed before.
+    The same answer gives the same bytes, so ``HEAD`` says the length ``GET`` has."""
     response.headers.append(("Vary", "Accept-Encoding"))
     if len(response.body) >= PACKED_FROM and _takes_gzip(headers):
-        response.body = gzip.compress(response.body, 6, mtime=0)
+        response.body = kept if kept is not None else gzipped(response.body)
         response.headers.append(("Content-Encoding", "gzip"))
     return response
+
+
+def _of_the_build(status: int, file: AppFile, headers: Mapping[str, str]) -> Response:
+    """A file of the build, compressed for who takes that where it is worth it. Only for such
+    a file: it is the same for everybody, so its length tells nobody anything (DEC_ADR_050_I6)."""
+    plain = _built(status, file)
+    return plain if file.packed is None else _packed(plain, headers, file.packed)
 
 
 class AppFront:
@@ -159,18 +163,20 @@ class AppFront:
         return self._refuse(HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
                             "That is too large to send. Nothing was done.")
 
-    def file(self, path: str) -> Response | None:
+    def file(self, path: str, headers: Mapping[str, str]) -> Response | None:
         """What the build has at ``path``, a page or a file, else its own "not
-        found" page; ``None`` where it has none, or where there is no build."""
+        found" page; ``None`` where it has none, or where there is no build.
+        ``headers`` are the request's, which say whether it may come compressed."""
         if self.files is None:
             return None
         # An address without a stroke is none, and must not be taken for the front.
         found = self.files.at(path[1:]) if path.startswith("/") else None
         if found is not None:
             self._opened()
-            return _built(HTTPStatus.OK, found)
+            return _of_the_build(HTTPStatus.OK, found, headers)
         missing = self.files.missing
-        return _built(HTTPStatus.NOT_FOUND, missing) if missing is not None else None
+        return (_of_the_build(HTTPStatus.NOT_FOUND, missing, headers)
+                if missing is not None else None)
 
     def answer(self, request: Request, headers: Mapping[str, str], target: SplitResult,
                device: Device) -> Response:

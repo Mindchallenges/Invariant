@@ -3,7 +3,7 @@ A tap finds its answer ready
 
 .. func:: A tap finds its answer ready
    :id: FUNC_APP_AHEAD
-   :uses: COMP_ORACLE_AHEAD, COMP_ORACLE_LASTLOOK, COMP_ORACLE_READS, COMP_ORACLE_APPAPI, COMP_APP_ENTITIES, COMP_APP_USE_CASES, COMP_APP_UI
+   :uses: COMP_ORACLE_AHEAD, COMP_ORACLE_SCAN, COMP_ORACLE_WEBACTIONS, COMP_ORACLE_LEFTOVERS, COMP_ORACLE_LASTLOOK, COMP_ORACLE_READS, COMP_ORACLE_APPAPI, COMP_APP_ENTITIES, COMP_APP_USE_CASES, COMP_APP_UI
    :decided_by: DEC_ADR_050
 
    A screen is answered from a read of the machine that was made before the tap, and says how old that is. One that was open before
@@ -40,6 +40,13 @@ From start to end
 5. **Something is done.** What decides it is read anew. From then on only a read that began later is given out, and once more when it
    has really happened: a message was typed, an action ended.
 6. **Nobody looks for five minutes,** and the thread rests.
+
+A screen that asks for more, and a sheet that asks before it does
+-----------------------------------------------------------------
+
+- **What was left behind** asks git of each folder, which the read of the machine does not. The first tap waits for that. While the screen stays open it is made of each new read before the app asks again, on a thread of its own. Fifteen seconds after the app asked last
+  nobody has it open, and git is left alone.
+- **A button that asks first** opens a sheet, which is made from a scan that begins with the tap: of the one project the button is of, and of what other projects say about it. The yes scans that project once more. A command that ends a conversation looks at every project's tasks itself before it does.
 
 A screen that was open before
 -----------------------------

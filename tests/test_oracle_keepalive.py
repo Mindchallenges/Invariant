@@ -10,6 +10,7 @@ kept ones, idle or dropped, neither lock a phone out nor fill the log.
 from __future__ import annotations
 
 import contextlib
+import gzip
 import http.client
 import json
 import socket
@@ -30,7 +31,9 @@ from invariant.oracle.web import LOOPBACK, Response, WebApp, WebServer
 #: The longest any test waits for what should come at once. The Mac may be busy.
 PATIENCE = 60
 
-FILES = AppFiles("ab" * 32, (), {"index.html": AppFile(b"<p>app</p>", "text/html", NOTHING, False)},
+LONG = b"go(now); " * 4000
+FILES = AppFiles("ab" * 32, (), {"index.html": AppFile(b"<p>app</p>", "text/html", NOTHING, False),
+                                 "long.js": AppFile(LONG, "text/javascript", NOTHING, True)},
                  {"": "index.html"})
 
 
@@ -146,6 +149,20 @@ class TestOneConnection:
                 assert length == len(read) if method != "HEAD" else read == b""
                 assert connection.sock is first
             assert taken(server) == 1
+
+    @pytest.mark.parametrize("accepts", ["gzip, br", "identity"])
+    def test_a_file_of_the_build_ends_where_it_says_in_either_form(self, serve, token, accepts):
+        """The next answer on the connection begins there. A part of a file is never sent: whoever asks for one gets it whole."""
+        with client(serve()) as connection:
+            for method, more in (("GET", {}), ("HEAD", {}), ("GET", {"Range": "bytes=0-9"}), ("GET", {"If_None_Match": "*"})):
+                answer, read = ask(connection, "/long.js", token, method, Accept_Encoding=accepts, **more)
+                packed = answer.getheader("Content-Encoding") == "gzip"
+                assert (answer.status, packed, answer.getheader("Vary")) == (200, "gzip" in accepts, "Accept-Encoding")
+                length = int(answer.getheader("Content-Length"))
+                assert (length < len(LONG)) is packed
+                if method == "GET":
+                    assert length == len(read) and (gzip.decompress(read) if packed else read) == LONG
+            assert ask(connection, "/", token, Accept_Encoding=accepts)[1] == b"<p>app</p>"
 
     def test_an_answer_is_what_it_was_but_for_the_connection(self, serve, token):
         server = serve()

@@ -81,7 +81,7 @@ class Mac:
             standings=lambda root: self.domain.standings(),
             work_free=lambda root, session: self.free)
         self.remote = RemoteActions(
-            Actions(runner=self.run, environ=dict, strip=lambda env: env), self.document,
+            Actions(runner=self.run, environ=dict, strip=lambda env: env), lambda key: self.document(),
             AuditLog(home, clock=clock), clock=clock, timer=clock, spawn=self.spawn,
             chains=self.reader)
 
@@ -615,7 +615,7 @@ class Asked:
             Actions(runner=self.run, environ=dict, strip=lambda env: env,
                     terminal=self.opens,
                     preview=lambda step: "cd /w && start it"),
-            lambda: json.loads(json.dumps(self.document)), AuditLog(home, clock=clock),
+            lambda key: json.loads(json.dumps(self.document)), AuditLog(home, clock=clock),
             clock=clock, timer=clock, spawn=self.spawn, token=lambda: f"t{next(numbers)}",
             chains=chains, reviews=self)
 

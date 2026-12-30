@@ -30,7 +30,7 @@ from typing import Any, Literal
 from . import leftovers, slots, taskcards, taskscreen
 from . import taskwords as words
 from .contract import sessions as contract
-from .contract.leftovers import GET_LEFTOVERS
+from .contract.leftovers import GET_LEFTOVERS, Leftovers
 from .contract.shared import Card, Count
 from .contract.tasks import GET_TASK, Happened, Said, Step
 from .conversations import ConversationPage
@@ -43,14 +43,18 @@ from .talk import Glance, SessionTalk, Talker
 #: The feature's id, in the app and here.
 FEATURE = "oracle-sessions"
 
+#: Makes a screen, a function of a read, one that is made once for each read.
+Once = Callable[[Callable[[Reads], Leftovers]], Callable[[], Leftovers]]
+
 
 class TaskPage:
     """The feature over the machine's reads. ``features`` are all the host is handed, this
-    one among them, asked at each request since each adds what can be done."""
+    one among them, asked at each request since each adds what can be done, and ``left`` what stayed
+    behind, as a screen."""
 
     def __init__(self, reads: Callable[[], Reads],
                  features: Callable[[], Sequence[slots.Contribution]],
-                 lent: taskscreen.Lent, left: leftovers.Lent) -> None:
+                 lent: taskscreen.Lent, left: Callable[[], Leftovers]) -> None:
         self._reads = reads
         self._features = features
         self._lent = lent
@@ -73,7 +77,7 @@ class TaskPage:
         return () if found is None else (found,)
 
     def _behind(self, call: Call) -> Answer:
-        return Data(leftovers.leftovers(self._reads(), self._left))
+        return Data(self._left())
 
     def _show(self, call: Call) -> Answer:
         found = taskscreen.task(self._reads(), call.query.get("key", ""), self._features(),
@@ -113,13 +117,14 @@ def contribution(
     ran: Callable[[Any, str], Iterable[Happened]],
     declared: Callable[[str], taskscreen.Stop | None], ways: taskscreen.WayMaker,
     unlanded: Callable[[str], int | None], opening: OpeningLent, glance: Glance | None = None,
-    expects: Callable[[Sequence[str]], None] = lambda paths: None,
+    expects: Callable[[Sequence[str]], None] = lambda paths: None, once: Once | None = None,
 ) -> slots.Contribution:
     """The feature as the host is handed it: its tasks and their conversations, with the
     routes of both. ``document`` scans anew, as a sending needs it, and ``last`` is the scan
     the reads were made of; ``talk`` and ``talker`` are what today's page reads and sends
     through, ``glance`` what a screen of many tasks reads through, and ``unlanded`` how much
-    in a folder never landed, with ``expects``, which is told beforehand of which.
+    in a folder never landed, with ``expects``, which is told beforehand of which. ``once`` has the
+    screen of what stayed behind made ahead while it is open; without it each request makes its own.
     ``opening`` is what a new conversation is lent (``newtalk.Lent``), and the rest what a
     task's screen is (``taskscreen.Lent``)."""
     talks = ConversationPage(
@@ -131,9 +136,11 @@ def contribution(
     def heard(key: str) -> tuple[tuple[Said, ...], bool, bool]:
         return talks.heard(last(), key)
 
+    behind = leftovers.Lent(step=step, unlanded=unlanded, expects=expects, said=lambda key: next(
+        (one.text for one in heard(key)[0] if one.by == "agent"), None))
+    made: Once = once or (lambda make: lambda: make(reads()))
     page = TaskPage(
         reads, features, taskscreen.Lent(heard=heard, step=step, ran=ran, declared=declared,
                                          ways=ways),
-        leftovers.Lent(step=step, unlanded=unlanded, expects=expects, said=lambda key: next(
-            (one.text for one in heard(key)[0] if one.by == "agent"), None)))
+        made(lambda found: leftovers.leftovers(found, behind)))
     return page.contribution((*talks.endpoints(), *OpeningTalks(reads, opening).endpoints()))

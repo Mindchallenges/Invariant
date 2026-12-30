@@ -232,6 +232,146 @@ def test_a_screen_that_cannot_be_made_costs_the_read_nothing(mac):
         screen()
 
 
+# -- a screen that asks for more than the read (DEC_ADR_050_I5) ---------------------------------------
+
+
+def beside(mac) -> None:
+    """What is made beside the thread is done."""
+    until(lambda: mac.ahead._beside is None or not mac.ahead._beside.is_alive())
+
+
+def test_a_screen_that_asks_for_more_is_made_of_each_read_while_it_is_open(mac):
+    made = []
+    screen = mac.ahead.screen(lambda reads: made.append(reads.n) or f"screen {reads.n}", while_open=True)
+    looks(mac)
+    mac.ahead.opened()                                 # the app's page leads to the first screen, not to it
+    mac.ahead.step()
+    beside(mac)
+    assert made == []
+    assert screen() == "screen 2" and made == [2]      # the first who opens it makes it
+    for n in (3, 4):
+        mac.passes(5)
+        mac.ahead.step()
+        beside(mac)
+        assert made[-1] == n                           # and from then on it is there before it is asked for
+    mac.passes(PACE.open + 1)
+    looks(mac)                                         # the app goes on, on another screen
+    mac.ahead.step()
+    beside(mac)
+    assert made == [2, 3, 4]
+
+
+def test_it_is_made_once_of_a_read_and_says_the_age_of_that(running):
+    made, gate = [], threading.Event()
+    gate.set()
+
+    def make(reads):
+        made.append(reads.n)
+        assert gate.wait(10)
+        assert running.ahead.read() is reads and running.ahead.document() == {"n": reads.n}
+        return reads.n
+
+    screen = running.ahead.screen(make, while_open=True)
+    assert ask(running.ahead, lambda call: Data(screen())).value == 1
+    running.passes(7)
+    running.newer = True
+    gate.clear()
+    running.gate.release()
+    until(lambda: made == [1, 2])
+    asked, answers = threading.Thread(target=lambda: answers.append(
+        ask(running.ahead, lambda call: Data(screen())))), []
+    asked.start()                                      # whoever asks now waits for the one that is made
+    gate.set()
+    asked.join(10)
+    assert (answers[0].value, answers[0].at, made) == (2, NOW + 7, [1, 2])
+
+
+def test_a_slow_one_holds_up_no_read_and_no_other_screen(running):
+    """As a slow window costs its own row and no screen (DEC_ADR_050_D5)."""
+    made, gate = [], threading.Event()
+
+    def slow(reads):
+        made.append(reads.n)
+        if reads.n > 1:
+            assert gate.wait(10)
+        return reads.n
+
+    other = running.ahead.screen(lambda reads: f"first {reads.n}")
+    screen = running.ahead.screen(slow, while_open=True)
+    assert (screen(), other()) == (1, "first 1")
+    for n in (2, 3):
+        running.ahead.drop()
+        running.gate.release()
+        assert ask(running.ahead, lambda call: Data(other())).value == f"first {n}"
+        until(lambda: made == [1, 2])
+    assert made == [1, 2]                              # none is begun while one is made
+    gate.set()
+    beside(running)
+    assert screen() == 3 and made == [1, 2, 3]         # so who asks makes it
+
+
+def test_none_is_made_of_a_read_that_something_done_has_ended(mac):
+    made = []
+    screen = mac.ahead.screen(lambda reads: made.append(reads.n), while_open=True)
+    screen()
+    looks(mac)
+    mac.begins = mac.ahead.drop
+    mac.ahead.step()
+    beside(mac)
+    assert made == [1]
+
+
+def test_one_that_cannot_be_made_costs_nothing_and_who_asks_hears_why(mac):
+    said = []
+
+    def make(reads):
+        said.append(reads.n)
+        raise OSError("no")
+
+    screen = mac.ahead.screen(make, while_open=True)
+    with pytest.raises(OSError):
+        screen()
+    looks(mac)
+    mac.ahead.step()
+    beside(mac)
+    assert said == [1, 2] and mac.ahead.latest().n == 2
+    with pytest.raises(OSError):
+        screen()
+
+
+def test_nothing_is_made_beside_once_the_page_has_ended(mac):
+    ended, gate = [], threading.Event()
+
+    def make(reads):
+        if reads.n > 1:
+            gate.wait(10)
+            ended.append(reads.n)
+        return reads.n
+
+    screen = mac.ahead.screen(make, while_open=True)
+    with mac.ahead.running():
+        until(lambda: mac.ahead._kept is not None)
+        looks(mac)
+        screen()
+        mac.newer = True
+        until(lambda: mac.ahead._beside is not None)
+        threading.Timer(0.2, gate.set).start()
+    assert ended and not mac.ahead._beside.is_alive()
+
+
+def test_two_who_ask_for_the_first_screen_at_once_have_it_made_once(running):
+    made, gate, both = [], threading.Event(), []
+    screen = running.ahead.screen(lambda reads: made.append(reads.n) or gate.wait(10) and reads.n)
+    asking = [threading.Thread(target=lambda: both.append(screen())) for _ in range(2)]
+    for one in asking:
+        one.start()
+    until(lambda: made)
+    gate.set()
+    for one in asking:
+        one.join(10)
+    assert (both, made) == ([1, 1], [1])
+
+
 # -- who gets which, with the thread ------------------------------------------------------------------
 
 

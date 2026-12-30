@@ -17,8 +17,9 @@ and which policy each has is :doc:`/architecture/deployment/the-app-s-files`.
    is called. Every answer to a paired device has one envelope: ``api``, ``build``, ``boot``
    and either ``data`` or ``error``, one sentence, for 404, 405, 413 and 500 too. Beside ``data`` stands ``age``, how old
    the read is that the answer rests on (:need:`DEC_ADR_050_D3`). That the app is open somewhere, by one of its files or by ``/meta``, it tells whoever
-   reads ahead (``opened``). It
-   compresses only what its endpoint says may be, never an answer with a nonce.
+   reads ahead (``opened``). Of what a
+   route answers it compresses only what its endpoint says may be, never an answer with a nonce and never a picture. A file of the build,
+   which is the same for everybody, it gives in its shorter form to whoever takes that (:need:`DEC_ADR_050_I6`).
    ``/api/v1/meta`` is its own route.
 
    **Never does:** import the web agent (what it needs of it is handed in); know a group by
@@ -27,10 +28,11 @@ and which policy each has is :doc:`/architecture/deployment/the-app-s-files`.
 .. comp:: ``oracle/appfiles``
    :id: COMP_ORACLE_APPFILES
    :part_of: SUB_ORACLE
-   :uses: COMP_DATA_ORACLE_APP, COMP_ORACLE_ROUTES
+   :uses: COMP_DATA_ORACLE_APP, COMP_ORACLE_ROUTES, COMP_ORACLE_EXCHANGE
 
    **Owns:** the built app, read once when the web agent starts: ``build.json`` and every file
-   it lists, each with its type, its policy, and whether a browser may keep it for good. A
+   it lists, each with its type, its policy, whether a browser may keep it for good, and the same content
+   compressed: made when it is first asked for, then kept, and none where that would bring less than a tenth. A
    path is looked up in that list and never opened. A listed name that leads out of the
    folder makes the whole build unreadable, and so does one made for another address than the front.
    There is no app then, and the old page stands at ``/`` (:need:`DEC_ADR_045_I27C`).
@@ -43,10 +45,11 @@ and which policy each has is :doc:`/architecture/deployment/the-app-s-files`.
    :part_of: SUB_ORACLE
 
    **Owns:** ``Request`` and ``Response`` as values with no socket behind them,
-   ``BASE_HEADERS``, which every answer carries, and ``log_failure``, a raising request's
+   ``BASE_HEADERS``, which every answer carries, ``gzipped``, how a body is made shorter, the same
+   way each time, with the length from which that is worth it, and ``log_failure``, a raising request's
    traceback in the web log, without its line, path or query.
 
-   **Never does:** decide anything.
+   **Never does:** decide anything, such as which answer may be compressed.
 
 .. comp:: ``oracle/keepalive``
    :id: COMP_ORACLE_KEEPALIVE

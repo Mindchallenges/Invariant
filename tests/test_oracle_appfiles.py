@@ -7,14 +7,19 @@ address is written.
 
 from __future__ import annotations
 
+import gzip
 import json
 import os
+import random
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from functools import cached_property
 from pathlib import Path
 
 import pytest
 
 from invariant.oracle import appfiles, web
-from invariant.oracle.appfiles import NOTHING, AppFiles, AppFilesError, shipped
+from invariant.oracle.appfiles import FOLDER, NOTHING, AppFiles, AppFilesError, shipped
 from invariant.oracle.devices import COOKIE_NAME, DeviceStore
 from invariant.oracle.web import Request, WebApp
 
@@ -74,8 +79,10 @@ def app_over(store, files, **kwargs) -> WebApp:
     return WebApp(store, load, [HOST], nonce=lambda: "N0NCE", app=files, **kwargs)
 
 
-def get(app, path, token=None, method="GET", host=f"{HOST}:7341"):
+def get(app, path, token=None, method="GET", host=f"{HOST}:7341", accepts=None):
     headers = {"Host": host}
+    if accepts is not None:
+        headers["accept-encoding"] = accepts
     if token:
         headers["Cookie"] = f"{COOKIE_NAME}={token}"
     return app.handle(Request(method, path, headers))
@@ -276,6 +283,128 @@ class TestServingIt:
     def test_what_is_no_address_is_no_page(self, app, token):
         for path in ("//documents", "", "?a=1"):
             assert get(app, path, token).status == 404, path
+
+
+#: What is worth compressing and what is not. The noise stands for a photograph or a typeface, which are
+#: compressed already; ``half`` is a file of noise of which gzip takes a little, less than a tenth.
+NOISE = random.Random(6).randbytes(20_000)
+WEIGHED = {
+    "long.js": ("text/javascript; charset=utf-8", True, b"go(now); " * 1000),
+    "plain.txt": ("text/plain; charset=utf-8", False, b"1:data " * 400),
+    "drawing.svg": ("image/svg+xml", True, b'<path d="M0 0"/>' * 400),
+    "noise.woff2": ("font/woff2", True, NOISE),
+    "half.png": ("image/png", True, NOISE + b" " * 1500),
+    "short.js": ("text/javascript; charset=utf-8", True, b"go() " * 279),
+    "one-packet.js": ("text/javascript; charset=utf-8", True, b"go() " * 280),
+}
+SHORTER = {"long.js", "plain.txt", "drawing.svg", "one-packet.js"}
+LONG_PAGE, LONG_MISSING = b"<p>queues</p>" * 500, b"<p>nothing here</p>" * 500
+
+
+class TestCompressed:
+    """A file of the build is the same for everybody and holds no secret, so it goes out compressed
+    to whoever takes that (DEC_ADR_050_I6)."""
+
+    @pytest.fixture
+    def files(self, tmp_path):
+        folder = tmp_path / "b"
+        listed = {**record()["files"], **{name: {"type": kind, "keep": keep}
+                                          for name, (kind, keep, _) in WEIGHED.items()}}
+        build(folder, record(files=listed))
+        for name, body in (("index.html", LONG_PAGE), ("404.html", LONG_MISSING),
+                           *((name, body) for name, (_, _, body) in WEIGHED.items())):
+            (folder / name).write_bytes(body)
+        return AppFiles.read(folder)
+
+    @pytest.fixture
+    def app(self, store, files):
+        return app_over(store, files)
+
+    @pytest.mark.parametrize("name", WEIGHED)
+    def test_what_becomes_a_tenth_shorter_is_and_the_rest_goes_out_as_it_is(self, app, token, name):
+        kind, _, body = WEIGHED[name]
+        answer = get(app, f"/{name}", token, accepts="gzip, deflate, br")
+        assert (answer.status, answer.header("Content-Type")) == (200, kind)
+        if name in SHORTER:
+            assert answer.header("Content-Encoding") == "gzip"
+            assert len(answer.body) <= 0.9 * len(body) and gzip.decompress(answer.body) == body
+        else:
+            assert answer.body == body
+            assert answer.header("Content-Encoding") is None and answer.header("Vary") is None
+
+    @pytest.mark.parametrize("path, status, body", [
+        ("/", 200, LONG_PAGE), ("/gone", 404, LONG_MISSING), ("/long.js", 200, WEIGHED["long.js"][2])],
+        ids=["page", "missing", "script"])
+    @pytest.mark.parametrize("accepts", [None, "", "br, zstd", "identity", "gzip;q=0", "gzipped"])
+    def test_who_does_not_take_it_gets_the_plain_bytes(self, app, token, path, status, body, accepts):
+        for _ in range(2):                                     # after one who takes it, too
+            answer = get(app, path, token, accepts=accepts)
+            assert (answer.status, answer.body, answer.header("Content-Encoding")) == (status, body, None)
+            assert gzip.decompress(get(app, path, token, accepts="gzip").body) == body
+
+    @pytest.mark.parametrize("path", ["/", "/gone", "/long.js", "/plain.txt"])
+    def test_nothing_else_about_a_file_changes_and_both_say_that_there_are_two(self, app, token, path):
+        packed, plain = get(app, path, token, accepts="gzip"), get(app, path, token)
+        assert plain.header("Vary") == packed.header("Vary") == "Accept-Encoding"
+        assert packed.headers == [*plain.headers, ("Content-Encoding", "gzip")]
+        assert [k for k, _ in plain.headers].count("Vary") == 1
+
+    def test_a_kept_file_is_kept_in_both_forms(self, app, token):
+        for accepts in (None, "gzip"):
+            answer = get(app, "/long.js", token, accepts=accepts)
+            assert answer.header("Cache-Control") == "private, max-age=31536000, immutable"
+
+    @pytest.mark.parametrize("accepts", [None, "gzip"])
+    def test_head_has_the_length_of_get(self, app, token, accepts):
+        head = get(app, "/long.js", token, method="HEAD", accepts=accepts)
+        answer = get(app, "/long.js", token, accepts=accepts)
+        assert (head.status, head.headers, len(head.body)) == (200, answer.headers, len(answer.body))
+
+    def test_it_is_made_once_and_only_when_it_is_asked_for(self, app, files, token, monkeypatch):
+        made, gzipped = [], appfiles.gzipped
+        monkeypatch.setattr(appfiles, "gzipped", lambda body: made.append(body) or gzipped(body))
+        first = get(app, "/long.js", token, accepts="gzip").body
+        assert get(app, "/long.js", token, accepts="gzip").body is first is files.at("long.js").packed
+        get(app, "/noise.woff2", token, accepts="gzip"), get(app, "/noise.woff2", token, accepts="gzip")
+        assert made == [WEIGHED["long.js"][2], NOISE]
+
+    def test_nobody_waits_for_another_who_asks_first(self, files, monkeypatch):
+        """Two for one file and one for another, all inside at once: each goes on only when the three are there."""
+        there, gzipped = threading.Barrier(3, timeout=30), appfiles.gzipped
+        monkeypatch.setattr(appfiles, "gzipped", lambda body: there.wait() >= 0 and gzipped(body))
+        script, drawing = files.at("long.js"), files.at("drawing.svg")
+        with ThreadPoolExecutor(3) as askers:
+            one, two, other = askers.map(lambda file: file.packed, (script, script, drawing))
+        assert one is two is script.packed and gzip.decompress(one) == script.body
+        assert gzip.decompress(other) == drawing.body
+
+    def test_the_shorter_form_is_not_kept_by_what_has_one_lock_for_all_files(self):
+        """Up to Python 3.11 ``cached_property`` has, so the test above fails with it there. This one says so on every Python."""
+        assert not isinstance(vars(appfiles.AppFile)["packed"], cached_property)
+
+    def test_a_short_file_is_not_even_tried(self, app, token, monkeypatch):
+        monkeypatch.setattr(appfiles, "gzipped", lambda body: pytest.fail("it is one packet anyway"))
+        assert get(app, "/short.js", token, accepts="gzip").body == WEIGHED["short.js"][2]
+
+    def test_who_is_not_paired_learns_no_more_than_before(self, app):
+        for path in ("/", "/long.js"):
+            answer = get(app, path, accepts="gzip")
+            assert (answer.status, answer.header("Content-Encoding"), answer.header("Vary")) == (401, None, None)
+
+    def test_the_old_page_has_a_code_of_its_own_and_is_never_compressed(self, app, token):
+        answer = get(app, "/old", token, accepts="gzip")
+        assert b"N0NCE" in answer.body and answer.header("Content-Encoding") is None
+
+    def test_every_file_of_the_app_as_built_is_the_same_for_everybody(self, store, token):
+        """What lets it be compressed: nothing of the Mac's, of the device's or of this answer's is in it."""
+        app, other = app_over(store, AppFiles.read(FOLDER)), store.redeem(store.issue("pad", ttl=300).code)[1]
+        for name in json.loads((FOLDER / "build.json").read_text())["files"]:
+            lies = (FOLDER / name).read_bytes()
+            for device in (token, other):
+                answer = get(app, f"/{name}", device, accepts="gzip")
+                body = gzip.decompress(answer.body) if answer.header("Content-Encoding") else answer.body
+                assert (answer.status, body) == (200, lies), name
+                assert answer.header("Set-Cookie") is None
 
 
 class TestWithoutABuild:

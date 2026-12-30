@@ -814,7 +814,7 @@ class ChainWorld:
         self.tokens = iter(f"tok{n:04d}" for n in range(10_000))
         self.spawned: list = []
         self.remote = RemoteActions(
-            self.actions, lambda: json.loads(json.dumps(self.document)),
+            self.actions, lambda key: json.loads(json.dumps(self.document)),
             AuditLog(self.home, clock=self.clock), clock=self.clock, timer=self.clock,
             spawn=lambda work: self.spawned.append(work) or work(),
             token=lambda: next(self.tokens), chains=self.reader)
@@ -892,7 +892,7 @@ class TestTheChainActions:
         assert answer.status == 409 and "not registered" in answer.body["error"]
 
     def test_a_failed_read_is_a_503(self, chained):
-        chained.remote.fresh = lambda: (_ for _ in ()).throw(OSError("disk"))
+        chained.remote.fresh = lambda key: (_ for _ in ()).throw(OSError("disk"))
         assert chained.remote.confirm(PHONE, "K|chain:pause").status == 503
         assert chained.remote.act(PHONE, "K|chain:pause", "n").status == 403
 

@@ -11151,17 +11151,18 @@ def cmd_oracle_list(args) -> int:
     return emit(args, document, text)
 
 
-def _oracle_scan_document(index, cache, gates) -> dict:
-    """One in-process read of the machine: the ``oracle list --json`` document.
+def _oracle_scan_document(index, cache, gates, key: str | None = None) -> dict:
+    """One in-process read of the machine: the ``oracle list --json`` document, or
+    with an action's ``key`` the part of it that is its project's (DEC_ADR_050_I5).
 
     The gates are asked without waiting: a dashboard refreshes, so what
     finishes after this read is the next one's detail.
     """
     from ..oracle.chainstep import lost_jobs
     from ..oracle.recommend import assess
-    from ..oracle.scan import scan_all
+    from ..oracle.scan import scan_all, scan_of
 
-    snapshots = scan_all(index, cache=cache)
+    snapshots = scan_all(index, cache=cache) if key is None else scan_of(index, key, cache=cache)
     now = time.time()
     document = assess(snapshots, now, gates=gates.refresh(snapshots, now, wait=0.0),
                       lost=lost_jobs(index.home))
@@ -13238,15 +13239,16 @@ def _web_port(port: int) -> int:
     return port
 
 
-def _oracle_remote(index, scan, reviews, audit=None):
+def _oracle_remote(index, scan_of, reviews, audit=None):
     """The page's confirm-first actions: the row steps, the start, the chain's
     actions and, through the same ``Reviews`` port the page reads, the
     overturn (ADR-040 increment 4), whose note is looked through for private text
-    before it is confirmed (ADR-045 I26B)."""
+    before it is confirmed (ADR-045 I26B). ``scan_of`` scans the project an action's key
+    is of (DEC_ADR_050_I5)."""
     from ..oracle.webactions import AuditLog, RemoteActions
     from .note_wiring import private
 
-    return RemoteActions(_oracle_actions(), scan, audit or AuditLog(index.home),
+    return RemoteActions(_oracle_actions(), scan_of, audit or AuditLog(index.home),
                          starter=_oracle_starter(index), chains=_oracle_chain_reader(index),
                          reviews=reviews, private=private)
 
@@ -13375,7 +13377,7 @@ def _sessions_feature(parts: _OracleParts):
     return task_page(
         tasks, document=parts.scan, last=parts.reader.document, reads=parts.reader.read,
         talk=parts.talk, glance=parts.glances, sender=parts.sender, remote=parts.remote,
-        features=lambda: parts.features,
+        features=lambda: parts.features, once=functools.partial(parts.reader.screen, while_open=True),
         opening=tasks.OpeningLent(**talk_wiring.lent(
             parts.index.home, signing=parts.signing,
             audit=_oracle_audit(parts.index.home, parts.audit.record), clock=time.time,
@@ -13657,11 +13659,15 @@ def cmd_oracle_web(args) -> int:
         with reading:
             return _oracle_scan_document(index, cache, gates)
 
+    def scan_of(key: str) -> dict:
+        with reading:
+            return _oracle_scan_document(index, cache, gates, key)
+
     load_rules = _kept_rules().load
     reviews = OnceALook(_oracle_review_reader(index, load_rules))
     # Whatever is done from either page writes a line when it happens, and what was read goes with it.
     audit = AuditLog(index.home, told=lambda: reader.drop())
-    remote = _oracle_remote(index, scan, reviews, audit)
+    remote = _oracle_remote(index, scan_of, reviews, audit)
     certificates = Certificates(index.home, _oracle_web_certificates())
     # What the page's reads could not read, noted for doctor (ADR-029 D57).
     drift = TalkDrift()

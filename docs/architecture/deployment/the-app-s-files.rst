@@ -4,7 +4,7 @@ The app's files, and what runs beside them
 .. node:: The app on the Mac
    :id: NODE_APP_FILES
    :uses: COMP_ORACLE_APPFILES, COMP_DATA_ORACLE_APP
-   :decided_by: DEC_ADR_045_D1, DEC_ADR_045_D2, DEC_ADR_045_D17, DEC_ADR_045_I4
+   :decided_by: DEC_ADR_045_D1, DEC_ADR_045_D2, DEC_ADR_045_D17, DEC_ADR_045_I4, DEC_ADR_050_I6
 
    The oracle's app lies in invariant's own package as built files, and the web agent that
    serves the old page serves them too: no Node runs on the Mac, and nothing is installed for
@@ -36,6 +36,11 @@ How the files are served
 starts. A path nobody else has is looked up in that list and never opened, so nothing outside
 it can be asked for. The agent starts again by itself on a new build, since the stamp it
 compares covers the package's data.
+
+A browser that takes gzip gets a file compressed, and any other program the plain bytes; both are told that there are two
+(``Vary``). The first asking makes the shorter form, which is then kept until the web agent ends. A file that would become
+less than a tenth shorter goes out as it is, as the typeface does, and so does one that fits into a packet. The files may be compressed since they
+are the same for everybody and hold nothing of the Mac's: nothing is written into a page when it is sent.
 
 .. list-table::
    :header-rows: 1

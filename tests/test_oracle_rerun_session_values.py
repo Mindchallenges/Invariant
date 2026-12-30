@@ -223,7 +223,7 @@ def _fresh() -> dict:
 
 def _remote(monkeypatch, tmp_path) -> RemoteActions:
     actions = Actions(_in_process(monkeypatch), _oracle_env, lambda env: env)
-    return RemoteActions(actions, _fresh, AuditLog(tmp_path / "home"),
+    return RemoteActions(actions, lambda key: _fresh(), AuditLog(tmp_path / "home"),
                          spawn=lambda work: work())
 
 

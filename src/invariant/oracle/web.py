@@ -908,7 +908,7 @@ class WebApp:
         # Whatever is left is the app's, but for what is below ``/api``: a page's script asks
         # there, and no page of the build is an answer to it.
         found = (None if f"{target.path}/".startswith("/api/")
-                 else self.front.file(target.path))
+                 else self.front.file(target.path, headers))
         return found or _message(HTTPStatus.NOT_FOUND, nonce, "not found",
                                  "There is no such page.")
 

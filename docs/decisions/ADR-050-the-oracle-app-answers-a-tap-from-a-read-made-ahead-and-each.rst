@@ -7,7 +7,7 @@ ADR-050 — The Oracle app answers a tap from a read made ahead, and each screen
    :id: DEC_ADR_050
    :status: accepted
    :amends: DEC_ADR_045_I5, DEC_ADR_045_I15
-   :affects: COMP_ORACLE_AHEAD, COMP_ORACLE_LASTLOOK, COMP_ORACLE_GLANCES, COMP_ORACLE_READS, COMP_ORACLE_CONVERSATIONS, COMP_ORACLE_APPAPI, COMP_ORACLE_REVIEWS, COMP_ORACLE_WATCHER, COMP_APP_ENTITIES, COMP_APP_USE_CASES, COMP_APP_UI, COMP_APP_SDK, COMP_CORE_KEPT, COMP_CORE_YAMLREAD, COMP_CORE_ONELOOK, COMP_ORACLE_DOCUMENTS_LOOKED, COMP_ORACLE_DOCUMENTS_TASKS
+   :affects: COMP_ORACLE_AHEAD, COMP_ORACLE_LASTLOOK, COMP_ORACLE_SCAN, COMP_ORACLE_WEBACTIONS, COMP_ORACLE_LEFTOVERS, COMP_ORACLE_GLANCES, COMP_ORACLE_READS, COMP_ORACLE_CONVERSATIONS, COMP_ORACLE_APPAPI, COMP_ORACLE_APPFILES, COMP_ORACLE_REVIEWS, COMP_ORACLE_WATCHER, COMP_APP_ENTITIES, COMP_APP_USE_CASES, COMP_APP_UI, COMP_APP_SDK, COMP_CORE_KEPT, COMP_CORE_YAMLREAD, COMP_CORE_ONELOOK, COMP_ORACLE_DOCUMENTS_LOOKED, COMP_ORACLE_DOCUMENTS_TASKS
 
    - **Status:** Accepted (2026-12-28). The user ordered it on 2026-12-27: the app first, then its
      performance, "it's extremely slow"; measured first, then a budget for each screen, a test that keeps
@@ -93,6 +93,7 @@ Decisions
    - **A read that fails** takes away what was kept. Who asks then hears that it failed, as before.
    - **The first screen is made with the read,** for as long as somebody asks for it, so that a tap on it
      opens no file but the one that says who is trusted.
+   - **A screen that asks for more than the read** is made ahead only while it is open itself, beside the thread and not on it (:need:`DEC_ADR_050_I5`).
    - **It ends with the page.** Before it begins and after it has ended each request reads for itself.
    - *Weighed and not taken:* a longer keeping without a thread, since the first to ask after it ran out waits as long as
      ever; a push to the phone instead of its polls, since that mends no first tap; a program of its own for the reads, since
@@ -163,6 +164,8 @@ Decisions
      itself: its age is said, and the next poll has the later one. Otherwise many deeds one after the other would keep a look waiting.
    - A request that changes something reads anew itself wherever it asks for the machine, so nothing is decided on what was
      read ahead. The talker, the actions and the landings scan for themselves, as before.
+   - **An action, and the sheet that asks before it, scan the one project they are about.** What it is judged on is what a scan of all projects would say of that project, the facts of
+     other projects among it (:need:`DEC_ADR_050_I5`).
    - ``GET /conversation`` takes the shared read for whose window it is and how it stands. What was said and what it asks are read
      from the conversation for each look, as before. A sending still begins with a scan of its own, and so does the sheet of a permission.
    - **When it has really happened.** A message is typed five seconds after it was sent, and an action or a signed run ends later than its
@@ -242,6 +245,10 @@ Decisions
         - 1000 ms
         - 300 ms
         - 5
+      * - An action's sheet
+        - 700 ms
+        - 250 ms
+        - 5
       * - Any screen that was open before
         - 100 ms
         - none: its last answer is drawn
@@ -263,6 +270,8 @@ Decisions
    Increment 2 met the first two, and the inspections took 29 ms that first time. In its own rows Settings was over in eight of 49 looks and a new task in one of 49, on a Mac that was not quiet
    (:need:`DEC_ADR_050_I2`). No figure was changed for that either.
    Increment 3 met its row but for two searches of sixty, of 201 and 360 ms (:need:`DEC_ADR_050_I3`).
+   Increment 5 met its two rows but for the sheets that are asked for while the thread reads: more than one in ten took over 250 ms on the Mac, and one tap of 24 took 713 ms (:need:`DEC_ADR_050_I5`).
+   Increment 6 met its figure: the page and the files it names are 325 KB, counted in thousands, where they were 1069, and 369 KB with the typeface and the headers, which is what the test counts (:need:`DEC_ADR_050_I6`).
    **The last row does not hold for every screen,** by the design of increment 4: a conversation, a task, what was left behind, a page of the Library and the alerts' sheet are not kept, and nothing is drawn that is from before something was done or older than ten minutes.
    :need:`DEC_ADR_050_I4` says why for each, and has what was measured of the others.
 
@@ -335,7 +344,7 @@ Increments
 ----------
 
 In the order of what they save, which is how long it is times how often it is met. Each lands by itself. What 1 saved is
-measured (:need:`DEC_ADR_050_I1`); the savings of 2 to 7 are expected, from what was measured after it.
+measured (:need:`DEC_ADR_050_I1`), and so is what 6 saved; the savings of the others are expected, from what was measured after 1.
 
 .. list-table::
    :header-rows: 1
@@ -371,15 +380,15 @@ measured (:need:`DEC_ADR_050_I1`); the savings of 2 to 7 are expected, from what
      - The last row holds, but for what :need:`DEC_ADR_050_I4` lists as not kept or not met; what is drawn says its true age
      - ``oracle-app/src/``
    * - 5
-     - What was left behind is looked at ahead while its screen is open, and the sheet of an action scans its own project alone
+     - **Built.** What was left behind is looked at ahead while its screen is open, and the sheet of an action scans its own project alone
      - 1 s there once a minute, 1 s at each sheet that asks before it does
-     - Row 10 holds; a sheet stands within 700 ms
-     - ``src/invariant/oracle/leftovers.py``, ``src/invariant/oracle/webactions.py``, ``src/invariant/cli/task_wiring.py``
+     - Rows 10 and 11 hold, but for what :need:`DEC_ADR_050_I5` lists as not measured or not met
+     - ``src/invariant/oracle/``, ``src/invariant/cli/``
    * - 6
-     - The app's own files are sent compressed
-     - 700 KB of the first load, 0.3 s near the Mac and seconds on a poor connection
+     - **Built.** The app's own files are sent compressed to whoever takes that
+     - 700 KB of the first load: 0.2 s over a good connection, near the Mac or far away, and 3 s of 6.6 over a slow one, 1.6 Mbit/s (measured, :need:`DEC_ADR_050_I6`)
      - The first load is under 400 KB; no answer with a secret is compressed
-     - ``src/invariant/oracle/appfiles.py``, ``src/invariant/oracle/appapi.py``
+     - ``src/invariant/oracle/appfiles.py``, ``src/invariant/oracle/appapi.py``, ``src/invariant/oracle/exchange.py``, ``src/invariant/oracle/web.py``
    * - 7
      - The landings are matched with what follows them through a table and not each with each, and projects are scanned side by side
      - 0.1 to 0.3 s of each read, half of the watcher's look
@@ -393,3 +402,5 @@ measured (:need:`DEC_ADR_050_I1`); the savings of 2 to 7 are expected, from what
    ADR-050/I2
    ADR-050/I3
    ADR-050/I4
+   ADR-050/I5
+   ADR-050/I6

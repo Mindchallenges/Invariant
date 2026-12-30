@@ -65,7 +65,7 @@ Bugs from BUG_281
 
 .. bug:: Sweep: tests/test_idea_035_windows.py::TestTheScanCarriesTheFinding::test_a_dead_pid_drops_the_kept_answer fails
    :id: BUG_284
-   :status: filed
+   :status: fixed
    :sweep_key: test:tests/test_idea_035_windows.py::TestTheScanCarriesTheFinding::test_a_dead_pid_drops_the_kept_answer
    :sweep_range: 1cbf3f97e36f..8614c6aab1a8
    :affects: COMP_ORACLE_SCAN
@@ -80,10 +80,18 @@ Bugs from BUG_281
         now: COMP_ORACLE_SCAN
         reason: a sweep bug links the part it concerns
         date: '2026-12-30'
+      - from: filed
+        to: reproduced
+        reason: red in the sweep's whole run and again alone
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: increment 5 of ADR-050 repairs the test; green in the scoped run that covered it
+        forced: false
 
 .. bug:: Sweep: tests/test_oracle_parity.py::TestThePageAndTheAppAsTheyAre::test_each_has_its_place_or_the_reason_it_has_none[tests] fails
    :id: BUG_285
-   :status: filed
+   :status: fixed
    :sweep_key: test:tests/test_oracle_parity.py::TestThePageAndTheAppAsTheyAre::test_each_has_its_place_or_the_reason_it_has_none[tests]
    :sweep_range: 1cbf3f97e36f..8614c6aab1a8
    :affects: COMP_ORACLE_PARITY
@@ -98,6 +106,14 @@ Bugs from BUG_281
         now: COMP_ORACLE_PARITY
         reason: a sweep bug links the part it concerns
         date: '2026-12-30'
+      - from: filed
+        to: reproduced
+        reason: red in the sweep's whole run and again alone
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: increment 5 of ADR-050 repairs the test; green in the scoped run that covered it
+        forced: false
 
 .. bug:: A list of one project can recommend closing a window that another project's task is using
    :id: BUG_286

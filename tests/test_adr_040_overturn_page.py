@@ -238,7 +238,7 @@ class World:
         self.document = _doc(str(self.root))
         self.tokens = iter(f"tok{n:04d}" for n in range(10_000))
         self.remote = RemoteActions(
-            self.actions, lambda: json.loads(json.dumps(self.document)),
+            self.actions, lambda key: json.loads(json.dumps(self.document)),
             AuditLog(self.home, clock=self.clock), clock=self.clock, timer=self.clock,
             spawn=lambda work: work(), token=lambda: next(self.tokens), reviews=self.reviews)
 
@@ -311,7 +311,7 @@ class TestTheAction:
         assert world.remote.confirm(PHONE, KEY, NOTE).status == 404
 
     def test_a_failed_read_is_a_503(self, world):
-        world.remote.fresh = lambda: (_ for _ in ()).throw(OSError("disk"))
+        world.remote.fresh = lambda key: (_ for _ in ()).throw(OSError("disk"))
         assert world.remote.confirm(PHONE, KEY, NOTE).status == 503
 
     def test_one_overturn_per_landing_at_a_time(self, world):

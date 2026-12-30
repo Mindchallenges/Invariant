@@ -1,12 +1,13 @@
 """One request and its answer, as values with no socket behind them.
 
 ``oracle/web`` and ``oracle/appapi`` both take the one and give the other, and
-neither may import the other for it. What every answer carries, and how one
-whose handling raised is logged, is said here once for both.
+neither may import the other for it. What every answer carries, how a body is
+made shorter, and how one whose handling raised is logged, is said here once for both.
 """
 
 from __future__ import annotations
 
+import gzip
 import sys
 import traceback
 from collections.abc import Mapping
@@ -43,6 +44,16 @@ BASE_HEADERS = [
     ("Referrer-Policy", "same-origin"),
     ("X-Frame-Options", "DENY"),
 ]
+
+
+#: The shortest body worth compressing: a smaller one is one packet anyway.
+PACKED_FROM = 1400
+
+
+def gzipped(body: bytes) -> bytes:
+    """``body`` made shorter, for who takes gzip. The same body gives the same bytes. Which
+    answers may be compressed at all is for whoever makes them to say."""
+    return gzip.compress(body, 6, mtime=0)
 
 
 def log_failure(exc: BaseException) -> None:

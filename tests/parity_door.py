@@ -157,6 +157,8 @@ _READERS: dict[str, Place] = {
         "tests/test_oracle_alerts.py::test_a_subscription_no_push_service_gave_is_refused",
         "tests/test_oracle_own_alerts.py::test_a_book_that_cannot_be_read",
         "oracle-app/src/plugins/settings/alerts.test.tsx")),
+    "oracle_speed": Place(stays=AGREES, tests=(
+        "tests/test_oracle_speed.py::test_the_weeks_limit_is_the_one_that_stands_in_the_users_file_now",)),
     "oracle_keepalive": Place(stays="It asks two of today's addresses among the app's own.",
                               tests=("tests/test_oracle_keepalive.py::TestOneConnection",)),
     "oracle_api_v1": Place(stays="It holds today's addresses apart from the app's.",

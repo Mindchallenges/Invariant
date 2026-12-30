@@ -110,7 +110,7 @@ class LandedMac:
         self.runner = RecordingRunner(status=0, output="filed\n")
         self.home = folder / "home"
         self.remote = RemoteActions(
-            Actions(runner=self.runner, environ=dict, strip=lambda env: env), self.document,
+            Actions(runner=self.runner, environ=dict, strip=lambda env: env), lambda key: self.document(),
             AuditLog(self.home, clock=lambda: NOW), clock=lambda: NOW, timer=lambda: 0.0,
             spawn=lambda work: work(), token=lambda: "t1", reviews=self.reader,
             private=lambda root, text: (SECRET,) if SECRET in text else ())

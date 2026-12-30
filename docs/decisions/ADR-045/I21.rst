@@ -21,6 +21,8 @@ ADR-045: I21 to I24
    - **Compressed** is only what an endpoint says may be (``packs``): the library's pages and
      searches. The length of a compressed answer can give away a secret that stands beside text
      somebody else chose, so no answer with a nonce, no question and not ``meta`` ever is.
+     The files of the build are no endpoint's: they hold no secret and go out compressed
+     since :need:`DEC_ADR_050_I6`.
    - **The routes** of the plug-in ``oracle-documents`` (``oracle/documents/routes``). They hold
      for increments 21 to 24, so the contract is written once. ``draft=<session>`` on any read
      means that session's documents.

@@ -4,7 +4,7 @@ The interface under ``/api/v1``
 .. iface:: The app's interface
    :id: IF_APP_API
    :uses: COMP_ORACLE_CONTRACT, COMP_ORACLE_APPAPI, COMP_ORACLE_ROUTES
-   :decided_by: DEC_ADR_045_D2, DEC_ADR_045_I4, DEC_ADR_045_I5, DEC_ADR_045_I7, DEC_ADR_045_I9, DEC_ADR_045_I13, DEC_ADR_045_I15, DEC_ADR_045_I18, DEC_ADR_045_I18B, DEC_ADR_045_I19B, DEC_ADR_045_I21, DEC_ADR_045_I24B, DEC_ADR_045_I26B, DEC_ADR_045_I26C, DEC_ADR_045_I26D, DEC_ADR_050_D3
+   :decided_by: DEC_ADR_045_D2, DEC_ADR_045_I4, DEC_ADR_045_I5, DEC_ADR_045_I7, DEC_ADR_045_I9, DEC_ADR_045_I13, DEC_ADR_045_I15, DEC_ADR_045_I18, DEC_ADR_045_I18B, DEC_ADR_045_I19B, DEC_ADR_045_I21, DEC_ADR_045_I24B, DEC_ADR_045_I26B, DEC_ADR_045_I26C, DEC_ADR_045_I26D, DEC_ADR_050_D3, DEC_ADR_050_I6
 
    Where the app asks the Mac: HTTP on the web agent's own port, JSON in one envelope, every
    type declared once in ``oracle/contract`` and written as a JSON Schema into
@@ -46,9 +46,10 @@ oldest read of the machine began that the answer rests on, null where it rests o
 digest of the built app, ``boot`` one a start of the web agent: the app loads itself again when
 the first is another than its own, once nothing is being typed or signed. A picture or a file
 comes without the envelope. Every field of a type is always there and says null where there is
-nothing. Times are in seconds since 1970. Only the settings' list, the list of
+nothing. Times are in seconds since 1970. Of these answers only the settings' list, the list of
 house rules and the library's pages and searches may be compressed: the length of a compressed answer can give away a secret that
-stands beside a text somebody else chose. So an answer with a turn, a nonce or the code for a new device never is.
+stands beside a text somebody else chose. So an answer with a turn, a nonce or the code for a new device never is, nor is a picture or a file.
+The app's own files are not of this interface: they have no secret and are compressed (:doc:`/architecture/deployment/the-app-s-files`).
 
 The host's own
 --------------

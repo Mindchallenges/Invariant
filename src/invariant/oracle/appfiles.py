@@ -13,6 +13,12 @@ cannot mix with the one it serves (the agent starts again on it: the stamp of
 ``oracle/build`` covers ``data/``). The whole app is a few megabytes. A listed name that
 leads out of the folder, through ``..`` or a link, makes the build unreadable.
 
+**A file goes out compressed to whoever takes that.** It is the same bytes for
+everybody and holds nothing of the Mac's, so its length gives nothing away; an
+answer that is made for one device is another matter, and none of this module's.
+The shorter form is made when the file is first asked for, and kept
+(:attr:`AppFile.packed`, DEC_ADR_050_I6).
+
 A page is served under its own policy. Everything else, a page's scripts and
 styles too, carries :data:`NOTHING`: a policy is only read where the file is
 opened by itself, and there it should do nothing.
@@ -29,6 +35,7 @@ from typing import Any
 
 from ..core.errors import InvariantError
 from ..core.manifest import DATA_DIR
+from .exchange import PACKED_FROM, gzipped
 from .routes import decoded
 
 #: Where the build is kept in the package.
@@ -46,6 +53,10 @@ MISSING = "404.html"
 #: The policy of what is no page: it may load, run and be framed by nothing.
 NOTHING = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
+#: The most a compressed file may keep of its length to be worth it. A picture or a typeface is
+#: compressed already and keeps nearly all, so no list of types has to say which are.
+WORTH = 0.9
+
 
 class AppFilesError(InvariantError):
     """The build in the package is not one this version can serve."""
@@ -62,6 +73,22 @@ class AppFile:
     policy: str
     keep: bool
     framed: bool = False
+
+    @property
+    def packed(self) -> bytes | None:
+        """The same content compressed, or ``None`` where that would bring too little. Kept from the
+        first asking on. Two that ask first at once both make it, and the same, and one of them stays.
+        Nobody waits for another: up to Python 3.11 ``cached_property`` has one lock for all files."""
+        kept = vars(self)
+        if "_packed" not in kept:
+            kept.setdefault("_packed", self._made_shorter())
+        return kept["_packed"]
+
+    def _made_shorter(self) -> bytes | None:
+        if len(self.body) < PACKED_FROM:
+            return None
+        shorter = gzipped(self.body)
+        return shorter if len(shorter) <= WORTH * len(self.body) else None
 
 
 class AppFiles:

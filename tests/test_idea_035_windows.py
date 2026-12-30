@@ -40,6 +40,7 @@ from test_oracle_close_without_record import (
     Rec,
     probe_for,
     the_row,
+    token,
 )
 from test_oracle_scan import NOW, make_project, put_attention, put_session
 
@@ -424,15 +425,17 @@ class TestTheScanCarriesTheFinding:
         the_row(probe, cache)
         assert probe.read == [PID]
 
-    def test_a_dead_pid_drops_the_kept_answer(self, alpha):
-        probe = MarkerProbe(probe_for(alpha))
-        state = {"alive": True}
+    def test_another_program_with_a_dead_ones_pid_is_asked_anew(self, alpha):
+        """Told apart by its start, which no two programs with one pid share (DEC_ADR_050_D3)."""
+        inner = probe_for(alpha)
+        probe, state = MarkerProbe(inner), {"alive": True}
         cache = ScanCache(probe=probe, pid_alive=lambda pid: state["alive"] and pid == PID)
         cache.inherited(PID)
         state["alive"] = False
         assert cache.process_alive(PID, None) == (False, None)
         assert cache.host_alive(PID) is False
         state["alive"] = True
+        inner.facts[PID] = Facts(start=token(NOW), started=NOW)
         cache.inherited(PID)
         assert probe.read == [PID, PID]
 

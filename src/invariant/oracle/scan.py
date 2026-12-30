@@ -406,24 +406,29 @@ class ScanCache:
         except InvariantError:
             self.asks, self.dialogs = {}, {}
 
-    def look(self, roots: Iterable[Path]) -> None:
+    def look(self, roots: Iterable[Path], whole: bool = True) -> None:
         """A scan of the projects at ``roots`` begins, in the look its caller opened
         (``core/onelook``), which holds what it is told and ends with it. What it needs
         of git and of the process table is asked now, side by side, and found there when
-        it is needed."""
-        asked, self._pids_asked = self._pids_asked, set()
-        self._given = {pid: given for pid, given in self._given.items() if pid in asked}
-        self._sources = {root: source for root, source in self._sources.items()
-                         if root in self._sources_asked}
-        self._sources_asked = set()
-        self.records.looked()
-        for root, source in list(self._sources.items()):
-            again = getattr(source, "look_again", None)
+        it is needed.
+
+        What the last scan did not ask for is let go of, unless this one is not of the
+        ``whole`` Mac: that says nothing of the projects it leaves out."""
+        roots = list(roots)
+        asked = set(self._pids_asked)
+        if whole:
+            self._pids_asked = set()
+            self._given = {pid: given for pid, given in self._given.items() if pid in asked}
+            self._sources = {root: source for root, source in self._sources.items()
+                             if root in self._sources_asked}
+            self._sources_asked = set()
+            self.records.looked()
+        for root in list(self._sources) if whole else [str(root) for root in roots]:
+            again = getattr(self._sources.get(root), "look_again", None)
             if again is None:
-                del self._sources[root]
+                self._sources.pop(root, None)
             else:
                 again()
-        roots = list(roots)
         onelook.ahead([
             *(partial(ask, root) for root in roots for ask in (git.main_checkout, git.worktrees)),
             lambda: self._table(asked)])
@@ -893,6 +898,9 @@ class ProjectSnapshot:
     #: Why the project was not read, when the skew is the likelier cause: the
     #: load's error. An unread project has no rows, and no error row.
     unread: str | None = None
+    #: Of a scan of this project alone (:func:`scan_of`): the project whose live session lists a
+    #: host, by the host, for those that were not scanned with it.
+    elsewhere: Mapping[str, str] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -1021,6 +1029,54 @@ def scan_all(
         return [_scan_project(entry, clock, cache, skew) for entry in entries]
 
 
+def scan_of(
+    index: ProjectIndex,
+    key: str,
+    clock: Callable[[], float] = time.time,
+    cache: ScanCache | None = None,
+) -> list[ProjectSnapshot]:
+    """The registered project that ``key`` is of, as :func:`scan_all` would say of it
+    (DEC_ADR_050_I5); none where it is of none.
+
+    ``key`` is an action's: it begins with its project's, whatever signs that has in it. The one fact
+    that is another project's is whether a session there uses a host nobody here has
+    (:func:`mark_claims`), so where there is such a host, the others' live sessions are read for the
+    hosts they list, and nothing else of them. What is kept of the others stays kept.
+    """
+    entries = index.list()
+    mine = [entry for entry in entries if key == entry.key or key.startswith(f"{entry.key}|")]
+    if not mine:
+        return []
+    cache = cache if cache is not None else ScanCache()
+    with onelook.look():
+        cache.look([Path(entry.root) for entry in mine], whole=False)
+        skew = cache.build.check()
+        cache.look_at_questions()
+        found = [_scan_project(entry, clock, cache, skew) for entry in mine]
+        if any(row.kind == ROW_HOST for snapshot in found for row in snapshot.rows):
+            elsewhere = _owners([entry for entry in entries if entry not in mine], clock(), cache)
+            for snapshot in found:
+                snapshot.elsewhere = elsewhere
+        return found
+
+
+def _owners(entries: Iterable[ProjectEntry], now: float, cache: ScanCache) -> dict[str, str]:
+    """The hosts the live sessions of ``entries`` list, each with the first project that does."""
+    owners: dict[str, str] = {}
+    for entry in entries:
+        for host in _listed_hosts(entry, now, cache):
+            owners.setdefault(host, entry.name or entry.key)
+    return owners
+
+
+def _listed_hosts(entry: ProjectEntry, now: float, cache: ScanCache) -> list[str]:
+    """Those of one project; none where it cannot be read, as it then has no rows either."""
+    try:
+        return _ProjectReader(entry, now, cache).listed_hosts()
+    except Exception:  # noqa: BLE001 - as in a scan, one broken project hides no other
+        return []
+
+
 class _NoManifest(ManifestError):
     """The recorded root has no manifest: the project's own, whatever the build."""
 
@@ -1126,6 +1182,11 @@ class _ProjectReader:
             if known is not None:
                 records.append(known)
         return records, errors
+
+    def listed_hosts(self) -> list[str]:
+        """The hosts its live sessions list, from their records alone."""
+        records, errors = self._records()
+        return [host for session in self._live(records, errors) for host in _hosts_of(session)]
 
     def _live(self, records: list[_Known], errors: list[Row]) -> list[Session]:
         """Those that are not over, each read whole; one that broke since is one row too."""
@@ -1547,7 +1608,8 @@ def mark_claims(snapshots: Iterable[ProjectSnapshot]) -> None:
     session lists is one another project attributed to it: a host started in
     one repository that works on another's session (BUG_040). Such a row is
     never offered anything destructive (ADR-009 D7). Each scan reads one
-    project, so this joins them once they are all read.
+    project, so this joins them once they are all read. A snapshot that was made alone
+    brings with it what the others say (:func:`scan_of`).
     """
     snapshots = list(snapshots)
     owners: dict[str, str] = {}
@@ -1559,7 +1621,8 @@ def mark_claims(snapshots: Iterable[ProjectSnapshot]) -> None:
     for snapshot in snapshots:
         for row in snapshot.rows:
             if row.kind == ROW_HOST and row.hosts:
-                row.claimed_elsewhere = owners.get(row.hosts[0].host_session_id)
+                host = row.hosts[0].host_session_id
+                row.claimed_elsewhere = owners.get(host) or snapshot.elsewhere.get(host)
 
 
 def mark_rivals(snapshot: ProjectSnapshot) -> None:

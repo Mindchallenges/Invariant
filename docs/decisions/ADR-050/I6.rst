@@ -1,0 +1,137 @@
+ADR-050: I6, the app's own files are sent compressed
+====================================================
+
+.. dec:: ADR-050 increment 6: a file of the build is compressed when it is first asked for, kept so beside the plain one, and given to whoever takes gzip; nothing else the web agent sends changes
+   :id: DEC_ADR_050_I6
+   :status: accepted
+   :part_of: DEC_ADR_050
+   :amends: DEC_ADR_045_I21
+   :affects: COMP_ORACLE_APPFILES, COMP_ORACLE_APPAPI, COMP_ORACLE_EXCHANGE
+
+   Designed before the code. It builds on :need:`DEC_ADR_045_I4` and :need:`DEC_ADR_050_D6`.
+
+   **What was sent until now.** Every file of the build went out as it lies in the package: some 1050 KB before the first screen can be drawn, most of it script. Only a few answers under ``/api/v1`` were compressed.
+
+   **Which answers may be, and why these.** The length of a compressed answer can give away a secret that stands beside a text somebody else chose (:need:`DEC_ADR_045_I21`). So there must be no secret in it, or nothing somebody else chose. **A file of the build has neither.**
+
+   - It is the same bytes for everybody. A script, a style, a page and the page for an address that is none are read from the package once, when the web agent starts, and are sent as they were read. Nothing is written into a page: its policy names its scripts by their hash, so there is no code made for one answer, and the page for an address that is none does not repeat the address.
+     What a page shows of the Mac comes from ``/api/v1`` afterwards. The files are the repository's, so anybody can read them there. A test holds each file of the shipped build against what is sent of it, for two devices.
+   - The answers under ``/api/v1`` stay as they are: each says for itself whether it may be (``packs``). A picture of the Library or of a question is an answer of a route (``Sent``) and no file of the build, though both are built into an answer by the same few lines. So the compressing is not in those lines but in the one function that looks an address up in the build.
+   - Today's page at ``/old`` has a code of its own in each answer, and stays as it is. So do the icons and the manifest, which the build does not hold: the first are compressed already, the second is 400 bytes.
+
+   **What is built.**
+
+   - **A file knows its shorter form.** ``AppFile.packed`` is the same content made shorter by gzip, or ``None`` where that would bring too little. It is made at the first asking and kept with the file for as long as the web agent runs.
+   - **Which file is worth it is measured, not named.** One that is shorter than a packet (1400 bytes) stays, since a packet is sent anyhow; so does one that gzip makes less than a tenth shorter. That leaves out the typeface and would leave out a photograph, whatever their types are called, and takes in a drawing that is text. No list of types has to be kept.
+   - **Who takes gzip gets it, everybody else the plain bytes.** Both answers say that there are two (``Vary: Accept-Encoding``), so whoever keeps one for good does not hand it to a program that cannot read it. A file with one form only does not say so. ``HEAD`` has the length ``GET`` has, since the shorter form is kept and is the same bytes each time.
+   - **Nothing else about a file changes:** its type, its policy, how long it is kept, the check that the build is whole, the build's digest and the stamp by which the web agent notices a new one. They are about the plain content, and the shorter form is made of that.
+   - **Two at once** may both make it at the first asking. They make the same bytes and one of them stays. That costs a few milliseconds once, and a lock would let one wait for the other. So the file keeps its shorter form by itself and not through ``functools.cached_property``: up to Python 3.11 that holds one lock for all files, and who asks for one file first would wait for another.
+
+   **When it is compressed: weighed.** On this Mac, over the 92 files of the build of this day, 4.67 MB:
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 24 26 24 26
+
+      * - When
+        - Time
+        - Memory
+        - The package
+      * - **When first asked for** (taken)
+        - 28 ms of the processor for the whole first load, once since Oracle began, spread over the requests; 75 ms for the frame of a drawing the first time one is looked at
+        - 0.3 MB after the first load, 1.6 MB if every file is asked for
+        - as it is
+      * - When the web agent starts
+        - 130 ms of the processor at each start, for every file, asked for or not
+        - 1.6 MB always
+        - as it is
+      * - When the app is built
+        - none
+        - 1.6 MB always, or a second file to be opened
+        - an eighth larger, and each build puts another 1.6 MB into the repository, which keeps it whole, since nothing in it resembles the last one; ``build.json`` and the check that a build is whole would have to know both forms and that they say the same
+      * - At each request
+        - 28 ms at each first load
+        - none
+        - as it is
+
+   Making it needs the processor and not Python: other requests are answered meanwhile.
+
+   **How strongly.** The usual middle, 6: the first load is 324 KB so (counted in thousands). The strongest, 9, spares 0.8 KB more and takes a fifth longer, the weakest needs a third of the time and sends 60 KB more.
+   *Weighed and not taken:* Brotli and Zstandard. Python's own library has the first in no version and the second only from 3.14 on, where invariant also runs on older ones. The budget holds without, so what either would save was not measured.
+
+   - **SOLID.** *Single responsibility:* ``appfiles`` knows a file and its two forms, ``appapi`` who gets which, ``exchange`` how an answer is made shorter, once for both. *Open/closed:* a new kind of file needs no word anywhere: whether it is compressed follows from what that brings. *Liskov substitution:* no interface has a new implementation.
+     *Interface segregation:* ``AppFront.file`` is handed the headers it now has to ask, and no request. *Dependency inversion:* the build is handed in as before; nothing new is looked up.
+   - **Patterns.** No new abstraction: one more value of a file, made when it is first asked for.
+   - **Plug-ins:** all of it is the host's. No entry of the map changes. ``exchange`` is lent to the features' halves in the engine: it has two names more, ``gzipped`` and ``PACKED_FROM``, and what it had is as it was.
+   - **Not changed:** the app and its build, the contract, which answers under ``/api/v1`` are compressed, any figure of the budget. The test of the first load holds the 400 KB this table named from the beginning, and counts what the served app sends to a browser: page, scripts, styles and the typeface, each with its headers. That is 369 KB, more than the 325 KB below, which are the page and the twelve files it names, without the typeface and without headers.
+
+   **Measured** on 2026-12-30, the build before and after, two rounds each, in turn, over a copy of this machine's records, with the watcher that only looks. The browser is the slowed one of :need:`DEC_ADR_050`, a new one each time, so it has nothing of the app yet. A round has five first loads near the Mac
+   (40 ms away) and five 300 ms away, both over 20 Mbit/s. KB are thousands of bytes. The load of the Mac was 2 to 5. A full disk broke off two attempts at the second round. In the first the new build's loads in the browser ended without a figure, and the old build's turn was stopped halfway; none of it is counted. The second broke off at the old build, after the new one's turn was whole: that turn is counted, and the old build's was taken again by itself.
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 34 24 24 18
+
+      * - What
+        - Before
+        - After
+        - Budget
+      * - The page and the twelve files it names, as they are sent, without the typeface and without headers
+        - 1069 KB
+        - 325 KB
+        - 400 KB: met, also with those two, 369 KB
+      * - What the browser had fetched when the lines stood, the answers of ``/api/v1`` among it
+        - 1056 KB
+        - 385 KB
+        - none of its own
+      * - From the tap to the lines, the first time, near the Mac
+        - 931 and 936 ms at the median, 1058 ms at worst
+        - 686 and 748 ms at the median, 773 ms at worst
+        - 1500 ms: met
+      * - The same, 300 ms away
+        - 1841 and 1892 ms at the median, 1926 ms at worst
+        - 1680 and 1709 ms at the median, 1721 ms at worst
+        - none: the budget is for the browser near the Mac
+      * - The same over a slow connection, 1.6 Mbit/s and 300 ms away, six times
+        - 6540 to 6650 ms
+        - 3232 to 3350 ms
+        - none
+      * - The app opened again over that connection, with what the browser kept, six times
+        - 1174 to 1193 ms
+        - 1152 to 1216 ms
+        - none
+      * - The app opened again, with what the browser kept: near the Mac, and 300 ms away
+        - 398 and 410 ms, 883 and 935 ms at the median
+        - 359 and 398 ms, 879 and 918 ms at the median
+        - 1500 ms: met
+      * - What is fetched then
+        - 64 KB
+        - 56 KB
+        - none
+      * - Every file of the first load once on the Mac alone, the first time since Oracle began, and again
+        - 4 ms, 2 ms
+        - 34 to 35 ms, 2 ms
+        - none
+      * - Until the web agent answers after its start, twelve times
+        - 1072 to 1656 ms
+        - 1065 to 1438 ms
+        - none
+      * - The first look at the lines since Oracle began, on the Mac alone, ten times
+        - 1243 to 1349 ms
+        - 1243 to 1466 ms
+        - 3000 ms: met
+      * - Memory after ten first loads and ten more
+        - 298 and 316 MB
+        - 309 MB, twice
+        - none
+      * - Beside them, on the Mac alone: Settings, a new task, a new conversation, the house rules, what was left behind, at the median
+        - 84 and 93, 31 and 32, 13 and 14, 59 and 78, 2 ms
+        - 82 and 99, 29 and 34, 13 and 14, 76 and 83, 2 ms
+        - of 150 looks, 3 were over before and 4 after
+
+   - **What it saves depends on how much the connection carries, not on how far the Mac is.** Over 20 Mbit/s it is about 0.2 s, near and far alike, where 0.3 s was expected near the Mac. Over 1.6 Mbit/s it is 3.3 s, half of the wait. So the seconds this increment promised for a poor connection are there on a slow one, and not on one that is only far away.
+   - **What it does not change:** the app opened again, since the browser keeps its files; how soon the web agent answers after its start; the screens beside it. Their differences go both ways and are those between two rounds.
+   - **What it costs:** some 30 ms of the Mac once since Oracle began. The memory of the shorter forms, under half a megabyte after a first load, is lost in what the web agent holds anyway.
+   - **The six slow loads of each build** were taken after the two rounds, in two turns of three, while another program went through the disk. The six agree to within 118 ms, and the difference is more than twenty times that.
+   - **Each new line was undone in a copy,** one at a time, seventeen in all: a test fails for each.
+   - **Not measured:** a phone in the hand, the way through the tailnet, another browser than Chrome, a Mac under heavy load.

@@ -65,7 +65,8 @@ Shipped: the scan, the signals and the recommendations
 
 ``scan_project(entry, clock, cache)`` reads one registered project and returns a
 ``ProjectSnapshot``; ``scan_all(index, clock, cache, select)`` does it for every
-project, or for the one ``select`` names (by key, root or name, as ``projects remove`` matches). Nothing in a scan writes:
+project, or for the one ``select`` names (by key, root or name, as ``projects remove`` matches);
+``scan_of(index, key, clock, cache)`` for the one that an action's key is of, as ``scan_all`` would say of it ("One project, as all of them would say it" below). Nothing in a scan writes:
 
 - sessions, pipelines and attention records are read through an ``InertStore``
   on the entry's key, the state root, with the domains' own record types and
@@ -335,5 +336,15 @@ every program the host's records name or the last scan asked about, and the atta
 - **The transcript source** of a project stays, with the last turn of each transcript by its stamp, and asks git again with each scan whose they are
   (``look_again``, which a source may lack).
 - **What a program was given at its start** is asked once for each program, told apart by its number and its start.
+
+One project, as all of them would say it
+----------------------------------------
+
+An action and its sheet are about one project, and ``scan_of`` reads that one alone (:need:`DEC_ADR_050_I5`). A project's rows are made of its own records, the programs, the windows and the filed questions, which every scan asks for the whole Mac. One fact is of another project:
+
+- **Whether a task of another project uses a conversation** (``claimed_elsewhere``, by which nobody is offered to close it). It is in that project's own records of its tasks, so where the scanned project has a conversation without a task, the others' tasks that are not over are read for the conversations they name, and nothing else of them: no transcript, no git, no program.
+  What was found goes with the snapshot (``ProjectSnapshot.elsewhere``), and ``mark_claims`` joins it as it joins what several snapshots say of each other. A project that cannot be read claims nothing, as in a scan of all. One whose tasks can be read and something else cannot claims what its tasks say, which a scan of all does not know: more is then left alone, never less.
+
+It **forgets nothing** of the projects it leaves out: what is kept by its stamp and what each program was given at its start stay for the next scan of all (``ScanCache.look(roots, whole=False)``). A key that is of no registered project gives no snapshot, so what it names is not there.
 
 ``scan_project`` alone is a scan of its own. A scan that is made for a decision goes the same way, and rests on nothing older than its beginning.

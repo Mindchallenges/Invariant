@@ -8,7 +8,7 @@ another device needs on top is here (ADR-008 D8–D12):
 
 * **The server decides what runs.** The page names a row by its stable key
   (:func:`~invariant.oracle.scan.row_key`) and nothing else. The server reads
-  the machine afresh, finds that row, and derives the step itself, for the
+  the row's project afresh, finds that row, and derives the step itself, for the
   confirm and again for the action. An ``argv``, ``cwd`` or environment sent
   by a client is never read.
 * **A confirm is a nonce** (:class:`Confirms`). It is issued with the confirm
@@ -68,7 +68,7 @@ and a server without the port offers none.
 
 **Open in Terminal** (ADR-042 D4, increment 5) takes the same path: the key
 is a row's own with ``|attach`` after it (``oracle/attach``), the server reads
-the machine afresh and derives ``invariant oracle attach <host id>`` itself,
+the row's project afresh and derives ``invariant oracle attach <host id>`` itself,
 from the read alone, and its job is keyed by the row, so it is one action on
 the row at a time. A chain action and an attach share one confirm and one act
 (:meth:`RemoteActions._derived_confirm`, :meth:`RemoteActions._derived_act`).
@@ -449,7 +449,7 @@ class RemoteActions:
     def __init__(
         self,
         actions: Actions,
-        fresh: Callable[[], dict[str, Any]],
+        fresh: Callable[[str], dict[str, Any]],
         audit: AuditLog,
         clock: Callable[[], float] = time.time,
         timer: Callable[[], float] = time.monotonic,
@@ -472,7 +472,8 @@ class RemoteActions:
         self.reviews = reviews
         #: What of a note is private in a project; ``None`` and only the command looks.
         self.private = private
-        #: A fresh read of the machine: the ``assess`` document, scanned now.
+        #: A fresh read of the project the key it is given is of, as a read of the whole machine would
+        #: say of it: the ``assess`` document, scanned now (DEC_ADR_050_I5).
         self.fresh = fresh
         self.audit = audit
         self.clock = clock
@@ -496,14 +497,14 @@ class RemoteActions:
         with self._lock:
             return sum(1 for j in self._jobs.values() if j.state == RUNNING)
 
-    def _document(self) -> tuple[dict[str, Any] | None, str | None]:
+    def _document(self, key: str) -> tuple[dict[str, Any] | None, str | None]:
         try:
-            return self.fresh(), None
+            return self.fresh(key), None
         except Exception as exc:  # noqa: BLE001 - shown to the page; the next read runs
             return None, f"the machine could not be read ({type(exc).__name__}: {exc})"
 
     def _read(self, key: str) -> tuple[dict[str, Any] | None, str | None]:
-        document, failed = self._document()
+        document, failed = self._document(key)
         return (find_row(document, key) if document is not None else None), failed
 
     def read_chains(self, document: dict[str, Any]) -> dict[str, Any] | None:
@@ -617,7 +618,7 @@ class RemoteActions:
         """
         if self.chains is None:
             return None, "the chain's actions are not offered here", HTTPStatus.NOT_FOUND
-        document, failed = self._document()
+        document, failed = self._document(key)
         if failed:
             return None, failed, HTTPStatus.SERVICE_UNAVAILABLE
         project = chainview.parse_key(key)[0]  # type: ignore[index]
@@ -670,7 +671,7 @@ class RemoteActions:
     def _attach_step(self, key: str) -> tuple[Any, str | None, int]:
         """The step attach ``key`` runs now, from a fresh read; else why not,
         as :meth:`_chain_step` answers."""
-        document, failed = self._document()
+        document, failed = self._document(key)
         if failed:
             return None, failed, HTTPStatus.SERVICE_UNAVAILABLE
         derived = attach.derive(document, key)
@@ -738,7 +739,7 @@ class RemoteActions:
         read again; else why not, as :meth:`_chain_step` answers."""
         if self.reviews is None:
             return None, "the reviews' actions are not offered here", HTTPStatus.NOT_FOUND
-        document, failed = self._document()
+        document, failed = self._document(key)
         if failed:
             return None, failed, HTTPStatus.SERVICE_UNAVAILABLE
         derived = reviewactions.derive(self.reviews, document, key, note, self.private)
@@ -835,7 +836,7 @@ class RemoteActions:
         if len(prompt) > MAX_PROMPT:
             return Answer(HTTPStatus.OK, {**body, "refused": (
                 f"the first message is longer than {MAX_PROMPT} characters; shorten it")})
-        document, failed = self._document()
+        document, failed = self._document(key)
         if failed:
             return Answer(HTTPStatus.SERVICE_UNAVAILABLE, {**body, "refused": failed})
         try:
@@ -859,7 +860,7 @@ class RemoteActions:
         if not command or command[0] != START:
             return _refused(HTTPStatus.FORBIDDEN, "this confirm is not a start; nothing ran")
         _, _, label, name, prompt, model, effort = command
-        document, failed = self._document()
+        document, failed = self._document(key)
         if failed:
             return _refused(HTTPStatus.SERVICE_UNAVAILABLE, f"{failed}; nothing ran")
         prepared, moved = self.starter.again(  # type: ignore[union-attr]

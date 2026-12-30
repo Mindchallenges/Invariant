@@ -185,6 +185,14 @@ class TestTheRules:
         assert answer.header("Cache-Control") == "no-store"
         assert answer.header("Content-Security-Policy").startswith("default-src 'none'")
 
+    @pytest.mark.parametrize("kind", ["image/png", "text/plain; charset=utf-8"])
+    def test_a_file_a_route_sends_is_never_compressed(self, store, token, kind):
+        """It is the user's or an agent's, not the build's, though both are answered alike (DEC_ADR_050_I6)."""
+        app = make(store, Feature(Sent(b"what somebody wrote " * 500, kind)).group())
+        answer = app.handle(request("/api/v1/notes/n1/files/a", token, accept_encoding="gzip"))
+        assert (answer.status, answer.body) == (200, b"what somebody wrote " * 500)
+        assert answer.header("Content-Encoding") is None and answer.header("Vary") is None
+
     def test_a_refusal_is_its_sentence(self, store, token):
         app = make(store, Feature(Refused(409, "Billing has moved on.")).group())
         answer = app.handle(request("/api/v1/notes/billing", token))
