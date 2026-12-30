@@ -79,7 +79,7 @@ the ones the words say otherwise of:
            CSET["settings and its parts, inplace, accepted"]
            CVIEW["needviews"]
            CNEEDS["needs"]
-           CQUEUE["queue"]
+           CQUEUE["queue, suggestions"]
        end
        DATA["data/oracle_app: the built files"]
        READER["data/docs_reader: the driver"]

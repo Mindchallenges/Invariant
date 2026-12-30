@@ -956,18 +956,18 @@ def test_step_2_refuses_a_queue_missing_from_the_working_tree(moving):
 
 
 def test_queue_differences_names_each_part(tmp_path):
-    base = {"version": 1, "next": 3, "mirrored": ["IDEA_1"], "x": 1,
+    base = {"version": 1, "next": 3, "mirrored": ["IDEA_1"], "dismissed": ["IDEA_2"], "x": 1,
             "entries": [{"id": "Q1", "ref": "a", "state": "queued", "y": 2}]}
     one, two = tmp_path / "one.json", tmp_path / "two.json"
     one.write_text(json.dumps(base), encoding="utf-8")
     two.write_text(json.dumps(base), encoding="utf-8")
     assert storemigrate.queue_differences(one, two) == []
     other = json.loads(json.dumps(base))
-    other.update(next=4, mirrored=[], x=2)
+    other.update(next=4, mirrored=[], dismissed=[], x=2)
     other["entries"][0].update(state="done", y=3)
     two.write_text(json.dumps(other), encoding="utf-8")
     found = " ".join(storemigrate.queue_differences(one, two))
-    for part in ("queue_digest", "ids and states", "next", "mirrored", "unknown keys",
+    for part in ("queue_digest", "ids and states", "next", "mirrored", "dismissed differs", "unknown keys",
                  "Q1"):
         assert part in found, part
     two.write_text("not json", encoding="utf-8")

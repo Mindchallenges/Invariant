@@ -30,7 +30,7 @@ by itself, without the page, and "Now" in its head brings it back.
 Its head: the project's name in its colour, a button to the project's own screen; the line's
 sentence ("Under way", "Under way, 7 tasks cut off", "Held by 2 open conversations"); in
 ``dim`` how much is to do, finished and only suggested ("37 to do, 36 finished", "4 finished",
-"1 suggestion"), without what there is none of; at the right "Now".
+"1 suggestion"), without what there is none of and without suggestions put off (:doc:`suggestions`); at the right "Now".
 
 The sentence is ``warn`` where it is the user's call and ``bad`` where nothing moves and
 something is wrong: "Held by 2 open conversations", as the stop under it is, or "Nothing under

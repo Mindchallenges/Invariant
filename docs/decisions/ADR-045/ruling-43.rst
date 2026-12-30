@@ -96,3 +96,34 @@ old page keeps all it can do at an address of its own, one tap away in the app's
 It changes the order of :ref:`ruling 38 <adr-045-ruling-38>`, whose yes was to a swap that deletes: the deletion is
 a landing of its own, on a new word of the user, after the app's buttons are proven on their phone. What
 :ref:`ruling 48 <adr-045-ruling-48>` lets go goes with it. It belongs to :need:`DEC_ADR_045_I27C`.
+
+.. _adr-045-ruling-50:
+
+**Ruling 50 — suggestions are one row a project, and each can be read and answered** (2026-12-30). Each suggestion
+was a card of its own on the first screen, cut short, with one button. The user wrote: "why they are staying there
+forever. What's the way out of them? ... I don't get enough information by the short description they have. Tapping on
+them doesn't open and give more info, and I cannot remove them from there. I can only agree to put them on the line."
+They ruled: one row a project with the count; a tap on it opens the list; each suggestion opens with its full text and can
+be taken, started now, put off or dismissed; and a mockup is approved before anything is built. It belongs to
+:need:`DEC_ADR_045_B287`.
+
+.. _adr-045-ruling-51:
+
+**Ruling 51 — the suggestions as drawn, putting off, and dismissing one that others wait for** (2026-12-31). Four
+questions, answered together in the question dialog, with a mockup of six boards, numbered 32 to 37:
+
+- *"Shall the suggestions be built as the mockup draws them?"* "Yes, build it like this": boards 32 to 36.
+- *"What does putting a suggestion off do?"* "It goes out of the count and comes back quietly": until its day it is not
+  counted on the first screen and stands folded at the end of the list; then it is counted again, without an alert. Not
+  chosen: the same with an alert; only moving it to the end of the list.
+- *"For how long can a suggestion be put off?"* "Tomorrow, a week, a month, or until I look for it": the last has no day, so
+  it stays put off until it is brought back or taken. Not chosen: without the last; always one week.
+- *"What stands in the place of Dismiss where other tasks wait for the suggestion?"* In the user's own words: "User should be
+  able to either dismiss the suggestion or the suggestion and the ones that are waiting for it". So Dismiss is always there.
+  Where others wait it names them and offers both: those left behind wait for it no longer, and a task that is on the line
+  already is never dismissed with it, it only stops waiting. Not chosen: a sentence in its place (board 37); taking those
+  that wait along without a choice.
+
+The mockup is not in the repository, so :doc:`the page of the suggestions
+</architecture/interfaces/oracle-app/suggestions>` describes it and is the design of record. It belongs to
+:need:`DEC_ADR_045_B287`.

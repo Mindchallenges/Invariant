@@ -207,7 +207,7 @@ Decisions made building IDEA_082 (ruling 22)
      Q215, Q216, IDEA_081", unmet only, before "Serves …"; the ids are
      joined by commas because " · " already joins the line's parts.
    - The phone offers no Remove on an entry another waits on: the verb
-     would refuse it (D67; the chain read offers nothing a verb would refuse).
+     would refuse it (D67; the chain read offers nothing a verb would refuse). *Amended by* :need:`DEC_ADR_045_B287`: Dismiss, on a suggestion, is offered.
    - The plan page's queue table gains a "Waits on" cell: every declared
      dependency, a work item as a ``:need:`` reference where it is one, else
      "none".

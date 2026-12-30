@@ -67,6 +67,11 @@ read carries the stuck sessions and the waiting window instead. The screens and 
 |                               | --to <the neighbour's position> --if-queued-at    |
 |                               | <its own>``                                       |
 +-------------------------------+---------------------------------------------------+
+| Dismiss                       | A suggestion that has an entry, also where others |
+|                               | wait for it: they are let go with it              |
+|                               | (:need:`DEC_ADR_045_B287`). ``queue dismiss Qn    |
+|                               | --if-unchanged <the queue's digest>``             |
++-------------------------------+---------------------------------------------------+
 | Remove                        | Any queued entry. ``queue remove Qn               |
 |                               | --if-queued-at <its position>``                   |
 +-------------------------------+---------------------------------------------------+

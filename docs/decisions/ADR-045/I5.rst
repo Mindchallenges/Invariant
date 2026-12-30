@@ -8,6 +8,8 @@ ADR-045: I5 to I7
    :amends: DEC_ADR_045_D2, DEC_ADR_045_D3, DEC_ADR_045_D14, DEC_ADR_045_I4
    :affects: COMP_ORACLE_CHAINVIEW, COMP_ORACLE_CHAINSTEP, COMP_ORACLE_PANEL, COMP_ORACLE_WEB, COMP_CMD_ORACLE
 
+   *Amended by* :need:`DEC_ADR_045_B287` (2026-12-31): a suggestion is no card, and is one before it waits.
+
    *As built* (2026-12-23): a read is let go before its two seconds are over once something was
    sent from the app, a refusal too, or an action has ended (``Reader.drop``). The composition
    root puts ``actionroutes.dropping``, a Decorator (``patterns.rst#gof.decorator``), around every

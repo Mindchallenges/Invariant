@@ -313,7 +313,7 @@ OFF = {
     **{f"changed_{what}": Place(engine=f"oracle.talkwords:WHAT_CHANGED[{what}]", tests=(
         f"{_FOUND}::test_what_about_a_conversation_changed",))
        for what in ("window", "process", "terminal", "turn")},
-    **each("proposal_no_start proposal_later", engine="oracle.stopkinds:NOT_NOW", tests=(
+    **each("proposal_no_start", engine="oracle.stopkinds:NOT_NOW", tests=(
         f"{_FOUND}::test_a_suggestion_that_cannot_be_started_now",)),
     # -- a passkey
     "signing_http": _said(

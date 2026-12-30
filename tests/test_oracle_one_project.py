@@ -160,11 +160,14 @@ def line(manifest) -> Path:
     path = queue_path(manifest)
     path.parent.mkdir(parents=True, exist_ok=True)
     waits = {"waits_on": ["Q2"]}
-    write_queue(path, Queue(next=10, entries=[
+    write_queue(path, Queue(next=11, entries=[
         Entry("Q1", "The first of the list"), Entry("Q2", "What others wait for"),
         Entry("Q3", "Waits for it", **waits), Entry("Q4", "Waits for it too", **waits),
         Entry("Q5", "It did not work", state=FAILED), Entry("Q6", "It is over", state=DONE),
-        Entry("Q7", "Perhaps", mode="propose"), Entry("Q8", "The last of the list", state=QUEUED)]))
+        Entry("Q7", "Perhaps", mode="propose"), Entry("Q8", "The last of the list", state=QUEUED),
+        # A suggestion that is put off, and one that waits for another suggestion (BUG_287).
+        Entry("Q9", "Not now", mode="propose", put_off="open"),
+        Entry("Q10", "After the perhaps", mode="propose", waits_on=["Q7"])]))
     return path
 
 

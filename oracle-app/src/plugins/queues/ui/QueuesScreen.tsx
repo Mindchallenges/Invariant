@@ -9,6 +9,7 @@ import { Fold } from "./Fold";
 import { Line } from "./Line";
 import styles from "./Screens.module.css";
 import { StopSheet } from "./StopSheet";
+import { Suggested } from "./Suggested";
 import { Trouble } from "./Trouble";
 import { Waits } from "./Waits";
 import { callsIn, useCountedTab } from "./counted";
@@ -19,7 +20,7 @@ import { WORDS } from "./words";
 /** The projects with nothing to do, among the folds that are open. */
 const RESTING = "resting";
 
-/** The first screen (boards 1, 2 and 28 B): the user's calls, a line for each project, the counts. */
+/** The first screen (boards 1, 2 and 28 B): the user's calls, what is suggested, a line for each project, the counts. */
 export function QueuesScreen() {
   const [state, looking] = useFront();
   const { stop, open, close } = useOpenStop(useQuery() ?? {}, state.lines);
@@ -59,6 +60,7 @@ function Front({ data, state, looking, onOpen }: FrontProps) {
     <div ref={box} tabIndex={-1} className={styles.front}>
       {data.nothing !== null && <p className={styles.asked}>{data.nothing}</p>}
       <Waits cards={data.waits} open={state.open} onToggle={looking.toggle} onStop={onOpen} />
+      <Suggested rows={data.suggested} />
       {data.lines.length === 0 && <p className={styles.asked}>{WORDS.none}</p>}
       {draw(false)}
       {data.resting !== null && (

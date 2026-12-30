@@ -2029,7 +2029,7 @@ def queue_differences(carried: Path, working: Path) -> list[str]:
     """How the store's queue at ``carried`` differs from the main checkout's at
     ``working`` (D10 step 3): each difference named, none when equal.
 
-    The digest, the entries' ids and states in order, ``next``, ``mirrored``,
+    The digest, the entries' ids and states in order, ``next``, ``mirrored``, ``dismissed``,
     and the keys this build does not know, at the top and on each entry.
     """
     from dataclasses import fields as dataclass_fields
@@ -2059,7 +2059,9 @@ def queue_differences(carried: Path, working: Path) -> list[str]:
         out.append(f"next is {one.next}, not {two.next}")
     if one.mirrored != two.mirrored:
         out.append("mirrored differs")
-    known = {"version", "next", "entries", "mirrored"}
+    if one.dismissed != two.dismissed:
+        out.append("dismissed differs")
+    known = {"version", "next", "entries", "mirrored", "dismissed"}
     if {k: v for k, v in raws[0].items() if k not in known} != {
         k: v for k, v in raws[1].items() if k not in known
     }:

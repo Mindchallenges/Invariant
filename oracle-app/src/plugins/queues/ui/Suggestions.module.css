@@ -1,0 +1,122 @@
+/* What is suggested: its rows on the lines and in the list, and one of them opened (boards 32 to 36). */
+
+.rows {
+  border-bottom: thin solid var(--color-rule);
+  list-style: none;
+  max-width: var(--page-width);
+}
+
+/* A row that leads to a screen, as high and as wide as one that opens a sheet. */
+.row {
+  align-items: center;
+  border-top: thin solid var(--color-rule);
+  color: inherit;
+  display: flex;
+  font-size: var(--type-row-most);
+  gap: var(--gap);
+  line-height: 1.375;
+  min-height: calc(var(--target-min) * 1.25);
+  padding: var(--gap) 0;
+  text-decoration: none;
+}
+
+.names {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.count {
+  font-weight: var(--weight-700);
+}
+
+.project {
+  font-weight: var(--weight-800);
+}
+
+.dim {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+  line-height: 1.45;
+}
+
+.sign {
+  fill: none;
+  flex: none;
+  height: var(--type-row-least);
+  stroke: var(--color-dim);
+  stroke-width: 2;
+  width: var(--type-row-least);
+}
+
+.says {
+  color: var(--color-dim);
+  font-size: var(--type-row-most);
+  line-height: 1.5;
+}
+
+.found {
+  display: grid;
+  gap: var(--gap-wide);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* The whole text, on a ground of its own, each of its lines a paragraph. */
+.what {
+  background: var(--sheet-inset);
+  border-radius: var(--radius-card);
+  display: grid;
+  font-size: var(--type-row-most);
+  gap: var(--gap-tight);
+  line-height: 1.47;
+  overflow-wrap: anywhere;
+  padding: var(--gap) var(--gap-wide);
+}
+
+.heading {
+  font-size: var(--type-row-least);
+  font-weight: var(--weight-700);
+}
+
+.line {
+  white-space: pre-wrap;
+}
+
+.others {
+  font-size: var(--type-row-most);
+  line-height: 1.47;
+}
+
+/* Those that wait for it, by their titles. */
+.titles {
+  list-style: none;
+  margin-top: var(--gap-tight);
+  overflow-wrap: anywhere;
+}
+
+.title {
+  border-top: thin solid var(--color-rule);
+  padding: var(--gap-tight) 0;
+}
+
+.foot {
+  display: grid;
+  gap: var(--gap);
+}
+
+/* Beside each other where both have room. */
+.pair {
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: repeat(auto-fit, minmax(min(calc(var(--target-min) * 2.8), 100%), 1fr));
+}
+
+.buttons {
+  display: grid;
+  gap: var(--gap);
+}
+
+.day {
+  font-weight: var(--weight-400);
+}

@@ -1,7 +1,7 @@
 """The projects as lines, and one stop of a line (ADR-045 D3, I5).
 
 A project's key is a folder's path, so it is always in the query, never a part
-of an address: ``/line?project=``, ``/stops?project=&side=&from=`` with
+of an address: ``/line?project=``, ``/suggestions?project=``, ``/stops?project=&side=&from=`` with
 ``side`` one of ``past`` and ``next``, and ``/stop?key=``. The week's budget is
 the same feature's (``budget``).
 """
@@ -14,10 +14,10 @@ from typing import Literal
 from . import adding
 from .budget import GET_BUDGET
 from .core import Feature, Route
-from .shared import Action, Card, Count, Detail
+from .shared import Action, Card, Count, Detail, Opens
 
-StopKind = Literal["asks", "reopening", "stuck", "running", "quiet", "never", "held", "waits",
-                   "offer", "ready", "failed", "finished"]
+StopKind = Literal["asks", "reopening", "stuck", "running", "quiet", "offer", "never", "held",
+                   "waits", "ready", "failed", "finished"]
 #: What a tap on a stop shows: its sheet, or its task's own screen.
 StopOpens = Literal["sheet", "task"]
 
@@ -76,8 +76,22 @@ class Line:
 
 
 @dataclass(frozen=True)
+class Suggested:
+    """How much is suggested in one project, without what is put off: a row, and the list it
+    opens."""
+
+    project: str
+    name: str
+    tint: int
+    says: str
+    under: str
+    opens: Opens
+
+
+@dataclass(frozen=True)
 class Lines:
-    """The first screen: what waits for the user, every project's line, the counts.
+    """The first screen: what waits for the user, what is suggested, a row a project, every
+    project's line, the counts.
 
     ``nothing`` is the sentence for when nothing waits, else null. ``resting``
     counts the projects with nothing to do where they are too many to draw.
@@ -85,6 +99,7 @@ class Lines:
 
     nothing: str | None
     waits: tuple[Card, ...]
+    suggested: tuple[Suggested, ...]
     lines: tuple[Line, ...]
     resting: str | None
     counts: tuple[Count, ...]
@@ -93,13 +108,14 @@ class Lines:
 @dataclass(frozen=True)
 class Project:
     """One project's screen: its line, whether anything is asked there, how far
-    the running task is, or null, what waits, and what may be done. ``technical`` is
+    the running task is, or null, what waits, how much is suggested, or null, and what may be done. ``technical`` is
     empty where there is nothing technical to say of it."""
 
     line: Line
     asked: str
     parts: str | None
     waits: tuple[Card, ...]
+    suggested: Suggested | None
     actions: tuple[Action, ...]
     technical: tuple[Detail, ...]
 
@@ -113,11 +129,73 @@ class Stops:
 
 
 @dataclass(frozen=True)
+class SuggestionRow:
+    """One suggestion in the list, by its stop's ``key``."""
+
+    key: str
+    title: str
+    under: str
+
+
+@dataclass(frozen=True)
+class Suggestions:
+    """What is suggested in one project, the longest wait first, and by itself what is put
+    off, the first to come back first; ``away`` counts those, or is null without any."""
+
+    project: str
+    name: str
+    tint: int
+    title: str
+    says: str
+    rows: tuple[SuggestionRow, ...]
+    away: str | None
+    put_off: tuple[SuggestionRow, ...]
+
+
+@dataclass(frozen=True)
+class PutOffFor:
+    """One time a suggestion can be put off for: its words, its ``day`` in words, or null for
+    none, and the key to ask about."""
+
+    words: str
+    day: str | None
+    confirm: str
+
+
+@dataclass(frozen=True)
+class Dismissing:
+    """What is asked before a suggestion is dismissed that others wait for: it and all the
+    ``names``, or ``one``, it alone. ``then`` says what becomes of the others."""
+
+    says: str
+    names: tuple[str, ...]
+    all: Action
+    one: Action
+    then: str
+
+
+@dataclass(frozen=True)
+class Suggestion:
+    """What a stop's sheet has more where nobody decided the task yet: its whole ``text``, its
+    line breaks in it, ``by`` whom it was made and when, who waits for it (``waiting``, or
+    null, and the ``names``), the times it can be put off for, and ``dismissing`` where that
+    asks what becomes of others, or null."""
+
+    text: str
+    by: str
+    waiting: str | None
+    names: tuple[str, ...]
+    later: tuple[PutOffFor, ...]
+    dismissing: Dismissing | None
+
+
+@dataclass(frozen=True)
 class StopSheet:
     """One stop, tapped: how it stands, what that means and what happens if
     nothing is done, then what may be done, the first of it as the main button.
 
-    ``opens`` turns ``task`` when it gets its conversation while the sheet is open."""
+    ``opens`` turns ``task`` when it gets its conversation while the sheet is open.
+    ``suggestion`` is null for all that is decided."""
 
     key: str
     kind: StopKind
@@ -131,12 +209,14 @@ class StopSheet:
     facts: tuple[Detail, ...]
     technical: tuple[Detail, ...]
     opens: StopOpens
+    suggestion: Suggestion | None
 
 
 GET_LINES = Route("GET", "/lines", answer=Lines)
 GET_LINE = Route("GET", "/line", answer=Project)
 GET_STOPS = Route("GET", "/stops", answer=Stops)
 GET_STOP = Route("GET", "/stop", answer=StopSheet)
+GET_SUGGESTIONS = Route("GET", "/suggestions", answer=Suggestions)
 
 FEATURE = Feature("lines", "oracle-queues", (
-    GET_LINES, GET_LINE, GET_STOPS, GET_STOP, GET_BUDGET, *adding.ROUTES))
+    GET_LINES, GET_LINE, GET_STOPS, GET_STOP, GET_SUGGESTIONS, GET_BUDGET, *adding.ROUTES))

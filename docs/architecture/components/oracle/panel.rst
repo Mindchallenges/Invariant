@@ -4,7 +4,7 @@
 .. comp:: ``oracle/panel``
    :id: COMP_ORACLE_PANEL
    :part_of: SUB_ORACLE
-   :uses: COMP_ORACLE_SHEETS, COMP_ORACLE_ALERTS, COMP_ORACLE_ATTACH, COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_DEEDS, COMP_ORACLE_RECOMMEND, COMP_ORACLE_SCAN, COMP_ORACLE_SIGNALS, COMP_ORACLE_STARTSESSION, COMP_CORE_QUEUE
+   :uses: COMP_ORACLE_SHEETS, COMP_ORACLE_ALERTS, COMP_ORACLE_ATTACH, COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_DEEDS, COMP_ORACLE_MOMENTS, COMP_ORACLE_RECOMMEND, COMP_ORACLE_SCAN, COMP_ORACLE_SIGNALS, COMP_ORACLE_STARTSESSION, COMP_CORE_QUEUE
 
    **Owns:** the control panel's view model (IDEA_027, ADR-009): the groups by
    attention, the counts and every word the phone shows, decided from
@@ -76,7 +76,7 @@
    none of them, past three in a project one
    fold row opening the Chain screen; the Proposed rows' same note and
    actions, saying when it can start where there is no action; the sheets of
-   ``accept``, ``add_item`` and ``dismiss``. Since ADR-046 increment 4
+   ``accept``, ``add_item`` and ``dismiss``. Since :need:`DEC_ADR_045_B287` a proposal that is put off has no card and is not counted on its project's line; its row says until when, and the sheet of ``dismiss`` names who waits no longer, and says where the item it serves may start on its own. Since ADR-046 increment 4
    (:need:`DEC_ADR_046_D21`): a Now card per running task (``now_cards``), and
    the project's line counting them. Since increment 8 (:need:`DEC_ADR_046_I8`, :need:`BUG_209`,
    :need:`BUG_210`): the Chain screen's first line says what one running task asks too, and that a loop

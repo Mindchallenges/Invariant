@@ -1,6 +1,6 @@
 /*
  * Written by scripts/generate.mjs, never by hand. Made from, each with its SHA-256:
- * oracle-app/contract/lines.schema.json 0f55a9bf47b4073bf21d34b1e4b10eccbb80f7823ace313a44bbe2b22ac22cfe
+ * oracle-app/contract/lines.schema.json e5a26e3e3070a10bbf724ea9b39891496690c9daecab592eddf32306543d0c73
  * oracle-app/scripts/lib/schema.mjs 1455ef915bd3c2d00dd95be15cbdfbf9e3dcb3a8cf91e7f4c7c24cd0ee86f8a8
  */
 import type { Route } from "../../../sdk/entities";
@@ -101,7 +101,7 @@ export type Card = {
   readonly action: Action | null;
   readonly holds: ReadonlyArray<Card>;
   readonly key: string;
-  readonly kind: "signature" | "question" | "permission" | "input" | "stuck" | "finished" | "docs" | "lost" | "circle" | "not_started" | "go_ahead" | "loosened" | "later" | "loop" | "never" | "problem" | "offer";
+  readonly kind: "signature" | "question" | "permission" | "input" | "stuck" | "finished" | "docs" | "lost" | "circle" | "not_started" | "go_ahead" | "loosened" | "later" | "loop" | "never" | "problem";
   readonly name: string | null;
   readonly project: string | null;
   readonly says: string;
@@ -146,6 +146,15 @@ export type Detail = {
   readonly value: string;
 };
 
+/** What is asked before a suggestion is dismissed that others wait for: it and all the ``names``, or ``one``, it alone. ``then`` says what becomes of the others. */
+export type Dismissing = {
+  readonly all: Action;
+  readonly names: ReadonlyArray<string>;
+  readonly one: Action;
+  readonly says: string;
+  readonly then: string;
+};
+
 /** What is not drawn at one end of a line: how many tasks, in words too, and the key of the last stop that is drawn, from which more is asked for. */
 export type End = {
   readonly at: string;
@@ -188,7 +197,7 @@ export type Line = {
 };
 
 /**
- * The first screen: what waits for the user, every project's line, the counts.
+ * The first screen: what waits for the user, what is suggested, a row a project, every project's line, the counts.
  *
  * ``nothing`` is the sentence for when nothing waits, else null. ``resting`` counts the projects with nothing to do where they are too many to draw.
  */
@@ -197,6 +206,7 @@ export type Lines = {
   readonly lines: ReadonlyArray<Line>;
   readonly nothing: string | null;
   readonly resting: string | null;
+  readonly suggested: ReadonlyArray<Suggested>;
   readonly waits: ReadonlyArray<Card>;
 };
 
@@ -228,12 +238,13 @@ export type PlannedStep = {
   readonly refused: string | null;
 };
 
-/** One project's screen: its line, whether anything is asked there, how far the running task is, or null, what waits, and what may be done. ``technical`` is empty where there is nothing technical to say of it. */
+/** One project's screen: its line, whether anything is asked there, how far the running task is, or null, what waits, how much is suggested, or null, and what may be done. ``technical`` is empty where there is nothing technical to say of it. */
 export type Project = {
   readonly actions: ReadonlyArray<Action>;
   readonly asked: string;
   readonly line: Line;
   readonly parts: string | null;
+  readonly suggested: Suggested | null;
   readonly technical: ReadonlyArray<Detail>;
   readonly waits: ReadonlyArray<Card>;
 };
@@ -244,6 +255,13 @@ export type ProjectName = {
   readonly name: string;
   readonly tint: number;
   readonly unread: string | null;
+};
+
+/** One time a suggestion can be put off for: its words, its ``day`` in words, or null for none, and the key to ask about. */
+export type PutOffFor = {
+  readonly confirm: string;
+  readonly day: string | null;
+  readonly words: string;
 };
 
 /** What the passkey gave, and the request it is for. */
@@ -287,7 +305,7 @@ export type SigningOffer = {
 export type Stop = {
   readonly count: number;
   readonly key: string;
-  readonly kind: "asks" | "reopening" | "stuck" | "running" | "quiet" | "never" | "held" | "waits" | "offer" | "ready" | "failed" | "finished";
+  readonly kind: "asks" | "reopening" | "stuck" | "running" | "quiet" | "offer" | "never" | "held" | "waits" | "ready" | "failed" | "finished";
   readonly opens: "sheet" | "task";
   readonly says: string;
   readonly title: string;
@@ -296,18 +314,19 @@ export type Stop = {
 /**
  * One stop, tapped: how it stands, what that means and what happens if nothing is done, then what may be done, the first of it as the main button.
  *
- * ``opens`` turns ``task`` when it gets its conversation while the sheet is open.
+ * ``opens`` turns ``task`` when it gets its conversation while the sheet is open. ``suggestion`` is null for all that is decided.
  */
 export type StopSheet = {
   readonly actions: ReadonlyArray<Action>;
   readonly facts: ReadonlyArray<Detail>;
   readonly key: string;
-  readonly kind: "asks" | "reopening" | "stuck" | "running" | "quiet" | "never" | "held" | "waits" | "offer" | "ready" | "failed" | "finished";
+  readonly kind: "asks" | "reopening" | "stuck" | "running" | "quiet" | "offer" | "never" | "held" | "waits" | "ready" | "failed" | "finished";
   readonly means: ReadonlyArray<string>;
   readonly name: string;
   readonly opens: "sheet" | "task";
   readonly project: string;
   readonly stands: string;
+  readonly suggestion: Suggestion | null;
   readonly technical: ReadonlyArray<Detail>;
   readonly tint: number;
   readonly title: string;
@@ -317,6 +336,45 @@ export type StopSheet = {
 export type Stops = {
   readonly end: End | null;
   readonly stops: ReadonlyArray<Stop>;
+};
+
+/** How much is suggested in one project, without what is put off: a row, and the list it opens. */
+export type Suggested = {
+  readonly name: string;
+  readonly opens: Opens;
+  readonly project: string;
+  readonly says: string;
+  readonly tint: number;
+  readonly under: string;
+};
+
+/** What a stop's sheet has more where nobody decided the task yet: its whole ``text``, its line breaks in it, ``by`` whom it was made and when, who waits for it (``waiting``, or null, and the ``names``), the times it can be put off for, and ``dismissing`` where that asks what becomes of others, or null. */
+export type Suggestion = {
+  readonly by: string;
+  readonly dismissing: Dismissing | null;
+  readonly later: ReadonlyArray<PutOffFor>;
+  readonly names: ReadonlyArray<string>;
+  readonly text: string;
+  readonly waiting: string | null;
+};
+
+/** One suggestion in the list, by its stop's ``key``. */
+export type SuggestionRow = {
+  readonly key: string;
+  readonly title: string;
+  readonly under: string;
+};
+
+/** What is suggested in one project, the longest wait first, and by itself what is put off, the first to come back first; ``away`` counts those, or is null without any. */
+export type Suggestions = {
+  readonly away: string | null;
+  readonly name: string;
+  readonly project: string;
+  readonly put_off: ReadonlyArray<SuggestionRow>;
+  readonly rows: ReadonlyArray<SuggestionRow>;
+  readonly says: string;
+  readonly tint: number;
+  readonly title: string;
 };
 
 /**
@@ -346,6 +404,8 @@ export const getLine: Route<null, Project> = { method: "GET", path: "/api/v1/lin
 export const getStops: Route<null, Stops> = { method: "GET", path: "/api/v1/stops" };
 
 export const getStop: Route<null, StopSheet> = { method: "GET", path: "/api/v1/stop" };
+
+export const getSuggestions: Route<null, Suggestions> = { method: "GET", path: "/api/v1/suggestions" };
 
 export const getBudget: Route<null, Budget> = { method: "GET", path: "/api/v1/budget" };
 

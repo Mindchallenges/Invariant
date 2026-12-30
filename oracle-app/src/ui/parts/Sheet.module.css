@@ -61,3 +61,14 @@
   overscroll-behavior: contain;
   padding: var(--gap-tight) var(--sheet-side) calc(var(--sheet-side) + env(safe-area-inset-bottom));
 }
+
+.foot {
+  border-top: thin solid var(--color-rule);
+  flex: none;
+  padding: var(--gap) var(--sheet-side) calc(var(--sheet-side) + env(safe-area-inset-bottom));
+}
+
+/* The foot has the room below it. */
+.inside:not(:last-child) {
+  padding-bottom: var(--gap-wide);
+}

@@ -24,6 +24,7 @@ export const ANSWERS: Readonly<Record<string, readonly Recorded[]>> = {
 /** What each screen is told, as what leads there names it. */
 export const KEYS = {
   project: { project: "/work/billing/.git" },
+  suggestions: { project: "/work/billing/.git" },
   task: { key: "/work/billing/.git|stop:Q1" },
   conversation: { of: "/work/billing/.git|s1" },
   signoff: { id: "000000000001" },

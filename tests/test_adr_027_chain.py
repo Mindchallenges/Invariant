@@ -500,6 +500,18 @@ class TestProposals:
         assert [a["action"] for a in actions] == ["proposed"]
         assert hands.calls == []
 
+    def test_one_that_is_put_off_is_noted_and_nobody_is_told_now_or_on_its_day(self, home):
+        """BUG_287: it comes back quietly."""
+        notifier, q = RecordingNotifier(), Queue()
+        q.add("BUG_9", added_by="s1", mode="propose")
+        q.add("BUG_8", added_by="s1", mode="propose")
+        q.entries[0].put_off = chainstep.local_day(NOON + 86400)
+        q.entries[1].put_off = "open"
+        step, _ = _step(home, Hands(), Inputs(q), notifier)
+        assert step.step(_doc(), NOON) == []
+        assert set(_state(home)["proposed"]) == {"entry:Q1", "entry:Q2"}
+        assert step.step(_doc(), NOON + 2 * 86400) == [] and notifier.sent == []
+
     def test_the_hours_no_longer_turn_a_start_into_a_proposal(self, home):
         """ADR-038 D7: the hours are ``session next``'s, not the step's."""
         hands = Hands()

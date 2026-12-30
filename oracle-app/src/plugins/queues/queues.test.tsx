@@ -128,7 +128,7 @@ describe("the name of the browser's tab", () => {
 describe("the first screen", () => {
   it("has a tab of its own, and one project and the budget are on it too", () => {
     expect(queues.tabs).toEqual([{ title: "Lines", screen: "" }]);
-    expect(queues.screens.map(({ path, tab }) => [path, tab])).toEqual([["", undefined], ["project", ""], ["budget", ""]]);
+    expect(queues.screens.map(({ path, tab }) => [path, tab])).toEqual([["", undefined], ["project", ""], ["suggestions", ""], ["budget", ""]]);
   });
   it("says that nothing is asked, and draws a line for each project", async () => {
     await front(lines({ lines: [line(), line({ project: WEBSITE, name: "Website", tint: 1, says: "Your call", tone: "warn" })] }));

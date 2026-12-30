@@ -165,6 +165,7 @@ Decisions made building increment 5
      names each item the mirror has added in its current open spell, so an
      entry the user removed from the phone stays off; an item that leaves
      the mirrored states leaves the list, so one reopened is mirrored again.
+     *Amended by* :need:`DEC_ADR_045_B287`: one the user dismissed is kept in a list of its own.
    - An item is skipped while any entry names it in any state (D18 kept:
      done work is not queued again; ruling 9 owns retries and D8 successors),
      while a live entry serves it (ruling 18), and while a live session names

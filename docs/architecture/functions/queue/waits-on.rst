@@ -40,7 +40,8 @@ chain passes it over until each is finished
 +------------------+---------------------------------------+---------------------------+
 | ``chainview``    | each entry's unmet ``waits_on`` and   | Write anything            |
 |                  | its loop; the project's loops; no     |                           |
-|                  | Remove on an entry another waits on   |                           |
+|                  | Remove on an entry another waits on;  |                           |
+|                  | of a suggestion, who waits for it     |                           |
 +------------------+---------------------------------------+---------------------------+
 
 .. mermaid::
@@ -122,7 +123,8 @@ refuse an unknown entry, an item that does not exist, a label, the entry
 itself, a cycle and a dependency already stranded, writing nothing; a range
 is stored expanded and an entry whose ref is a work item as the item. An
 entry a queued entry waits on is not removed, by hand, from the phone or by
-the mirror. Ruling 9's retry carries the waits of the work it retries.
+the mirror. A suggestion can be dismissed all the same (:need:`DEC_ADR_045_B287`): what waits for it is let go in
+the same edit. Ruling 9's retry carries the waits of the work it retries.
 Since :ref:`ruling 25 <adr-027-ruling-25>` (:need:`DEC_ADR_027_D80`,
 :need:`DEC_ADR_027_D81`) the cycle is ``core/queue.loop_through`` over every
 link, a ``queue add --retry-of`` whose retry closes a loop is refused too,

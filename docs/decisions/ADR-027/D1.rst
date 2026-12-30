@@ -481,7 +481,8 @@ Decisions made building increment 2
      brief the project's triage template, vetted as any brief. A refusal
      writes nothing and pauses the chain, since nobody would judge the
      failure.
-   - The backlog fallback skips an item any entry names, in any state, so an
+   - *Amended by* :need:`DEC_ADR_045_B287`: also one the user dismissed.
+     The backlog fallback skips an item any entry names, in any state, so an
      item still ready after its session ended does not start again. This
      narrows :need:`DEC_ADR_027_D12`'s "no queued or started entry holds".
    - **Amended by** :ref:`ruling 18 <adr-027-ruling-18>`: the mirror keeps

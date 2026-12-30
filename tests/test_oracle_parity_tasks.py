@@ -171,7 +171,6 @@ CARDS: dict[str, Shown] = {
     "problem, a usage limit": Shown(
         {"signals": [signal("stalled", "limit")], "recommendation": step("context", "--id", "s1")},
         "task", ("context", "--id", "s1")),
-    "offer": Shown(_waiting(entry("Q1", mode="propose")), None, ("queue", "accept", "Q1")),
 }
 
 

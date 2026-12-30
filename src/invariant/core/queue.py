@@ -103,6 +103,9 @@ where it names those.
 ADR-045 increment 24 (I24B, ruling 46) orders by the priority first, then the tier, a bug
 after the ideas of its priority (:func:`rank_key`), and marks an entry the user moved up
 (:data:`HAND`), which no new item is put before.
+
+BUG_287 (DEC_ADR_045_B287) adds a suggestion's ``put_off`` and the document's ``dismissed``; what is done with a suggestion is
+``core/suggestions``'.
 """
 
 from __future__ import annotations
@@ -113,6 +116,7 @@ import string
 from collections.abc import Callable, Container, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -143,6 +147,8 @@ OPEN_STATES = (QUEUED, STARTED)
 #: starts it. Unset, the project's setting decides.
 PROPOSE = "propose"
 MODES = (PROPOSE,)
+#: An entry's ``put_off`` where it names no day: until the user looks for it (BUG_287).
+NO_DAY = "open"
 
 #: Who added an entry the backlog mirror wrote (ADR-027 ruling 18).
 BACKLOG = "backlog"
@@ -207,7 +213,8 @@ class Wait:
 #: build keeps them as unknown keys (BUG_061), so it writes them back intact.
 _OPTIONAL = ("brief", "session", "reason", "mode", "triage_of", "retry_of", "serves",
              "blind", "rank", "placed", "increment", "waits_on", "resumes", "model", "effort",
-             "signed", "parts", "looked", "joined", "methodology", "words", "confirmed")
+             "signed", "parts", "looked", "joined", "methodology", "words", "confirmed",
+             "put_off")
 #: An increment reference (ADR-031 D20): a decision record's need id, ``#``,
 #: then the increment's id as its row names it (``DEC_ADR_035#2``).
 INCREMENT_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*#[^#\s][^#]*$")
@@ -289,6 +296,9 @@ class Entry(PreservesUnknownKeys):
     #: at the Mac, or ``{by, of}``, the yes of entry ``of``, whose work this is again. Read as
     #: written and judged at the launch (:func:`route_problem`).
     confirmed: Any = None
+    #: On a suggestion: the day it is counted again, ``2027-01-07``, or :data:`NO_DAY`. What
+    #: that means today is ``core/suggestions``' (BUG_287).
+    put_off: str | None = None
     _extra: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
@@ -308,6 +318,10 @@ class Queue:
     #: The items the backlog mirror has put on the queue in their current open
     #: spell, so an entry the user removed is not mirrored again (ruling 18).
     mirrored: list[str] = field(default_factory=list)
+    #: The items whose suggestion the user dismissed, while they are open (BUG_287): neither the
+    #: mirror nor the backlog's fallback takes one up. ``mirrored`` cannot say it, since a bug
+    #: that went back to the backlog is there too and comes back by the fallback.
+    dismissed: list[str] = field(default_factory=list)
     _extra: dict[str, Any] = field(default_factory=dict)
 
     # -- questions -------------------------------------------------------
@@ -388,7 +402,8 @@ class Queue:
         words: bool | None = None,
         confirmed: Any = None,
     ) -> Entry:
-        """Mint an entry for ``ref`` and place it, at the end or at ``at``."""
+        """Mint an entry for ``ref`` and place it, at the end or at ``at``. An item that was
+        dismissed is so no more: whoever names it wants it done."""
         if mode is not None and mode not in MODES:
             raise UsageError(f"an entry's mode is {', '.join(MODES)} or unset, not {mode!r}")
         if state not in STATES:
@@ -402,6 +417,7 @@ class Queue:
                       methodology=methodology, words=words, confirmed=confirmed)
         self.next += 1
         self.entries.insert(index, entry)
+        self.dismissed = [item for item in self.dismissed if item != ref]
         return entry
 
     def declare(self, entry_id: str, parts: list[str] | None = None,
@@ -429,12 +445,15 @@ class Queue:
 
         The chain's writes (ADR-027 D4, increment 2): ``started`` with the
         session once one is bound, ``done``, or ``failed`` with the reason.
-        A reason is dropped when the entry leaves ``failed``.
+        A reason is dropped when the entry leaves ``failed``, and what it was put
+        off until when it leaves ``queued``.
         """
         if state not in STATES:
             raise UsageError(f"an entry's state is one of {', '.join(STATES)}, not {state!r}")
         entry = self.find(entry_id)
         entry.state = state
+        if state != QUEUED:
+            entry.put_off = None
         if session is not None:
             entry.session = session
         if reason is not None:
@@ -534,6 +553,8 @@ class Queue:
         }
         if self.mirrored:
             body["mirrored"] = sorted(set(self.mirrored), key=natural)
+        if self.dismissed:
+            body["dismissed"] = sorted(set(self.dismissed), key=natural)
         return body
 
 
@@ -848,7 +869,7 @@ def _links(entry: Entry, entries: Sequence[Entry], running: bool) -> list[Link]:
     if entry.state == DONE:
         return [Link(entry.id, CARRIED_BY, c) for c in carriers_of(entry) if is_entry_id(c)]
     if entry.state == FAILED:
-        retry = _retry_of(entry, entries)
+        retry = newest_retry(entry, entries)
         return [Link(entry.id, RETRIED_AS, retry.id)] if retry is not None else []
     if entry.state == STARTED and not running:
         return []
@@ -1008,7 +1029,7 @@ def needs_of(queue: Queue, entry_id: str,
         elif found.state == DONE:
             todo.extend(carriers_of(found))
         else:
-            retry = _retry_of(found, queue.entries)
+            retry = newest_retry(found, queue.entries)
             if retry is not None:
                 todo.append(retry.id)
     return Needs(tuple(sorted(leaves, key=place.__getitem__)),
@@ -1108,7 +1129,7 @@ def _judge_entry(dep: str, by_id: Mapping[str, Entry], items, own: str,
         return Wait(dep, PENDING, f"{dep} ({entry.state})")
     inner = path | {dep}
     if entry.state == FAILED:
-        retry = _retry_of(entry, by_id.values())
+        retry = newest_retry(entry, by_id.values())
         if retry is None:
             return Wait(dep, NEVER, f"{dep}, which failed with no retry left")
         followed = _judge_entry(retry.id, by_id, items, own, inner)
@@ -1122,7 +1143,7 @@ def _judge_entry(dep: str, by_id: Mapping[str, Entry], items, own: str,
                             + ", ".join(w.why for w in judged))
 
 
-def _retry_of(failed: Entry, entries: Iterable[Entry], live: bool = False) -> Entry | None:
+def newest_retry(failed: Entry, entries: Iterable[Entry], live: bool = False) -> Entry | None:
     """The newest entry minted after ``failed`` that retries the same work;
     with ``live``, the newest of them still ``queued`` or ``started``."""
     work = failed.retry_of or failed.id
@@ -1140,7 +1161,7 @@ def live_retry(queue: Queue, entry_id: str) -> Entry | None:
     ``retry_of`` is that work's first entry, as a wait follows a failed entry
     (D64). Read when it is needed, so it survives any edit of the queue.
     """
-    return _retry_of(queue.find(entry_id), queue.entries, live=True)
+    return newest_retry(queue.find(entry_id), queue.entries, live=True)
 
 
 def retry_place(queue: Queue, failed: Entry) -> int | None:
@@ -1219,15 +1240,29 @@ def parse(raw: Any, where: str = "the queue") -> Queue:
     counter = raw.get("next", 1)
     if isinstance(counter, bool) or not isinstance(counter, int) or counter < 1:
         raise StateError(f"{where}: next must be a positive whole number, got {counter!r}")
-    mirrored = raw.get("mirrored", [])
-    if not isinstance(mirrored, list) or not all(isinstance(i, str) for i in mirrored):
-        raise StateError(f"{where}: mirrored must be a list of work item ids, got {mirrored!r}")
+    mirrored, dismissed = (_items(raw, key, where) for key in ("mirrored", "dismissed"))
     parsed = [_entry(row, where) for row in entries]
     minted = [int(m.group(1)) for e in parsed if (m := _ID.match(e.id))]
     extra = {k: v for k, v in raw.items()
-             if k not in ("version", "next", "entries", "mirrored")}
+             if k not in ("version", "next", "entries", "mirrored", "dismissed")}
     return Queue(entries=parsed, next=max([counter, *(n + 1 for n in minted)]),
-                 mirrored=list(mirrored), _extra=extra)
+                 mirrored=mirrored, dismissed=dismissed, _extra=extra)
+
+
+def _items(raw: Mapping[str, Any], key: str, where: str) -> list[str]:
+    """One of the document's lists of work items."""
+    held = raw.get(key, [])
+    if not isinstance(held, list) or not all(isinstance(i, str) for i in held):
+        raise StateError(f"{where}: {key} must be a list of work item ids, got {held!r}")
+    return list(held)
+
+
+def is_day(said: Any) -> bool:
+    """Whether ``said`` is a day as the record writes one, ``2027-01-07``."""
+    try:
+        return isinstance(said, str) and date.fromisoformat(said).isoformat() == said
+    except ValueError:
+        return False
 
 
 def _entry(row: Any, where: str) -> Entry:
@@ -1282,6 +1317,12 @@ def _entry(row: Any, where: str) -> Entry:
         raise StateError(
             f"{where}: entry {row['id']} has looked {looked!r}; it is the reason nobody can "
             f"say its parts"
+        )
+    put_off = row.get("put_off")
+    if put_off is not None and put_off != NO_DAY and not is_day(put_off):
+        raise StateError(
+            f"{where}: entry {row['id']} has put_off {put_off!r}; it is a day, YYYY-MM-DD, or "
+            f"{NO_DAY!r}"
         )
     joined = row.get("joined")
     if joined is not None and (not isinstance(joined, list) or not all(
@@ -1577,9 +1618,11 @@ def _queue_table(queue: Queue, needs: Container[str], is_item: Callable[[str], b
 
 
 def _status(entry: Entry) -> str:
-    """The status cell: the state, a proposal, and the route, the model and the effort with
+    """The status cell: the state, a proposal, until when it is put off, and the route, the model and the effort with
     whether they are signed (ADR-037 D23, ADR-045 I18B, I26C)."""
-    status = entry.state + (", proposed" if entry.mode == PROPOSE else "")
+    status = entry.state + (", proposed" if entry.mode == PROPOSE else "") + (
+        "" if entry.put_off is None else ", put off" if entry.put_off == NO_DAY
+        else f", put off until {_plain(entry.put_off)}")
     own = [f", {key} {_plain(value)}"
            for key, value in (("route", entry.methodology), ("model", entry.model),
                               ("effort", entry.effort)) if value]

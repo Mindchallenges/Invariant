@@ -1,4 +1,4 @@
-import type { Card, End, Line, Lines, Project, Stop, StopSheet, Stops } from "../entities/contract";
+import type { Card, End, Line, Lines, Project, Stop, StopSheet, Stops, Suggested, Suggestion, Suggestions } from "../entities/contract";
 
 /** What the engine answers, made up: "Billing" and "Website", with little said of each. */
 export const BILLING = "/work/billing";
@@ -62,6 +62,7 @@ export const card = (id: string, more: Partial<Card> = {}): Card => ({
 export const lines = (more: Partial<Lines> = {}): Lines => ({
   nothing: "No calls for you.",
   waits: [],
+  suggested: [],
   lines: [line()],
   resting: null,
   counts: [],
@@ -73,6 +74,7 @@ export const project = (more: Partial<Project> = {}): Project => ({
   asked: "No calls for you here.",
   parts: null,
   waits: [],
+  suggested: null,
   actions: [],
   technical: [],
   ...more,
@@ -91,6 +93,45 @@ export const sheet = (more: Partial<StopSheet> = {}): StopSheet => ({
   facts: [],
   technical: [],
   opens: "sheet",
+  suggestion: null,
+  ...more,
+});
+
+export const suggested = (more: Partial<Suggested> = {}): Suggested => ({
+  project: BILLING,
+  name: "Billing",
+  tint: 0,
+  says: "2 suggestions",
+  under: "None starts unless you take it. The oldest is from 5 December.",
+  opens: { kind: "screen", to: "suggestions", query: { project: BILLING } },
+  ...more,
+});
+
+export const suggestions = (more: Partial<Suggestions> = {}): Suggestions => ({
+  project: BILLING,
+  name: "Billing",
+  tint: 0,
+  title: "2 suggestions",
+  says: "Nothing is asked of you. None of them starts unless you take it, and nothing happens if you leave them.",
+  rows: [
+    { key: keyOf("Q5"), title: "Send one reminder for each customer", under: "Suggested by the backlog, 5 December. 2 others wait for it." },
+    { key: keyOf("Q6"), title: "Warn before a rate changes", under: "Suggested by “Round the totals”, 9 December." },
+  ],
+  away: null,
+  put_off: [],
+  ...more,
+});
+
+export const suggestion = (more: Partial<Suggestion> = {}): Suggestion => ({
+  text: "Put the open invoices into one letter.\nDone when a customer gets one.",
+  by: "Suggested by the backlog on 5 December.",
+  waiting: null,
+  names: [],
+  later: [
+    { words: "Tomorrow", day: "1 January", confirm: "put_off_tomorrow" },
+    { words: "Until I look for it", day: null, confirm: "put_off_open" },
+  ],
+  dismissing: null,
   ...more,
 });
 

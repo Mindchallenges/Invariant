@@ -8,7 +8,7 @@ screens and its address with it (:doc:`building`).
 .. mermaid::
 
    flowchart LR
-       Q["queues: Lines"] -- "/lines, /line, /stops, /stop, /budget, /adding" --> LR["oracle/lineroutes"]
+       Q["queues: Lines"] -- "/lines, /line, /stops, /stop, /suggestions, /budget, /adding" --> LR["oracle/lineroutes"]
        QU["questions"] -- "/questions" --> OQ["oracle/questions"]
        D["documents: Library"] -- "/documents, /notes" --> OD["oracle/documents"]
        S["settings: Settings"] -- "/settings, /setting, /alerts, /rulebook, /devices" --> OS["oracle/settings"]
@@ -24,7 +24,7 @@ screens and its address with it (:doc:`building`).
    :uses: COMP_APP_SDK, COMP_ORACLE_LINEROUTES
 
    **Owns:** ``oracle-queues``: the tab "Lines" with the front screen, one project's screen
-   (``project``), the week's budget (``budget``, :need:`DEC_ADR_045_I26B`), whose bar is a drawing of two numbers, the sheet that adds a task (:need:`DEC_ADR_045_I26C`), a button and a place for the sheets other features have there (``projectSheets``), and a stop's sheet over the first two (:need:`DEC_ADR_045_I6`,
+   (``project``), the list of its suggestions (``suggestions``, :need:`DEC_ADR_045_B287`), the week's budget (``budget``, :need:`DEC_ADR_045_I26B`), whose bar is a drawing of two numbers, the sheet that adds a task (:need:`DEC_ADR_045_I26C`), a button and a place for the sheets other features have there (``projectSheets``), and a stop's sheet over all of these but the budget (:need:`DEC_ADR_045_I6`,
    :need:`DEC_ADR_045_I7`). A line is a list the browser scrolls; ``entities/geometry.ts`` is
    the arithmetic left over, ``kept.ts`` joins the newest answer with what was loaded around
    it, ``tracks.ts`` splits the line where several tasks are under way. What a reader did there outlives the screen while the page is open: the open folds, where each line was scrolled to and how far it was loaded.
@@ -139,7 +139,7 @@ screens and its address with it (:doc:`building`).
 
 What a use case of these hands its screens (``Looking``, ``Reading``, ``NotesHere``, ``Noting``, ``Behind``, ``Asking``, ``Spots``,
 ``Answering``, ``Drawing``, ``Speaking``, ``Drafting``, ``Changing``, ``Choosing``, ``Alerting``, ``House``, ``Ruling``, ``Devices``, ``Trusting``, ``Listing``, ``Deciding``, ``KeyRing``, ``Making``,
-``Removing``, ``Newest``, ``Telling``, ``Talking``, ``Allowing``, ``Exchange``, ``Handing``, ``Inspecting``, ``LandingRead``, ``LeftBehind``, ``Budgeting``, ``AddingOne``, ``OpeningOne``) names no pattern: it is the
+``Removing``, ``Newest``, ``Telling``, ``Talking``, ``Allowing``, ``Exchange``, ``Handing``, ``Inspecting``, ``LandingRead``, ``LeftBehind``, ``Budgeting``, ``Suggesting``, ``AddingOne``, ``OpeningOne``) names no pattern: it is the
 state of one thing on the screen with what may be done to it, made in one place. What a
 plug-in wants of the browser beyond the host's is a port of its own, an Adapter's
 (``patterns.rst#gof.adapter``): the Library's ``Steps`` and ``Front``, the conversation's ``Sight``, the settings' ``BrowserAlerts``, and the questions' three. ``Scroller`` (``ui/reading.ts``) is an Adapter

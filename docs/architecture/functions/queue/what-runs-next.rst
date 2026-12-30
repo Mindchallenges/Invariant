@@ -46,8 +46,8 @@ resume and proposals (:need:`DEC_ADR_027_D16`, :need:`DEC_ADR_027_D17`,
 latest report is ``blocked`` or ``needs-user`` and was made after the last
 resume. Then the candidate: the queue's first ``queued`` entry of no
 ``propose`` mode, else the backlog's first ready item no entry names (in any
-state, :need:`DEC_ADR_027_D18`) and no live entry serves
-(:need:`DEC_ADR_027_D48`), ranked by priority, tier and natural id (:ref:`the rank <queue-rank>`);
+state, :need:`DEC_ADR_027_D18`), no live entry serves
+(:need:`DEC_ADR_027_D48`) and the user did not dismiss (:need:`DEC_ADR_045_B287`), ranked by priority, tier and natural id (:ref:`the rank <queue-rank>`);
 queued entries of ``propose`` mode ride the verdict as ``proposals``. An
 entry the backlog mirror wrote (``added_by: backlog``, increment 5) takes
 ``oracle.chain.backlog``'s mode, not ``oracle.chain.queue``'s: under

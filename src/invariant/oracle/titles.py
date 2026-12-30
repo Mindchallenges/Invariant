@@ -43,10 +43,14 @@ def titled(entry: Mapping[str, Any], titles: Mapping[str, str]) -> str | None:
     """What a task goes by, never an id: its item's title, the item's it serves,
     its label or its first prompt's first sentence where those are plain words,
     else ``None``. A sheet names it as its line does (``chainview``)."""
+    found = whole_title(entry, titles)
+    return short(found) if found is not None else None
+
+
+def whole_title(entry: Mapping[str, Any], titles: Mapping[str, str]) -> str | None:
+    """:func:`titled` uncut, for where a task is read whole."""
     found = titles.get(entry["ref"]) or titles.get(entry.get("serves") or "")
     if found:
-        return short(found)
-    for said in (entry["ref"], sentence(entry.get("brief"))):
-        if said and plain(said):
-            return short(said)
-    return None
+        return " ".join(found.split())
+    return next((said for said in (entry["ref"], sentence(entry.get("brief")))
+                 if said and plain(said)), None)

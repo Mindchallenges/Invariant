@@ -497,16 +497,49 @@ def _finished_means(case: Case) -> tuple[str, ...]:
     return ("It landed.",) if task.session else ("It is finished.",)
 
 
-def _offer_means(case: Case) -> tuple[str, ...]:
-    said = "It was suggested, not decided.", "It never starts unless you take it."
+def _offer_waits(case: Case) -> tuple[str, ...]:
+    """What a suggestion waits for, and what that is once it is on the line: it is decided
+    on all the same."""
     task: Task = case.task  # type: ignore[assignment]
-    may = any(case.project.offer(action, task.id or task.item) for action in ("start", "start_item"))
-    return said if may or not case.project.starts else (*said, NOT_NOW)
+    others = len(task.loop) - 1
+    if others > 0:
+        return (f"It and {many(others, 'other')} wait for each other in a circle.",
+                "On the line they would be cut off until you decide.")
+    if case.cause is not None and case.cause.how != "open":
+        return (f"It waits for {never_for(case.cause)}.",
+                "On the line it would be cut off until you decide.")
+    return ((f"It waits for {_waited_for(task)}.", "On the line it starts after that.")
+            if task.waits else ())
+
+
+def _offer_means(case: Case) -> tuple[str, ...]:
+    """What else is so of a suggestion: what it waits for, and why something cannot be done."""
+    task, project = case.task, case.project
+    waits = _offer_waits(case)
+    if any(project.offer(action, task.id or task.item) for action in ("start", "start_item")):  # type: ignore[union-attr]
+        waits += ("“Start it now” does not wait for it.",) if waits else ()
+    elif project.starts:
+        waits += (NOT_NOW,)
+    if task.id is None:  # type: ignore[union-attr]
+        return *waits, STRAIGHT
+    if task.aside:  # type: ignore[union-attr]
+        return waits
+    behind = (() if task.put_off is None  # type: ignore[union-attr]
+              else (HOLDS_BACKLOG if task.mirrored else HOLDS_LINE,))  # type: ignore[union-attr]
+    return *waits, ON_LINE.format(project=project.name), *behind
 
 
 #: Why a suggestion has no "Start it now" while the place there is taken: by one task or by
 #: more, whose conversations may be closed.
 NOT_NOW = "Another task here is not finished yet. Once none is left, it can be started."
+#: Why one that no entry names can be neither put off nor dismissed.
+STRAIGHT = ("It comes straight from the backlog, so it can be neither put off nor dismissed here. It "
+            "is gone once you put it on the line, or once its item in the backlog is closed.")
+#: Why one that the project's own setting offers cannot be put on the line, and what stands
+#: behind it while it is put off.
+ON_LINE = "It is on the line already, and {project} starts nothing of this kind without your yes."
+HOLDS_LINE = "What stands behind it on the line waits as long."
+HOLDS_BACKLOG = "While it is put off, nothing else from the backlog is suggested here."
 
 
 def _always(said: str) -> Callable[[Case], str]:
@@ -526,6 +559,11 @@ KINDS: tuple[Kind, ...] = (
     Kind("quiet", lambda c: c.window == OPEN and (c.task is None or c.started()),
          lambda c: f"idle for {still_for(c)}" if still_for(c) else "idle", _quiet_means,
          ("conversation", "close", "design")),
+    # Before what it waits for: nobody decided it, whatever that is (BUG_287).
+    Kind("offer", lambda c: c.task is not None and c.task.suggested,
+         _always("a suggestion: your yes starts it"), _offer_means,
+         ("accept", "add_item", "start", "start_item", "bring_back", "dismiss", "design"),
+         without=lambda c: frozenset({"dismiss"} if c.task.behind_it else ())),  # type: ignore[union-attr]
     Kind("never", lambda c: c.queued() and c.cause is not None and c.cause.how != "open",
          lambda c: "waits in a circle" if c.task.loop else "cut off",  # type: ignore[union-attr]
          _never_means, ("retry", "unwait", "unwait_behind", "done", "remove", "remove_behind"),
@@ -536,10 +574,6 @@ KINDS: tuple[Kind, ...] = (
          lambda c: f"after {_waited_for(c.task)}", _waits_means,  # type: ignore[arg-type]
          ("unwait", "unwait_behind", "design", "model", "move_up", "move_down", "done", "remove",
           "remove_behind"), folds=True),
-    Kind("offer", lambda c: c.queued() and c.task.offered,  # type: ignore[union-attr]
-         _always("a suggestion: your yes starts it"),
-         _offer_means,
-         ("accept", "add_item", "start", "start_item", "dismiss", "design")),
     Kind("ready", Case.queued, _ready_says, _ready_means,
          ("start", "first", "design", "model", "move_up", "move_down", "done", "remove")),
     Kind("failed", lambda c: c.task is not None and c.task.state == FAILED, _ended_says,

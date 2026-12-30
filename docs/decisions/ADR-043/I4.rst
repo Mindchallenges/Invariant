@@ -133,6 +133,9 @@ ADR-043: I4 to I6
    1 of the approved mockup. Each point is a *design reading* the user may
    overrule.
 
+   *Amended by* :need:`DEC_ADR_045_B287` (2026-12-31): Dismiss… runs ``queue dismiss`` and is offered
+   on every proposal that has an entry, also where a queued entry waits on it.
+
    - **The verb.** ``invariant queue accept ID [--if-queued-at N] [--json]``:
      a queued entry of the ``propose`` mode (``queue add --propose``,
      :need:`DEC_ADR_027_D78`) becomes an ordinary entry where it stands. Its

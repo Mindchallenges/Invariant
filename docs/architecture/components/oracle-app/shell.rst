@@ -68,7 +68,7 @@ features are :doc:`plug-ins <plug-ins>`; what stands here is the host's.
    :uses: COMP_APP_USE_CASES, COMP_APP_ADAPTERS, COMP_APP_SDK
 
    **Owns:** the frame around every screen (the header with its tabs and how old the page
-   is), the parts screens are made of (``parts/``: ``Sheet``, ``Card``, ``Choices``,
+   is), the parts screens are made of (``parts/``: ``Sheet``, whose head stays while the rest scrolls, and its foot where it has one, ``Card``, ``Choices``,
    ``Field``, ``Button``, ``Warning``, ``ActionSheet``, ``DrawingFrame`` and their like; ``Row``,
    which opens in place, ``Line``, to copy, ``Exact``, a text that is run or allowed and breaks at its spaces alone, ``PasskeyStep``, ``Step``, which takes the keyboard where it
    takes the place of the step before it, and ``Follows`` and ``Ways``, what comes of a choice and

@@ -1,6 +1,6 @@
-"""The lines' routes (ADR-045 I5, I26B, I26C): every project's line, one project's
-screen, more stops of one side, one stop's sheet, the week's budget, and those by
-which a task is added.
+"""The lines' routes (ADR-045 I5, I26B, I26C, BUG_287): every project's line, one project's
+screen, more stops of one side, one stop's sheet, what is suggested in a project, the week's
+budget, and those by which a task is added.
 
 Part of the feature ``oracle-queues``. Which stops there are and what is said
 of each are ``lines``', ``linescreens``' and ``stopsheet``', the budget is
@@ -24,7 +24,14 @@ from typing import Any
 from . import budget, lines, linescreens, slots, stopsheet
 from .adding import AddingTasks, Lent
 from .contract.budget import GET_BUDGET
-from .contract.lines import FEATURE, GET_LINE, GET_LINES, GET_STOP, GET_STOPS
+from .contract.lines import (
+    FEATURE,
+    GET_LINE,
+    GET_LINES,
+    GET_STOP,
+    GET_STOPS,
+    GET_SUGGESTIONS,
+)
 from .reads import Reads
 from .routes import Answer, Call, Data, Endpoint, Refused, RouteGroup
 
@@ -84,8 +91,12 @@ def group(read: Callable[[], Reads],
                                 leads=lambda opens: slots.leads(known, opens))
         return Data(found) if found is not None else Refused(HTTPStatus.NOT_FOUND, NO_STOP)
 
+    def suggested(call: Call) -> Answer:
+        found = linescreens.suggestions(read(), call.query.get("project", ""))
+        return Data(found) if found is not None else Refused(HTTPStatus.NOT_FOUND, NO_PROJECT)
+
     return RouteGroup(FEATURE.id, (
         Endpoint(GET_LINES, front), Endpoint(GET_LINE, one), Endpoint(GET_STOPS, more),
-        Endpoint(GET_STOP, stop),
+        Endpoint(GET_STOP, stop), Endpoint(GET_SUGGESTIONS, suggested),
         Endpoint(GET_BUDGET, lambda call: Data(budget.budget(read()))),
         *AddingTasks(read, lent).endpoints()))

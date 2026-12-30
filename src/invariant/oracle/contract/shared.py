@@ -20,7 +20,7 @@ from .core import Feature
 #: Every kind of card there is. Where each stands is ``oracle/slots``'.
 CardKind = Literal["signature", "question", "permission", "input", "stuck", "finished", "docs",
                    "lost", "circle", "not_started", "go_ahead", "loosened", "later", "loop",
-                   "never", "problem", "offer"]
+                   "never", "problem"]
 
 
 @dataclass(frozen=True)

@@ -139,7 +139,7 @@ Bugs from BUG_281
 
 .. bug:: A suggestion in the Oracle app cannot be read or dismissed where it is shown
    :id: BUG_287
-   :status: filed
+   :status: fixed
    :severity: medium
    :priority: high
    :area: oracle/app
@@ -158,6 +158,8 @@ Bugs from BUG_281
 
    **Seen:** The symptom is the user's, from the app. The cause below was read, not reproduced.
 
+   **Repro proof:** ``tests/test_bug_287_repro.py::test_BUG_287_suggestions_are_one_counted_row_that_leads_to_reading_and_dismissing_each``, strict xfail. Five suggestions are put on a real queue with ``queue add --propose``, and the first screen is read as a paired device is sent it. It asserts one row for the project that says there are five, from which each suggestion's full text and its dismissal are reached. Today there are four rows, none says five, and neither the text nor the dismissal of any of the five is reached. Checked with throwaway patches, not committed: it goes green with one row that holds all five, each opening its sheet, and with one row that opens the project's own screen, where they stand; it stays red where the row only counts, and where each suggestion opens its sheet but still stands by itself. Not asserted: wording, layout, taking, "Start it now", "put off", or the suspected cause.
+
    **Suspected cause:** ``_offer_card`` in ``src/invariant/oracle/linecards.py`` takes the first offered action that is not ``dismiss`` and gives no second line. Dismiss, Start it now and the full text are only on the stop's sheet on the project's own line (``docs/architecture/interfaces/oracle-app/screens.rst``, "A suggestion"). Past three of one project the cards fold into "<n> more suggestions" (``src/invariant/oracle/slots.py``), which still lists them one by one in place of a count. This goes against ``oracle.every-row-acts-or-explains`` and ``oracle.information-is-counted``.
 
    **Workaround:** open the project's own line and tap the stop; its sheet offers Dismiss and Start it now.
@@ -172,3 +174,44 @@ Bugs from BUG_281
    **Fix sketch / next step:** Run bug-reproducer first: a red test on what the first screen says for several suggestions of one project. Then the mockup, and the user's approval of it.
 
    **Related:** :need:`BUG_160` (proposal cards with no action), :need:`BUG_171` (no action to take a proposal), :need:`IDEA_066 <IDEA_066>` (the dropped proposal flow, with defer), all about the same proposals.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: red over a real queue and the served first screen
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: null
+        forced: false
+
+.. bug:: A task taken off the line can still start by itself from the backlog
+   :id: BUG_288
+   :status: filed
+   :severity: medium
+   :priority: medium
+   :area: oracle/chain
+   :affects: COMP_ORACLE_CHAIN,COMP_CORE_QUEUE,COMP_DOMAINS_QUEUE
+
+   **Symptom:** A task the user takes off the line ("Take it off", ``invariant queue remove``) can start by itself later. Its sheet says "It is never started."
+
+   **Expected:** What the sheet promises holds.
+
+   **Seen:** Read in the code on 2026-12-31 while :need:`BUG_287` was being fixed. **Not reproduced.**
+
+   **Repro:** Not run. A sketch: a queue with one ordinary entry whose ref is an accepted item, default chain settings; ``queue remove`` it, then ask the chain what runs next. It is expected to name the item. It needs an item that is ready (for example an accepted idea or a reproduced bug), a project that takes work from the backlog by itself (``oracle.chain.backlog = auto``), and nothing else on the line that can run.
+
+   **Suspected cause:** The chain's backlog fallback (``backlog_candidate``, ``_held`` and the fallback in ``src/invariant/oracle/chain.py``) passes over only the items an entry names or a live entry serves. A removed entry does neither. ``queue remove`` itself records nothing: ``Queue.remove`` in ``src/invariant/core/queue.py`` only drops the entry. The queue's ``mirrored`` list, which only the mirror reads, holds the item only where the mirror had put it on the line (or a bug went back to the backlog). So, also read and not run: where a removed entry was added by hand and the mirror never put its item on the line, the next mirror may put it back.
+
+   ``mirrored`` cannot simply be read by the fallback: ``Queue._to_backlog`` writes it too, for a bug that went back to the backlog and must be reachable once it is reproduced.
+
+   **Affected:** the queue's record and its removal (:need:`COMP_CORE_QUEUE`, :need:`COMP_DOMAINS_QUEUE`) and the chain's decision (:need:`COMP_ORACLE_CHAIN`).
+
+   **To settle in the design:**
+
+   * Whether every removal means "never by itself", or only the user's. Agents run ``queue remove`` too.
+   * Either the behaviour or the sentence on the sheet has to change.
+
+   **Fix sketch / next step:** Run bug-reproducer first: a red test from the sketch above. The fix of :need:`BUG_287` gives a dismissed suggestion a list of its own, ``dismissed``, that both the mirror and the fallback pass over (its decision DEC_ADR_045_B287; not on main when this was filed). Look at that before adding another record.
+
+   **Related:** :need:`BUG_287`.

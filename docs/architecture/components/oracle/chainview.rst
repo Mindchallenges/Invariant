@@ -60,6 +60,9 @@
    a loosened setting holds is ``limit_held``, as one is that hours or a cap hold. ``beside`` says of a batch which entry is next, what holds it, how many did not
    start and whether it is ending.
 
+   Since :need:`DEC_ADR_045_B287`: ``dismiss`` on every suggestion that has an entry, also where others wait for it, by ``queue dismiss`` with the queue's
+   digest; of each suggestion until when it is put off, who waits for it (``awaited``) and which suggestions stand behind it (``behind``), as ``core/suggestions`` has them, and the Mac's day of the read (``today``). Where a suggestion serves an item, whether that is still open, and what the project does with work from its backlog (``backlog``), for what its dismissal lets go; and what was ``dismissed``.
+
    For the app's lines and sheets (:need:`DEC_ADR_045_I5`,
    :need:`DEC_ADR_045_I7`): each entry's unmet waits, its route, its model, its effort and who signed them,
    each start's time and whether its session did no work yet, the queue's digest,

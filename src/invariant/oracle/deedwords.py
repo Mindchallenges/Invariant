@@ -7,6 +7,7 @@ sentence both would show is here once more, by the action it is about:
 
 * :data:`SHEETS`, the sheet of each of the chain's own actions. Those of
   ``oracle/deeds`` are the app's alone and have their words there;
+* :data:`BY_FACTS`, what an action says by what it is about;
 * :data:`LETS_GO`, where those say too much of a task that waits for something else as well;
 * :data:`PLACES`, where on the Mac an action runs;
 * :data:`OUTCOMES`, what closing a conversation did, by ``closehost``'s code;
@@ -20,12 +21,14 @@ A new action is an entry; pure tables and lookups, so no pattern is named.
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from typing import Any
 
 from . import chainview as cv
 from . import deeds
 from .closehost import outcome_word
+from .moments import dated
 
 #: Where an action runs, by the place ``oracle/sheets`` finds; what is done to every line
 #: at once runs for the whole Mac.
@@ -73,8 +76,8 @@ SHEETS: dict[str, Sheet] = {
         "Take it off"),
     cv.DISMISS: Sheet(
         "Dismiss {task}?",
-        "The suggestion goes, and it is never started. What came from the backlog stays there.",
-        "Dismiss"),
+        "It goes from the list, and nothing else changes.",
+        "Dismiss it"),
     cv.ACCEPT: Sheet(
         "Put {task} on the line?",
         "It keeps its place on {project}’s line and starts when its turn comes. Nothing starts "
@@ -106,6 +109,22 @@ SHEETS: dict[str, Sheet] = {
         "Go ahead"),
 }
 
+
+def _dismissed(facts: Mapping[str, Any]) -> str:
+    """The mockup's words (DEC_ADR_045_B287), each as far as it is true."""
+    loose = deeds.loose_says("The work it was a part of", facts.get("loose"))
+    return " ".join(said for said, holds in (
+        (SHEETS[cv.DISMISS].sentence, facts.get("alone")),
+        ("It goes from the list.", not facts.get("alone")),
+        ("Its item in the backlog stays there.", facts.get("item")),
+        ("What waits for it waits for it no longer, and stays.", facts.get("awaited")),
+        (loose, loose),
+        (deeds.NEXT_SAYS, facts.get("next"))) if holds)
+
+
+#: What a sheet says in the place of its one sentence, by the facts of what its action is about.
+BY_FACTS: dict[str, Callable[[Mapping[str, Any]], str]] = {cv.DISMISS: _dismissed}
+
 #: What closing a conversation did, where nothing of it is left.
 CLOSED = "The conversation is closed."
 
@@ -115,7 +134,7 @@ DONE: dict[str, str] = {
     cv.MOVE_UP: "It stands one place further up now.",
     cv.MOVE_DOWN: "It stands one place further down now.",
     cv.REMOVE: "It is off the line.",
-    cv.DISMISS: "The suggestion is gone.",
+    cv.DISMISS: "It is dismissed.",
     cv.ACCEPT: "It is on the line now and starts when its turn comes.",
     cv.ADD_ITEM: "It is on the line now and starts when its turn comes.",
     cv.START: "It has started. Its conversation opens on the Mac.",
@@ -133,6 +152,12 @@ DONE: dict[str, str] = {
     "yield": "It is back on the line, and its conversation closes.",
     "done": "It counts as finished.",
     "close": CLOSED,
+    "put_off_tomorrow": "It is put off.",
+    "put_off_week": "It is put off.",
+    "put_off_month": "It is put off.",
+    "put_off_open": "It is put off until you look for it.",
+    "bring_back": "It is counted again.",
+    "dismiss_all": "{n} suggestions are dismissed.",
 }
 
 #: The same of a task that stops waiting for one thing and goes on waiting for another: what is asked
@@ -159,6 +184,7 @@ WHYS: tuple[tuple[str, str], ...] = (
     ("changed since this was confirmed",
      "The line changed since you looked. Nothing was done."),
     ("no longer queued at position", "The line changed since you looked. Nothing was done."),
+    ("is not a suggestion", "It is no suggestion any more. Nothing was done."),
     ("declined on the oracle page", "You declined its sign-off. Nothing was done."),
     ("not signed", "Its sign-off did not come in time. Nothing was done."),
     ("it works now", "The agent is at work in it now. Nothing was done."),
@@ -192,16 +218,19 @@ UNDER_WAY = "Under way…"
 FAILED = "It did not work"
 
 
-def sheet(action: str, project: str, task: str | None) -> Sheet | None:
-    """The sheet of the chain's ``action`` on ``task``, by its title; ``None`` for an
-    action that has its words elsewhere."""
+def sheet(action: str, project: str, task: str | None,
+          facts: Mapping[str, Any] | None = None) -> Sheet | None:
+    """The sheet of the chain's ``action`` on ``task``, by its title, in the words the
+    ``facts`` allow; ``None`` for an action that has its words elsewhere."""
     found = SHEETS.get(action)
     if found is None:
         return None
     # The task last: its title may hold any letters.
     named = f"“{task}”" if task else deeds.NO_TITLE
     title = found.title.replace("{project}", project).replace("{task}", named)
-    return replace(found, title=title, sentence=found.sentence.replace("{project}", project))
+    by_facts = BY_FACTS.get(action)
+    said = found.sentence if by_facts is None else by_facts(facts or {})
+    return replace(found, title=title, sentence=said.replace("{project}", project))
 
 
 def lets_go(action: str, argv: Sequence[str], task: str | None) -> Sheet | None:
@@ -218,8 +247,13 @@ def _goes_on_waiting(action: str | None, argv: Sequence[str]) -> bool:
 
 
 def done(action: str | None, argv: Sequence[str]) -> str | None:
-    """What is so once an action is done."""
-    return STILL_WAITS if _goes_on_waiting(action, argv) else DONE.get(action or "")
+    """What is so once an action is done; of a suggestion put off until a day, that day too, and
+    of several dismissed at once how many."""
+    if action == "dismiss_all":
+        return DONE[action].format(n=sum(word.startswith("Q") for word in argv))
+    said = STILL_WAITS if _goes_on_waiting(action, argv) else DONE.get(action or "")
+    until = next(iter(argv[argv.index("--until") + 1:]), None) if "--until" in argv else None
+    return f"{said} It comes back on {dated(until)}." if said and until else said
 
 
 def deed(action: str | None) -> str | None:

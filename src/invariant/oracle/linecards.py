@@ -3,10 +3,11 @@
 
 Part of the feature ``oracle-queues``: a window nothing reopens, the week's
 allowance, a setting of the Mac's own that was loosened, tasks that did not
-start, tasks in a circle, tasks that can never start, and offers. What a
-session asks has its card from the feature that can answer it. In which order
-cards stand and which of them fold is ``oracle/slots``'. Pure functions over
-the reads, so no pattern is named.
+start, tasks in a circle and tasks that can never start. A suggestion is none of these:
+it is counted (``linescreens``), and here where it is put off. What a session asks
+has its card from the feature that can answer it. In which order cards stand and
+which of them fold is ``oracle/slots``'. Pure functions over the reads, so no
+pattern is named.
 """
 
 from __future__ import annotations
@@ -19,8 +20,8 @@ from . import budget
 from .contract.shared import Action, Card, CardKind, Count, Opens
 from .linehalts import call_of, halt_of_card, next_up
 from .lines import behind_key
-from .linewords import headed, named
-from .reads import UNALLOWED, Reads, Task
+from .linewords import headed, many, named
+from .reads import UNALLOWED, Reads
 from .reads import Project as Machine
 from .stopkinds import (
     AGAIN,
@@ -92,15 +93,6 @@ def _loop_card(project: Machine, loop: tuple[str, ...]) -> Card:
                  _choose(behind_key(project, Cause(loop[0], "loop"))))
 
 
-def _offer_card(case: Case) -> Card:
-    task: Task = case.task  # type: ignore[assignment]
-    takes = next((a for a in offered(case, kind_named("offer"), fold=False) if a.id != "dismiss"),
-                 _choose(case.key))
-    return _card(case.project, "offer", case.key,
-                 f"{headed(named(task.title))} was suggested. It never starts unless you take it.", None,
-                 takes, task.since)
-
-
 def _loosened_card(reads: Reads, held: Sequence[Machine]) -> Card:
     """A setting in the user's own file that is looser than they allowed: one card
     for the Mac, however many projects it holds, in the words the chain holds its
@@ -148,8 +140,8 @@ def _means(reads: Reads, project: Machine) -> str:
 
 def cards(reads: Reads) -> list[Card]:
     """What waits for the user here: windows nothing reopens, what keeps the next
-    task from starting until they act, circles, tasks that can never start, and
-    offers. What a session asks has its card from the feature that can answer it."""
+    task from starting until they act, circles, and tasks that can never start. What a
+    session asks has its card from the feature that can answer it."""
     found = []
     held: dict[CardKind | None, list[Machine]] = {}
     for project in reads.projects:
@@ -171,16 +163,27 @@ def cards(reads: Reads) -> list[Card]:
         for case, kind in judged:
             if kind.id == "stuck" and not case.paused_loss:
                 found.append(_lost_card(case))
-            elif kind.id == "offer":
-                found.append(_offer_card(case))
             elif kind.id == "never" and cause_of(case).how != "loop":
                 behind.setdefault(cause_of(case).id, []).append(case)
-        found += [_loop_card(project, loop) for loop in project.loops]
+        # A circle of suggestions alone cuts nothing off: none of them was going to start.
+        found += [_loop_card(project, loop) for loop in project.loops
+                  if any((task := project.task(entry)) is None or not task.suggested for entry in loop)]
         found += [_never_card(cases) for cases in behind.values()]
     return found
 
 
+#: The list of one project's suggestions, by its name in the app.
+SUGGESTIONS = "suggestions"
+
+
 def counts(reads: Reads) -> list[Count]:
-    """The week's budget, as far as it was ever read. It opens its own screen."""
+    """The week's budget, as far as it was ever read, and the suggestions put off, a figure for
+    each project that has any. Each opens its own screen."""
     says = budget.counted(reads)
-    return [Count("allowance", says, Opens("screen", budget.SCREEN, {}))] if says else []
+    away = [(project, n) for project in reads.projects
+            if (n := sum(1 for task in project.tasks if task.suggested and task.put_off))]
+    return [
+        *((Count("allowance", says, Opens("screen", budget.SCREEN, {})),) if says else ()),
+        *(Count(f"put_off:{project.key}", (f"{project.name}: " if len(away) > 1 else "")
+                + f"{many(n, 'suggestion')} put off, nothing is asked",
+                Opens("screen", SUGGESTIONS, {"project": project.key})) for project, n in away)]

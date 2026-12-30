@@ -5,8 +5,9 @@ here: ``oracle/chainview`` offers them, and one it does not offer is not
 drawn. This module gives each its words on the kind of stop it stands on, and
 the order is the kind's own entry in ``stopkinds.KINDS``. What the other
 features add stands where the kind names it, else at the end. What opens a screen
-is drawn where its caller says that one is there (``leads``). Pure functions
-over the reads, so no pattern is named.
+is drawn where its caller says that one is there (``leads``). Of a suggestion the
+sheet has its whole text, and what is picked before it is put off or dismissed
+(BUG_287). Pure functions over the reads, so no pattern is named.
 """
 
 from __future__ import annotations
@@ -14,11 +15,21 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Sequence
 
 from . import slots
-from .contract.lines import StopSheet
+from .contract.lines import Dismissing, PutOffFor, StopSheet, Suggestion
 from .contract.shared import Action, Detail, Opens
 from .contract.tasks import Step
 from .linehalts import comes
-from .linewords import at, headed, many, named
+from .linewords import (
+    at,
+    back_on,
+    dated,
+    headed,
+    local,
+    many,
+    named,
+    readable,
+    whole_day,
+)
 from .reads import (
     BLIND_RUNS,
     OPEN,
@@ -28,6 +39,7 @@ from .reads import (
     Task,
     followed,
     session_stop,
+    times,
 )
 from .reads import Project as Machine
 from .stopkinds import (
@@ -47,6 +59,7 @@ from .stopkinds import (
 _WORDS = {
     "first": "Make it next", "start": "Start it now", "start_item": "Start it now",
     "accept": "Put it on the line", "add_item": "Put it on the line", "dismiss": "Dismiss",
+    "bring_back": "Bring it back",
     "move_up": "Move it up", "move_down": "Move it down", "remove": "Take it off",
     "unwait": "Stop waiting", "unwait_behind": "Stop waiting", "remove_behind": "Take these off",
     "retry": "Try it again", "yield": "Put it back on the line", "done": "It is done already",
@@ -196,10 +209,11 @@ def sheet(reads: Reads, key: str,
                      key=lambda a: known.get(a.id, len(known)))
     return StopSheet(
         key if fold else case.key, kind.id, project.key, project.name, project.tint,  # type: ignore[arg-type]
-        many(len(cases), "task") if fold else case.title, headed(kind.says(case)) + ".",
+        many(len(cases), "task") if fold else _heading(case), headed(kind.says(case)) + ".",
         _fold_means(cases, kind) if fold else kind.means(case), tuple(actions),
         () if fold else _facts(case), _technical(cases),
-        "sheet" if fold else opened(case, tasks))
+        "sheet" if fold else opened(case, tasks),
+        _suggestion(case, reads.at) if case.task is not None and case.task.suggested else None)
 
 
 #: What each of the chain's actions does to a task, on its own screen. One that means more
@@ -253,15 +267,15 @@ _BY = {"user": "you", "oracle": "Oracle", "backlog": "the backlog"}
 def _put_there(project: Machine, task: Task) -> Iterable[tuple[str, str]]:
     """What a task that waits was put on the line with: its words where they are more than its
     title, by whom, which failed one it tries again or looks into, what it is a part of, and
-    how a look at its bug went so far. What is only suggested was put on no line."""
+    how a look at its bug went so far. Of a suggestion the first two stand on the sheet itself."""
     def other(entry: str | None) -> str:
         found = project.task(entry)
         return f"{named(found.title)}, {entry}" if found is not None else entry or ""
 
-    brief = (task.brief or "").strip()
-    yield "What it is to do", brief if brief.rstrip(".") != task.title else ""
-    yield ("Suggested by" if task.aside or task.id is None else "Put on the line by",
-           _BY.get(task.by, "another task") if task.by else "")
+    if not task.suggested:
+        brief = (task.brief or "").strip()
+        yield "What it is to do", brief if brief.rstrip(".") != task.title else ""
+        yield "Put on the line by", _BY.get(task.by, "another task") if task.by else ""
     yield "Tried again after", other(task.retry_of)
     yield "Looks into", other(task.triage_of)
     yield "Serves", task.serves or ""
@@ -291,3 +305,97 @@ def _technical(cases: Sequence[Case]) -> tuple[Detail, ...]:
         said.append(("Waits on", "; ".join(
             f"{t.id}: {', '.join(w.on for w in t.waits)}" for t in tasks if t.waits)))
     return tuple(Detail(name, value) for name, value in said if value)
+
+
+# -- a suggestion (BUG_287) -------------------------------------------------------------
+
+#: What is said in the place of a text where there is none.
+NO_TEXT = "Nothing more than its title was written down."
+#: What an agent joins lines with, since a first prompt is one line (``session.vet_line``).
+JOINED = " · "
+#: What each time a suggestion can be put off for is called (``core/suggestions.times``).
+_TIMES = {"tomorrow": "Tomorrow", "week": "In a week", "month": "In a month",
+          "open": "Until I look for it"}
+STAYS = "A task that is already on the line is never dismissed here: it only stops waiting."
+
+
+def made_by(project: Machine, task: Task) -> str:
+    """By whom a suggestion was made, "Suggested by “Round the totals”". One the project's own
+    setting offers was put on the line all the same."""
+    maker = next((t.title for t in project.tasks if task.by is not None and t.session == task.by), None)
+    session = project.session(task.by)
+    said = maker or (session.title if session is not None else None)
+    how = "Suggested by" if task.aside or task.id is None else "Put on the line by"
+    return f"{how} {_BY.get(task.by or '') or (named(said) if said else 'another task')}"
+
+
+def _heading(case: Case) -> str:
+    """The sheet's title: of a suggestion, which is read whole, its own uncut."""
+    return case.task.whole if case.task is not None and case.task.suggested else case.title
+
+
+def comes_back(task: Task, now: float) -> str | None:
+    """When a suggestion that is put off comes back, "on 6 January"; ``None`` where it has no
+    day."""
+    off = task.put_off
+    return back_on(off.until, local(now).date()) if off is not None and off.until is not None else None
+
+
+def _suggestion(case: Case, now: float) -> Suggestion:
+    task, project = case.task, case.project
+    assert task is not None
+    item = project.items.get(task.item or task.ref)
+    since = f" on {whole_day(task.since, now)}" if task.since is not None else ""
+    off = "" if task.put_off is None else (
+        f" You put it off. It comes back {back}." if (back := comes_back(task, now))
+        else " You put it off until you look for it.")
+    waiting = [t for t in project.tasks if t.id in {*task.awaited, *task.behind_it}]
+    return Suggestion(
+        "\n".join((task.brief or "").strip().split(JOINED))
+        or readable(item.text if item is not None else "") or NO_TEXT,
+        f"{made_by(project, task)}{since}.{off}", _waiting_says(waiting),
+        tuple(t.whole for t in waiting), tuple(_later(project, task, now)), _dismissing(project, task))
+
+
+def _waiting_says(waiting: Sequence[Task]) -> str | None:
+    """How many wait for it, over their names."""
+    n, on_line = len(waiting), sum(1 for task in waiting if not task.suggested)
+    if not n:
+        return None
+    verb = "waits" if n == 1 else "wait"
+    if not on_line:
+        return f"{many(n, 'other suggestion')} {verb} for it:"
+    if on_line == n:
+        return f"{'One task' if n == 1 else f'{n} tasks'} on the line {verb} for it:"
+    return f"{n} others wait for it, {'one' if on_line == 1 else on_line} of them on the line:"
+
+
+def _later(project: Machine, task: Task, now: float) -> Iterable[PutOffFor]:
+    """The times it can be put off for, as the chain offers them now."""
+    for name, until in times(local(now).date()).items():
+        key = project.offer(f"put_off_{name}", task.id)
+        if key is not None:
+            yield PutOffFor(_TIMES[name], dated(until) if until is not None else None, key)
+
+
+def _dismissing(project: Machine, task: Task) -> Dismissing | None:
+    """What is asked first where other suggestions wait for it: all of them, or it alone."""
+    every, alone = project.offer("dismiss_all", task.id), project.offer("dismiss", task.id)
+    if not task.behind_it or every is None or alone is None:
+        return None
+    n = len(task.behind_it)
+    through = "" if set(task.behind_it) <= set(task.awaited) else ", or for one that does"
+    going = {task.id, *task.behind_it}
+    stays = [t for t in project.tasks if t.id not in going and any(
+        t.id in other.awaited for other in project.tasks if other.id in going)]
+    return Dismissing(
+        f"{headed(named(task.title))} is dismissed. {many(n, 'other suggestion')} "
+        f"{'waits' if n == 1 else 'wait'} for it{through}:",
+        tuple(t.whole for t in project.tasks if t.id in task.behind_it),
+        Action("dismiss_all", "Dismiss both" if n == 1 else f"Dismiss all {n + 1}", every, None, None),
+        Action("dismiss", "Dismiss only this one", alone, None, None),
+        "If you dismiss only this one, "
+        + ("the other waits for it no longer and stays a suggestion. " if n == 1
+           else "the others wait for it no longer and stay suggestions. ")
+        + (f"{headed(named(stays[0].title))} is already on the line, so it is never dismissed here: it "
+           "only stops waiting." if len(stays) == 1 else STAYS))

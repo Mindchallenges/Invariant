@@ -240,7 +240,8 @@ _READERS: dict[str, Place] = {
     "adr_027_inc3": _held(
         "oracle_actionroutes.py::test_every_action_of_the_chain_has_a_sheet_in_them",
         "oracle_actionroutes.py::test_a_sheet_names_the_task_and_the_project",
-        "oracle_lines.py::test_the_weeks_allowance", "oracle_lines.py::test_an_offer",
+        "oracle_lines.py::test_the_weeks_allowance",
+        "oracle_suggestions.py::test_one_row_a_project_with_the_count_opens_the_list",
         "oracle_lines.py::test_one_that_cannot_be_read_keeps_its_place_and_says_why",
         "oracle_sheet_actions.py::TestTheRoutes::test_asked_confirmed_and_done",
         engine="oracle.deedwords:sheet"),
@@ -273,8 +274,9 @@ _READERS: dict[str, Place] = {
         engine="oracle.stepwords:STEPS[attach]"),
     "adr_043_inc5": _held(
         "adr_043_inc5.py::test_what_is_not_offered_is_refused_with_why",
-        "oracle_lines.py::test_an_offer", "oracle_lines.py::test_an_offer_only_the_sheet_can_take",
-        "oracle_lines.py::test_what_is_only_suggested_is_counted_where_nothing_is_to_start",
+        "oracle_suggestions.py::test_one_row_a_project_with_the_count_opens_the_list",
+        "oracle_suggestions.py::test_what_can_be_done_with_one_in_its_order",
+        "oracle_lines.py::test_what_is_only_suggested_is_no_call_and_has_its_row",
         "oracle_lines.py::test_a_suggestion_is_not_what_is_started",
         engine="oracle.chainview:derive"),
     "adr_043_inc6": _held(

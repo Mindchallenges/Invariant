@@ -9,6 +9,7 @@ import { Down } from "./Down";
 import { Added } from "./Line";
 import styles from "./Screens.module.css";
 import { StopSheet } from "./StopSheet";
+import { Suggested } from "./Suggested";
 import { Trouble } from "./Trouble";
 import { Waits } from "./Waits";
 import { useKnown, useOne, useOpenAdding, useOpenSheet, useOpenStop } from "./looking";
@@ -67,7 +68,7 @@ interface WholeProps {
 }
 
 function Whole({ data, state, looking, onOpen, onAdd, onSheet }: WholeProps) {
-  const { asked, parts, waits, actions, technical } = data;
+  const { asked, parts, waits, suggested, actions, technical } = data;
   const { project, name, tint, says, tone, totals, unread } = data.line;
   const line = state.lines.get(project);
   const { navigation } = useHost();
@@ -84,6 +85,7 @@ function Whole({ data, state, looking, onOpen, onAdd, onSheet }: WholeProps) {
       {unread !== null && <p className={styles.asked}>{unread}</p>}
       <p className={styles.asked}>{asked}</p>
       <Waits cards={waits} open={state.open} onToggle={looking.toggle} onStop={onOpen} />
+      <Suggested rows={suggested === null ? [] : [suggested]} />
       <div className={styles.buttons}>
         {unread === null && (
           <Button main onClick={onAdd}>

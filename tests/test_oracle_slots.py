@@ -25,20 +25,20 @@ def keys(cards) -> list[str]:
 def test_every_kind_of_card_has_its_place():
     assert set(slots.PLACES) == set(get_args(CardKind))
     order = sorted(slots.PLACES, key=lambda kind: slots.PLACES[kind].rank)
-    assert order[0] == "signature" and order[-1] == "offer"
+    assert order[0] == "signature" and order[-1] == "problem"
     ranks = {}
     for kind, place in slots.PLACES.items():
         ranks.setdefault(place.rank, set()).add(kind)
-    assert [ranks[n] for n in range(1, 11)] == [
+    assert [ranks[n] for n in range(1, 10)] == [
         {"signature"}, {"question"}, {"permission"}, {"input", "stuck", "finished", "docs"},
-        {"lost", "circle", "not_started"}, {"go_ahead", "loosened"}, {"later"}, {"loop", "never"}, {"problem"}, {"offer"}]
+        {"lost", "circle", "not_started"}, {"go_ahead", "loosened"}, {"later"}, {"loop", "never"}, {"problem"}]
 
 
 def test_they_stand_in_that_order_the_longest_wait_first():
-    given = [card("offer"), card("never"), card("input", 1, since=20.0), card("input", 2),
+    given = [card("problem"), card("never"), card("input", 1, since=20.0), card("input", 2),
              card("stuck", 3, since=10.0), card("question"), card("signature")]
     assert keys(arranged(given)) == ["signature:0", "question:0", "stuck:3", "input:1", "input:2",
-                                     "never:0", "offer:0"]
+                                     "never:0", "problem:0"]
 
 
 def test_a_card_nobody_can_act_on_is_left_out():
@@ -82,16 +82,6 @@ def test_alike_ones_fold_past_three_each_kind_by_itself():
 
 def test_three_are_drawn_whole():
     assert not any(c.holds for c in arranged([card("never", n) for n in range(3)]))
-
-
-def test_offers_fold_past_three_of_one_project():
-    given = [card("offer", n, project=p) for p in ("a", "b") for n in range(4)]
-    found = arranged(given)
-    assert [c.key for c in found if c.holds] == ["a|fold:offer", "b|fold:offer"]
-    (one, _) = [c for c in found if c.holds]
-    assert (one.says, one.project, one.name, one.tint) == ("1 more suggestion", "a", "Billing", 0)
-    assert "2 more suggestions" in {c.says for c in arranged(
-        [card("offer", n) for n in range(5)])}
 
 
 class TestTheContributions:

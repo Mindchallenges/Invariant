@@ -31,6 +31,18 @@ export const WORDS = {
   openTask: "Open the task",
   elsewhere: "Look at it on the Mac.",
 
+  suggestion: {
+    title: "Suggestions",
+    text: "What it is to do",
+    putOff: "Put it off",
+    dismiss: "Dismiss",
+    stays: "It stays a suggestion",
+    until: "Put it off until when?",
+    meanwhile:
+      "Until then it is not counted on the first screen and nobody reminds you. It stands in the list under “put off”, and you can bring it back or take it at any time.",
+    others: "What becomes of those that wait for it?",
+  },
+
   budget: {
     title: "This week’s budget",
     reading: "Reading…",

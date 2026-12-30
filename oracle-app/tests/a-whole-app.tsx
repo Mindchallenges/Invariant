@@ -101,6 +101,7 @@ export function saying(): readonly string[] {
 export const SHOWS = {
   "": "Billing asks for your sign-off.",
   project: "Add a task",
+  suggestions: "None of them starts unless you take it",
   budget: "of what your plan gives you in a week is used.",
   documents: "One bill a month",
   page: "The first words.",

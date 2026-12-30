@@ -136,6 +136,8 @@
    shipped figure stands in. What the ledger says of why a line waits is judged at each step, also beside
    an open window, out of the queue, the project's settings and the windows as they are then (:need:`DEC_ADR_050_D3`).
 
+   A suggestion that is put off is noted as said without a notice (:need:`DEC_ADR_045_B287`), so nothing alerts when its day comes.
+
    Every followed start's end passes one place, which tells whoever listens
    (``ended``, the CLI fills it with ``oracle/history``) before the ledger is
    written (:need:`DEC_ADR_045_I5`). ``type_line`` is the one way the watcher's

@@ -113,10 +113,11 @@ import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, ClassVar, Protocol
 
+from ..core import suggestions
 from ..core.errors import InvariantError, StateError
 from ..core.queue import FAILED, STARTED, Queue, carried_reason
 from ..core.room import Reading
@@ -1398,8 +1399,9 @@ class ChainStep:
         kept = {}
         for token, candidate in offered.items():
             kept[token] = state["proposed"].get(token) or {"since": _iso(now)}
-            if token in state["proposed"]:
-                continue
+            if token in state["proposed"] or suggestions.until(
+                    candidate.put_off, date.fromisoformat(local_day(now))):
+                continue  # one put off is noted, and nobody is told of it now or on its day
             what = f"{candidate.entry} {candidate.ref}" if candidate.entry else candidate.ref
             detail = (f"proposes {what}; start it with: invariant oracle chain start {name}"
                       + (f" --entry {candidate.entry}" if candidate.entry else ""))

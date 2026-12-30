@@ -47,6 +47,7 @@ from ..core.queue import (  # noqa: F401 - BLIND_RUNS is handed on to the featur
 )
 from ..core.queue import ITEM_CLOSED as CLOSED
 from ..core.queue import ITEM_OPEN as OPEN_ITEM
+from ..core.suggestions import PutOff, times  # noqa: F401 - handed on to the features
 from . import chain, projectreads
 from .callreads import (  # noqa: F401
     DOCS,
@@ -65,10 +66,13 @@ from .history import Ended
 from .lostwords import LOST_WORDS, UNKNOWN
 from .moments import (  # noqa: F401 - handed on to the features
     at,
+    back_on,
+    dated,
     day,
     lasted,
     local,
     since,
+    whole_day,
 )
 from .scan import ROW_SESSION, row_key
 from .sessionreads import (  # noqa: F401
@@ -90,6 +94,7 @@ from .titles import (  # noqa: F401 - session_stop and stop_key are handed on to
     stop_key,
     stop_of,
     titled,
+    whole_title,
 )
 from .usage import UNCHECKED
 from .waits import Waiting, never_behind
@@ -148,11 +153,12 @@ class Wait:
 @dataclass(frozen=True)
 class Item:
     """A work item: its title, how it stands (:data:`OPEN_ITEM`, :data:`DELIVERED` or
-    :data:`CLOSED`), and the needs it says decide it."""
+    :data:`CLOSED`), the needs it says decide it, and its whole ``text`` as it was written."""
 
     title: str
     stands: str
     designs: tuple[str, ...] = ()
+    text: str = ""
 
 
 @dataclass(frozen=True)
@@ -174,6 +180,10 @@ class Task:
     the line (``user``, ``oracle``, ``backlog``, else a session's id), and ``blind`` how often a
     look at its bug saw nothing, of :data:`BLIND_RUNS` times it is looked at. ``retry_of`` is
     the entry whose failed work it does again, and ``triage_of`` the one it looks into.
+
+    Of a suggestion (BUG_287): until when it is ``put_off``, ``None`` once it is counted,
+    ``awaited``, the entries that wait for it, and ``behind_it``, the suggestions that wait for
+    it or for one of these. ``whole`` is its title uncut, where it is read in full.
     """
 
     project: str
@@ -207,6 +217,15 @@ class Task:
     blind: int = 0
     retry_of: str | None = None
     triage_of: str | None = None
+    put_off: PutOff | None = None
+    awaited: tuple[str, ...] = ()
+    behind_it: tuple[str, ...] = ()
+    whole: str = ""
+
+    @property
+    def suggested(self) -> bool:
+        """Whether nobody decided it yet, whatever else it waits for."""
+        return self.offered and self.state == QUEUED
 
     @property
     def sorts_notes(self) -> bool:
@@ -535,7 +554,8 @@ def backlog(root: str) -> dict[str, Item]:
         found = projectreads.backlog_of(root)
     except (InvariantError, OSError, ValueError):
         return {}
-    return {i.id: Item(i.title, found.standings[i.id][0], _designs(i.fields)) for i in found.items}
+    return {i.id: Item(i.title, found.standings[i.id][0], _designs(i.fields), (i.body or "").strip())
+            for i in found.items}
 
 
 def _designs(fields: Mapping[str, Any] | None) -> tuple[str, ...]:
@@ -759,12 +779,16 @@ def _tasks(project: str, state: Mapping[str, Any], titles: Mapping[str, str],
             commit=landings.get(landing) if isinstance(landings, Mapping) else None,
             serves=e.get("serves"), increments=increments_of(e.get("increment")),
             brief=e.get("brief") or None, by=e.get("added_by"), blind=int(e.get("blind") or 0),
-            retry_of=e.get("retry_of"), triage_of=e.get("triage_of")))
+            retry_of=e.get("retry_of"), triage_of=e.get("triage_of"),
+            put_off=PutOff(**e["put_off"]) if e.get("put_off") else None,
+            awaited=tuple(e.get("awaited") or ()), behind_it=tuple(e.get("behind") or ()),
+            whole=whole_title(e, titles) or NO_TITLE))
     for p in state["proposals"]:
         if not p.get("entry"):
             tasks.append(Task(project, None, p["ref"], p["ref"],
                               titles.get(p["ref"]) or p.get("title") or NO_TITLE, QUEUED,
-                              offered=True, since=_epoch(p.get("since")), by=p.get("source")))
+                              offered=True, since=_epoch(p.get("since")), by=p.get("source"),
+                              whole=titles.get(p["ref"]) or p.get("title") or NO_TITLE))
     return tuple(tasks)
 
 

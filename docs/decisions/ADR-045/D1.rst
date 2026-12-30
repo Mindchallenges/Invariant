@@ -187,7 +187,8 @@ ADR-045: D1 to D6
 
    *Amended 2026-12-23 by* :ref:`ruling 36 <adr-045-ruling-36>`: where several tasks run the
    line splits into one track each (:need:`DEC_ADR_045_I26`). Its words are read through
-   :ref:`ruling 37 <adr-045-ruling-37>`.
+   :ref:`ruling 37 <adr-045-ruling-37>`. *Amended 2026-12-31 by* :need:`DEC_ADR_045_B287`: suggestions are
+   one row a project between the calls and the lines.
 
    - **The first screen,** top to bottom: the header with Queues, Documents
      and Settings; what waits for the user, each a card with its action

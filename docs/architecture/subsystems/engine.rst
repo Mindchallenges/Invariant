@@ -310,6 +310,7 @@ The queue, tasks beside each other, the items, the pages of the documents, a que
            CNUMBERS["numbers (ADR-046 D11): the last number given of each kind"]
            CPARTS["parts (ADR-046 D1): a part, and whether two lists meet"]
            CJOIN["joining (ADR-046 D23): which entries could be one session"]
+           CSUGGEST["suggestions (BUG_287): until when one is put off, who waits for it, the dismissal"]
            CCOMMON["commonfiles (ADR-046 D3): what two tasks may both change"]
            CHEAVYTURN["heavyturn (ADR-046 D18): one heavy run on this machine, Turn, HeavyTurn, NoTurn"]
            CHEAVYCMD["heavycommands (ADR-046 D18): whether a call starts the project's own"]
@@ -336,6 +337,7 @@ The queue, tasks beside each other, the items, the pages of the documents, a que
        CNUMBERS -- "toplevel, worktrees: the copies of a record" --> GIT
        CNUMBERS -- "store_state: a store's own folder (ADR-046 D11)" --> CDOCLOCK
        CJOIN -- "overlap: how much two entries share" --> CPARTS
+       CSUGGEST -- "Entry, Queue, carriers_of, newest_retry: what a wait follows" --> CQUEUE
        CJOIN -- "mark, carried_reason, loop_through: the edit of a queue in memory" --> CQUEUE
        CCOMMON -- "Common: the common files and the ones that never are (ADR-046 D3)" --> CPARTS
        CCOMMON -- "policy_files, oracle.chain.common_files, project_relative" --> MANIFEST

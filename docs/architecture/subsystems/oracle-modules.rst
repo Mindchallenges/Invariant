@@ -64,6 +64,7 @@ What the oracle's modules call, each arrow with what it carries:
        CGUIDE["core: guidelines"]
        CHOME["core: home"]
        CQUEUE["core: queue"]
+       CSUGGEST["core: suggestions"]
        CSIGNING["core: signing"]
        CSIGNSTORE["core: signingstore"]
        CSTEPS["core: steps"]
@@ -193,6 +194,11 @@ What the oracle's modules call, each arrow with what it carries:
        OCHAINVIEW -- "the kinds of a reason: whether a session by hand holds a batch (ADR-046 I8)" --> OBATCH
        OCHAINVIEW -- "that a batch gave up starting" --> OBATCHSTEP
        OCHAINVIEW -- "read_queue, queue_path: read only" --> CQUEUE
+       OCHAINVIEW -- "standing, awaiting, behind: of each suggestion (BUG_287)" --> CSUGGEST
+       ODEEDS -- "times: the day each way of putting off means (BUG_287)" --> CSUGGEST
+       ODEEDS -- "AUTO, OFF: the setting for the items a dismissal lets loose (BUG_287)" --> OCHAIN
+       OCHAINSTEP -- "until: one put off is not said (BUG_287)" --> CSUGGEST
+       OREADS -- "PutOff, times, handed on" --> CSUGGEST
        OCHAINVIEW -- "hold, spent: the weekly-usage hold" --> OUSAGE
        OCHAINVIEW -- "STUCK, STUCK_REPORTED: the stuck sessions in the read (ADR-038 inc 2)" --> OSIG
        OCHAIN -- "STUCK_REPORTS: a stuck session's reason in one at a time (ADR-038 inc 2)" --> OSIG

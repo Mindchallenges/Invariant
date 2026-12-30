@@ -7,6 +7,7 @@ import {
 import { createStop, isGone } from "../use-cases/stop";
 import { Acts } from "./Acts";
 import styles from "./StopSheet.module.css";
+import { SuggestionFoot, SuggestionText } from "./Suggestion";
 import { cellIn } from "./cells";
 import { useOpenTask } from "./task";
 import { WORDS } from "./words";
@@ -25,7 +26,7 @@ interface StopSheetProps {
   readonly onStop: (key: string) => void;
 }
 
-/** One stop, tapped (board 3): how it stands, what that means, and what may be done. */
+/** One stop, tapped (board 3): how it stands, what that means, and what may be done. Of a suggestion that is its whole text. */
 export function StopSheet({ stopKey, known, onClose, onStop }: StopSheetProps) {
   const { reader, clock } = useHost();
   const [stop] = useState(() => createStop(reader, clock, stopKey));
@@ -42,17 +43,25 @@ export function StopSheet({ stopKey, known, onClose, onStop }: StopSheetProps) {
   const hasTask = data?.opens === "task" && openTask !== null;
   const gone = isGone(state);
   const head = data ?? known;
+  const over = head !== null && <strong className={classes(styles.project, tintOf(head.tint))}>{head.name}</strong>;
+  const suggestion = gone ? null : (data?.suggestion ?? null);
   return (
     <Sheet
-      over={head !== null && <strong className={classes(styles.project, tintOf(head.tint))}>{head.name}</strong>}
+      over={over}
       title={head?.title ?? WORDS.stop}
       onClose={onClose}
+      foot={
+        data !== null && suggestion !== null ? (
+          <SuggestionFoot actions={data.actions} suggestion={suggestion} over={over} onStop={onStop} />
+        ) : undefined
+      }
     >
       <div ref={inside} tabIndex={-1} className={styles.inside}>
         {data !== null && !gone && (
           <>
             <p className={styles.stands}>{data.stands}</p>
-            <p className={styles.means}>{data.means.join(" ")}</p>
+            {suggestion === null && <p className={styles.means}>{data.means.join(" ")}</p>}
+            {suggestion !== null && <SuggestionText sheet={data} suggestion={suggestion} onStop={onStop} />}
           </>
         )}
         {(data === null || problem !== null) && (
@@ -62,7 +71,7 @@ export function StopSheet({ stopKey, known, onClose, onStop }: StopSheetProps) {
         )}
         {data !== null && !gone && (
           <>
-            {(hasTask || data.actions.length > 0) && (
+            {suggestion === null && (hasTask || data.actions.length > 0) && (
               <div className={styles.acts}>
                 {hasTask && (
                   <Button main onClick={() => openTask(data.key)}>

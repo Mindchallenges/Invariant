@@ -111,12 +111,17 @@ _UNREAD = {
 }
 
 
+def unread_says(project: Machine) -> str:
+    """Why nothing can be said of a project that cannot be read."""
+    return _UNREAD.get(project.unread or "", _UNREAD["scan"])
+
+
 def line(reads: Reads, project: Machine, around: int = AROUND, *, tasks: bool = False) -> Line:
     """One project's line, ``around`` stops each way of now. ``tasks`` says that a task has
     a screen of its own in this app."""
     if project.unread is not None:
         return Line(project.key, project.name, project.tint, "Cannot be read", "bad", "", (), (),
-                    (), None, None, False, _UNREAD.get(project.unread, _UNREAD["scan"]))
+                    (), None, None, False, unread_says(project))
     judged = judged_stops(project, reads.usage, reads.at)
     past, now, coming = _parted(judged, tasks)
     drawn, left = past[-around:], past[:-around]
@@ -131,11 +136,11 @@ def line(reads: Reads, project: Machine, around: int = AROUND, *, tasks: bool = 
 
 
 def _totals(project: Machine) -> str:
-    """How much there is of each. What there is none of is not said: the line's
+    """How much there is of each, but for suggestions put off. What there is none of is not said: the line's
     sentence says already that there is nothing to do."""
     to_do = sum(1 for t in project.tasks if t.state in (QUEUED, STARTED) and not t.offered)
     done = sum(1 for t in project.tasks if t.state == DONE)
-    offered = sum(1 for t in project.tasks if t.state == QUEUED and t.offered)
+    offered = sum(1 for t in project.tasks if t.suggested and t.put_off is None)
     return ", ".join(said for n, said in (
         (to_do, f"{to_do} to do"), (done, f"{done} finished"),
         (offered, many(offered, "suggestion"))) if n)

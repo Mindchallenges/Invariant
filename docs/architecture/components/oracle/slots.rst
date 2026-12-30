@@ -13,7 +13,7 @@ What a feature puts on the first screen
    served (``Background``: ``start`` and ``close``, :need:`DEC_ADR_045_I4B`; ``close`` asks it to
    end and waits some seconds at most, so the work may still be ending when it comes back). One list
    is made of all of them: ``PLACES`` is a table from a card's kind to where it stands and
-   whether alike ones fold past three; ``arranged`` leaves out a card that neither acts nor
+   whether alike ones fold past three over all projects; ``arranged`` leaves out a card that neither acts nor
    says where to, keeps one card a session, orders them with the longest wait first, and
    folds. A feature can be left out, so an action or a count that opens a screen no feature here
    has is left out too, and a card keeps its place without its button and says where to act. ``there`` answers

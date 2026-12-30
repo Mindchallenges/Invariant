@@ -90,7 +90,8 @@ invariant oracle chain
        --item named (a ready backlog item no queue entry names, in any state,
        else exit 2: a backlog proposal accepted from the phone,
        DEC_ADR_027_D34), else the queue's first queued entry whatever its
-       mode, else the backlog's first ready item no entry names; --entry and
+       mode, else the backlog's first ready item no entry names and the user
+       did not dismiss (DEC_ADR_045_B287; by --item it is taken); --entry and
        --item are exclusive. No limit holds it. It opens the window
        exactly as `oracle start-session` does, marks the entry started and
        records it as a chained start (by: user) the watcher follows. Refused

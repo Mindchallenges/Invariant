@@ -7,7 +7,7 @@ shows and none guesses (:need:`DEC_ADR_045_I5`, :need:`DEC_ADR_045_I14`).
 .. comp:: ``oracle/reads``
    :id: COMP_ORACLE_READS
    :part_of: SUB_ORACLE
-   :uses: COMP_ORACLE_SCAN, COMP_ORACLE_HISTORY, COMP_ORACLE_SIGNALS, COMP_CORE_QUEUE, COMP_CORE_PLAINWORDS, COMP_DOMAINS_WORKITEM, COMP_ORACLE_SESSIONREADS, COMP_ORACLE_TITLES, COMP_ORACLE_WAITS, COMP_ORACLE_CHAIN, COMP_ORACLE_CALLREADS, COMP_ORACLE_LINEWORDS, COMP_ORACLE_MOMENTS, COMP_CORE_ERRORS, COMP_CORE_MANIFEST
+   :uses: COMP_ORACLE_SCAN, COMP_ORACLE_HISTORY, COMP_ORACLE_SIGNALS, COMP_CORE_QUEUE, COMP_CORE_SUGGESTIONS, COMP_CORE_PLAINWORDS, COMP_DOMAINS_WORKITEM, COMP_ORACLE_SESSIONREADS, COMP_ORACLE_TITLES, COMP_ORACLE_WAITS, COMP_ORACLE_CHAIN, COMP_ORACLE_CALLREADS, COMP_ORACLE_LINEWORDS, COMP_ORACLE_MOMENTS, COMP_CORE_ERRORS, COMP_CORE_MANIFEST
 
    **Owns:** ``Reads``, one moment of the machine as frozen values
    (``patterns.rst#domain.value-object``): each ``Project`` with its tasks, the starts the
@@ -23,7 +23,8 @@ shows and none guesses (:need:`DEC_ADR_045_I5`, :need:`DEC_ADR_045_I14`).
    decide it), out of the same read of the backlog the titles are from (:need:`COMP_ORACLE_PROJECTREADS`); a ``Task`` has the item it ``serves``, the ``increments`` it
    carries and the ``commit`` its landing is, for who leads from a task to its design, and says whether it ``sorts_notes``, whether the
    backlog put it on the line (``mirrored``), which then starts it by a setting of its own, and whether the line goes past it, since it is only a
-   suggestion (``aside``) (:need:`DEC_ADR_045_I24B`).
+   suggestion (``aside``) (:need:`DEC_ADR_045_I24B`). Of a suggestion it says until when it is ``put_off``, which tasks wait for it (``awaited``) and which suggestions
+   stand ``behind_it`` (:need:`DEC_ADR_045_B287`), and its title ``whole``, which a line cuts; an ``Item`` has its whole ``text`` for one that was made without words.
    ``Usage`` has all that is known of the week's budget: both shares and when each starts anew, the limit, when it was read, and whether the user said go ahead since.
    ``Reads.left`` is what no task has and nobody is called for, a conversation or a folder (``Left``), ``Project.stayed`` are the tasks that stay behind: their conversation is not known to be open, nothing of them calls, and they have landed or no task under way on the line has them, so that no card and no stop around now leads to one (:need:`DEC_ADR_045_I27B`). ``Project.landing`` says that a task which has landed still holds the line, since work in its conversation goes on or that is about to close. A ``Start`` has all the chain keeps of it, the tries to reopen its conversation among them, whether these are ``spent``, and whether a bug is proved first; ``followed`` gives that as the technical details have it, for every screen alike. ``Reads.older`` is what Oracle runs and what is installed, while the two differ (``Older``). ``Project.pause`` says who paused it (``Pause``), and ``called`` what a session goes by, for who names one that is no row any more (:need:`DEC_ADR_045_I26B`).
    ``Reads.task_of`` finds the task and the session a key names, by an entry or by
@@ -60,7 +61,7 @@ shows and none guesses (:need:`DEC_ADR_045_I5`, :need:`DEC_ADR_045_I14`).
 
    **Owns:** what a task goes by, never an id: its item's title, the title of the item it
    serves, its label or its first prompt's first sentence where those are plain words. A line
-   and a sheet name it alike because both ask here.
+   and a sheet name it alike because both ask here. ``whole_title`` is the same uncut, for a suggestion that is read.
 
    And how its stop is named: ``stop_key``, ``session_stop`` and ``stop_of``, which ``reads`` hands out.
 
@@ -70,7 +71,7 @@ shows and none guesses (:need:`DEC_ADR_045_I5`, :need:`DEC_ADR_045_I14`).
    :id: COMP_ORACLE_MOMENTS
    :part_of: SUB_ORACLE
 
-   **Owns:** how a time is said, by the Mac's own days: ``at`` as the technical details have it, ``day`` ("12 Dec"), ``since`` ("since yesterday") and ``lasted``, for how long something is so ("2 days"). ``reads`` hands them on to the features, and the host's own cards ask here (:need:`DEC_ADR_045_I27B`).
+   **Owns:** how a time is said, by the Mac's own days: ``at`` as the technical details have it, ``day`` ("12 Dec"), ``whole_day`` ("12 December"), ``back_on`` ("tomorrow, 13 December"), ``since`` ("since yesterday") and ``lasted``, for how long something is so ("2 days"). ``reads`` hands them on to the features, and the host's own cards ask here (:need:`DEC_ADR_045_I27B`).
    ``lasted`` and ``linewords.span`` count alike from a minute on, and are two because of what is shorter. On a line and in the budget something may have only just begun or been read, so ``span`` says "less than a minute". A task's technical details,
    the leftovers and the sheet of a step ask ``lasted``, which begins at "1 minute". One function would change the sentences of one of the two.
 

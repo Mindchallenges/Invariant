@@ -8271,6 +8271,7 @@ def _queue_lines(queue, in_loop: Collection[str] = (),
         extra = f" ({entry.session})" if entry.session else ""
         extra += f" ({entry.reason})" if entry.reason else ""
         extra += " [proposed]" if entry.mode else ""
+        extra += queue_plugin.off_words(entry)
         extra += f" (serves {entry.serves})" if entry.serves else ""
         extra += f" (increment {entry.increment})" if entry.increment else ""
         extra += f" (waits on {', '.join(entry.waits_on)})" if entry.waits_on else ""
@@ -8528,7 +8529,9 @@ def cmd_queue_list(args) -> int:
                          beside=beside)
     lines += [f"error: a loop holds {', '.join(loop['entries'])}: {loop['loop']}; drop "
               f"{loop['drop']}: {loop['command']}" for loop in found]
+    lines += [f"dismissed: {', '.join(queue.dismissed)}"] if queue.dismissed else []
     return emit(args, {**_queue_document(domain, queue), "loops": found,
+                       **({"dismissed": queue.dismissed} if queue.dismissed else {}),
                        **({"beside": beside} if beside else {})}, "\n".join(lines))
 
 
@@ -8556,8 +8559,8 @@ def _queue_ports(args):
 
 
 def cmd_queue_verb(args) -> int:
-    """``queue unwait``, ``queue retry``, ``queue remove`` and ``queue model``: the ``queue``
-    plug-in's (ADR-045 I7, I18B)."""
+    """``queue unwait``, ``queue retry``, ``queue remove``, ``queue model``, ``queue put-off``
+    and ``queue dismiss``: the ``queue`` plug-in's (ADR-045 I7, I18B, BUG_287)."""
     from .commands import queue as queue_plugin
 
     return queue_plugin.queue_command(args, _queue_ports)

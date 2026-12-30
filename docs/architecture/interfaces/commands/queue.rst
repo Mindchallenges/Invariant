@@ -159,8 +159,8 @@ Read and change the queue
        "brief", "session", "reason", "mode", "triage_of", "retry_of",
        "serves", "blind", "rank", "placed", "increment", "waits_on",
        "resumes", "model", "effort", "methodology", "words", "confirmed",
-       "signed"}]}, an unset key
-       left out; an entry naming an increment shows (increment REF), and a
+       "signed", "put_off"}], "dismissed": [item]}, an unset key
+       left out, "dismissed" while there is none; an entry naming an increment shows (increment REF), and a
        session's continuation (resumes <session>) (ADR-038 increment 1); an
        entry in a loop of waits standing on the queue is marked [in a loop],
        and the list ends with one "error: a loop holds Q1, Q2, Q3: Q1 → Q2
@@ -191,7 +191,7 @@ Read and change the queue
        naming the entries joined into it; an effort is not asked about again. JSON:
        {"entry", "path", "next", "entries"}.
 
-       --if-unchanged, on these two, `remove` and `done`, names the queue as
+       --if-unchanged, on these two, `remove`, `done`, `put-off` and `dismiss`, names the queue as
        it was when the edit was asked about: another one refuses the edit,
        writing nothing. The app's confirmed actions pass it.
    invariant queue remove (Q<n>... | --retry-of Q<n>) [--if-queued-at N | --if-unchanged DIGEST] [--json]
@@ -222,6 +222,18 @@ Read and change the queue
        queue's lock: the phone's confirmed Add to queue…. The plan page is
        rendered again and the write committed as every edit's. JSON:
        {"accepted", "path", "next", "entries"}.
+   invariant queue put-off ID (--until YYYY-MM-DD | --no-day | --clear) [--if-unchanged DIGEST] [--json]
+       Put suggestion ID off (DEC_ADR_045_B287): it is not counted until that day, which must be to
+       come, or with --no-day until it is looked for. --clear brings it back. Nothing starts by it. A
+       suggestion is a queued entry of the propose mode, or one the project's chain setting offers; any
+       other, and a --clear of one not put off, is refused (exit 2). `queue list` shows "(put off until
+       2027-01-07)" or "(put off)". JSON: {"entry", "path", "next", "entries"}.
+   invariant queue dismiss Q<n>... [--if-unchanged DIGEST] [--json]
+       Take suggestions off the queue, and let what waits for them go on without: each entry left
+       no longer waits on one, by its id, its work item, or a finished entry that left its rest to it
+       (DEC_ADR_045_B287). One edit, all or none; anything but a suggestion is refused (exit 2). Neither the mirror
+       nor the backlog's fallback takes up its work item while that is open; `queue add <item>` and
+       `oracle chain start --item` do, and end it. `queue list` ends with "dismissed: IDEA_5". JSON: {"dismissed", "unwaited", "path", "next", "entries"}.
    invariant queue prune --triage [--project <name|key|root>] [--json]
        Built (ADR-038 increment 1, ruling 5, DEC_ADR_038_D3). The user's
        one-time cleanup of the triage entries ruling 9 queued: every entry
@@ -469,4 +481,5 @@ the repository's ``paths.queue``.
    failed entry's work again, ``remove`` takes several at once, and all three
    with ``done`` take ``--if-unchanged``; ``unwait``, ``retry`` and ``remove`` are
    the ``queue`` plug-in's (``cli/commands/queue``). Since increment 26 (:need:`DEC_ADR_045_I26C`)
-   ``add`` takes the user's own words from a file, a place in words, and a route the entry is held to.
+   ``add`` takes the user's own words from a file, a place in words, and a route the entry is held to. Since
+   :need:`DEC_ADR_045_B287` ``put-off`` and ``dismiss`` answer a suggestion, both the plug-in's.

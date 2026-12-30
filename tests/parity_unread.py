@@ -188,6 +188,7 @@ WORDS: Mapping[str, Unread] = {
     **_said("proposal_note proposal_held", "That it is only suggested.", f"{_LINE}chain.proposed", "card: proposal"),
     **_said("proposal_add proposal_start proposal_dismiss", "What can be done with it.", "action: accept",
             "action: add_item", "action: start", "action: start_item", "action: dismiss"),
+    **_said("proposal_off proposal_off_until", "Until when it is put off.", f"{_LINE}chain.proposed"),
     **_said("proposal_more proposal_more_one proposal_more_mixed proposal_more_mixed_one", "How many more there are.",
             "card: fold"),
     # -- the Mac's own

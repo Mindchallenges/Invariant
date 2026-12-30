@@ -4,16 +4,18 @@ Its entry, the only module the composition root imports: ``invariant queue parts
 and what ``queue add`` and ``queue list`` share with it (``parts``), ``queue join``
 (``join``), the verbs a task's sheet runs, ``unwait``, ``retry`` and ``remove``, and
 ``model``, what an entry runs on, with the words ``queue list`` has for it
-(``command``). The rest of the ``queue`` group is still in ``cli/main.py`` until it moves here (IDEA_072). The host
+(``command``), and what is done with a suggestion (``suggested``). The rest of the ``queue`` group is still in ``cli/main.py`` until it moves here (IDEA_072). The host
 names no SDK surface, so nothing here imports host code: the composition root hands
 each handler what it runs, and :func:`queue_command` its :class:`Ports`.
 """
 
 from __future__ import annotations
 
-from .command import GUARD, Ports, add_arguments, queue_command, runs_words
+from .command import add_arguments, queue_command, runs_words
 from .join import join_command, joined_words
 from .parts import changes_words, parts_command, said_changes
+from .ports import GUARD, Ports
+from .suggested import off_words
 
 __all__ = ["GUARD", "Ports", "add_arguments", "changes_words", "join_command",
-           "joined_words", "parts_command", "queue_command", "runs_words", "said_changes"]
+           "joined_words", "off_words", "parts_command", "queue_command", "runs_words", "said_changes"]

@@ -132,6 +132,10 @@
    An entry's ``methodology``, ``words`` and ``confirmed`` (:need:`DEC_ADR_045_I26C`): its own route, whether its brief is what the user typed, and a yes typed at the
    Mac, ``{by}`` or ``{by, of}``. ``signature_problem`` holds an entry to the route its record names, none where it names none; ``route_problem`` is why a yes to a route does not hold
 
+   The document's ``dismissed`` (:need:`DEC_ADR_045_B287`): the items whose suggestion the user dismissed; ``add`` takes an item out again.
+   An entry's ``put_off``: the day a suggestion is put off until, or ``NO_DAY``. It is held to its shape at
+   the read, cleared when the entry leaves ``queued``, and in the plan page's status cell. What it means on a day is ``core/suggestions``'
+
    **Never does:** Decide which ``ref`` may go on it or vet a ``brief``
    (``domains/queue`` does); write a clock time; decide what runs next;
    write the plan page, read the docs project's needs or a session

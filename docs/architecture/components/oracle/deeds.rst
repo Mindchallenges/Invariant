@@ -8,11 +8,13 @@ what the app's sheets need (:need:`DEC_ADR_045_I7`).
 .. comp:: ``oracle/deeds``
    :id: COMP_ORACLE_DEEDS
    :part_of: SUB_ORACLE
-   :uses: COMP_CORE_QUEUE, COMP_ORACLE_CLOSEHOST, COMP_ORACLE_SIGNALS, COMP_ORACLE_WAITS
+   :uses: COMP_CORE_QUEUE, COMP_CORE_SUGGESTIONS, COMP_ORACLE_CHAIN, COMP_ORACLE_CLOSEHOST, COMP_ORACLE_SIGNALS, COMP_ORACLE_WAITS, COMP_ORACLE_MOMENTS
 
    **Owns:** ``DEEDS``, a table of the actions a task's sheet adds to the chain's: ``first``,
-   ``unwait``, ``unwait_behind``, ``remove_behind``, ``retry``, ``yield``, ``done`` and
-   ``close``. An entry says on what it is offered in which state, the command it runs, and
+   ``unwait``, ``unwait_behind``, ``remove_behind``, ``retry``, ``yield``, ``done``,
+   ``close``, and of a suggestion one for each time it can be put off for, ``bring_back`` and
+   ``dismiss_all`` (:need:`DEC_ADR_045_B287`). Those of a task that waits are not for a suggestion.
+   ``let_loose`` is what a dismissal does to the items the suggestions serve: whether one is held by nothing else then, and what the project's setting does with it. An entry says on what it is offered in which state, the command it runs, and
    its words. A command that writes the queue names the queue's digest, so an entry that
    moved, started or was edited since is refused by the command itself. ``closable`` says
    which sessions' windows may be closed from here. A deed planned, confirmed and run is a
@@ -23,11 +25,11 @@ what the app's sheets need (:need:`DEC_ADR_045_I7`).
 .. comp:: ``oracle/deedwords``
    :id: COMP_ORACLE_DEEDWORDS
    :part_of: SUB_ORACLE
-   :uses: COMP_ORACLE_CHAINVIEW, COMP_ORACLE_DEEDS, COMP_ORACLE_CLOSEHOST
+   :uses: COMP_ORACLE_CHAINVIEW, COMP_ORACLE_DEEDS, COMP_ORACLE_CLOSEHOST, COMP_ORACLE_MOMENTS
 
    **Owns:** what the app says of an action, by the action it is about: the sheet of each of
-   the chain's own (``SHEETS``), where on the Mac it runs (``PLACES``), what is so once it is
-   done, a sentence each (``DONE``), both where a task that stops waiting for one thing goes on waiting for another (``LETS_GO``), which the shared words of ``deeds`` do not tell apart, what closing a conversation did (``OUTCOMES``), why something was not done (``WHYS``), and what is said of an action refused before it ran (``REFUSALS``,
+   the chain's own (``SHEETS``), its sentence where that depends on what it is about (``BY_FACTS``), where on the Mac it runs (``PLACES``), what is so once it is
+   done, a sentence each (``DONE``), both where a task that stops waiting for one thing goes on waiting for another (``LETS_GO``), which the shared words of ``deeds`` do not tell apart, until when a suggestion was put off, what closing a conversation did (``OUTCOMES``), why something was not done (``WHYS``), and what is said of an action refused before it ran (``REFUSALS``,
    :need:`DEC_ADR_045_I26B`). Each says whether anything was done; where the sheet says it itself, ``actionroutes`` leaves it out of the reason. A reason none
    of them knows is not shown as it came: the output beside it has it.
 

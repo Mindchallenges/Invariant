@@ -386,6 +386,8 @@ ADR-043: D1 to D10
      is not offered on an entry another queued entry waits on
      (:need:`DEC_ADR_027_D70`); Add to queue… is offered on every
      proposal, so the card still has an action (*design reading*).
+     *Amended by* :need:`DEC_ADR_045_B287` (2026-12-31): it is offered there too, and what waits
+     for the proposal waits for it no longer.
    - **A proposal with no entry.** A proposal may be a backlog item no
      queue entry names (:need:`DEC_ADR_027_D34`'s ``--item``): it has no
      entry to turn or to take off. What its Add to queue… and Dismiss…

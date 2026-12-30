@@ -38,7 +38,7 @@ if TYPE_CHECKING:
 SHOWN = 3
 #: The screen of a conversation, by the name ``Opens.to`` has for it.
 CONVERSATION = "conversation"
-#: Whose fold it is, where it is no project's.
+#: Whose a fold is: no project's.
 MACHINE = "oracle"
 #: Where to act on a card whose screen is not in this app.
 ELSEWHERE = "Look at it on the Mac."
@@ -106,16 +106,13 @@ PROVES_FIRST = "It proves the bug first, before anything is mended."
 
 @dataclass(frozen=True)
 class Place:
-    """Where a kind of card stands, and whether alike ones fold past
-    :data:`SHOWN`: over all projects, or each project's own."""
+    """Where a kind of card stands, and whether alike ones fold past :data:`SHOWN`, over all
+    projects."""
 
     rank: int
     folds: bool = False
-    each_project: bool = False
     #: Whether it stands beside its task's one card instead of being it.
     beside: bool = False
-    #: The fold's words for one and for several.
-    more: tuple[str, str] = ("1 more", "{n} more")
 
 
 #: The order of what waits: what holds a person's work first (guideline 2). A
@@ -139,8 +136,6 @@ PLACES: dict[str, Place] = {
     "loop": Place(8, folds=True),
     "never": Place(8, folds=True),
     "problem": Place(9, folds=True),
-    "offer": Place(10, folds=True, each_project=True,
-                   more=("1 more suggestion", "{n} more suggestions")),
 }
 
 
@@ -171,34 +166,26 @@ def _order(card: Card) -> tuple[int, bool, float]:
 def _folded(cards: Sequence[Card]) -> list[Card]:
     """Alike ones together where the first of them stands, those past
     :data:`SHOWN` as one card that holds them."""
-    alike: dict[tuple[str, str | None], list[Card]] = {}
+    alike: dict[str, list[Card]] = {}
     for card in cards:
         if PLACES[card.kind].folds:
-            alike.setdefault(_alike(card), []).append(card)
+            alike.setdefault(card.kind, []).append(card)
     out: list[Card] = []
     for card in cards:
         if not PLACES[card.kind].folds:
             out.append(card)
-        elif alike[_alike(card)][0] is card:
-            out += _fold(*_alike(card), alike[_alike(card)])
+        elif alike[card.kind][0] is card:
+            out += _fold(card.kind, alike[card.kind])
     return out
 
 
-def _alike(card: Card) -> tuple[str, str | None]:
-    return card.kind, card.project if PLACES[card.kind].each_project else None
-
-
-def _fold(kind: str, project: str | None, cards: list[Card]) -> list[Card]:
+def _fold(kind: str, cards: list[Card]) -> list[Card]:
     shown, rest = cards[:SHOWN], tuple(cards[SHOWN:])
     if not rest:
         return shown
-    one, several = PLACES[kind].more
-    whose = rest[0] if project is not None else None
-    says = one if len(rest) == 1 else several.format(n=len(rest))
-    fold = replace(rest[0], key=f"{project or MACHINE}|fold:{kind}", project=project,
-                   name=whose.name if whose else None, tint=whose.tint if whose else None,
-                   says=says, still=None, since=None, action=None, where=None, session=None,
-                   holds=rest)
+    fold = replace(rest[0], key=f"{MACHINE}|fold:{kind}", project=None, name=None, tint=None,
+                   says=f"{len(rest)} more", still=None, since=None, action=None, where=None,
+                   session=None, holds=rest)
     return [*shown, fold]
 
 

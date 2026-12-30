@@ -39,6 +39,8 @@ own projects; this page uses made-up ones ("Billing", "Website"). What a project
        Lines --> Inspections: the count of landings
        Inspections --> Landing: a card, or a row
        Lines --> Leftovers: the count of leftovers
+       Lines --> Suggestions: a project's row, or the count of those put off
+       Suggestions --> Stop: tap one
        Lines --> Budget: the week's figure
        Budget --> Settings: The lines may use
        Lines --> Library: the header
@@ -86,20 +88,18 @@ Top to bottom:
    They stand in this order: a sign-off; a question; a permission; a task that needs an input, is stuck or
    finished, and free documents; a conversation nothing reopens, a circle that holds its project and tasks
    that did not start; a week's budget that cannot be read and a loosened setting of this Mac; a question
-   put off; other circles and what is cut off; what failed; suggestions. Within one, the longest wait comes
+   put off; other circles and what is cut off; what failed. Within one, the longest wait comes
    first.
 
    **What folds** (guideline 4, as ADR-043 :ref:`ruling 15 <adr-043-ruling-15>` applies it):
 
    - *Never folded:* a card somebody waits on, one each however many there are. Each is a different thing
      to decide.
-   - *Folded past three of one project:* suggestions, into one row "<n> more suggestions"
-     (:need:`DEC_ADR_043_I5`).
    - *Folded past three over all projects,* into one row "<n> more" that opens them in place, each kind by
      itself: circles beside which the project goes on, tasks that are cut off, and checkpoints or hooks
      that failed.
    - *No card at all:* a conversation the chain is reopening by itself, and a project held by open
-     conversations. Nothing is asked of the user there; the line says it.
+     conversations. Nothing is asked of the user there; the line says it. Nor a suggestion, which has its row (below).
    - Tasks that share one cause are one card from the start ("7 tasks").
 
    **What stops the lines until you act** has its card like the rest:
@@ -126,13 +126,14 @@ Top to bottom:
    - *Alerts reach no device, and none was lost,* is no card: it is said among the counts, and opens Settings. "The last alert did not arrive on Ada’s iPhone"; "Alerts are on, and this Mac can send none now"; "No device gets alerts", where not all of them were turned off.
    - *A project, or a task's record, cannot be read.*
 
-2. **One line per project.** Its head: the name in its colour (a button to the project's own screen), the
+2. **What is suggested,** a row for each project that has any, "**Billing:** 7 suggestions", which opens their list (:doc:`suggestions`, board 32).
+3. **One line per project.** Its head: the name in its colour (a button to the project's own screen), the
    line's sentence, then in ``dim`` how much there is ("37 to do, 36 finished"), and at the
    right "Now". What the line under it draws is on :doc:`a page of its own <line>`. Projects stand in the
    order they were registered, so none jumps when its state changes; past three that have nothing to do,
    those fold behind "<n> projects have nothing to do".
-3. **The counts,** in ``dim``: "15 % of this week's budget used", "7 leftovers, nothing is asked" and "118 landings in 14 days, 4 worth a
-   look". Each opens its screen (:doc:`budget`, :doc:`leftovers`, :doc:`inspections`), is there only where there is something to count, and is
+4. **The counts,** in ``dim``: "15 % of this week's budget used", "7 leftovers, nothing is asked" and "118 landings in 14 days, 4 worth a
+   look". "1 suggestion put off, nothing is asked" stands with them. Each opens its screen (:doc:`budget`, :doc:`leftovers`, :doc:`inspections`, :doc:`suggestions`), is there only where there is something to count, and is
    not there in an app without that screen. How the alerts stand is said here too, while they reach no device (above).
 
 Without a call the screen begins "No calls for you.", said only as far as it is known: "No calls for you in
@@ -199,9 +200,8 @@ them, where it has its own; Technical details. The sentences and the actions, fi
        closed, this task starts by itself after ten minutes."
      - Show the conversations; Close the conversation; Start it now; Change model or effort; Move it down; It is done already; Take it off
    * - A suggestion
-     - "It was suggested, not decided. It never starts unless you take it."
-       While a task that was started there is not finished, however it stands, and it cannot be started beside it: "Another task here is not finished yet. Once none is left, it can be started."
-     - Put it on the line; Start it now; Dismiss
+     - "A suggestion: your yes starts it.", its whole text, by whom and when it was made, and what else is so (:doc:`suggestions`, board 34). It is one also while it waits for something
+     - Put it on the line; Start it now; Put it off, or Bring it back; Dismiss
 
 Several tasks behind one cause are one stop and one sheet, "7 tasks", whose actions act on all of them: Try
 the failed task again, Start them without it, Take these off. "Move it up" and "Move it down" stand side by side.
@@ -214,7 +214,7 @@ the failed task again, Start them without it, Take these off. "Move it up" and "
 first of them on the line that can let go. Its sheet asks "Start “Tax table” without waiting?". What else that task waits for stays, and where there is such a thing the sheet asks "Let “Tax table” wait for this no longer?" and says so, before the yes and after it. Where none of them can let go with one yes, neither the sentence nor the button is there.
 
 **The technical details of a waiting task** have, beside its ids: "What it is to do", the words it was put on the line with, whole; "Put on the line by", you, Oracle, the backlog or another task; "Serves", the item it is a part of; and "Reproduction", "it saw nothing 1 of 2 times", each only where
-it is known (:need:`DEC_ADR_045_I27B`). Where it is another try at failed work, "Tried again after"; where it looks into why some failed, "Looks into", each with that task's title and its entry. A suggestion was put on no line, so it has "Suggested by" in the place of "Put on the line by": the backlog, or another task.
+it is known (:need:`DEC_ADR_045_I27B`). Where it is another try at failed work, "Tried again after"; where it looks into why some failed, "Looks into", each with that task's title and its entry. Of a suggestion the first two stand on the sheet itself, not here.
 
 **Those of a task under way** have its start and how that stands, and what it was "Opened as". Where its conversation is gone also "Conversation gone since", "Why it is gone", the engine's own word, "Tries to reopen it", and "Next try", when, or "none". A circle has what each of its tasks "Waits on".
 

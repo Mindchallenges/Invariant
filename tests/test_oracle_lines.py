@@ -188,7 +188,9 @@ class TestWhatAStopIs:
     def test_what_is_said_is_plain_words_and_whole_sentences(self, name):
         machine, key, _ = STATES[name]
         shown = sheet(machine, key)
-        assert shown.means and all(plain(s) and s.endswith((".", "”")) for s in shown.means)
+        # What a suggestion is stands in its first line, and what else is so only where it is.
+        assert shown.means or shown.kind == "offer"
+        assert all(plain(s) and s.endswith((".", "”")) for s in shown.means)
         assert shown.stands.endswith(".") and plain(shown.stands)
         line = seen(machine)
         assert plain(line.says) and plain(line.totals) and not line.says.endswith(".")
@@ -762,14 +764,15 @@ class TestTheSheet:
         assert not plain_one & {"Tried again after", "Looks into"}
 
     def test_who_suggested_one(self):
-        """It is on no line, so nobody put it there."""
+        """On the sheet itself, and no second time behind it (BUG_287)."""
         backlog = billing(proposals=[{"source": "backlog", "entry": None, "ref": "IDEA_3",
                                       "title": None, "since": None}])
         for machine, of, by in ((backlog, "item:IDEA_3", "the backlog"),
                                 (billing([entry("Q1", mode="propose", added_by="s7")]), "Q1",
                                  "another task")):
-            shown = {d.name: d.value for d in sheet(machine, of).technical}
-            assert shown["Suggested by"] == by and "Put on the line by" not in shown
+            shown = sheet(machine, of)
+            assert shown.suggestion.by == f"Suggested by {by}."
+            assert not {"Put on the line by", "What it is to do"} & {d.name for d in shown.technical}
 
     def test_the_facts_and_what_is_technical(self):
         machine = billing([entry("Q2", effort="Highest"),
@@ -895,29 +898,11 @@ class TestWhatWaits:
              "until it can, or until you say go ahead."), None)
         assert (card.action.words, card.action.confirm) == ("Go ahead", "oracle|chain:greenlight")
 
-    def test_an_offer(self):
-        proposals = [{"source": "backlog", "entry": None, "ref": "IDEA_3", "title": None,
-                      "since": iso(NOW - DAY)}]
-        machine = billing([entry("Q1", mode="propose")], proposals=proposals, offered=[
-            offer("accept", "Q1"), offer("add_item", "IDEA_3")])
-        cards = front(machine).waits
-        assert [(c.says, c.action.words, c.since) for c in cards] == [
-            ("“Print the letters” was suggested. It never starts unless you take it.",
-             "Put it on the line", NOW - DAY),
-            ("“Import the invoices” was suggested. It never starts unless you take it.",
-             "Put it on the line", None)]
-
     def test_one_without_a_title_is_no_quotation(self):
         found = front(billing([entry("Q5", ref="BUG_404", state="failed"),
-                               entry("Q6", ref="BUG_404", unmet=[("Q5", "never")]),
-                               entry("Q7", ref="BUG_404", mode="propose")])).waits
+                               entry("Q6", ref="BUG_404", unmet=[("Q5", "never")])])).waits
         assert [c.says for c in found] == [
-            "A task with no title is cut off, because a task with no title before it failed.",
-            "A task with no title was suggested. It never starts unless you take it."]
-
-    def test_an_offer_only_the_sheet_can_take(self):
-        (card,) = front(billing([entry("Q1", mode="propose")])).waits
-        assert (card.action.id, card.action.opens.kind) == ("choose", "stop")
+            "A task with no title is cut off, because a task with no title before it failed."]
 
     def test_the_weeks_figure(self):
         assert [(c.id, c.says, c.opens) for c in front(billing(usage={"weekly": 15.6})).counts
@@ -1186,7 +1171,7 @@ class TestTheFirstScreen:
         assert seen(STATES["quiet"][0]).rests is False
 
     def test_none_is_registered(self):
-        assert front(Machine()) == Lines("No calls for you.", (), (), None, ())
+        assert front(Machine()) == Lines("No calls for you.", (), (), (), None, ())
 
 
 class TestAProjectsScreen:
@@ -1245,7 +1230,8 @@ class TestAProjectsScreen:
         assert found.waits[0].still == "Nothing else starts in Billing until you answer."
 
     def test_a_fold_counts_what_it_holds(self):
-        machine = billing([entry(f"Q{n}", mode="propose") for n in range(1, 6)])
+        machine = billing([entry("Q0", ref=f"IDEA_{n}", state="failed") if n == 0 else entry(
+            f"Q{n}", unmet=[(f"IDEA_9{n}", "never")]) for n in range(6)])
         found = self.project(machine)
         assert (len(found.waits), found.asked) == (4, "5 calls for you here.")
 
@@ -1259,9 +1245,11 @@ class TestAProjectsScreen:
                           idle=idle(failed=2))
         assert self.project(machine).asked == "2 calls for you here."
 
-    def test_what_is_only_suggested_is_counted_where_nothing_is_to_start(self):
+    def test_what_is_only_suggested_is_no_call_and_has_its_row(self):
         machine = billing([entry("Q1", mode="propose")], usage={"hold": "unknown"})
-        assert self.project(machine).asked == "One call for you here."
+        found = self.project(machine)
+        assert (found.asked, found.waits, found.suggested.says) == (
+            "No calls for you here.", (), "1 suggestion")
 
     def test_how_far_the_running_task_is(self):
         machine = billing(RUNS, [start()], [row(plan_done=5, plan_total=7)])

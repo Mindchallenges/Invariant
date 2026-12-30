@@ -115,6 +115,7 @@ from . import alerts as al
 from . import attach as at
 from . import chain, deeds, sheets
 from . import chainview as cv
+from .moments import dated
 from .recommend import (
     CLI,
     CLOSE_CLAIMED,
@@ -410,7 +411,8 @@ WORDS: dict[str, str] = {
     "proposal_note": "Not on the queue. It runs only if you take it.",
     "proposal_held": "It is on the queue, but {project} starts it only when you do.",
     "proposal_no_start": "It cannot start now: {project} is running other work.",
-    "proposal_later": "You can start it here once that work ends.",
+    "proposal_off": "You put it off until you look for it.",
+    "proposal_off_until": "You put it off until {day}.",
     "proposal_add": "Add to queue…",
     "proposal_start": "Start now…",
     "proposal_dismiss": "Dismiss…",
@@ -992,8 +994,9 @@ _CHAIN_STEPS = {
         "which judges again.", "Go ahead"),
 }
 _CHAIN_STEPS[cv.START_ITEM] = _CHAIN_STEPS[cv.START]
-# A proposal's Add to queue… and Dismiss… (ADR-043 ruling 6, D9, I5). Dismiss…
-# runs Remove…'s command, so its deed is Remove…'s, as its result names it.
+# A proposal's Add to queue… and Dismiss… (ADR-043 ruling 6, D9, I5). Dismiss… takes
+# the entry off as Remove… does, so its deed is Remove…'s, as its result names it; what
+# waits for it is let go and named (BUG_287).
 _CHAIN_STEPS[cv.ACCEPT] = StepWords(
     WORDS["proposal_add"], "Add {entry} to the queue?",
     "Makes {entry}, {ref}, an ordinary entry where it stands in {project}'s queue, so the "
@@ -1005,7 +1008,7 @@ _CHAIN_STEPS[cv.ADD_ITEM] = StepWords(
 _CHAIN_STEPS[cv.DISMISS] = StepWords(
     WORDS["proposal_dismiss"], "Dismiss {entry}?",
     "Takes {entry}, {ref}, off {project}'s queue, so it never runs. A work item it came "
-    "from stays open on the backlog.", _CHAIN_STEPS[cv.REMOVE].run)
+    "from stays open on the backlog.{freed}", _CHAIN_STEPS[cv.REMOVE].run)
 
 #: Overturn… on a review verdict (ADR-040 D9, increment 4): its confirm and deed.
 _OVERTURN_STEP = StepWords(
@@ -3642,8 +3645,9 @@ def chain_line(state: Mapping[str, Any], usage: Mapping[str, Any] | None = None)
         return text
     if state["queued"]:
         text += _CHAIN["queued"].format(n=len(state["queued"]))
-    if state["proposals"]:
-        text += _CHAIN["proposed"].format(n=len(state["proposals"]))
+    counted = sum(1 for proposal in state["proposals"] if not proposal.get("put_off"))
+    if counted:
+        text += _CHAIN["proposed"].format(n=counted)
     kept = state.get("kept") or 0
     if kept:
         text += _CHAIN["kept_one"] if kept == 1 else _CHAIN["kept"].format(n=kept)
@@ -3764,14 +3768,16 @@ def _proposal_actions(state: Mapping[str, Any], proposal: Mapping[str, Any],
 
 def _proposal_note(state: Mapping[str, Any], proposal: Mapping[str, Any],
                    acting: bool) -> str:
-    """What a proposal is, and, while the chain follows a start, why Start now… is
-    not drawn (ADR-043 D9) and, with nothing else to press, when it will be (I5)."""
+    """What a proposal is, while the chain follows a start, why Start now… is not drawn
+    (ADR-043 D9), and until when it is put off (BUG_287)."""
     said = [_PROPOSALS[_proposal_origin(proposal)].note]
     if acting and state.get("current"):
         said.append("proposal_no_start")
-        if not _proposal_actions(state, proposal, acting):
-            said.append("proposal_later")
-    return " ".join(WORDS[word].format(project=state["name"]) for word in said)
+    until = (proposal.get("put_off") or {}).get("until")
+    if proposal.get("put_off"):
+        said.append("proposal_off_until" if until else "proposal_off")
+    return " ".join(WORDS[word].format(project=state["name"], day=dated(until) if until else "")
+                    for word in said)
 
 
 def _more_proposals(folded: list[Mapping[str, Any]]) -> str:
@@ -3786,10 +3792,12 @@ def _proposal_cards(key: str, state: Mapping[str, Any], now: float,
     """A project's proposal cards (ADR-043 D9): the first
     :data:`PROPOSAL_CARDS_SHOWN` in the read's order, then one fold row for the
     rest, opening the project's Chain screen (guideline 4). A proposal with
-    nothing to press is neither drawn nor counted (guideline 1, I5)."""
+    nothing to press is neither drawn nor counted (guideline 1, I5), nor is one that is put
+    off (BUG_287)."""
     name = state["name"]
     found = [(proposal, actions) for proposal in state.get("proposals") or []
-             if (actions := _proposal_actions(state, proposal, acting))]
+             if not proposal.get("put_off")
+             and (actions := _proposal_actions(state, proposal, acting))]
     cards = []
     for proposal, actions in found[:PROPOSAL_CARDS_SHOWN]:
         age, began = _age_since(_epoch(proposal.get("since")), now)
@@ -4194,7 +4202,7 @@ def _chain_screen(state: Mapping[str, Any], usage: Mapping[str, Any], now: float
         if entry.get("mode") == ENTRY_PROPOSE and entry["id"] not in seen:
             proposed.append(_proposal_row(state, {
                 "source": "queue", "entry": entry["id"], "ref": entry["ref"], "title": None,
-                "mode": ENTRY_PROPOSE}, acting))
+                "mode": ENTRY_PROPOSE, "put_off": entry.get("put_off")}, acting))
         offered = _offered(state)
         up, down = (offered.get((a, entry["id"])) for a in (cv.MOVE_UP, cv.MOVE_DOWN))
         rows.append({
@@ -4266,7 +4274,12 @@ def chain_confirm_words(action: str, project: str, facts: Mapping[str, Any],
     window since ADR-038 increment 2, so none names what it ends.
     """
     one = facts.get("jobs", 1) == 1
+    freed = facts.get("awaited") or ()
     values = {**facts, "project": project,
+              "freed": (f" {', '.join(freed)} no longer {'waits' if len(freed) == 1 else 'wait'} on it."
+                        if freed else "")
+                       + (f" {loose}" if (loose := deeds.loose_says(
+                           "The work item it serves", facts.get("loose"))) else ""),
               "windows": _CHAIN["renew_windows"][one], "them": _CHAIN["renew_them"][one],
               "what": facts.get("entry") or facts.get("ref"),
               "about": facts.get("title") or facts.get("ref")}
@@ -4337,6 +4350,9 @@ def _sheet_words(words: StepWords, values: Mapping[str, Any], argv: Iterable[str
 _CHAIN_COMMANDS = (
     (("queue", "remove"), "--if-queued-at", cv.REMOVE),
     (("queue", "remove"), "--if-unchanged", "remove_behind"),
+    (("queue", "dismiss"), "--if-unchanged", cv.DISMISS),
+    (("queue", "put-off"), "--clear", "bring_back"),
+    (("queue", "put-off"), "--if-unchanged", "put_off_open"),
     (("queue", "accept"), "--if-queued-at", cv.ACCEPT),
     (("queue", "add"), None, cv.ADD_ITEM),
     (("queue", "unwait"), "--if-unchanged", "unwait"),

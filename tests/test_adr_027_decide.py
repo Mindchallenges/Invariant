@@ -280,6 +280,7 @@ class TestTheVerdictDocument:
             "blind": 0, "resumes": None, "note": None,
             # a start in a batch, and one that does joined entries too (ADR-046)
             "looks": False, "place": None, "joined": (), "words": False,
+            "put_off": None,
         }
         assert (doc["limit"], doc["proposals"]) == (None, [])
         assert doc["reasons"]

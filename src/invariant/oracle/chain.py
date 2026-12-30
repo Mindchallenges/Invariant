@@ -369,6 +369,8 @@ class Candidate:
     note: str | None = None
     #: Its ``brief`` is the user's own words (ADR-045 I26C).
     words: bool = False
+    #: Until when a suggestion is put off, as its entry has it (BUG_287).
+    put_off: str | None = None
 
 
 @dataclass
@@ -638,7 +640,8 @@ def entry_candidate(entry) -> Candidate:
     return Candidate("queue", entry.ref, entry=entry.id, brief=entry.brief,
                      triage_of=entry.triage_of, retry_of=entry.retry_of,
                      blind=entry.blind or 0, resumes=entry.resumes,
-                     joined=tuple(entry.joined or ()), words=bool(entry.words))
+                     joined=tuple(entry.joined or ()), words=bool(entry.words),
+                     put_off=entry.put_off)
 
 
 def reproducing(candidate: Candidate, unreproduced: Mapping[str, int],
@@ -839,11 +842,14 @@ def _candidate(
 
     passed = walked.mirrored
     held = _held(queue)
-    ranked = [item for item in rank(ready) if item.id not in held]
+    free = [item for item in rank(ready) if item.id not in held]
+    ranked = [item for item in free if item.id not in queue.dismissed]
     noun = "entry" if passed == 1 else "entries"
     said = (f"{passed} {noun} mirrored from the backlog wait: oracle.chain.backlog is "
             f"{settings.backlog}")
-    passed_over = [said] if passed else []
+    passed_over = [*([said] if passed else []),
+                   *(f"{item.id} was dismissed, so it is passed over"
+                     for item in free if item.id in queue.dismissed)]
     waiting_skips = _skipped_said(walked, mirrored_too=False)
     empty = "every queued entry waits" if waits else "the queue is empty"
     if not ranked:
@@ -955,9 +961,10 @@ def backlog_candidate(queue: Queue, ready: Sequence[Ready],
 
     The first by rank, or the one named ``item`` (``oracle chain start
     --item``, a backlog proposal accepted from the phone); ``None`` when there
-    is none, or ``item`` is not ready or is named by an entry.
+    is none, or ``item`` is not ready or is named by an entry. One the user dismissed is
+    only taken by its name (BUG_287).
     """
-    held = _held(queue)
+    held = _held(queue) | (set(queue.dismissed) if item is None else set())
     ranked = [i for i in rank(ready) if i.id not in held and (item is None or i.id == item)]
     if not ranked:
         return None

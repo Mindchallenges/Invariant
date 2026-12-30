@@ -74,7 +74,6 @@ HOLDS: dict[str, Place] = {
 
 CARDS: dict[str, Place] = {
     "fold": Place(engine="oracle.slots:arranged", component="plugins/queues/ui/Fold.tsx", tests=(
-        f"{_SLOTS}::test_offers_fold_past_three_of_one_project",
         f"{_SLOTS}::test_alike_ones_fold_past_three_each_kind_by_itself",
         f"{_QUEUES}::open their fold in place, and keep it open when they are read again")),
     "loop": Place(engine="oracle.stopsheet:_ending", component="plugins/queues/ui/StopSheet.tsx", tests=(
@@ -101,8 +100,8 @@ CARDS: dict[str, Place] = {
     "paused": Place(engine="oracle.linehalts:HALTS", screen="project",
                     says="No calls for you here. Nothing starts until you resume it.",
                     tests=(_STANDS, _OFFERED)),
-    "proposal": Place(engine="oracle.linecards:_offer_card", tests=(
-        f"{_LINES}::test_an_offer", f"{_LINES}::test_an_offer_only_the_sheet_can_take", _OFFERED)),
+    "proposal": Place(engine="oracle.linescreens:suggestions", screen="suggestions", tests=(
+        "tests/test_oracle_suggestions.py::test_one_row_a_project_with_the_count_opens_the_list", _OFFERED)),
     "signing": Place(engine="oracle.signoffs:Signoffs", screen="signoff", tests=(
         f"{_WAYS}::a sign-off, from its card",
         "tests/test_oracle_signoffs.py::test_a_request_is_the_first_card_and_opens_its_screen",
@@ -126,11 +125,13 @@ _CHAIN: dict[str, Place] = {
         _STANDS, f"{_LINES}::test_whether_anything_is_asked")),
     "controls": Place(engine="oracle.linescreens:project", tests=(
         _OFFERED, f"{_LINES}::test_its_cards_and_its_pause")),
-    "proposed": Place(engine="oracle.stopkinds:KINDS", says="It was suggested, not decided.",
+    "proposed": Place(engine="oracle.stopkinds:KINDS", says="a suggestion: your yes starts it",
                       tests=(_IS_A_ROW, _OFFERED)),
     "mode": Place(engine="oracle.reads:Task.offered", tests=(
         "tests/test_oracle_reads.py::test_what_is_only_offered", _IS_A_ROW)),
-    "source": Place(engine="oracle.stopsheet:_put_there", says="Suggested by", tests=(
+    "put_off": Place(engine="oracle.linescreens:suggestions", screen="suggestions", says="Stays here until you look for it.", tests=(
+        "tests/test_oracle_suggestions.py::test_the_list_the_longest_wait_first_and_those_put_off_by_themselves",)),
+    "source": Place(engine="oracle.stopsheet:made_by", says="Suggested by", tests=(
         f"{_LINES}::test_who_suggested_one",)),
     "queue": Place(engine="oracle.lines:line", component="plugins/queues/ui/Down.tsx", tests=(
         f"{_LINES}::test_what_is_to_come_keeps_the_queues_order_then_the_backlogs",

@@ -130,6 +130,9 @@ said in words, and a route of its own. One with fewer checkpoints than the proje
 (:class:`OwnRoute`) needs the user's yes, by a signature or at a terminal.
 :meth:`QueueDomain.launch_model` answers the route beside the model and the effort, and
 :meth:`QueueDomain.lane_for` what a session's pipeline is held to.
+
+BUG_287 (DEC_ADR_045_B287) adds what is done with a suggestion: :meth:`QueueDomain.put_off` until a
+day, or back, and :meth:`QueueDomain.dismiss`, which lets go of what waits for it in the same edit.
 """
 
 from __future__ import annotations
@@ -144,7 +147,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol, TypeVar
 
-from ..core import joining, settings
+from ..core import joining, settings, suggestions
 from ..core import needs as needs_reader
 from ..core import queue as record
 from ..core.commonfiles import common_files
@@ -1620,8 +1623,60 @@ class QueueDomain:
             if entry.mode != PROPOSE:
                 raise UsageError(f"{entry_id} is not a proposal: it is an ordinary queued "
                                  f"entry already, so nothing was changed")
-            entry.mode = None
+            entry.mode = entry.put_off = None
             return entry
+
+    # -- a suggestion (BUG_287) ------------------------------------------------
+
+    def put_off(self, entry_id: str, until: str | None, unchanged: str | None = None) -> Entry:
+        """Put suggestion ``entry_id`` off until the day ``until``, or with
+        ``core/queue.NO_DAY`` until the user looks for it; ``None`` brings it back.
+
+        It changes how it is shown and nothing that starts. Refused, writing nothing: an
+        entry that is no suggestion, a day that is not to come, and bringing back one that
+        is not put off.
+        """
+        if until is not None and until != record.NO_DAY:
+            if not record.is_day(until):
+                raise UsageError(f"{until!r} is no day: name it as YYYY-MM-DD. Nothing was changed")
+            if until <= self.today():
+                raise UsageError(f"a suggestion is put off until a day to come, and {until} is "
+                                 f"none; nothing was changed")
+        with self._editing("put-off" if until else "bring-back", entry_id) as queue:
+            queue.expect_unchanged(unchanged)
+            entry = self._suggestion(queue, entry_id)
+            if until is None and entry.put_off is None:
+                raise UsageError(f"{entry_id} is not put off; nothing was changed")
+            entry.put_off = until
+            return entry
+
+    def dismiss(self, entry_ids: Sequence[str],
+                unchanged: str | None = None) -> tuple[list[Entry], list[Entry]]:
+        """Take the suggestions ``entry_ids`` off, and let what waits for them go on without,
+        in one edit; those that are gone, and those that wait for less now.
+
+        The work items they name are kept as ``dismissed``, or :meth:`mirror` and the chain's
+        backlog fallback would take them up, and what was dismissed would start by itself.
+        """
+        ids = list(dict.fromkeys(entry_ids))
+        with self._editing("dismiss", *ids) as queue:
+            queue.expect_unchanged(unchanged)
+            refs = [self._suggestion(queue, entry_id).ref for entry_id in ids]
+            queue.dismissed += [ref for ref in refs if self._item_shaped(ref)]
+            return suggestions.dismiss(queue, ids)
+
+    def _suggestion(self, queue: Queue, entry_id: str) -> Entry:
+        """Queued entry ``entry_id``, refused unless nobody decided it yet: it is of the
+        ``propose`` mode, or the project's own chain setting offers what stands there."""
+        entry = queue.find(entry_id)
+        if entry.state != QUEUED:
+            raise UsageError(f"{entry_id} is {entry.state}, so it is not a suggestion any more; "
+                             f"nothing was changed")
+        setting = "backlog" if entry.added_by == BACKLOG else "queue"
+        if PROPOSE not in (entry.mode, self.manifest.get(f"oracle.chain.{setting}")):
+            raise UsageError(f"{entry_id} is not a suggestion: it is an ordinary queued entry; "
+                             f"nothing was changed")
+        return entry
 
     @staticmethod
     def _refuse_waited_on(queue: Queue, entry_id: str, going: Container[str] = ()) -> None:
@@ -1694,7 +1749,8 @@ class QueueDomain:
         put there again; a retry is ruling 9's and a successor D8's), while a
         live entry serves it, while a live session names it, and once the
         mirror has put it on the queue in its current open spell (so an entry
-        the user removed stays off). A queued mirrored entry leaves when its
+        the user removed stays off), or its suggestion was dismissed and it is still
+        open (BUG_287). A queued mirrored entry leaves when its
         item has left the mirrored states, or another live entry serves it;
         one whose item cannot be found is left alone. Nothing is written when
         nothing changed. Returns ``{"added": [(entry, ref)], "removed":
@@ -1710,6 +1766,9 @@ class QueueDomain:
         by_id = {item.id: item for item in every}
         wanted = {item.id for item in every if item.status in states.get(item.type, ())}
         working = self._worked_on(manifest, wanted)
+        over = {item for item, (standing, _) in record.item_standings(
+            every, items.machine, manifest.get("oracle.chain.delivered_states")).items()
+            if standing != record.ITEM_OPEN}
         added: list[tuple[str, str]] = []
         removed: list[tuple[str, str]] = []
         with self._locked():
@@ -1719,7 +1778,8 @@ class QueueDomain:
             self._unmirror(queue, by_id, wanted, removed)
             named = {e.ref for e in queue.entries}
             served = {e.serves for e in queue.entries if e.state in OPEN_STATES and e.serves}
-            remembered = set(queue.mirrored)
+            queue.dismissed = [item for item in queue.dismissed if item not in over]
+            remembered = {*queue.mirrored, *queue.dismissed}
             fresh = [item for item in every if item.id in wanted
                      and item.id not in named | served | remembered | working]
             for item in sorted(fresh, key=lambda i: _rank(i)):

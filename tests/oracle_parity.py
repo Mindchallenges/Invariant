@@ -187,7 +187,7 @@ _OFF = re.compile(
     r"|signing_(?:http|unsupported|failed|register_failed|approve_failed|decline_failed)"
     r"|watcher_off|insecure|unpaired|stale|never|moved|lost|expired|refresh_failed|confirm_failed"
     r"|unreached|audit_error|phone_rules_unreadable|cant_read_\w+|window_gone"
-    r"|changed_\w+|alerts_\w+|settings_lost\w*|see_\w+|proposal_(?:no_start|later)")
+    r"|changed_\w+|alerts_\w+|settings_lost\w*|see_\w+|proposal_no_start")
 
 #: What of a chain's own words is collected: all that is technical, and what is said of a task that
 #: is under way or has landed. The rest is listed (``parity_unread``).

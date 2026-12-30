@@ -1,0 +1,101 @@
+ADR-045: suggestions that can be read and answered
+==================================================
+
+.. dec:: BUG_287: suggestions are one counted row a project; each is read whole and taken, started, put off or dismissed, also where others wait for it
+   :id: DEC_ADR_045_B287
+   :status: accepted
+   :part_of: DEC_ADR_045
+   :amends: DEC_ADR_027_D18, DEC_ADR_027_D46, DEC_ADR_027_D70, DEC_ADR_043_D9, DEC_ADR_043_I5, DEC_ADR_045_D3, DEC_ADR_045_I5, DEC_ADR_045_I7
+   :affects: COMP_ORACLE_CHAIN, COMP_CORE_SUGGESTIONS, COMP_CORE_QUEUE, COMP_DOMAINS_QUEUE, COMP_CLI_QUEUE, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_CHAINSTEP, COMP_ORACLE_DEEDS, COMP_ORACLE_DEEDWORDS, COMP_ORACLE_READS, COMP_ORACLE_MOMENTS, COMP_ORACLE_STOPKINDS, COMP_ORACLE_STOPSHEET, COMP_ORACLE_LINECARDS, COMP_ORACLE_LINESCREENS, COMP_ORACLE_LINEROUTES, COMP_ORACLE_SLOTS, COMP_ORACLE_PANEL, COMP_APP_QUEUES, COMP_APP_UI, COMP_APP_SDK
+
+   Designed before the code. It carries out :ref:`ruling 50 <adr-045-ruling-50>` and :ref:`ruling 51 <adr-045-ruling-51>`,
+   which are the user's; every other point is a *design reading*. What each screen says is on
+   :doc:`/architecture/interfaces/oracle-app/suggestions`, what happens behind it on
+   :doc:`/architecture/functions/oracle-app/a-suggestion-is-answered`.
+
+   *What the rulings change of older decisions*
+
+   - :need:`DEC_ADR_027_D70` offered no way off the line for an entry another one waits for, and :need:`DEC_ADR_043_D9` and
+     :need:`DEC_ADR_043_I5` said the same of Dismiss. Dismiss is now offered on every suggestion that has an entry. Remove,
+     which takes a *task* off the line, stays as D70 has it.
+   - :need:`DEC_ADR_027_D18` and :need:`DEC_ADR_027_D46`: the backlog's fallback and its mirror pass over an item whose suggestion was dismissed.
+   - :need:`DEC_ADR_045_D3`, :need:`DEC_ADR_045_I5`: a suggestion is no card any more. The row stands between the calls and
+     the lines, and is no call: it is not counted in the browser tab's name, and beside it the screen says "No calls for you."
+
+   *The design*
+
+   - **What is a suggestion.** A queued entry of the ``propose`` mode; one the project's own chain setting offers; and a
+     backlog item no entry names, which that setting offers. It is one before it is anything else: what it waits for changes
+     neither its stop nor where it is listed. Until now one that waits was drawn as a waiting task, so it was in neither the
+     count nor the list, and that is what most of those behind another one are.
+   - **Where "put off" is kept: on the entry,** ``put_off``, a day or ``open`` for no day. So it outlives a restart of Oracle,
+     goes with the suggestion, and every reader at the Mac has it: ``queue list``, the plan page. The record holds no clock
+     time (:need:`DEC_ADR_027_D10`), and this is none: it says which day the user picked, not when anything happened. Taking or
+     starting the suggestion clears it.
+     *Not chosen:* a file of Oracle's own, which would outlive the suggestion and be unknown to every command; the question's
+     ``put_off`` (:need:`COMP_CORE_QUESTIONS`), which is an hour and ends with a notice.
+   - **It holds up to its day, by the Mac's clock.** "Tomorrow" is one day on, "in a week" seven, "in a month" the same day of
+     the next month or that month's last. The day itself is judged with each read, so nothing has to run for a suggestion to
+     come back, and nothing alerts. What the chain would say of a new suggestion it does not say of one that is put off.
+   - **It says how a suggestion is shown, never what starts.** The chain walks past an entry of the ``propose`` mode as before.
+     One the project's own setting offers still stands first while it is put off, so what is behind it waits, and of the
+     backlog nothing else is suggested. Its sheet says so.
+   - **One command dismisses:** ``queue dismiss Q<n>...``. In one edit under the queue's lock it takes the named suggestions off
+     and lets go of every wait on them in what stays. Two commands, ``unwait`` and ``remove``, could end half done.
+     ``--if-unchanged`` holds it to the queue the sheet was drawn from, since who waits is part of what was asked.
+   - **"Those that wait for it" are the whole chain of suggestions behind it:** each suggestion that waits for it, and each that
+     waits for one of these. A task on the line is never among them and ends the chain: what waits behind that task waits for a
+     task that stays.
+   - **Nothing left behind waits for ever.** A wait names an entry or a work item, and it can lead to the suggestion through a
+     finished entry that left its rest to it, or a failed one it tries again. Each of these is a wait for it. Where such a wait
+     led to others as well, those are waited for from then on. It is so for every entry that may wait again: a queued one; a
+     started one, which keeps its waits when it is put back on the line; and a failed one, whose waits a retry takes over. The
+     sheet names those on the line and in the list alone, since the others wait for nothing now.
+   - **A dismissed suggestion does not come back by itself.** The item it names is kept in the queue's ``dismissed``. The mirror
+     would else put it on the line as an ordinary task, and the backlog's fallback, which starts the first ready item no entry names, would
+     start it, or suggest it once more with no entry to dismiss.
+     *Not chosen:* ``mirrored`` for it. That list also has a bug that went back to the backlog after its reproduction
+     (``Queue._to_backlog``), and once that one is reproduced the fallback is its way back. A dismissal is the user's no, and nothing else is.
+   - **How a dismissed item comes back.** Whoever puts it on the queue by its name, ``queue add <item>``, or starts it by its name,
+     ``oracle chain start --item``, takes the no back with it. So does the end of its open spell: once it is
+     closed or delivered the mirror lets go of it, and reopened it is an item like any other. Where a project has no mirror only the
+     first two bring it back. ``queue list`` names what was dismissed.
+   - **Only the item it names.** A suggestion with a label that serves an item is one part of it: that item stands as it stood before the
+     part was suggested, and the project's own settings say whether it starts. **That is said before the yes,** where it can happen: the item is open, was
+     not dismissed, no other entry names it and none that is still to do serves it. Then "The work it was a part of may start by itself now.", or "may be suggested now." where
+     ``oracle.chain.backlog`` is ``propose``; where it is ``off`` nothing starts and nothing is said of it. It is "may", since a rank, a limit or a conversation decides it too. What the read cannot tell, whether the
+     item is open or what the setting is, is taken as if it could happen: a sentence too many is better than a start nobody was told of. The old page says it too.
+   - **Where the project's setting offers it,** the next one may be offered once it is gone, and the app's confirm says so.
+   - **An older build** keeps ``dismissed`` and ``put_off`` in the record as it found them (BUG_061) and obeys neither: with it a dismissed item may come back by itself, and one put off is counted.
+   - **One that was taken is gone from the list at once.** The chain's step notes each suggestion it has said, and looks again
+     only a minute later. Its note of an entry that is of the ``propose`` mode no more is no suggestion.
+   - **What cannot be done is said.** A backlog item with no entry has nothing on the line to put off or to dismiss: the sheet
+     says that, and what makes it go. An entry the project's setting offers is on the line already, so it cannot be put there,
+     and the sheet says why nothing starts. While another task is not finished, "Start it now" is not there, and that is said.
+   - **What a waiting suggestion's sheet no longer has.** While it was drawn as a waiting task it had "Stop waiting", "Move it up", "Move it down" and "Take it off";
+     behind a task that failed or in a circle "Start without it" in the place of "Stop waiting", "Try the failed task again" and "Take it off"; and where several were one stop "Stop waiting" or "Start them
+     without it", "Try the failed task again" and "Take these off" for all of them. Each is there once it is on the line, "Dismiss" takes it off, and the failed task's own
+     stop has "Try it again". "Change model or effort" and "It is done already" were on no suggestion.
+   - **The whole text** is the words the suggestion was made with. One without any has its backlog item's, and with neither
+     that is said. It is in view with the sheet and no longer under Technical details.
+   - **Every action is still confirmed** (:need:`DEC_ADR_009_D6`): the time and "all or only this one" are picked first, and
+     what is picked opens the confirm the app has for every action, with its exact command.
+   - **Where it departs from the mockup.** *A second step:* the mockup did a thing at the tap on a time, on "Dismiss all" or on "Dismiss only this
+     one", and on "Put it on the line" and "Start it now", since it had no confirm of the app's. *The plain dismissal's words* are the mockup's, "It goes from the list, and nothing
+     else changes. Its item in the backlog stays there.", where they are true. "and nothing else changes" is left out where something
+     does: others wait for it and are let go; it was all that held an item it serves; or the project's setting offers it. What changes is then said. The second sentence is there only where it has an item. *After "Put it on the line" and "Start it now"* stand the words these have
+     on every stop. *A sentence that names the task* takes the place of the general one on board 36 where exactly one task on the line waits.
+     *"Dismiss both"* stands where the mockup has "Dismiss all 2". *What became of it* is said on the action's own sheet, as after every action, and not in the list's first line, which goes on saying what is asked.
+     *Not drawn there and added:* what else is so of a suggestion (board 34 of the page), whose list a count is of where more than one project has any, and the first line of a list with one or none.
+   - **The old page** has the same: Dismiss… also where others wait, saying who waits no longer. One that is put off has no card
+     there and is not counted on its project's line, and the project's Chain screen says until when. It offers no putting off.
+
+   *Patterns.* ``PutOff`` is a value object (``patterns.rst#domain.value-object``), and each way of putting off, bringing back and
+   dismissing all is an entry of ``DEEDS``, a Command (``patterns.rst#gof.command``). ``Suggested``, ``Suggestion``, ``Suggestions``,
+   ``Dismissing`` and ``PutOffFor`` are values of the interface and name none. The foot of a ``Sheet`` is a place for buttons and
+   names none.
+
+   *Plug-ins.* All of the app's part is ``oracle-queues``', in the modules it has, so its entry on the map is unchanged. The two
+   verbs are the ``queue`` plug-in's. The host lends one thing more, a sheet's foot that stays in view: the app's SDK becomes 0.12.0.
+   From what the engine lends, two things are gone, since only suggestions used them: the kind of card ``offer`` (``contract/shared.CardKind``), and ``each_project`` and
+   ``more`` of ``slots.Place``. No other plug-in named either.

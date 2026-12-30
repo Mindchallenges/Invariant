@@ -44,8 +44,10 @@ writes it through ``core/queue`` and the oracle only reads it (D9).
                  "placed": "hand"},
                 {"id": "Q17", "ref": "Send the invoice again", "added_by": "user",
                  "state": "queued", "words": true, "brief": "<the user's own words>",
-                 "methodology": "chore", "confirmed": {"by": "<the user's name>"}}],
-    "mirrored": ["BUG_12"]}
+                 "methodology": "chore", "confirmed": {"by": "<the user's name>"}},
+                {"id": "Q18", "ref": "Warn before a rate changes", "added_by": "<session>",
+                 "state": "queued", "mode": "propose", "put_off": "2027-01-07"}],
+    "mirrored": ["BUG_12"], "dismissed": ["IDEA_11"]}
 
 ``triage_of`` and ``retry_of`` are written no more since ADR-038 increment 1
 (ruling 5, :need:`DEC_ADR_038_D3`) and read on the entries already there;
@@ -217,6 +219,30 @@ the project's own.
 |                                  | while unset; an older build      |
 |                                  | keeps them, BUG_061              |
 |                                  | (:need:`DEC_ADR_046_D2`).        |
++----------------------------------+----------------------------------+
+| **A suggestion put off**         | ``put_off`` is the day it is     |
+|                                  | counted again, as the user       |
+|                                  | picked it, or ``open`` where it  |
+|                                  | is put off until they look for   |
+|                                  | it. It is no clock time: it says |
+|                                  | nothing of when anything         |
+|                                  | happened. It changes only how    |
+|                                  | the entry is shown, never what   |
+|                                  | starts, and goes when the entry  |
+|                                  | is taken or started. Left out    |
+|                                  | while unset; an older build      |
+|                                  | keeps it, BUG_061                |
+|                                  | (:need:`DEC_ADR_045_B287`).      |
++----------------------------------+----------------------------------+
+| **Dismissed, not forgotten**     | A dismissed suggestion's work    |
+|                                  | item is kept in ``dismissed``    |
+|                                  | while it is open: neither the    |
+|                                  | mirror nor the backlog's         |
+|                                  | fallback takes it up. Adding it  |
+|                                  | by its name takes it out. Left   |
+|                                  | out while empty; an older build  |
+|                                  | keeps it, BUG_061                |
+|                                  | (:need:`DEC_ADR_045_B287`).      |
 +----------------------------------+----------------------------------+
 | **One queue per project**        | A repository queue is the main   |
 |                                  | checkout's, whatever worktree    |

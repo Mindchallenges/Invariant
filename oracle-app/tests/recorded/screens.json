@@ -86,6 +86,22 @@
       "holds": []
      }
     ],
+    "suggested": [
+     {
+      "project": "/work/billing/.git",
+      "name": "Billing",
+      "tint": 0,
+      "says": "2 suggestions",
+      "under": "None starts unless you take it. The oldest is from 5 December.",
+      "opens": {
+       "kind": "screen",
+       "to": "suggestions",
+       "query": {
+        "project": "/work/billing/.git"
+       }
+      }
+     }
+    ],
     "lines": [
      {
       "project": "/work/billing/.git",
@@ -158,6 +174,17 @@
        "to": "leftovers",
        "query": {}
       }
+     },
+     {
+      "id": "put_off:/work/billing/.git",
+      "says": "1 suggestion put off, nothing is asked",
+      "opens": {
+       "kind": "screen",
+       "to": "suggestions",
+       "query": {
+        "project": "/work/billing/.git"
+       }
+      }
      }
     ]
    }
@@ -216,6 +243,20 @@
     "asked": "No calls for you here.",
     "parts": null,
     "waits": [],
+    "suggested": {
+     "project": "/work/billing/.git",
+     "name": "Billing",
+     "tint": 0,
+     "says": "2 suggestions",
+     "under": "None starts unless you take it. The oldest is from 5 December.",
+     "opens": {
+      "kind": "screen",
+      "to": "suggestions",
+      "query": {
+       "project": "/work/billing/.git"
+      }
+     }
+    },
     "actions": [],
     "technical": []
    }
@@ -269,7 +310,8 @@
     ],
     "facts": [],
     "technical": [],
-    "opens": "sheet"
+    "opens": "sheet",
+    "suggestion": null
    }
   },
   {
@@ -306,7 +348,45 @@
     ],
     "facts": [],
     "technical": [],
-    "opens": "sheet"
+    "opens": "sheet",
+    "suggestion": null
+   }
+  },
+  {
+   "asked": [
+    {
+     "key": "/work/billing/.git|stop:Q8"
+    }
+   ],
+   "data": {
+    "key": "/work/billing/.git|stop:Q8",
+    "kind": "offer",
+    "project": "/work/billing/.git",
+    "name": "Billing",
+    "tint": 0,
+    "title": "Send one reminder for each customer",
+    "stands": "A suggestion: your yes starts it.",
+    "means": [],
+    "actions": [
+     {
+      "id": "accept",
+      "words": "Put it on the line",
+      "confirm": "/work/billing/.git|chain:accept:Q8",
+      "note": null,
+      "opens": null
+     }
+    ],
+    "facts": [],
+    "technical": [],
+    "opens": "sheet",
+    "suggestion": {
+     "text": "Put the open invoices of one customer into one letter.",
+     "by": "Suggested by the backlog on 5 December.",
+     "waiting": null,
+     "names": [],
+     "later": [],
+     "dismissing": null
+    }
    }
   }
  ],
@@ -1748,6 +1828,42 @@
     ],
     "tint": 0,
     "title": "Round the sums"
+   }
+  }
+ ],
+ "/suggestions": [
+  {
+   "asked": [
+    {
+     "project": "/work/billing/.git"
+    }
+   ],
+   "data": {
+    "project": "/work/billing/.git",
+    "name": "Billing",
+    "tint": 0,
+    "title": "2 suggestions",
+    "says": "Nothing is asked of you. None of them starts unless you take it, and nothing happens if you leave them.",
+    "rows": [
+     {
+      "key": "/work/billing/.git|stop:Q8",
+      "title": "Send one reminder for each customer",
+      "under": "Suggested by the backlog, 5 December."
+     },
+     {
+      "key": "/work/billing/.git|stop:Q9",
+      "title": "Warn before a rate changes",
+      "under": "Suggested by the backlog, 9 December."
+     }
+    ],
+    "away": "1 put off",
+    "put_off": [
+     {
+      "key": "/work/billing/.git|stop:Q10",
+      "title": "Take the old export out",
+      "under": "Comes back on 6 January."
+     }
+    ]
    }
   }
  ]

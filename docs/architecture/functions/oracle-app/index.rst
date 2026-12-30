@@ -19,3 +19,4 @@ What happens behind its screens.
    a-conversation-is-read-and-answered
    a-note-finds-its-way
    a-tap-finds-its-answer-ready
+   a-suggestion-is-answered

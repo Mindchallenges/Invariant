@@ -4,7 +4,7 @@ The interface under ``/api/v1``
 .. iface:: The app's interface
    :id: IF_APP_API
    :uses: COMP_ORACLE_CONTRACT, COMP_ORACLE_APPAPI, COMP_ORACLE_ROUTES
-   :decided_by: DEC_ADR_045_D2, DEC_ADR_045_I4, DEC_ADR_045_I5, DEC_ADR_045_I7, DEC_ADR_045_I9, DEC_ADR_045_I13, DEC_ADR_045_I15, DEC_ADR_045_I18, DEC_ADR_045_I18B, DEC_ADR_045_I19B, DEC_ADR_045_I21, DEC_ADR_045_I24B, DEC_ADR_045_I26B, DEC_ADR_045_I26C, DEC_ADR_045_I26D, DEC_ADR_050_D3, DEC_ADR_050_I6
+   :decided_by: DEC_ADR_045_D2, DEC_ADR_045_I4, DEC_ADR_045_I5, DEC_ADR_045_I7, DEC_ADR_045_I9, DEC_ADR_045_I13, DEC_ADR_045_I15, DEC_ADR_045_I18, DEC_ADR_045_I18B, DEC_ADR_045_I19B, DEC_ADR_045_I21, DEC_ADR_045_I24B, DEC_ADR_045_I26B, DEC_ADR_045_I26C, DEC_ADR_045_I26D, DEC_ADR_045_B287, DEC_ADR_050_D3, DEC_ADR_050_I6
 
    Where the app asks the Mac: HTTP on the web agent's own port, JSON in one envelope, every
    type declared once in ``oracle/contract`` and written as a JSON Schema into
@@ -85,13 +85,15 @@ The host's own
    * - Route
      - Answers
    * - ``GET /lines``
-     - ``Lines``: what waits, every project's line around now, the counts
+     - ``Lines``: what waits, a row for each project with suggestions, every project's line around now, the counts
    * - ``GET /line?project=``
      - ``Project``: one line, twenty stops each way, what its screen says, and what is technical of it
    * - ``GET /stops?project=&side=&from=``
      - ``Stops``: twenty more on ``past`` or ``next``; 409 where the line no longer has ``from``
    * - ``GET /stop?key=``
-     - ``StopSheet``; 404 where no line has it any more
+     - ``StopSheet``, with a ``Suggestion`` for one: its whole text, who waits for it, the times it can be put off for; 404 where no line has it any more
+   * - ``GET /suggestions?project=``
+     - ``Suggestions``: what is suggested in one project, those put off by themselves; 404 where it is gone
    * - ``GET /budget``
      - ``Budget``: which case holds, what is used where that is known, and the key of "Go ahead without it", or null
 

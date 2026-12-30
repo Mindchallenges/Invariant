@@ -7,13 +7,18 @@ functions, so no pattern is named.
 
 from __future__ import annotations
 
+import re
+
 from .reads import (  # noqa: F401 - how a time is said
     NO_NAME,
     NO_TITLE,
     at,
+    back_on,
+    dated,
     day,
     local,
     since,
+    whole_day,
 )
 
 _DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
@@ -62,6 +67,16 @@ def headed(said: str) -> str:
 
 def quoted(said: str) -> str:
     return f"“{said}”"
+
+
+#: The marks of the document a text is from: a role with its title or its target, a word set
+#: as code or in bold.
+_MARKS = re.compile(r":[\w:+-]+:`(?:([^`<]+?)\s*<[^`>]*>|([^`]+))`|``([^`]+)``|\*\*([^*]+)\*\*|`([^`]+)`")
+
+
+def readable(text: str) -> str:
+    """A text of a document without its marks; its words and its lines are as they were."""
+    return _MARKS.sub(lambda found: next(filter(None, found.groups())), text)
 
 
 def named(title: str) -> str:

@@ -138,6 +138,7 @@ Decisions
 - :need:`B236B <DEC_ADR_045_B236B>`: BUG_236: a filed question stands in the host's dialog and in Oracle at once; the first answer counts and closes the other
 - :need:`B236C <DEC_ADR_045_B236C>`: BUG_236: an open dialog is closed by the hook that waits beside it, and no key is typed
 - :need:`B237 <DEC_ADR_045_B237>`: BUG_237: a question is told once a device received its notice; the Mac's banner shows it once and counts only where no device is paired
+- :need:`B287 <DEC_ADR_045_B287>`: BUG_287: suggestions are one counted row a project; each is read whole and taken, started, put off or dismissed, also where others wait for it
 
 .. toctree::
    :maxdepth: 1
@@ -158,6 +159,7 @@ Decisions
    ADR-045/I26B
    ADR-045/B236
    ADR-045/B236B
+   ADR-045/B287
    ADR-045/I26C
    ADR-045/I26D
    ADR-045/I27

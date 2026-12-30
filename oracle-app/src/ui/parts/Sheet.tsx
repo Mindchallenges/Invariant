@@ -10,15 +10,17 @@ interface SheetProps {
   readonly over?: ReactNode;
   readonly title: string;
   readonly onClose: () => void;
+  /** Its buttons, in view while the rest scrolls: for a text that is longer than the sheet. */
+  readonly foot?: ReactNode;
   readonly children: ReactNode;
 }
 
 /**
  * A sheet over the page: from the bottom on a phone, a panel at the right on a
- * Mac. Its head stays while the rest scrolls. The browser's own dialog keeps the
+ * Mac. Its head and its foot stay while the rest scrolls. The browser's own dialog keeps the
  * keyboard inside it, closes it on Escape and gives the focus back.
  */
-export function Sheet({ over, title, onClose, children }: SheetProps) {
+export function Sheet({ over, title, onClose, foot, children }: SheetProps) {
   const dialog = useDialog();
   const heading = useId();
   return (
@@ -33,6 +35,7 @@ export function Sheet({ over, title, onClose, children }: SheetProps) {
         <Close onClose={onClose} />
       </div>
       <div className={styles.inside}>{children}</div>
+      {foot !== undefined && <div className={styles.foot}>{foot}</div>}
     </dialog>
   );
 }

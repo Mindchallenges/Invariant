@@ -20,8 +20,9 @@ the design left open:
 +----------------------------------+-------------------------------------------------------+
 | What a proposed entry runs       | Add to queue…: ``queue accept Q<n> --if-queued-at     |
 |                                  | <position>``. Start now…: ``oracle chain start        |
-|                                  | <project> --entry Q<n>``. Dismiss…: ``queue remove    |
-|                                  | Q<n> --if-queued-at <position>``, Remove…'s command   |
+|                                  | <project> --entry Q<n>``. Dismiss…: ``queue dismiss   |
+|                                  | Q<n> --if-unchanged <digest>``, which lets go of what |
+|                                  | waits for it (:need:`DEC_ADR_045_B287`)               |
 +----------------------------------+-------------------------------------------------------+
 | A backlog proposal (no entry)    | Add to queue…: ``queue add <item>``, the user's add,  |
 |                                  | at the end of the queue. Start now…: ``--item``.      |
@@ -35,17 +36,19 @@ the design left open:
 |                                  | it; its note is "It is on the queue, but <project>    |
 |                                  | starts it only when you do."                          |
 +----------------------------------+-------------------------------------------------------+
-| A proposal with nothing to press | One case: the chain setting proposes the entry,       |
-|                                  | another queued entry waits on it, and the chain       |
-|                                  | follows a start. No card, and not in the fold row's   |
-|                                  | count or the Need you tile: it is dropped before the  |
-|                                  | first three are taken. Its Chain screen row stays and |
-|                                  | says when: "You can start it here once that work      |
-|                                  | ends."                                                |
+| A proposal with nothing to press | None any more: Dismiss… is on every one that has an   |
+|                                  | entry (:need:`DEC_ADR_045_B287`), and a backlog       |
+|                                  | proposal always has Add to queue…                     |
++----------------------------------+-------------------------------------------------------+
+| A proposal that is put off       | No card, and in no count: not in the fold row, the    |
+|                                  | Need you tile or its project's chain line. Its Chain  |
+|                                  | screen row stays, its note ending "You put it off     |
+|                                  | until 7 January." or "You put it off until you look   |
+|                                  | for it." Putting off is done in the app               |
+|                                  | (:need:`DEC_ADR_045_B287`)                            |
 +----------------------------------+-------------------------------------------------------+
 | When each is offered             | Add to queue… and Dismiss… whatever the chain does;   |
-|                                  | Start now… only while the chain follows no start;     |
-|                                  | Dismiss… not on an entry a queued entry waits on      |
+|                                  | Start now… only while the chain follows no start      |
 +----------------------------------+-------------------------------------------------------+
 | The card                         | The project and age, the ref or the item's title, the |
 |                                  | chip (needs tone), the note, and the grid "Add to     |

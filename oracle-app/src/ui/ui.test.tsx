@@ -104,6 +104,13 @@ describe("a sheet", () => {
     unmount();
     expect(close).toHaveBeenCalledOnce();
   });
+  it("keeps its buttons at its foot, apart from what scrolls", () => {
+    const { rerender } = render(<Sheet title="Read it" onClose={vi.fn()} foot={<button type="button">Yes</button>}>A long text</Sheet>);
+    const foot = screen.getByRole("button", { name: "Yes" }).parentElement;
+    expect(foot?.previousElementSibling?.textContent).toBe("A long text");
+    rerender(<Sheet title="Read it" onClose={vi.fn()}>A long text</Sheet>);
+    expect(screen.getByRole("dialog").lastElementChild?.textContent).toBe("A long text");
+  });
   it("has a small line above its title where it was given one, and a cross that says what it does", () => {
     const { rerender } = render(<Sheet over="Billing" title="Move it" onClose={vi.fn()}>Up</Sheet>);
     expect(screen.getByRole("heading", { name: "Move it" }).previousSibling?.textContent).toBe("Billing");

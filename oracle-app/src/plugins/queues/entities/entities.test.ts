@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { end, keyOf, line, run, stop, stops } from "../tests/a-line";
-import { grouped, headOf } from "./acts";
+import { type FootButton, besideFoot, footOf, grouped, headOf } from "./acts";
 import { isAt, nearEnds, nearestOf, opensAt } from "./geometry";
 import { atEnd, joined, lately, middleOf, withMore } from "./kept";
 import { LOOKS } from "./marks";
@@ -172,5 +172,20 @@ describe("the actions of a sheet", () => {
     expect(rows.map((row) => row.map(({ id }) => id))).toEqual([["first"], ["move_up", "move_down"], ["remove"]]);
     expect(grouped([act("move_down")])).toHaveLength(1);
     expect(keyOf("Q1")).toContain("stop:");
+  });
+});
+
+describe("the foot of a suggestion", () => {
+  const does = (id: string) => ({ id, words: id, confirm: id, opens: null, note: null });
+  const said = (rows: readonly (readonly FootButton[])[]) => rows.map((row) => row.map((one) => (typeof one === "string" ? one : one.id)));
+
+  it("has taking it, then starting it and putting it off, then dismissing it", () => {
+    const all = ["design", "accept", "start", "dismiss"].map(does);
+    expect(said(footOf(all, new Set(["later"])))).toEqual([["accept"], ["start", "later"], ["dismiss"]]);
+    expect(besideFoot(all).map(({ id }) => id)).toEqual(["design"]);
+  });
+  it("asks in the button's place, and has no row there is nothing for", () => {
+    expect(said(footOf([does("start_item"), does("bring_back")], new Set(["dismissing"])))).toEqual([["start_item", "bring_back"], ["dismissing"]]);
+    expect(footOf([], new Set())).toEqual([]);
   });
 });

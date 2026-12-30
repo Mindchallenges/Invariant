@@ -57,6 +57,7 @@ from invariant.oracle.chainstep import ChainHands, ChainStep
 from invariant.oracle.closehost import close_session
 from invariant.oracle.contract.actions import Act
 from invariant.oracle.contract.core import to_json
+from invariant.oracle.moments import local
 from invariant.oracle.routes import Call, Data, Refused
 from invariant.oracle.scan import row_key
 from invariant.oracle.webactions import AuditLog, RemoteActions
@@ -73,6 +74,8 @@ class Mac:
         self.root, self.home, self.domain = root, home, _domain(root)
         # The scratch project is its own main checkout; asking git each time proves nothing.
         self.domain._main_root = lambda root: root
+        # The day of the read and the command's own are one Mac's.
+        self.domain.today = lambda: local(NOW).date().isoformat()
         self.rows, self.ran, self.free, self.meanwhile = [], [], True, lambda: None
         self.host = FakeHost(records=[Rec(HOST, 4100, "x")], facts=Facts(start="x"))
         clock = Clock(NOW)
@@ -184,13 +187,17 @@ class Mac:
 
 
 def _trials(mac) -> None:
-    """Q1 runs and has done nothing, Q2 failed, Q3 to Q6 wait, Q7 and Q8 are ready, one
-    is proposed, and a window nobody needs is open."""
+    """Q1 runs and has done nothing, Q2 failed, Q3 to Q6 wait, Q7 and Q8 are ready, Q9 is
+    suggested with Q10 behind it, Q11 is suggested and put off, and a window nobody needs is
+    open."""
     domain = mac.domain
     for ref in "abcdefg":
         domain.add(ref)
     domain.add("Print the letters", brief="Print them.")
     domain.add("i", mode="propose")
+    domain.add("j", mode="propose", waits_on=["Q9"])
+    domain.add("k", mode="propose")
+    domain.put_off("Q11", "open")
     domain.wait_on("Q3", ["Q2"])
     domain.wait_on("Q4", ["Q2", "Q7"])
     domain.wait_on("Q5", ["Q3"])
@@ -266,10 +273,12 @@ STATES = {"trials": _trials, "held": _held, "circle": _circle, "items": _items,
           "retried": _retried, "paused": _paused}
 #: Today's page's own that only edit the queue; the others start or pause the chain.
 QUEUE_EDITS = {"move_up", "move_down", "remove", "dismiss", "accept", "add_item"}
+TIMES = ("put_off_tomorrow", "put_off_week", "put_off_month", "put_off_open")
 OFFERED = {
     "trials": {"first": "Q7 Q8", "unwait": "Q3 Q4 Q5 Q6", "unwait_behind": "Q2",
                "remove_behind": "Q2", "retry": "Q2", "yield": "Q1",
-               "done": "Q1 Q3 Q4 Q5 Q6 Q7 Q8", "close": "s9"},
+               "done": "Q1 Q3 Q4 Q5 Q6 Q7 Q8", "close": "s9", "bring_back": "Q11",
+               "dismiss_all": "Q9", **dict.fromkeys(TIMES, "Q10 Q9")},
     "held": {"first": "Q2", "done": "Q1 Q2", "close": "s9"},
     "circle": {"unwait": "Q1 Q2 Q3 Q4", "remove_behind": "Q1", "done": "Q1 Q2 Q3 Q4"},
     "items": {"unwait": "Q5 Q6", "unwait_behind": "IDEA_002", "remove_behind": "IDEA_002",
@@ -332,7 +341,8 @@ class TestWhatIsOffered:
 
 ONE_OF_EACH = [("first", "Q8"), ("unwait", "Q4"), ("unwait_behind", "Q2"),
                ("remove_behind", "Q2"), ("retry", "Q2"), ("yield", "Q1"), ("done", "Q7"),
-               ("close", "s9")]
+               ("close", "s9"), *((time, "Q9") for time in TIMES), ("bring_back", "Q11"),
+               ("dismiss_all", "Q9")]
 NOTE = "It landed with the last one."
 
 
@@ -351,7 +361,8 @@ def _it_works(mac) -> None:
 #: What happens between the user's look and their tap, by the action.
 MOVED = {
     "first": lambda mac: mac.domain.move("Q8", 1), "yield": _work_begins, "close": _it_works,
-    **dict.fromkeys(("unwait", "unwait_behind", "remove_behind", "retry", "done"),
+    **dict.fromkeys(("unwait", "unwait_behind", "remove_behind", "retry", "done", "bring_back",
+                     "dismiss_all", *TIMES),
                     lambda mac: mac.domain.move("Q9", 1)),
 }
 
@@ -402,7 +413,7 @@ class TestConfirmedAndRun:
     def test_what_ran_is_named_in_its_result(self, mac, action, arg):
         nonce = mac.remote.confirm(PHONE, mac.key(action, arg), NOTE).body["nonce"]
         job = mac.remote.act(PHONE, mac.key(action, arg), nonce).body["job"]
-        said = {"first": "Move up", "close": "Close window"}.get(action, deeds.DEEDS[action].run)
+        said = {"first": "Move up", "close": "Close window", "dismiss_all": "Remove from queue"}.get(action, deeds.DEEDS[action].run)
         assert job["words"]["line"] == said and job["ok"] is True
         told = mac.remote.job(PHONE, job["id"], stepwords.WORDING)
         assert actionroutes.job(told).line == deedwords.done(action, job["argv"])
@@ -704,6 +715,7 @@ def _keyed(tmp_path, page):
             ("pause",), ("resume",), ("renew",))],
         offered_machine=[offer_of("greenlight", project="oracle")], usage={"hold": "unknown"})
     given = machine.chains["projects"][BILLING]
+    given["digest"] = "d1g"
     machine.document["projects"][0]["project"]["root"] = given["root"] = str(tmp_path)
     machine.document["projects"][0]["rows"] = [one]
     chains = chainview.ChainReader(tmp_path, usage=lambda: None,
@@ -725,16 +737,18 @@ def _keyed(tmp_path, page):
 #: I27), a short name for every letter of it. The app's sheets say more since: the line a terminal
 #: is opened with, the number a command ended with, that a conversation nobody uses is looked at
 #: again, and what a reopened one is called in the agent's own app.
+#: Since BUG_287 a suggestion is dismissed by a command of its own, ``trials`` has two more and
+#: ``items`` one less, which was taken before the chain looked again.
 HELD: dict[str, dict[str, str]] = {
     "today": {
-        "circle": "282980376ffdc092", "held": "3eeab5eaafa4ca7f", "items": "e2143f52a6666a78",
-        "keyed": "a5692f4f99494ed6", "paused": "24c7d5729e671310", "retried": "fae60815167c64ed",
-        "steps": "a006851cc6630c65", "trials": "200c07cd5c476026",
+        "circle": "282980376ffdc092", "held": "3eeab5eaafa4ca7f", "items": "8fbf048da5e5257e",
+        "keyed": "970d68f1b4cd513c", "paused": "24c7d5729e671310", "retried": "fae60815167c64ed",
+        "steps": "a006851cc6630c65", "trials": "4edd8fe77a57fbf8",
     },
     "the app": {
-        "circle": "8f75db4a21155db6", "held": "cf0d8443f5f4de5f", "items": "03977bd5b94a32ca",
-        "keyed": "c7a3c66fe322a959", "paused": "9a765110a24c72ce", "retried": "dd9ab7fe64d38f9d",
-        "steps": "3252b3d9aeacaafb", "trials": "42ee8e4f00552eeb",
+        "circle": "8f75db4a21155db6", "held": "cf0d8443f5f4de5f", "items": "f1b1cb874e092d10",
+        "keyed": "a17ccd6cb9ce8e7f", "paused": "9a765110a24c72ce", "retried": "dd9ab7fe64d38f9d",
+        "steps": "3252b3d9aeacaafb", "trials": "b137dbd0d24daa62",
     },
 }
 

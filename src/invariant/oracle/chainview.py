@@ -54,15 +54,20 @@ This module is the one place that says what it shows and what may be done:
   status ``loop_held`` (D13).
 * **A proposal's three actions** (ADR-043 ruling 6, D9, I5): Add to queue…
   (``accept`` on a queued entry of the ``propose`` mode, ``add_item`` on a
-  backlog proposal) and Dismiss… (``dismiss`` on a proposed entry no queued
-  entry waits on) whatever the chain does, beside D34's start; each proposal
+  backlog proposal) and Dismiss… (``dismiss`` on every proposed entry, also where
+  others wait for it, BUG_287) whatever the chain does, beside D34's start; each proposal
   carries its entry's ``mode``, so the panel can tell an entry the project's
   own chain setting proposes, which is on the queue already.
 * **The step** (:func:`derive`): the ``invariant`` argv an offered action runs,
   with its folder and the facts its confirm names, derived from a fresh read,
-  each action's argv one entry of a table. A move, a remove, a dismiss and an
-  accept carry the position the read saw (``--if-queued-at``), so the queue
-  refuses it under its lock if the entry moved since.
+  each action's argv one entry of a table. A move, a remove and an accept carry the
+  position the read saw (``--if-queued-at``), so the queue refuses it under its lock if
+  the entry moved since; a dismiss carries the queue's digest, since who waits for the
+  suggestion is part of what was asked.
+* **A suggestion** (BUG_287, DEC_ADR_045_B287): until when it is put off on the Mac's day of
+  the read (``today``), who waits for it (``awaited``) and which suggestions stand behind it
+  (``behind``), as ``core/suggestions`` judges them; and, where one serves an item, whether that
+  is open and what the project does with its ``backlog``, for what a dismissal lets go.
 
 * **A task's sheet** (ADR-045 I5, I7): what the new app's lines and sheets need
   beside today's page. Each entry's ``unmet`` waits, whole, its route (``methodology``), its
@@ -84,15 +89,18 @@ import re
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import Any
 
-from ..core import onelook
+from ..core import onelook, suggestions
 from ..core.errors import InvariantError
 from ..core.queue import (
+    BACKLOG,
     DELIVERED,
     FAILED,
     ITEM_CLOSED,
+    ITEM_OPEN,
     QUEUED,
     Queue,
     held_by,
@@ -105,6 +113,7 @@ from ..core.queue import (
 from ..core.queue import PROPOSE as ENTRY_PROPOSE
 from . import batch, chain, deeds, projectreads
 from .batchstep import FAILURES
+from .moments import local
 from .scan import ROW_SESSION, STAGE_EARLY
 from .signals import STUCK, STUCK_REPORTED
 from .startsession import open_windows
@@ -131,7 +140,7 @@ RENEW = "renew"
 #: A proposal's Add to queue… on its entry, and on a backlog item (ADR-043 D9).
 ACCEPT = "accept"
 ADD_ITEM = "add_item"
-#: A proposal's Dismiss…: Remove…'s step, on a proposed entry (ADR-043 D9).
+#: A proposal's Dismiss… (ADR-043 D9, BUG_287).
 DISMISS = "dismiss"
 _WITH_ARG = frozenset({MOVE_UP, MOVE_DOWN, REMOVE, START, START_ITEM, ACCEPT, ADD_ITEM,
                        DISMISS, *deeds.DEEDS})
@@ -405,6 +414,7 @@ class ChainReader:
             "sessions_today": self.sessions_of(root, now), "stuck": _stuck(rows),
             "waiting_window": None, "loops": [], "hold": None, "idle": None, "beside": None,
             "digest": None, "windows": None, "closable": [],
+            "today": local(now).date().isoformat(), "dismissed": [], "backlog": None,
         }
         if ledger is None:
             return out
@@ -432,6 +442,12 @@ class ChainReader:
                 if settings and beside is None else None)
         queued = [e for e in entries if e["state"] == QUEUED]
         proposals = self._proposals(root, queue, entries, state.get("proposed") or {})
+        parts = [e for e in _suggestions_on(queue, entries, proposals, local(now).date())
+                 if e["serves"]]
+        if parts:
+            known = standings or self._items_of(root)
+            for part in parts:
+                part["serves_open"] = (known or {}).get(part["serves"], (ITEM_OPEN,))[0] == ITEM_OPEN
         out.update(
             entries=entries, queued=[e["id"] for e in queued], paused=paused,
             current=[_current(start, row, _is_starting(start, now),
@@ -445,7 +461,8 @@ class ChainReader:
             chained_today=_started_today(state, now),
             waiting_window=_waiting(state.get("kept") or []),
             loops=[loop_document(queue, loop) for loop in found], hold=hold,
-            idle=state.get("idle"), digest=queue_digest(queue),
+            idle=state.get("idle"), digest=queue_digest(queue), dismissed=list(queue.dismissed),
+            backlog=self._settings_of(root).backlog if parts else None,
             windows=open_windows({"rows": list(rows)}, _kept_hosts(state)),
         )
         # What the sheet adds is judged over the read as it now stands.
@@ -471,6 +488,10 @@ class ChainReader:
         if not any(e.state == FAILED or (e.state == QUEUED and e.waits_on)
                    for e in queue.entries):
             return {}
+        return self._items_of(root)
+
+    def _items_of(self, root: str) -> Mapping[str, tuple[str, str]] | None:
+        """Every work item's standing; ``None`` when the backlog cannot be read."""
         try:
             return self.standings(root)
         except (InvariantError, OSError, ValueError):
@@ -488,13 +509,16 @@ class ChainReader:
 
     def _proposals(self, root: str, queue: Queue, entries: list[dict[str, Any]],
                    proposed: Mapping[str, Any]) -> list[dict[str, Any]]:
-        """The proposals the step made that are still open, queue order then backlog."""
+        """The proposals the step made that are still open, queue order then backlog. One that
+        was taken since is on the line, though the step has not looked again yet."""
         found: list[dict[str, Any]] = []
         for entry in entries:
             if entry["state"] != QUEUED:
                 continue
-            token = next((t for t in (f"entry:{entry['id']}", f"queue:{entry['id']}")
-                          if t in proposed), None)
+            own = entry["mode"] == ENTRY_PROPOSE or entry["added_by"] == BACKLOG
+            token = next((t for t, holds in ((f"entry:{entry['id']}", own),
+                                             (f"queue:{entry['id']}", True))
+                          if holds and t in proposed), None)
             if token is not None:
                 found.append({"source": "queue", "entry": entry["id"], "ref": entry["ref"],
                               "title": None, "brief": entry["brief"], "mode": entry["mode"],
@@ -537,7 +561,33 @@ def _entry(entry, position: int, unmet=None, waited_on: bool = False,
             "unmet": [w.to_dict() for w in unmet or ()], "methodology": entry.methodology,
             "model": entry.model, "effort": entry.effort,
             "signed": {"by": signed.get("by")} if signed else None, "closed": closed,
-            "session": entry.session, "position": position}
+            "session": entry.session, "position": position,
+            "put_off": None, "awaited": [], "behind": [], "serves_open": None}
+
+
+def _suggestions_on(queue: Queue, entries: list[dict[str, Any]],
+                    proposals: list[dict[str, Any]], today: date) -> list[dict[str, Any]]:
+    """Each suggestion's ``put_off`` (``{"until"}``, or ``None``), and the ids of those that
+    wait for it: ``awaited``, each that waits for it itself, and ``behind``, the suggestions
+    that wait for it or for one of these (BUG_287). A proposal says its entry's ``put_off``.
+    The suggestions among ``entries`` are what comes back."""
+    found = []
+    proposed = {p["entry"] for p in proposals}
+    deps = {e["id"]: e["waits_on"] for e in entries}
+    for entry in entries:
+        if entry["state"] != QUEUED or not (
+                entry["mode"] == ENTRY_PROPOSE or entry["id"] in proposed):
+            continue
+        found.append(entry)
+        off = suggestions.standing(queue.find(entry["id"]), today)
+        entry.update(
+            put_off={"until": off.until} if off is not None else None,
+            awaited=[e.id for e in suggestions.awaiting(queue, [entry["id"]], deps)],
+            behind=[e.id for e in suggestions.behind(queue, entry["id"], deps)])
+    off_of = {e["id"]: e["put_off"] for e in entries}
+    for proposal in proposals:
+        proposal["put_off"] = off_of.get(proposal["entry"])
+    return found
 
 
 def _loops_on(queue: Queue, entries: list[dict[str, Any]], found, standings,
@@ -761,7 +811,7 @@ def _proposal_offers(key: str, queued: list[dict[str, Any]],
                      proposals: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """A proposal's Add to queue… and Dismiss…, whatever the chain does (ADR-043
     D9): ``accept`` on every queued entry of the ``propose`` mode, ``dismiss`` on
-    it and on every other proposed entry no queued entry waits on (D70), and
+    it and on every other proposed entry, whoever waits for it (BUG_287), and
     ``add_item`` on every backlog proposal. An entry the project's chain setting
     proposes is on the queue already, so ``queue accept`` would refuse it and it
     is not offered."""
@@ -771,7 +821,7 @@ def _proposal_offers(key: str, queued: list[dict[str, Any]],
         own = entry["mode"] == ENTRY_PROPOSE
         if own:
             offered.append(_offer(key, ACCEPT, entry["id"]))
-        if (own or entry["id"] in proposed) and not entry.get("waited_on"):
+        if own or entry["id"] in proposed:
             offered.append(_offer(key, DISMISS, entry["id"]))
     offered += [_offer(key, ADD_ITEM, p["ref"]) for p in proposals if p["source"] == "backlog"]
     return offered
@@ -829,6 +879,10 @@ def _remove_argv(project: str, arg: str | None, facts: Mapping[str, Any]) -> tup
     return (CLI, "queue", "remove", str(arg), "--if-queued-at", str(facts["position"]))
 
 
+def _dismiss_argv(project: str, arg: str | None, facts: Mapping[str, Any]) -> tuple[str, ...]:
+    return (CLI, "queue", "dismiss", str(arg), "--if-unchanged", str(facts["digest"]))
+
+
 def _accept_argv(project: str, arg: str | None, facts: Mapping[str, Any]) -> tuple[str, ...]:
     return (CLI, "queue", "accept", str(arg), "--if-queued-at", str(facts["position"]))
 
@@ -858,7 +912,7 @@ _ARGV: dict[str, Argv] = {
     MOVE_UP: _move_argv,
     MOVE_DOWN: _move_argv,
     REMOVE: _remove_argv,
-    DISMISS: _remove_argv,
+    DISMISS: _dismiss_argv,
     ACCEPT: _accept_argv,
     ADD_ITEM: _add_item_argv,
     START: _start_argv,
@@ -876,6 +930,19 @@ def _no_facts(state: Mapping[str, Any], action: str, arg: str | None) -> dict[st
 def _entry_facts(state: Mapping[str, Any], action: str, arg: str | None) -> dict[str, Any]:
     entry = _entry_of(state, arg)
     return {"entry": arg, "ref": entry["ref"], "position": entry["position"]}
+
+
+def _dismiss_facts(state: Mapping[str, Any], action: str, arg: str | None) -> dict[str, Any]:
+    """The suggestion, those that wait for it no longer, the queue that was asked about,
+    whether it has an ``item`` in the backlog, what becomes of one it serves that nothing else
+    holds (``loose``, ``deeds.let_loose``), whether the setting offers the ``next`` one in its
+    place, and whether it goes ``alone``, so that nothing else changes."""
+    entry = _entry_of(state, arg)
+    awaited = tuple(entry.get("awaited") or ())
+    loose, after = deeds.let_loose(state, {arg}), deeds.offered_next(state, {arg})
+    return {**_entry_facts(state, action, arg), "digest": state["digest"], "awaited": awaited,
+            "item": bool(entry["serves"] or _ITEM.search(entry["ref"])),
+            "loose": loose, "next": after, "alone": not (awaited or loose or after)}
 
 
 def _move_facts(state: Mapping[str, Any], action: str, arg: str | None) -> dict[str, Any]:
@@ -907,7 +974,7 @@ _FACTS: dict[str, Callable[[Mapping[str, Any], str, str | None], dict[str, Any]]
     MOVE_UP: _move_facts,
     MOVE_DOWN: _move_facts,
     REMOVE: _entry_facts,
-    DISMISS: _entry_facts,
+    DISMISS: _dismiss_facts,
     ACCEPT: _entry_facts,
     START: _entry_facts,
     START_ITEM: _item_facts,
@@ -992,9 +1059,6 @@ def _why_not_queued(state: Mapping[str, Any], action: str, arg: str | None) -> s
 def _why_not_proposal(state: Mapping[str, Any], action: str, arg: str | None) -> str:
     if arg not in state["queued"]:
         return f"{arg} is not queued any more; nothing was changed"
-    entry = next(e for e in state["entries"] if e["id"] == arg)
-    if action == DISMISS and entry.get("waited_on"):
-        return f"queued work waits on it, so {arg} is not dismissed"
     return f"{arg} is not a proposal: it is an ordinary queued entry"
 
 

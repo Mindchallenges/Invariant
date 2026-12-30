@@ -86,8 +86,8 @@ Top to bottom, the spacing of screen 1:
      entry's title; the chip "Proposed by a session"; the note "Not on the
      queue. It runs only if you take it."; the card button grid: "Add to
      queue…" (primary), "Start now…", "Dismiss…", Details. A proposal the
-     chain's own setting makes says so in its chip and note, and one with
-     nothing to press is not a card ("As built in ADR-043 increment 5").
+     chain's own setting makes says so in its chip and note, and one that
+     is put off is not a card (:need:`DEC_ADR_045_B287`).
      Past three
      proposals in a project, one list row, "<n> more proposals from
      sessions", with a chevron, opening that project's Chain screen.

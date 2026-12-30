@@ -8,13 +8,12 @@ its row on the Chain screen offer "Add to queue…", "Start now…" and "Dismiss
   the chain runs it in its turn (BUG_171);
 * **the read** (``oracle/chainview``): Add to queue… (not on an entry the
   project's own chain setting proposes, which is on the queue already) and
-  Dismiss… (not on an entry another waits on, nor on a backlog item) are
+  Dismiss… (not on a backlog item; since BUG_287 also where others wait for it) are
   offered whatever the chain does, Start now… only while it follows no start;
 * **the words** (``oracle/panel``): the chip by who proposed it, the note and
   its why-not, the buttons, the sheets, and past three a project's proposals
-  folded into one row. A proposal with nothing to press is no card and is
-  counted nowhere under Needs you; its Chain screen row says when it can be
-  started (BUG_160, its first half);
+  folded into one row. Every one has something to press since BUG_287, and one
+  that is put off is no card;
 * **the page** (``oracle/webpage``): the card's grid, the fold row, the Chain
   screen's pills, and each card drawn by its kind, the full card by default.
 
@@ -50,6 +49,7 @@ from test_oracle_webpage import _run
 
 from invariant.cli.main import main
 from invariant.core.errors import UsageError
+from invariant.core.queue import queue_digest
 from invariant.oracle import chain, chainstep, chainview, panel
 
 
@@ -186,11 +186,20 @@ class TestTheOffers:
         assert ("accept", "Q2") in offers and ("dismiss", "Q2") in offers
         assert (("start", "Q2") in offers) is (state == "paused")
 
-    def test_an_entry_another_waits_on_is_not_dismissed_but_still_added(self, home):
+    def test_an_entry_another_waits_on_is_dismissed_too_and_not_removed(self, home):
+        """BUG_287: who waits for it is let go. Remove, for a task, stays as it was."""
         queue = _entries(("a", {"mode": "propose"}), ("b", {}))
         queue.entries[1].waits_on = ["Q1"]
         offers = _offers(_reader(home, queue).read(_doc()))
-        assert ("accept", "Q1") in offers and ("dismiss", "Q1") not in offers
+        assert {("accept", "Q1"), ("dismiss", "Q1")} <= set(offers)
+        assert ("remove", "Q1") not in offers
+
+    def test_one_that_was_taken_is_none_before_the_step_looks_again(self, home):
+        queue = _entries(("a", {}))
+        _ledger(home, {KEY: {"proposed": _proposed("entry:Q1")}})
+        read = _reader(home, queue).read(_doc())
+        assert read["projects"][KEY]["proposals"] == []
+        assert ("dismiss", "Q1") not in _offers(read)
 
     def test_a_backlog_proposal_is_added_or_started_never_dismissed(self, home):
         _ledger(home, {KEY: {"proposed": _proposed("backlog:IDEA_9")}})
@@ -231,10 +240,13 @@ class TestTheSteps:
         assert derived.facts["entry"] == "Q2" and derived.facts["ref"] == "b"
         assert derived.cwd == "/r"
 
-    def test_dismiss_runs_removes_command(self, home):
-        queue = _entries(("a", {}), ("b", {"mode": "propose"}))
+    def test_dismiss_names_the_queue_it_was_asked_about(self, home):
+        queue = _entries(("a", {}), ("b", {"mode": "propose"}), ("c", {}))
+        queue.entries[2].waits_on = ["Q2"]
         derived = _derive(home, "K|chain:dismiss:Q2", queue)
-        assert derived.argv == ("invariant", "queue", "remove", "Q2", "--if-queued-at", "2")
+        assert derived.argv == ("invariant", "queue", "dismiss", "Q2", "--if-unchanged",
+                                queue_digest(queue))
+        assert derived.facts["awaited"] == ("Q3",)
 
     def test_a_backlog_proposal_is_added_by_the_users_add(self, home):
         derived = _derive(home, "K|chain:add_item:IDEA_9",
@@ -246,7 +258,6 @@ class TestTheSteps:
         ("K|chain:accept:Q1", "not a proposal"),
         ("K|chain:accept:Q9", "not queued any more"),
         ("K|chain:dismiss:Q1", "not a proposal"),
-        ("K|chain:dismiss:Q2", "waits on it"),
         ("K|chain:add_item:IDEA_1", "not a proposal"),
         # Boy-Scout: a remove refused for a waiter said it was "the last queued entry".
         ("K|chain:remove:Q2", "so Q2 is not removed"),
@@ -338,45 +349,38 @@ class TestTheCard:
             assert text in panel.WORDS.values()
 
 
-class TestAProposalWithNothingToPress:
-    """The chain setting proposes it, another entry waits on it, and the chain
-    follows a start: no card (guideline 1), and a row that says when."""
+class TestAProposalOthersWaitFor:
+    """The chain setting proposes it, another entry waits on it, and the chain follows a
+    start: Dismiss… is what is left to press (BUG_287)."""
 
-    def _view(self, home, extra=(), current=True):
-        queue = _entries(("IDEA_7", {"state": "started"}), ("held", {}), ("waiter", {}), *extra)
+    def _view(self, home, entry=None, token="queue:Q2"):
+        queue = _entries(("IDEA_7", {"state": "started"}), ("held", entry or {}), ("waiter", {}))
         queue.entries[2].waits_on = ["Q2"]
-        tokens = ["queue:Q2", *[f"entry:Q{n}" for n in range(4, 4 + len(extra))]]
-        state = {"proposed": _proposed(*tokens)}
-        if current:
-            state["current"] = _current()
-        return _view(home, queue, ledger={KEY: state})
+        if entry:
+            queue.entries[1].put_off = entry.get("put_off")
+        return _view(home, queue, ledger={KEY: {"proposed": _proposed(token),
+                                                "current": _current()}})
 
-    def test_it_is_no_card_and_is_not_counted(self, home):
+    def test_its_card_and_its_row_can_dismiss_it(self, home):
         view = self._view(home)
+        (card,) = _needs(view)
+        assert (card["title"], [a["text"] for a in card["actions"]]) == ("held", ["Dismiss…"])
+        assert card["note"].endswith("It cannot start now: Heap is running other work.")
+        (row,) = view["chain"]["projects"][KEY]["proposed"]
+        assert [a["text"] for a in row["actions"]] == ["Dismiss…"]
+
+    @pytest.mark.parametrize("put_off, said", [
+        ("2999-01-07", "You put it off until 7 January."), ("open", "You put it off until you look for it.")])
+    @pytest.mark.parametrize("token", ["entry:Q2", "entry:Q9"])
+    def test_one_put_off_is_no_card_and_not_counted_and_its_row_says_until_when(
+            self, home, token, put_off, said):
+        view = self._view(home, {"mode": "propose", "put_off": put_off}, token)
         assert not [g for g in view["groups"] if g["id"] == "needs"]
-        assert view["summary"]["needs"] == 0 and view["doc_title"] == "Sessions"
-        assert next(t for t in view["tiles"] if t["id"] == "needs")["count"] == 0
-
-    def test_its_chain_row_stays_and_says_when_to_start_it(self, home):
-        screen = self._view(home)["chain"]["projects"][KEY]
-        assert screen["proposed"] == [{
-            "title": "held", "actions": [],
-            "line": ("It is on the queue, but Heap starts it only when you do. It cannot "
-                     "start now: Heap is running other work. You can start it here once "
-                     "that work ends.")}]
-
-    def test_once_that_work_ends_its_card_is_drawn_with_start(self, home):
-        card = _needs(self._view(home, current=False))[0]
-        assert card["title"] == "held"
-        assert [a["text"] for a in card["actions"]] == ["Start now…"]
-        assert "once that work ends" not in card["note"]
-
-    def test_it_takes_no_place_among_the_first_three_and_none_in_the_fold(self, home):
-        own = [(f"p{n}", {"mode": "propose"}) for n in range(1, 4)]
-        cards = _needs(self._view(home, own))
-        assert [c["title"] for c in cards] == ["p1", "p2", "p3"]
-        cards = _needs(self._view(home, [*own, ("p4", {"mode": "propose"})]))
-        assert [c["title"] for c in cards] == ["p1", "p2", "p3", "1 more proposal from a session"]
+        assert view["summary"]["needs"] == 0
+        assert "proposed" not in next(p for p in view["projects"] if p["id"] == KEY)["chain"]
+        (row,) = view["chain"]["projects"][KEY]["proposed"]
+        assert row["line"].endswith(said)
+        assert "Dismiss…" in [a["text"] for a in row["actions"]]
 
 
 class TestFolding:
@@ -463,6 +467,13 @@ class TestTheSheets:
         assert words["sentence"] == ("Takes Q1, fix it, off Heap's queue, so it never runs. A "
                                      "work item it came from stays open on the backlog.")
         assert words["button"] == "Remove from queue"
+
+    @pytest.mark.parametrize("n, said", [(1, " Q2 no longer waits on it."), (2, " Q2, Q3 no longer wait on it.")])
+    def test_dismiss_names_who_waits_no_longer(self, home, n, said):
+        queue = _entries(("fix it", {"mode": "propose"}), *[(f"after {k}", {}) for k in range(n)])
+        for entry in queue.entries[1:]:
+            entry.waits_on = ["Q1"]
+        assert self._words(home, "K|chain:dismiss:Q1", queue)["sentence"].endswith(f"on the backlog.{said}")
 
     @pytest.mark.parametrize("argv, deed", [
         (["invariant", "queue", "accept", "Q1", "--if-queued-at", "1"], "Add to queue"),
@@ -558,19 +569,6 @@ class TestThePage:
   say({titles: texts(screen(), "card-title"), buttons: texts(screen(), "btn")});""")
         assert result["titles"] == ["fix it"]
         assert result["buttons"] == ["Add to queue…", "Start now…", "Dismiss…", "Details"]
-
-    def test_a_row_with_nothing_to_press_draws_its_sentence_and_no_pill(self, home):
-        queue = _entries(("IDEA_7", {"state": "started"}), ("held", {}), ("waiter", {}))
-        queue.entries[2].waits_on = ["Q2"]
-        state = _page_state(home, queue, ledger={KEY: {
-            "current": _current(), "proposed": _proposed("queue:Q2")}})
-        result = _run({"/api/state": [200, state]}, r"""
-  const cards = withClass(screen(), "chain-card").length;
-  withClass(screen(), "chain-open")[0].fire("click");
-  const row = withClass(screen(), "proposal-row")[0];
-  say({cards: cards, pills: texts(row, "pill"), line: texts(row, "row-line")});""")
-        assert result["cards"] == 0 and result["pills"] == []
-        assert result["line"][0].endswith("You can start it here once that work ends.")
 
     def test_the_chain_screens_proposed_row_draws_its_pills(self, home):
         state = _page_state(home, _entries(("a", {}), ("b", {"mode": "propose"})))

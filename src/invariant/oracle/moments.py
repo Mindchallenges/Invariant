@@ -7,9 +7,11 @@ pattern is named.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+_WHOLE = ("January", "February", "March", "April", "May", "June", "July", "August", "September",
+          "October", "November", "December")
 
 
 def local(at: float) -> datetime:
@@ -39,6 +41,28 @@ def day(at: float, now: float) -> str:
     then = local(at)
     said = f"{then.day} {_MONTHS[then.month - 1]}"
     return said if then.year == local(now).year else f"{said} {then.year}"
+
+
+def whole_day(at: float, now: float) -> str:
+    """The same with the whole name of its month, where there is room for it: 12 December."""
+    then = local(at)
+    said = f"{then.day} {_WHOLE[then.month - 1]}"
+    return said if then.year == local(now).year else f"{said} {then.year}"
+
+
+def back_on(until: str, today: date) -> str:
+    """When a day to come is, inside a sentence: tomorrow, 13 December; on 6 January. Its year
+    is said once the day without it could be another."""
+    then = date.fromisoformat(until)
+    ahead = (then - today).days
+    said = dated(until) + (f" {then.year}" if ahead > 300 else "")
+    return f"tomorrow, {said}" if ahead == 1 else f"on {said}"
+
+
+def dated(until: str) -> str:
+    """A day as the record writes it, in words: 6 January."""
+    then = date.fromisoformat(until)
+    return f"{then.day} {_WHOLE[then.month - 1]}"
 
 
 def since(at: float, now: float) -> str:

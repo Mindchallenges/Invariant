@@ -12,9 +12,9 @@ import pytest
 from invariant.oracle.contract import FEATURES, actions, lines, questions, shared
 from invariant.oracle.contract.core import document, read, schema_of, to_json
 
-STOPS = "asks reopening stuck running quiet never held waits offer ready failed finished"
+STOPS = "asks reopening stuck running quiet offer never held waits ready failed finished"
 CARDS = ("signature question permission input stuck finished docs lost circle not_started go_ahead loosened later "
-         "loop never problem offer")
+         "loop never problem")
 QUESTION = ("id project name tint asked question asks about why_now choices open many attached "
             "talk place following lacks state later put_off answer taken_back speaking technical "
             "turn")
@@ -28,10 +28,16 @@ TYPES = [
     (lines.Stop, "key kind count title says opens"),
     (lines.End, "count says at"),
     (lines.Line, "project name tint says tone totals past now next earlier later rests unread"),
-    (lines.Lines, "nothing waits lines resting counts"),
-    (lines.Project, "line asked parts waits actions technical"),
+    (lines.Suggested, "project name tint says under opens"),
+    (lines.Lines, "nothing waits suggested lines resting counts"),
+    (lines.Project, "line asked parts waits suggested actions technical"),
     (lines.Stops, "stops end"),
-    (lines.StopSheet, "key kind project name tint title stands means actions facts technical opens"),
+    (lines.StopSheet, "key kind project name tint title stands means actions facts technical opens suggestion"),
+    (lines.Suggestion, "text by waiting names later dismissing"),
+    (lines.PutOffFor, "words day confirm"),
+    (lines.Dismissing, "says names all one then"),
+    (lines.SuggestionRow, "key title under"),
+    (lines.Suggestions, "project name tint title says rows away put_off"),
     (actions.Confirm, "key title sentence place ends run refused nonce expires technical"),
     (actions.Act, "key nonce"),
     (actions.Job, "id state ok headline line why output over"),
@@ -81,7 +87,7 @@ def test_the_choices_are_the_records(kind, field, choices):
 
 @pytest.mark.parametrize("module, owner, routes", [
     (lines, "oracle-queues", [("GET", "/lines"), ("GET", "/line"), ("GET", "/stops"),
-                              ("GET", "/stop"), ("GET", "/budget"), ("GET", "/adding"),
+                              ("GET", "/stop"), ("GET", "/suggestions"), ("GET", "/budget"), ("GET", "/adding"),
                               ("POST", "/adding/plan"), ("POST", "/adding/apply"),
                               ("GET", "/adding/added"), ("POST", "/adding/sign"),
                               ("POST", "/adding/decline")]),

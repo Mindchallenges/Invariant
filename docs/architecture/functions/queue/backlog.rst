@@ -68,7 +68,9 @@ by rank, :need:`DEC_ADR_031_I3`) that ranks after it, else at the end, and alway
 the user moved up (``placed: hand``), which nothing new passes. It is skipped while any entry names it in any state, while a live entry
 serves it, while a live session names it in its name or an open deliverable,
 and once the mirror has added it in its current open spell (the queue's
-``mirrored``), so an entry the user removed stays off. A queued mirrored
+``mirrored``), so an entry the user removed stays off. An item whose
+suggestion was dismissed stays off too while it is open (``dismissed``,
+:need:`DEC_ADR_045_B287`), and comes back when it is added by its name. A queued mirrored
 entry leaves when its item leaves the mirrored states or another live entry
 serves it. The chain step has the hands run it for an idle project at most
 once a minute, and ``invariant oracle notes sorted`` when an item came of a note

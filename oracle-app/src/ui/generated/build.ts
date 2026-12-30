@@ -1,2 +1,2 @@
 // Written by scripts/generate.mjs, never by hand: the digest of the app's sources.
-export const BUILD = "c28af5437798f936b7b1f78e0448c5ecc14aa626e85d4d0a69a4e0d669392cb7";
+export const BUILD = "a70179cd3e5eb55a6c217fc4ab255372fd08a610ac0855aa68b48c19b3254778";

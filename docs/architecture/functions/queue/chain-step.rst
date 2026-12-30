@@ -186,7 +186,7 @@ start``.
 item under ``oracle.chain.backlog: propose``, a start under
 ``oracle.chain.queue: propose``, and every queued entry of its own
 ``propose`` mode (``queue add --propose``, :need:`DEC_ADR_027_D20`) is said once, naming ``invariant
-oracle chain start <project> [--entry Qn]``. The first entry of no mode behind
+oracle chain start <project> [--entry Qn]``, unless it is put off (:need:`DEC_ADR_045_B287`). The first entry of no mode behind
 a proposed one runs meanwhile.
 
 **The start.** The window is ``oracle start-session``'s own, named

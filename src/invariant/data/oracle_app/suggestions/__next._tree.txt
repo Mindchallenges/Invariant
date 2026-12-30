@@ -1,0 +1,7 @@
+:HL["/_next/static/chunks/3uui-q3-pwy68.css","style"]
+:HL["/_next/static/chunks/01px2g1fa01hi.css","style"]
+:HL["/_next/static/chunks/3g8d0djf-gui4.css","style"]
+:HC["/",""]
+2:[["children",{"s":"__PAGE__","h":160}]]
+1:[["children",{"s":{"n":"screen","t":"oc","k":"suggestions","s":[]},"h":131168,"c":"$Q2"}]]
+0:{"b":"oracle","t":{"t":{"s":"","h":262224,"c":"$Q1"}}}

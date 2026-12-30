@@ -23,3 +23,30 @@ export function grouped(actions: readonly Action[]): readonly (readonly Action[]
   }
   return rows;
 }
+
+/** What is asked over a suggestion's sheet before its action is: until when, or what becomes of others. */
+export type Asks = "later" | "dismissing";
+
+/** One button at the foot of a suggestion: an action as the engine has it, or what is asked first. */
+export type FootButton = Action | Asks;
+
+/** The actions of a suggestion that stand at its foot, a row for each, the first row's the main one. */
+const FOOT: readonly ReadonlySet<string>[] = [
+  new Set(["accept", "add_item"]),
+  new Set(["start", "start_item", "bring_back"]),
+  new Set(["dismiss"]),
+];
+/** In which of those rows each question stands, last in it. */
+const ASKED: readonly (Asks | null)[] = [null, "later", "dismissing"];
+
+/** The buttons at the foot (board 34), row by row, without a row there is nothing for. */
+export function footOf(actions: readonly Action[], asks: ReadonlySet<Asks>): readonly (readonly FootButton[])[] {
+  return FOOT.map((ids, row): readonly FootButton[] => {
+    const asked = ASKED[row] ?? null;
+    return [...actions.filter(({ id }) => ids.has(id)), ...(asked !== null && asks.has(asked) ? [asked] : [])];
+  }).filter((row) => row.length > 0);
+}
+
+/** What stands with the text and not at the foot. */
+export const besideFoot = (actions: readonly Action[]): readonly Action[] =>
+  actions.filter(({ id }) => !FOOT.some((ids) => ids.has(id)));

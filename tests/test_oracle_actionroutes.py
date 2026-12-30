@@ -192,13 +192,16 @@ class TestClosingAWindow:
 
 class TestTheTable:
     def given(self) -> dict:
-        return {**read([*TRIALS, RUNNING], [start(work_free=True)]), "closable": ["s9"]}
+        suggested = [entry("Q20", mode="propose", behind=["Q21"]), entry("Q21", mode="propose", put_off={"until": None})]
+        return {**read([*TRIALS, RUNNING, *suggested], [start(work_free=True)]), "closable": ["s9"],
+                "today": "2026-12-16"}
 
     def test_every_action_is_offered_somewhere_with_plain_words(self):
         given = self.given()
         seen = {o["action"]: o for o in offered(given)}
         assert set(seen) == set(deeds.DEEDS) == {
-            "first", "unwait", "unwait_behind", "remove_behind", "retry", "yield", "done", "close"}
+            "first", "unwait", "unwait_behind", "remove_behind", "retry", "yield", "done", "close",
+            "put_off_tomorrow", "put_off_week", "put_off_month", "put_off_open", "bring_back", "dismiss_all"}
         for action, offer in seen.items():
             assert offer["key"] == f"{BILLING}|chain:{action}:{offer['arg']}"
             plan = derive(given, action, offer["arg"], "Because.")

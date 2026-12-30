@@ -25,10 +25,23 @@ from __future__ import annotations
 
 from collections.abc import Callable, Collection, Iterable, Mapping
 from dataclasses import dataclass
+from datetime import date
 from typing import Any
 
-from ..core.queue import DONE, FAILED, NEVER, PROPOSE, QUEUED, STARTED
+from ..core import suggestions
+from ..core.queue import (
+    DONE,
+    FAILED,
+    NEVER,
+    NO_DAY,
+    OPEN_STATES,
+    PROPOSE,
+    QUEUED,
+    STARTED,
+)
+from .chain import AUTO, OFF
 from .closehost import CloseRequest, window_of
+from .moments import back_on
 from .signals import STALLED
 from .waits import Waiting, never_behind
 
@@ -105,11 +118,14 @@ def _waiting(state: State) -> dict[str, Waiting]:
 
 
 def _folds(state: State) -> dict[str, list[str]]:
-    """The queued entries behind one thing, by its id, where there are several:
-    what never comes, else the first they wait for."""
+    """The queued tasks behind one thing, by its id, where there are several:
+    what never comes, else the first they wait for. A suggestion is none of them: it
+    is answered by itself (BUG_287)."""
     waiting = _waiting(state)
     found: dict[str, list[str]] = {}
     for entry, waits in waiting.items():
+        if _entry(state, entry).get("mode") == PROPOSE:
+            continue
         behind = never_behind(waiting, entry) or (waits.on[0][0] if waits.on else None)
         if behind is not None:
             found.setdefault(behind, []).append(entry)
@@ -164,7 +180,8 @@ def _dropped(state: State, entry: str) -> tuple[str, ...] | None:
 
 
 def _unwait_on(state: State) -> list[str]:
-    return [e["id"] for e in _queued(state) if _unmet(e) and _dropped(state, e["id"]) is not None]
+    return [e["id"] for e in _queued(state) if _unmet(e) and e.get("mode") != PROPOSE
+            and _dropped(state, e["id"]) is not None]
 
 
 def _unwait_argv(state: State, arg: str, note: str) -> tuple[str, ...]:
@@ -197,6 +214,82 @@ def _yield_on(state: State) -> list[str]:
 def _done_on(state: State) -> list[str]:
     return [e["id"] for e in state["entries"]
             if e["state"] == STARTED or (e["state"] == QUEUED and e.get("mode") != PROPOSE)]
+
+
+# -- a suggestion (BUG_287) ------------------------------------------------------------
+
+
+def _suggested(state: State, off: bool) -> list[str]:
+    """The suggestions that have an entry and are put off, or are not."""
+    proposed = {p["entry"] for p in state["proposals"]}
+    return [e["id"] for e in _queued(state)
+            if (e.get("mode") == PROPOSE or e["id"] in proposed)
+            and (e.get("put_off") is not None) == off]
+
+
+def _times(state: State) -> Mapping[str, str | None]:
+    return suggestions.times(date.fromisoformat(state["today"]))
+
+
+def _put_off(name: str) -> Deed:
+    """Putting a suggestion off for one of ``core/suggestions``' times. The command names the
+    day, so what is confirmed is what was shown."""
+    def argv(state: State, arg: str, note: str) -> tuple[str, ...]:
+        until = _times(state)[name]
+        return ("queue", "put-off", arg, *(("--until", until) if until else ("--no-day",)))
+
+    def also(state: State, arg: str) -> str:
+        until = _times(state)[name]
+        if until is None:
+            return " It is not counted any more, until you bring it back or take it."
+        day = back_on(until, date.fromisoformat(state["today"])).removeprefix("on ")
+        return f" It is not counted until {day}, and nobody reminds you then."
+
+    return Deed(f"put_off_{name}", lambda state: _suggested(state, False), argv,
+                "Put {task} off?", "It stays a suggestion.", "Put it off",
+                "It is no suggestion any more, or it is put off already.", also=also)
+
+
+def let_loose(state: State, going: Collection[str]) -> str | None:
+    """What the project's setting does (``oracle.chain.backlog``) with an item that nothing holds
+    any more once the suggestions ``going``, which serve it, are gone; ``None`` where there is
+    none. As ``chain`` and the mirror pass over one, so is it held: by any entry that names it, by one
+    still to do that serves it, or since it was dismissed. What was not read is taken for the
+    one that starts by itself."""
+    parts = {e["serves"] for e in state["entries"] if e["id"] in going and e.get("serves")
+             and e.get("serves_open") is not False}
+    held = {e["ref"] for e in state["entries"]} | set(state.get("dismissed") or ()) | {
+        e.get("serves") for e in state["entries"]
+        if e["id"] not in going and e["state"] in OPEN_STATES}
+    return (state.get("backlog") or AUTO) if parts - held else None
+
+
+def offered_next(state: State, going: Collection[str]) -> bool:
+    """Whether the project's own setting offers one of ``going``, and so the next one after it."""
+    return any(e.get("mode") != PROPOSE for e in state["entries"] if e["id"] in going)
+
+
+def loose_says(what: str, does: str | None) -> str:
+    """That ``what`` was let go, by what the setting does with it: nothing where it starts nothing."""
+    then = {AUTO: "start by itself", PROPOSE: "be suggested"}.get(does or OFF)
+    return f"{what} may {then} now." if then is not None else ""
+
+
+#: What follows where the setting offered what goes.
+NEXT_SAYS = "The next task may be suggested in its place."
+
+
+def _dismiss_all_on(state: State) -> list[str]:
+    return [e["id"] for e in _queued(state) if e.get("behind")]
+
+
+def _dismiss_all_also(state: State, arg: str) -> str:
+    going = {arg, *_entry(state, arg)["behind"]}
+    said = (f"These {len(going)} suggestions go, and they are never started. What came from the "
+            "backlog stays there. A task on the line that waits for one of them only stops waiting.")
+    return " ".join(filter(None, (
+        said, loose_says("Work that one of them was a part of", let_loose(state, going)),
+        NEXT_SAYS if offered_next(state, going) else "")))
 
 
 def closable(state: State, rows: Collection[Mapping[str, Any]]) -> list[str]:
@@ -269,6 +362,17 @@ DEEDS: dict[str, Deed] = {deed.id: deed for deed in (
          "Close it", "The agent works or asks something in it now, or it is closed already.",
          writes=False,
          ends=("The conversation, and what is written in it but not sent.",)),
+    *(_put_off(name) for name in ("tomorrow", "week", "month", NO_DAY)),
+    Deed("bring_back", lambda state: _suggested(state, True),
+         lambda state, arg, note: ("queue", "put-off", arg, "--clear"),
+         "Bring {task} back?",
+         "It is counted among the suggestions again. Nothing starts.",
+         "Bring it back", "It is no suggestion any more, or it is not put off."),
+    Deed("dismiss_all", _dismiss_all_on,
+         lambda state, arg, note: ("queue", "dismiss", arg, *_entry(state, arg)["behind"]),
+         "Dismiss {task} and those that wait for it?", "", "Dismiss them all",
+         "No other suggestion waits for it any more, or it is none itself.",
+         also=_dismiss_all_also),
 )}
 
 

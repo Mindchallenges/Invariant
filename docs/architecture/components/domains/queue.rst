@@ -146,3 +146,6 @@
    :need:`DEC_ADR_045_I26C`: ``add`` takes the user's own ``words``, vetted by ``domains/session.vet_text``, and makes the label from them (``called``, which the plan of the app asks too); a place in words (``next_up``, ``after``), found under the lock; and a route
    (``methodology``). One with fewer checkpoints than the project's own, which ``core/settings`` judges over ``OwnRoute``, is written only with a signature, which then covers all that is asked, or with a yes that the CLI asked for at a terminal (``confirmed``).
    ``launch_model`` answers the route beside the model and the effort. ``lane_for`` is the route a session's pipeline runs on: the entry's, or another with no fewer checkpoints; one with fewer is refused. A retry and a continuation keep the route and name the entry whose yes it is.
+   :need:`DEC_ADR_045_B287`: ``put_off`` puts a suggestion off until a day or with none, or brings it back, and ``dismiss`` takes several off in one edit,
+   lets go of what waits for them (``core/suggestions``) and keeps the items they name as ``dismissed``. ``mirror`` passes over a dismissed item, and forgets it once it is open no more. Each takes ``unchanged`` and refuses an entry that is no suggestion: one of the ``propose`` mode, or one the
+   project's own chain setting offers. ``accept`` clears ``put_off``.

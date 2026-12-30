@@ -242,7 +242,7 @@ def _chain(derived: Derived, now: float | None = None) -> dict[str, Any]:
     ``deedwords.SHEETS``."""
     plan = derived.plan
     asked = (deedwords.lets_go(plan.action, plan.argv, derived.task) or plan if plan is not None
-             else deedwords.sheet(derived.action, derived.name, derived.task))
+             else deedwords.sheet(derived.action, derived.name, derived.task, derived.facts))
     return _sheet(_of_project(derived.argv, derived.cwd), asked.title, asked.sentence, asked.run,
                   deedwords.place("machine" if derived.project == chainview.MACHINE else "main",
                                   derived.name), plan.ends if plan is not None else ())

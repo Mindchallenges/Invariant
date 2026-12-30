@@ -1,11 +1,12 @@
-"""The two screens of lines of the feature ``oracle-queues``, and the feature itself as
+"""The screens of lines of the feature ``oracle-queues``, and the feature itself as
 the host is handed it (ADR-045 I5): the entry of its half in the engine.
 
 The first screen is every project's line with what waits above it; one
 project's screen is its line drawn further, and whether anything is asked
-there. Both are put together from the lines, from the cards every feature
-hands in, and say that nothing waits only as far as it is known. Pure
-functions over the reads, so no pattern is named.
+there. Both count what is suggested in one row a project, which opens the third,
+the list of a project's suggestions (BUG_287). The two are put together from the
+lines, from the cards every feature hands in, and say that nothing waits only as
+far as it is known. Pure functions over the reads, so no pattern is named.
 """
 
 from __future__ import annotations
@@ -13,21 +14,21 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 
 from . import budget, slots
-from .contract.lines import Line, Lines, Project
-from .contract.shared import Action, Card, Detail
-from .linecards import cards, counts
+from .contract.lines import Line, Lines, Project, Suggested, SuggestionRow, Suggestions
+from .contract.shared import Action, Card, Detail, Opens
+from .linecards import SUGGESTIONS, cards, counts
 from .linehalts import call_of, first_ready, halt_after, said_of, to_come
-from .lines import line
-from .linewords import at, many
+from .lines import line, unread_says
+from .linewords import at, many, whole_day
 from .reads import Project as Machine
-from .reads import Reads, Usage
+from .reads import Reads, Task, Usage, stop_key
 from .stopkinds import Case, Kind, judged_stops
-from .stopsheet import steps
+from .stopsheet import comes_back, made_by, steps
 
 #: The feature's id, in the app and here.
 FEATURE = "oracle-queues"
-#: Its screens there: the front, one project's, and the week's budget.
-SCREENS = ("", "project", budget.SCREEN)
+#: Its screens there: the front, one project's, what is suggested in one, and the week's budget.
+SCREENS = ("", "project", SUGGESTIONS, budget.SCREEN)
 #: The screen of one task, which another feature has, or nobody.
 TASK = "task"
 
@@ -52,7 +53,8 @@ def front(reads: Reads, features: Sequence[slots.Contribution],
     lines = tuple(line(reads, project, tasks=tasks) for project in reads.projects)
     waits = slots.waiting(features, reads, made=made)
     resting = sum(1 for found in lines if found.rests)
-    return Lines(None if waits else _nothing(reads, lines), waits, lines,
+    return Lines(None if waits else _nothing(reads, lines), waits,
+                 tuple(filter(None, (_suggested(project, reads.at) for project in reads.projects))), lines,
                  f"{resting} projects have nothing to do" if resting > RESTING else None,
                  slots.counts(features, reads))
 
@@ -83,7 +85,74 @@ def project(reads: Reads, key: str,
                if (offered := found.offer(action)) is not None]
     return Project(line(reads, found, PROJECT_AROUND, tasks=slots.there(features, TASK)),
                    _asked(found, reads.usage, judged, waits),
-                   _parts(judged), waits, tuple(actions), tuple(_technical(reads, found)))
+                   _parts(judged), waits, _suggested(found, reads.at), tuple(actions),
+                   tuple(_technical(reads, found)))
+
+
+# -- what is suggested (BUG_287) -----------------------------------------------------------------
+
+
+def _counted(project: Machine) -> list[Task]:
+    """The suggestions that are not put off, the longest wait first, and last those nobody
+    knows a day of."""
+    return sorted((task for task in project.tasks if task.suggested and task.put_off is None),
+                  key=lambda task: (task.since is None, task.since or 0.0))
+
+
+def _suggested(project: Machine, now: float) -> Suggested | None:
+    """The row that counts them, and opens their list."""
+    found = _counted(project)
+    if not found:
+        return None
+    one, since = len(found) == 1, found[0].since
+    return Suggested(
+        project.key, project.name, project.tint, many(len(found), "suggestion"),
+        ("It never starts unless you take it." if one else "None starts unless you take it.")
+        + (f" {'It' if one else 'The oldest'} is from {whole_day(since, now)}." if since is not None else ""),
+        Opens("screen", SUGGESTIONS, {"project": project.key}))
+
+
+def suggestions(reads: Reads, key: str) -> Suggestions | None:
+    """What is suggested in one project; ``None`` when no such project is registered."""
+    project = reads.project(key)
+    if project is None:
+        return None
+    if project.unread is not None:
+        return Suggestions(key, project.name, project.tint, "Suggestions", unread_says(project), (),
+                           None, ())
+    found = _counted(project)
+    away = sorted((task for task in project.tasks if task.suggested and task.put_off is not None),
+                  key=lambda task: task.put_off.until or "~")  # type: ignore[union-attr]
+    return Suggestions(
+        key, project.name, project.tint, many(len(found), "suggestion") if found else "No suggestions",
+        _asked_there(len(found), len(away)),
+        tuple(_row(project, task, _made(project, task, reads.at)) for task in found),
+        f"{len(away)} put off" if away else None,
+        tuple(_row(project, task, f"Comes back {back}." if (back := comes_back(task, reads.at))
+                   else "Stays here until you look for it.") for task in away))
+
+
+def _asked_there(counted: int, away: int) -> str:
+    """The list's first line: that nothing is asked, and what comes of leaving them."""
+    if counted > 1:
+        then = ("None of them starts unless you take it, and nothing happens if you leave them.")
+    elif counted:
+        then = "It never starts unless you take it, and nothing happens if you leave it."
+    else:
+        then = "All of them are put off." if away else "Nothing is suggested here now."
+    return f"Nothing is asked of you. {then}"
+
+
+def _made(project: Machine, task: Task, now: float) -> str:
+    """By whom and when one was made, and how many wait for it."""
+    since = f", {whole_day(task.since, now)}" if task.since is not None else ""
+    n = len({*task.awaited, *task.behind_it})
+    waits = f" {many(n, 'other waits', 'others wait')} for it." if n else ""
+    return f"{made_by(project, task)}{since}.{waits}"
+
+
+def _row(project: Machine, task: Task, under: str) -> SuggestionRow:
+    return SuggestionRow(stop_key(project.key, task.id or f"item:{task.item}"), task.whole, under)
 
 
 def _technical(reads: Reads, project: Machine) -> Iterable[Detail]:
