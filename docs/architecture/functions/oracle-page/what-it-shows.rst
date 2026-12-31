@@ -253,7 +253,9 @@ tokens, wording, the increment plan) is
   ADR-009 D15), the oracle's first destructive power. This amends ADR-007's
   read-only premise (ADR-009 D1): the scan, the watcher and the gate cache
   stay read-only, and only a confirmed ``invariant oracle close-host`` signals
-  anything ("Close host" below).
+  anything ("Close host" below). *Decided and not built:* what ended tasks left
+  and what can be made again goes by itself after one yes
+  (:need:`DEC_ADR_051_D1`).
 - **IDEA_030 increment 2 has shipped**: "New session…" in the top bar and a
   shortcut per project open a confirm sheet that starts a new Claude window,
   Remote Control on, in a registered project's main checkout, through

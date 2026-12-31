@@ -141,6 +141,10 @@ Decisions made building increment 2b
    :part_of: DEC_ADR_027
    :affects: COMP_ORACLE_USAGE, COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAIN, COMP_CORE_HOME, COMP_CMD_ORACLE
 
+   *Amended 2026-12-31 by* :need:`DEC_ADR_051_D8` (accepted, not built): the
+   free space holds in the same places, asked before the week's usage. No
+   greenlight lifts it, and a space that cannot be read holds nothing.
+
    - ``oracle/usage.hold`` is pure: a reading under 30 minutes old with a
      weekly figure at or over ``chain.weekly_usage_max`` is ``over``; under
      it, nothing is held. Any other reading is ``unknown``, unless a

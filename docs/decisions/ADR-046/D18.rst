@@ -11,6 +11,9 @@ The Mac
    :amends: DEC_ADR_042_D13
    :affects: COMP_DOMAINS_PIPELINE, COMP_DOMAINS_SWEEP, COMP_CORE_HOME, COMP_CORE_RULES, COMP_CORE_SHELL, COMP_CORE_KILLS, COMP_CMD_PIPELINE, COMP_DATA_AGENTS
 
+   *Amended 2026-12-31 by* :need:`DEC_ADR_051_D8` (IDEA_120, accepted, not built): under 20 GB
+   free a heavy run waits before it takes its turn, a sweep no longer than the others.
+
    - **Heavy** is what uses every core: the tests, the coverage and the builds that go
      through invariant, a sweep's among them. Not a lint, not a documents build, which
      uses one core for about a minute.

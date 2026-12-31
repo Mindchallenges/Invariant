@@ -7,6 +7,11 @@ ADR-009: D1 to D14
    :part_of: DEC_ADR_009
    :affects: COMP_ORACLE_PANEL, COMP_ORACLE_WEBPAGE, COMP_ORACLE_WEBACTIONS
 
+   *Amended 2026-12-31 by* :need:`DEC_ADR_051_D1` (IDEA_120, accepted, not
+   built): the last sentence below no longer holds for six named kinds of
+   leftovers and caches, each after one yes of the user. A program the watcher
+   starts deletes them; the watcher itself does not. For all else it holds.
+
    ADR-007 named the oracle read-only, and ADR-008 D5 kept the page read-only
    until its D8 added the TUI's confirm-first steps. Those steps already ran
    ``invariant`` commands that change state (merge, review, teardown). The panel
@@ -164,6 +169,12 @@ ADR-009: D1 to D14
    :status: accepted
    :part_of: DEC_ADR_009
    :affects: COMP_CMD_SESSION, COMP_CMD_ORACLE
+
+   *Amended 2026-12-31 by* :need:`DEC_ADR_051_D1` (accepted, not built): what
+   Oracle removes by itself lists nothing beforehand but at the first clean-up.
+   It is checked twice as here, and written down (:need:`DEC_ADR_051_D13`). A
+   large thing's sheet is its own question and shows no command
+   (:need:`DEC_ADR_051_D14`).
 
    A destructive confirm differs from D6's in four ways:
 

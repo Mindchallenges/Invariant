@@ -10,7 +10,7 @@ house rules (:doc:`house-rules`), what the agents found (:doc:`inspections`), wh
 (:doc:`be-careful`).
 
 Approved, not built (ADR-045 :ref:`ruling 36 <adr-045-ruling-36>`): what starts a batch on :doc:`parallel-tracks`. Its words are the user's
-own (:ref:`ruling 37 <adr-045-ruling-37>`).
+own (:ref:`ruling 37 <adr-045-ruling-37>`). And the storage, with the space on the Mac and what Oracle removes by itself, on :doc:`storage` (:ref:`ADR-051 ruling 9 <adr-051-ruling-9>`).
 
 .. toctree::
    :maxdepth: 1
@@ -33,3 +33,4 @@ own (:ref:`ruling 37 <adr-045-ruling-37>`).
    parallel-tracks
    notes
    suggestions
+   storage

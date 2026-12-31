@@ -50,9 +50,11 @@ what it has ("Using the page" below):
 
 Still to come:
 
-- Cleaning up stranded sessions and left-over folders, each confirmed first.
-  Each lists what it deletes and checks again that nothing is using it when
-  you press the button.
+- Cleaning up stranded sessions, each confirmed first. It lists what it
+  deletes and checks again that nothing is using it when you press the button.
+- Left-over folders of finished tasks and build caches, removed by themselves
+  after you said yes once to each kind. Other large files are only shown, and
+  go to the Trash when you press the button; you empty the Trash yourself.
 
 The page answers Claude's questions and permission prompts from a session's
 conversation. A permission answer always goes through a sheet that names the

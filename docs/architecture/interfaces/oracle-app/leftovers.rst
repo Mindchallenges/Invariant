@@ -12,6 +12,9 @@ Approved on 2026-12-23 (ADR-045 :ref:`ruling 36 <adr-045-ruling-36>`), in the wo
 
    Tasks that nothing else on the first screen leads to, and conversations and folders that outlived their task, each with what can be done with it.
 
+*Decided and not built* (:need:`DEC_ADR_051_D3`): a folder of a task that is over, with nothing in it that never landed, goes by itself after a day once the user has said yes to that on :doc:`storage`. "Nothing happens if you leave
+them" and "A folder without a task is removed at the Mac" then hold only for the folders that stay, and the increment that builds it words both anew.
+
 One screen, ``leftovers``, with no tab: the count under the lines opens it, and "Show the conversations" on a stop that an open conversation holds. A conversation that asks
 something, or in which something is wrong, is none of these: it has its card. Nor is a task that calls, or that stands on its line around now: its card or its stop leads to it.
 

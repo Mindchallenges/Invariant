@@ -1,0 +1,258 @@
+ADR-051: D1 to D7, what is deleted and what proves it
+=====================================================
+
+.. dec:: Rulings 0, 3 and 8: Oracle deletes by itself what is of one of six kinds the user said yes to; everything else is confirmed first, as before
+   :id: DEC_ADR_051_D1
+   :status: accepted
+   :part_of: DEC_ADR_051
+   :amends: DEC_ADR_007_D18, DEC_ADR_009_D1, DEC_ADR_009_D7
+   :affects: COMP_ORACLE_WATCHER, COMP_ORACLE_ACTIONS, COMP_ORACLE_WEBACTIONS, COMP_CORE_HOME
+
+   :need:`DEC_ADR_007_D18` says that every action is confirmed first, and :need:`DEC_ADR_009_D1` that "the oracle never deletes on a signal of its own, and no
+   watcher tick acts". Both hold on, but for this:
+
+   .. list-table:: The six kinds, and there is no seventh
+      :header-rows: 1
+      :widths: 14 40 46
+
+      * - Kind
+        - What it is
+        - When it goes
+      * - ``tasks``
+        - what ended tasks and closed conversations left: temporary folders with the test copies in them, worktrees, and the programs that run there
+        - a day after the end; at once while new tasks wait for space
+      * - ``caches``
+        - build folders of the registered projects, package stores, analysis caches
+        - once a day, what nobody used for a day
+      * - ``phones``
+        - files a tool made for a phone that was connected
+        - once a day, what nobody used for a month
+      * - ``systems``
+        - system versions for simulators
+        - the same
+      * - ``sims``
+        - simulated phones, with the apps on them
+        - the same
+      * - ``images``
+        - Docker images no container uses
+        - the same
+
+   - **The yes comes first, once for each kind.** It is the confirmation, given in advance, as a project's ``auto`` is for a chained start (:need:`DEC_ADR_027_D4`). Before it nothing of
+     that kind goes. A kind that a later version adds has no yes and asks for its own.
+   - **It is a yes to the kind and its rule, not to a list of files.** The list with its sizes is what the user sees when they decide. What goes is judged again when it goes, so it can be less.
+   - **What the amendment does not touch.** Large things (:need:`DEC_ADR_051_D14`); a conversation that is open; a task that is not over, though its conversation is closed; every action
+     from a screen, a key or a command, which is confirmed as before; and all that ends a conversation, which is the reaper's and the hand-over's by rulings of their own (:need:`DEC_ADR_042_D5`).
+   - **D7's guards hold here too,** with nobody there to press: judged when it is looked at and once more at the moment it goes (:need:`DEC_ADR_051_D5`), nothing forced, and what was removed is
+     written down. What cannot hold is the list before each press. The first clean-up has it, and :need:`DEC_ADR_051_D13` keeps the list afterwards.
+   - **Two exceptions stand beside it from before:** :need:`DEC_ADR_027_D4` (a start) and :need:`DEC_ADR_042_D5` (ending invariant's own left-over windows). Neither deletes a file.
+
+.. dec:: What is never touched
+   :id: DEC_ADR_051_D2
+   :status: accepted
+   :part_of: DEC_ADR_051
+   :affects: COMP_ORACLE_WATCHER, COMP_HOSTS_CLAUDE_CODE, COMP_ADAPTERS_BASE
+
+   **The list that counts is the short one: only what an adapter names as one of the six kinds is ever deleted.** There is no list of exceptions to forget something on. An adapter names
+   places by their full shape, as "a folder of twelve digits directly in this one", and never "whatever lies in there".
+
+   Said once more in the words people ask with, never deleted by Oracle itself:
+
+   - anything of an open conversation, or of a task that is not over;
+   - a folder of a project with changes that never landed (:ref:`ruling 1 <adr-051-ruling-1>`), and every branch git will not delete safely;
+   - a project's main checkout, but for the build folders in it that git ignores and an adapter names;
+   - invariant's own records, queue, stores and backlog, and what a host keeps of its conversations;
+   - containers, their volumes and their data; the apps and data of a simulated phone that was used within the month;
+   - what was installed and not built: a project's dependencies, a virtual environment, a program;
+   - whatever belongs to another user of the Mac, or lies on another volume than its root;
+   - large things, also while space is short: they go to the Trash on the user's press alone.
+
+.. dec:: Ruling 1: a leftover is proved by who owns it and that this owner is over; doubt keeps it
+   :id: DEC_ADR_051_D3
+   :status: accepted
+   :part_of: DEC_ADR_051
+   :affects: COMP_HOSTS_CLAUDE_CODE, COMP_ORACLE_SCAN, COMP_DOMAINS_SESSION, COMP_CORE_GIT, COMP_CORE_QUEUE
+
+   **Two questions, each with a proof of its own: whose is it, and is that over?**
+
+   .. list-table:: Whose it is
+      :header-rows: 1
+      :widths: 24 44 32
+
+      * - Thing
+        - The proof
+        - No proof
+      * - A temporary folder that carries its conversation's id
+        - the id, at the place in the path where the host puts it
+        - a folder of another shape
+      * - A temporary folder with a number alone
+        - the entry in which the *host* wrote, in the conversation's own record, where that folder is
+        - that a text names it: an agent or a user can speak of any folder
+      * - A test copy
+        - it lies in such a folder, and goes with it
+        - a copy anywhere else
+      * - A worktree
+        - a task's record has exactly this path, and git lists it as a worktree of that task's project
+        - the name of the folder or of its branch
+
+   The host's adapter answers for the first two, and Oracle keeps each pair it was told, since a host clears its old records away. A folder whose pair nobody ever wrote down stays.
+
+   **When it is over.** Everything here has to be so at the same look, over *all* registered projects:
+
+   1. *The conversation is closed.* The host's own list of running programs was read whole, and none has it. A prompt, a dialog or silence is not "closed".
+   2. *Every task that ever had this conversation is over,* in the sense of its own machine: it is torn down or abandoned. A task that has landed and was not torn down is not over (:need:`IDEA_118` is where that gets
+      an end). A conversation that never had a task needs only the first.
+   3. *Nothing means to go on with it.* No entry of a queue that is still to do or under way names the task, no hand-over note of it waits to be taken, the chain follows no start of it and has no try left to reopen it. Each is one *reason to
+      keep*, in a table; what :need:`IDEA_121` is to bring back after a restart becomes one more.
+   4. *A day has passed* since the later of the task's end and the look at which Oracle first saw the conversation closed. So after a restart, when everything is closed at once, each conversation has a day from
+      then on, whenever it was last used. For the same reason Oracle deletes nothing in its first day on a Mac, but for what goes at once.
+
+   **At once,** while less than the limit for new tasks is free: the day falls away where the end was *said*, by the task's own end or by the host's word that the conversation ended. One that only vanished keeps
+   its day, since a crash and a restart look like that.
+
+   .. list-table:: Doubt, and that it stays
+      :header-rows: 1
+      :widths: 46 54
+
+      * - What is so
+        - What happens
+      * - One registered project cannot be read
+        - nothing of the kind ``tasks`` goes in this look, and the screen names the project. It may be the one whose task has the conversation (the mistake of :need:`BUG_286`)
+      * - The host's list of programs cannot be read
+        - the same
+      * - Two conversations have one folder, as after a conversation was split in two
+        - both have to be over
+      * - An *open* conversation speaks of the folder
+        - it stays while that one is open: it may be reading there
+      * - Something in it is open in a program that is not proved to be the task's (:need:`DEC_ADR_051_D4`)
+        - it stays, and the screen names the program
+      * - A worktree with a commit that never landed, or a file nobody committed; or git cannot say
+        - it stays, and is counted among the leftovers as before
+      * - A worktree that is locked, or whose project has a step due before a teardown that never ran
+        - it stays: somebody wanted it, or something still has to be done
+      * - A worktree of a task that was *torn down*. A teardown removes it, so somebody kept it (``--keep-worktree``) or the removal failed
+        - it stays, unless the task's record says that the removal failed. No record says either today, so increment 2 has the teardown write it, and what older ones left stays. The worktrees that go are in the main those
+          of abandoned tasks
+      * - A worktree of an open or abandoned task lies *inside* a temporary folder
+        - the folder stays as long as that worktree would
+      * - The conversation ran in no registered project
+        - it stays, and is only counted. Such a conversation is nobody's here (:ref:`ruling 14 <adr-051-ruling-14>`)
+      * - The clock went back, or a date lies ahead
+        - it counts as new
+
+   **A repository inside a temporary folder that belongs to no registered project is a test copy.** What was committed there never counts as work that did not land, since a test commits as well.
+   The one thing asked of git is whether it is a worktree of a registered project.
+
+.. dec:: Ruling 5: a program is ended only where it is proved to be the ended task's, by its number and its beginning
+   :id: DEC_ADR_051_D4
+   :status: accepted
+   :part_of: DEC_ADR_051
+   :affects: COMP_HOSTS_MACHINE, COMP_CORE_KILLS, COMP_ORACLE_REAPER
+
+   Looked at only for a folder that is about to go. A program is the task's where **all** of this is so:
+
+   - it is the same user's, and works in the folder: its working directory is there, or one of its own arguments is a path there;
+   - it began after the conversation did, and before that was seen closed. One that began later is somebody's who looks into the folder: it is left alone and the folder stays;
+   - it has no terminal, and is neither an agent's conversation, nor above or below one, nor a part of invariant.
+
+   A program one of these started is judged by itself. A file that is only *open* there proves nothing, and keeps the folder.
+
+   - **How it is ended.** Its number is noted with the moment it began. Right before the signal both are read again, so that a number the system gave to somebody else meanwhile is never hit. It is asked to end; after ten seconds
+     it is ended, that one number alone, never a group and never by a name, which :need:`DEC_ADR_042_D12` and :need:`DEC_ADR_042_D13` hold for everybody. Then the table is read once more.
+   - **If it is still there** the folder stays, and the screen says so.
+   - **It is named** in what was removed: "One browser without a window was ended in one of them."
+   - **None is ended for any other kind,** and none by itself: without a folder that goes there is no program to end. A program the tidy-up of a cache meets keeps its piece of the cache.
+
+.. dec:: A thing is put aside, looked at once more, and only then deleted
+   :id: DEC_ADR_051_D5
+   :status: accepted
+   :part_of: DEC_ADR_051
+   :affects: COMP_CORE_GIT, COMP_HOSTS_MACHINE
+
+   .. mermaid::
+
+      sequenceDiagram
+          participant K as The clean-up
+          participant D as The disk
+          participant W as Projects, host, programs
+          K->>W: whose is it, is it over? (all of D3)
+          K->>D: is it itself a folder of ours, no link, on its root's volume?
+          K->>W: end the programs proved to be its own
+          K->>D: rename it, in the same place
+          Note over K,D: from here on nobody finds it under its name
+          K->>W: the same questions, once more
+          alt something changed, or a program has something open in it
+              K->>D: rename it back
+          else still so
+              K->>D: delete it from the inside out, following no link
+          end
+          K->>K: write down what went
+
+   - **The rename closes the gap** between looking and deleting. It is one step, it works only within one volume, and a program that comes late finds nothing to write into. If somebody made the folder anew
+     meanwhile it cannot be named back; the old one then waits a day beside it and is judged again.
+   - **Links.** The root an adapter names is resolved once and has to be a real folder of this user that nobody else may write to. A link inside is removed as a link, and what it leads to is not opened. The walk goes by open
+     folders and not by names, so nobody can put a link in its way.
+   - **Another volume, or a file of another user, inside:** then the whole thing stays.
+   - **Interrupted** by a restart or a full disk: a clean-up writes what it has put aside before it deletes. The next one finishes that first, after the same questions.
+   - **A worktree is removed by git,** without ``--force``, so git refuses what it does not find clean; its branch with ``-d``, never ``-D``. A refusal of the first keeps the folder, of the second the branch.
+   - **What a tool manages is removed by the tool:** a simulated phone, a system version, an image, and a package store that has a command for it. There the tool's own refusal is the second look.
+   - **Never through the Trash** (:ref:`ruling 12 <adr-051-ruling-12>`). What is of the six kinds is deleted for good, whether Oracle does it by itself or the user presses "Remove these now": in the Trash it would take the same
+     space until somebody empties it. That is why the proof has to be this strict, and the screen says "Nothing here can be brought back." And the other way round: what is of no kind is never deleted for good, only put in the Trash on a press.
+
+.. dec:: Ruling 2: "nobody used it for a day" is known by a mark Oracle sets, not by the file's time of last reading
+   :id: DEC_ADR_051_D6
+   :status: accepted
+   :part_of: DEC_ADR_051
+   :affects: COMP_ADAPTERS_BASE, COMP_HOSTS_MACHINE
+
+   A file system says when a file was last written, and that can be believed. When it was last *read* it says only roughly. macOS notes a reading only where the file was written since the last one noted; Linux does so too, and
+   beside that once a day; a volume can be set to note none. So a package written in autumn and read every day since still says "autumn", and a rule that trusts this deletes what is in daily use.
+
+   - **The mark.** At its look Oracle sets a file's time of last reading to just before its time of last writing, and nothing else about it. The next reading, whoever's it is, then has to be noted. Tried on this Mac: the
+     reading is noted, and the time of writing stays as it was.
+   - **Unused for a day** is a piece in which no file was written for a day, and none was read since a mark that is at least a day old. For a month, the same with a month. *So nothing of a cache goes before Oracle has watched
+     for a day.*
+   - **A piece** is the smallest part an adapter says can go alone: one project's build folder, one file of an analysis cache. One used file keeps its piece, and so does one that is open.
+   - **Whether a volume notes readings is tried,** at each clean-up, with a file of Oracle's own. Where it does not, only a piece goes whose tool *writes* into it at each use, which its adapter has to say. The rest stays, and the screen says that it cannot be told.
+   - **It costs one write for each file, once:** about four minutes for the largest cache seen here, and next to nothing on later days, since a mark nobody read stays.
+   - *Weighed and not taken:* to trust the time of last reading as it is, for the reason above; to ask whether the tool ran at all, since a tool that runs daily would keep all it ever stored; to watch every file that is opened,
+     which needs rights Oracle does not have.
+
+.. dec:: Rulings 2 and 3: each cache and each doubtful kind is named by the adapter of its tool, with how its age is known and how it goes
+   :id: DEC_ADR_051_D7
+   :status: accepted
+   :part_of: DEC_ADR_051
+   :affects: COMP_ADAPTERS_BASE, COMP_ADAPTERS_DART, COMP_ADAPTERS_NODE, COMP_ADAPTERS_PYTHON, COMP_ADAPTERS_SWIFT_XCODE, COMP_HOSTS_HOMEBREW
+
+   **The line of "a build cache"** runs here: a program made it out of something that is still there, or fetched it from a place that still has it, and makes or fetches it again by itself when it is missing.
+
+   - *In it:* what a build writes; downloaded packages in a store that all projects share; an analysis or an index of code; an installer that was kept.
+   - *Not in it:* what an install writes into a project (its dependencies, a virtual environment), since a task finds its tests broken without it and nobody fetches it by itself; an archive of a build that was sent out; a model or a
+     data set, even where its tool calls the folder a cache. Such things are large things (:need:`DEC_ADR_051_D14`).
+   - **A project's build folders** only in the main checkout of a registered project, only where git ignores them and has no file in them, and not while a task there is under way. A task's own are its worktree's.
+   - **Pieces that hang together.** Where a store keeps an index of what lies in it, single files taken out break it. Its adapter then names the tool's own command for it, or calls the whole store one piece.
+   - **A tool that is not there names nothing,** and one whose adapter does not know the version it finds names nothing either.
+
+   .. list-table:: The four doubtful kinds
+      :header-rows: 1
+      :widths: 16 44 40
+
+      * - Kind
+        - Goes where
+        - Stays where
+      * - ``phones``
+        - not written for a month, and not read since Oracle watches, which is a day at least and later a month
+        - the tool has it open
+      * - ``systems``
+        - its tool says it was last used more than a month ago, and that it can be deleted
+        - any simulated phone runs now, since the tool would shut that down; a simulated phone that uses it was used within the month
+      * - ``sims``
+        - its tool says it was last started more than a month ago, and that it is shut down
+        - anything else its tool says
+      * - ``images``
+        - no container uses it, a stopped one included, and for a month none did: since it came here, or since a look last found it in use, whichever is later
+        - Docker does not run (it is never started for this), or refuses
+
+   - **Never used, as far as its tool knows,** is no age. Then the month counts from the day Oracle first saw it.
+   - **Why a month for phones and images,** where :ref:`ruling 3 <adr-051-ruling-3>` names none: the approved mockup says "what nobody used for a month" for all four. For images it has a second reason. One that is started for a moment each
+     day, and leaves no container, would else be deleted every night and fetched again every morning.
+   - **An image that was built here and lies nowhere else** cannot be fetched again. The ruling covers it, so it goes by the same rule, and what was removed says "built here".

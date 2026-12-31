@@ -122,6 +122,8 @@ Decisions recorded
    :part_of: DEC_ADR_027
    :affects: COMP_ORACLE_WATCHER, COMP_CORE_MANIFEST, COMP_ORACLE_HOME
 
+   *Amended 2026-12-31 by* :need:`DEC_ADR_051_D8` (accepted, not built): the free disk space is one limit more.
+
    *Amended 2026-12-23 by* :need:`DEC_ADR_046` (IDEA_098, accepted, not built): in a batch the
    user switched on, entries whose parts do not overlap run side by side, and a
    session or a window opened by hand does not hold the project

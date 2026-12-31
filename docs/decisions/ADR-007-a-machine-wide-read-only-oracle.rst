@@ -37,6 +37,10 @@ ADR-007 — A machine-wide, read-only oracle
    - **Amended 2026-12-09 for BUG_189** by :need:`DEC_ADR_042_D1`: the
      background ledger also holds the agent that carried a final teardown,
      so its hand-back closes that entry and is not the person's prompt.
+   - **Amended 2026-12-31 for IDEA_120** by :need:`DEC_ADR_051_D1` (accepted,
+     not built): after one yes of the user for each kind, Oracle deletes what
+     ended tasks left and what can be made again with nothing asked each time.
+     The scan, the watcher and the gate cache stay read-only.
    - **Date:** 2026-10-22
    - **Supersedes:** nothing. This record adds the first state this library keeps
      outside any project.

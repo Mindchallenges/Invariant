@@ -1,0 +1,312 @@
+ADR-051: D8 to D14, what is said, held and kept, and who does it
+================================================================
+
+.. dec:: Rulings 4 and 6: under 50 GB nothing starts by itself, under 20 GB no heavy run begins, and a task over 10 GB is told
+   :id: DEC_ADR_051_D8
+   :status: accepted
+   :part_of: DEC_ADR_051
+   :amends: DEC_ADR_027_D5, DEC_ADR_027_D25, DEC_ADR_046_D18
+   :affects: COMP_ORACLE_CHAIN, COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_STARTPOLICY, COMP_CLI_SESSION_NEXT, COMP_CORE_HEAVYTURN, COMP_DOMAINS_HEAVYRUN, COMP_DOMAINS_PIPELINE, COMP_DOMAINS_SWEEP, COMP_HOSTS_CLAUDE_CODE, COMP_DATA_AGENTS
+
+   *Free* is what a program of the user can still write on the volume of the home folder, in the GB the Mac itself counts in, a thousand million bytes. It takes no time to ask, so it is asked anew by whoever decides on it.
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 14 40 46
+
+      * - Free
+        - What waits
+        - What goes on
+      * - under 100
+        - nothing. The user is told (:need:`DEC_ADR_051_D9`)
+        - everything
+      * - under 50
+        - every start nobody made by hand: from the line, from the backlog, in a batch, and the hand-over of a finished task to the next. Leftovers go at once
+        - what is under way; a start by the user, whose sheet says how much is free; a conversation that is reopened after it was lost, since that is no new task
+      * - under 20
+        - each heavy run, before it takes its turn
+        - a run that has begun; a lint, a documents build, a single test file as :need:`DEC_ADR_046_D18` has it
+
+   - **The hold on starts** is one more hold of the chain beside a loosened setting and the week's budget, asked in that order: the setting, the space, the budget. It is judged once a tick for the whole Mac, and shown wherever those are:
+     in ``oracle next``, in ``oracle chain status`` and on each line. No go-ahead lifts it; it ends by itself at the limit, or when the limit is changed.
+     *Not in* ``oracle/startpolicy``: that says what follows from who *made* a start, and a held start was never made. That a start by the user is not held is the rule for all limits already (:need:`DEC_ADR_027_D5`).
+   - **A free space that cannot be read holds nothing.** The budget's rule is the other way round, since there the harm is unseen. Here a full disk shows at the first command.
+   - **A heavy run that waits for space** does so *before* it stands in the turn, so it keeps nobody waiting, and it looks again once it has the turn. It says why and how much is needed, and after 9 minutes it ends as one that waited for its
+     turn does: "not run", nothing recorded, the same exit number. The sentence is another, since trying again alone will not help: "Only 14 GB are free on this machine, and a test run begins at 20. Oracle clears away what it may. Delete what you no
+     longer need in your temporary folder, then run it again." A sweep waits as long as that and not longer; it is late then, which its own check says. A run inside a run goes ahead.
+   - **A large task is told** once its conversation's temporary folder is over 10 GB, in the text its next step brings it, as a task hears of a file somebody asked for (:need:`DEC_ADR_046_D14`): "Your temporary folder holds at least 12 GB. Delete what
+     you no longer need there. Nothing is deleted for you while this conversation is open." Again after each further 10 GB. Nothing is typed into its window: a task that rests fills nothing.
+   - **Without Oracle.** A conversation in a terminal on a Mac where the watcher does not run has the hold on heavy runs, since that is the engine's own, and one line at ``session start`` while less than 100 or 50 GB are free. Nothing starts by itself there
+     anyway. Nobody measures its folder, so it is not told; and nothing is cleared away.
+
+.. dec:: Ruling 4: one alert at each limit on the way down, and none again before the space has clearly come back
+   :id: DEC_ADR_051_D9
+   :status: accepted
+   :part_of: DEC_ADR_051
+   :affects: COMP_ORACLE_WATCHER, COMP_ORACLE_NOTIFY, COMP_ORACLE_HOSTCARDS, COMP_ORACLE_SLOTS
+
+   .. mermaid::
+
+      stateDiagram-v2
+          [*] --> Enough
+          Enough --> Clearing: under 100 GB
+          Clearing --> Enough: that was enough
+          Clearing --> Low: all it may is removed, or 15 minutes are over. Alert 1
+          Low --> Short: under 50 GB. Alert 2, new tasks wait
+          Enough --> Short: under 50 GB at one look. Alert 2 alone
+          Clearing --> Short: under 50 GB. Alert 2 alone
+          Short --> Low: 50 GB again. Tasks start, no alert
+          Low --> Enough: over 110 GB
+
+   - **First clear, then alert.** The approved board says that the alert "comes only after Oracle has removed all it may". So a look and a clean-up are begun at once, and the alert follows when that is over and it is still so. *Fifteen minutes at most,* so
+     that a clean-up that hangs keeps nobody in the dark. Until something may be removed at all, the alert comes at once. Under 50 GB it always does.
+   - **Not again and again.** An alert is owed anew once the space was a tenth over its limit (110, or 55), and not twice within a day. What stands on the screen follows the limit itself: the card comes and goes with it, without waiting for the clean-up, and tasks start at 50 and not at 55.
+   - **It is kept** in the ledger the other alerts have, so a restart of the watcher repeats none and one that could not be delivered stays owed.
+   - **What it says:** a number and what follows, and no name of anything: "86 GB are free on your Mac. Under 50 GB no new task starts by itself." and "Only 44 GB are free on your Mac. No new task starts by itself until 50 GB are free." A tap opens the storage, and in increment 1, which has no such screen, the first screen, where the card is.
+
+.. dec:: Measuring is bounded, and a size is said as what the files measure, never as what comes free
+   :id: DEC_ADR_051_D10
+   :status: accepted
+   :part_of: DEC_ADR_051
+   :amends: DEC_ADR_050_D6
+   :affects: COMP_ORACLE_WATCHER, COMP_ORACLE_READS
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 30 24 46
+
+      * - What
+        - How often
+        - At most
+      * - free space
+        - every tick of the watcher, five seconds
+        - one question to the system
+      * - leftovers, and the folder of each open conversation
+        - every hour, and at once on a shortage or a yes
+        - 5 seconds a folder, 5 minutes in all
+      * - caches and the doubtful kinds
+        - once a day, not while a heavy run is under way
+        - 10 minutes, then it goes on an hour later where it stopped
+      * - large things
+        - once a day, the same
+        - 10 minutes, the same
+
+   - **What a size is.** The blocks the files take up, a file with two names counted once. A copy that shares its blocks with what it was made from counts whole, since no program is told that they are shared. So the screen says "about 31 GB in files", and with a
+     look that did not finish "at least 118 GB". Where nothing is known yet it says so.
+   - **What came free** is the free space after a clean-up less that before it. Others write meanwhile, and the system can keep deleted blocks for its own backup, so it can be far less, or nothing. Then it says "None came free that could be measured." It is never worked
+     out from sizes.
+   - **What was not looked at** is what is in use less what was looked at: one number, with its reason in words.
+   - **It never waits for a tap.** The screen shows the last look and says how old it is. Its budget is that of the other screens of its kind (:need:`DEC_ADR_050_D6`): content 700 ms after the tap, 250 of them the Mac's.
+   - **It gives way.** The clean-up runs at the lowest priority the system has, for the processor and for the disk.
+
+.. dec:: The watcher asks how much is free; a short-lived program of its own looks, judges and deletes, and each tool is an adapter's
+   :id: DEC_ADR_051_D11
+   :status: accepted
+   :part_of: DEC_ADR_051
+   :affects: COMP_ORACLE_WATCHER, COMP_ORACLE_CONTRACT, COMP_HOSTS_CLAUDE_CODE, COMP_HOSTS_MACHINE, COMP_ADAPTERS_BASE, COMP_CMD_ORACLE, COMP_CLI_MAIN, COMP_APP_SDK
+
+   .. mermaid::
+
+      flowchart LR
+          W["oracle/spacestep: a step of the watcher"]:::component -- "is it time? starts it, one at a time" --> K["the clean-up, a program of its own"]:::component
+          K --> C["domains/cleanup"]:::component
+          C -- "is it left over?" --> L["core/leftbehind"]:::component
+          C -- "is it unused?" --> U["core/unused"]:::component
+          H["hosts/claude_code_folders"]:::component -. "whose folder is it" .-> C
+          D["hosts/disk, hosts/programs"]:::component -. "measure, mark, put aside, delete, end" .-> C
+          T["adapters/caches: one module a tool"]:::component -. "its places, their age, how they go" .-> C
+          C --> N["what was found and removed"]:::external
+          N --> S["oracle/storage: the screen"]:::component
+          W -- "free space" --> SP["core/space: the four limits"]:::component
+          SP --> CH["the chain, the heavy runs"]:::component
+
+   .. list-table:: The new parts
+      :header-rows: 1
+      :widths: 25 17 34 24
+
+      * - Part
+        - Layer
+        - Owns
+        - Never does
+      * - ``core/space``
+        - Entities
+        - a reading of the free space, the limits, how it stands, when an alert is owed
+        - measure; send
+      * - ``core/leftbehind``
+        - Entities
+        - whether a folder, a worktree or a program is left over, from facts it is handed, and why not
+        - read a file; know a host
+      * - ``core/unused``
+        - Entities
+        - whether a piece was unused long enough
+        - know a tool
+      * - ``domains/cleanup``
+        - Use Cases
+        - a look and a clean-up from start to end over the ports below, the yes for each kind, what was removed
+        - name a tool, a host or a folder; take a large thing
+      * - ``domains/largethings``
+        - Use Cases
+        - which large things there are, which are hidden, and putting one in the Trash on an order
+        - act without an order
+      * - ``hosts/disk``, ``hosts/programs``, ``hosts/trash``
+        - Interface Adapters
+        - this system's file system, table of programs and Trash
+        - judge
+      * - ``hosts/claude_code_folders``
+        - Interface Adapters
+        - where this host puts temporary folders, whose each is, and which conversations are open
+        - delete
+      * - ``adapters/caches/``
+        - Interface Adapters
+        - one module a tool: its places, its pieces, their age, how one goes
+        - decide that one goes
+      * - ``oracle/spacestep``
+        - Frameworks & Drivers
+        - when a look is due, the hold, the alert
+        - look at a folder
+      * - ``oracle/storage``, ``plugins/storage``
+        - Frameworks & Drivers
+        - the screen
+        - delete; decide
+
+   - **Arrows point inward.** The ports are the use case's own, small and one for each role: who owns a folder, what a kind holds, the disk, the programs, the Trash. The command line fills them. The oracle gets no arrow to a host.
+   - **Which program.** The watcher starts it and goes on; a lock lets one run at a time, and one that runs for more than an hour is ended by the number the watcher started it with. It reads all registered projects itself, however it was started: a
+     read of one project cannot see that another one has the conversation (:need:`BUG_286`). Without the watcher nothing is cleared, and the screen says so.
+   - **An order is a file, and no command.** A yes, "remove these now", "put it in the Trash" and "do not show it again" are written down by the web page's own program after the sheet of a trusted device, as an approval of a passkey is
+     (:need:`DEC_ADR_037_D12`), or at the Mac by a command that wants a typed yes at a terminal. The next look, begun at once, carries it out. So no line an agent could type deletes anything. ``invariant oracle storage`` alone only shows.
+   - **SOLID.** *Single responsibility:* measuring, judging and deleting are apart. *Open/closed:* a further tool or kind is an entry, and no branch on a kind stands in the clean-up. *Liskov:* a kind that cannot tell an age says "unknown", which every caller reads as
+     "stays". *Interface segregation:* an adapter of a tool that has no caches is not asked for any. *Dependency inversion:* as above.
+   - **Patterns.** A kind and a tool are each a Strategy in a table (``patterns.rst#gof.strategy``); each port's filling an Adapter (``patterns.rst#gof.adapter``), handed in (``patterns.rst#enterprise.dependency-injection``); what was found, judged and
+     removed are value objects (``patterns.rst#domain.value-object``); what is kept is behind a Repository (``patterns.rst#enterprise.repository``). An order is a Command (``patterns.rst#gof.command``).
+   - **Plug-ins.** The screen is a plug-in of its own, ``oracle-storage``: root ``oracle-app/src/plugins/storage``, with ``oracle/storage.py`` and ``oracle/storagewords.py``, entry the plug-in's ``index.ts`` and ``oracle/storage.py``, required by none and requiring none. Taken out, its row
+     leads nowhere and says where to look instead, and the clearing goes on as it was agreed. The free space, the holds and the alert are the host's, since the chain and the heavy runs rest on them. The command stands in the plug-in ``oracle``. *Not a part of*
+     ``oracle-sessions``, though its leftovers are near: caches and large things belong to no task.
+   - **Generic.** The core knows a folder, an owner, a piece and an age. The name of a host, a language, a tool or a system stands in its adapter alone, and in the words the adapter brings for the screen. On a system no adapter knows, the free space is still
+     watched and nothing is deleted.
+
+.. dec:: Rulings 4 and 8: each limit, time and kind is a setting of this Mac; to remove more, sooner or with less room needs the passkey
+   :id: DEC_ADR_051_D12
+   :status: accepted
+   :part_of: DEC_ADR_051
+   :affects: COMP_CORE_HOME, COMP_CORE_SETTINGS_CATALOGUE, COMP_CORE_SETTINGS_ORDERS, COMP_CORE_ACCEPTED, COMP_DOMAINS_MACSETTINGS, COMP_ORACLE_SETTINGS
+
+   In the user's own file, a block ``storage``, with a group "Storage" on the Settings screen. None is a project's: the disk is one.
+
+   .. list-table::
+      :header-rows: 1
+      :widths: 32 14 30 24
+
+      * - Setting
+        - Usual
+        - Which way is looser
+        - Passkey
+      * - ``storage.remove.<kind>``, of the six
+        - asks first
+        - only shown, asks first, removes by itself
+        - towards removing
+      * - ``storage.leftovers_after``
+        - 24 hours
+        - shorter
+        - yes
+      * - ``storage.caches_after``
+        - 24 hours
+        - shorter
+        - yes
+      * - ``storage.unused_after``, of the other four
+        - 30 days
+        - shorter
+        - yes
+      * - ``storage.starts_from``
+        - 50 GB
+        - lower: tasks start with less room
+        - yes
+      * - ``storage.runs_from``
+        - 20 GB
+        - lower
+        - yes
+      * - ``storage.warn_below``
+        - 100 GB
+        - neither
+        - no
+      * - ``storage.tell_above``, a task's folder
+        - 10 GB
+        - neither
+        - no
+      * - ``storage.large_from``
+        - 5 GB
+        - neither: it only shows more or less
+        - no
+      * - ``storage.keep_removed``
+        - 90 days
+        - neither
+        - no
+
+   - **An hour is the shortest time,** and a file in which the limit for runs is over that for starts, or that over the warning, is refused at load, naming both.
+   - **The one yes is that setting.** "Asks first" is what nothing set means. "Remove these" writes "removes by itself" for each kind that was left on and "only shown" for each that was not, and keeps who said it, on which device and when, in ``accepted.json``, where the user's word on a
+     setting of this Mac is kept already. So there is one place that says what may go, and the watch on that file does not call it loosened.
+   - **This one step towards removing needs no passkey,** though it is the looser way: :ref:`ruling 8 <adr-051-ruling-8>` says that the yes starts it, and the approved board has none there. It is so only from "asks first", only from that sheet or a typed yes at the Mac, and only while the list is on
+     the screen. From "only shown" it always needs the passkey, as the mockup says.
+   - **A kind that comes later** has nothing set, so it asks. All kinds that wait have one card together, which names one and counts several, and one list with a switch for each. What was agreed before goes on meanwhile.
+   - **"Not now"** writes nothing. The card stays.
+   - **An agent cannot give it.** An edit of the file by hand that loosens it is refused, as for every locked setting (:need:`DEC_ADR_045_I17`).
+
+.. dec:: What was removed is kept for 90 days on the Mac; names of files are on the screen alone
+   :id: DEC_ADR_051_D13
+   :status: accepted
+   :part_of: DEC_ADR_051
+   :affects: COMP_CORE_HOME, COMP_ORACLE_WATCHER, COMP_ORACLE_NOTIFY, COMP_APP_USE_CASES
+
+   In invariant's own folder, ``storage/``, which its user alone may read: the last look, what was removed, what is put aside, whose each folder was, what is hidden, and an order that waits.
+
+   - **One entry for each clean-up:** when, what was free before and after, and for each thing its kind, whose it was (the task's name and project, or that it never had one), how many folders, their size in files, where it lay, *why it was known to be left over*, and each program that was ended. It is written before the deletion, and finished
+     after it, so an interrupted one shows too. After 90 days an entry goes.
+   - **It is a record and no undo.** The screen says that nothing here can be brought back.
+
+   .. list-table:: Where a name may stand
+      :header-rows: 1
+      :widths: 44 28 28
+
+      * - Where
+        - A task, a project, a tool
+        - A file or folder of the user's own
+      * - The storage screen, on a trusted device
+        - yes
+        - yes, its own name; the path under Technical details
+      * - The record in ``storage/``
+        - yes
+        - only what is hidden or was put in the Trash
+      * - The first screen
+        - no, only amounts
+        - no
+      * - An alert
+        - no, only amounts
+        - no
+      * - The watcher's log, the audit of what was done from a device
+        - the kind and the amount
+        - no: the number the look gave it
+      * - Anything a task or an agent reads
+        - its own folder alone
+        - no
+      * - A file git keeps
+        - no
+        - no
+
+   The app does not keep this screen in its memory once it is closed, as with what was left behind (:need:`DEC_ADR_050_D10`), since it shows what the user's own files are called.
+
+.. dec:: Rulings 7 and 9 to 13: a large thing is shown and goes to the Trash on a press, never otherwise, and the user empties the Trash
+   :id: DEC_ADR_051_D14
+   :status: accepted
+   :part_of: DEC_ADR_051
+   :affects: COMP_HOSTS_MACHINE, COMP_ORACLE_CONTRACT, COMP_CMD_ORACLE
+
+   - **Where it looks.** In the home folder, from the top down, following no link and leaving no volume. A folder in which one thing alone is over 5 GB is opened further, so the list names that and not "home folder"; else the folder itself is the thing.
+   - **What the Mac guards is not opened,** so that no permission is ever asked for: Documents, Desktop, Downloads, the libraries of Photos and other media, mail and messages, what lies in a cloud, the data of other programs, and the Trash. Of the system's own ``Library`` only the places an adapter names are
+     opened, as the archives of a tool. A list of what is guarded would be out of date with the next version of the Mac; a list of what is opened is not.
+   - **Downloads is among them** (:ref:`ruling 13 <adr-051-ruling-13>`), and the screen says that it was not looked at.
+   - **No button, with the reason in its place:** a registered project; invariant's own folder; what a host keeps of its conversations.
+   - **One of the six kinds is no large thing.** One the user switched off is only shown, in its own row, whose sheet has "Remove these now": it asks first, removes by the same proof, and deletes for good (:ref:`ruling 12 <adr-051-ruling-12>`).
+   - **The press.** The sheet names the thing, its size and when it was last changed, and is itself the question. On the yes it is looked at once more: gone, changed, larger or open in a program, and it stays. It is moved by the system's own way into the Trash, so it can be put back from there.
+     A system without one known has no button and says so.
+   - **"Do not show it again"** is kept by where the thing lies. A folded line at the end counts what is hidden, and brings it back. The mockup has no way back; without one a wrong tap would hide 40 GB for ever.
+   - **The Trash is the user's to empty,** at the Mac (:ref:`ruling 11 <adr-051-ruling-11>`). Oracle has no button and no command for it, and asks the Finder for nothing. The Trash cannot be looked into, so neither its size nor whether it was emptied
+     is known. The row says what *Oracle* put there in the last 30 days, and that this space comes free once the user empties it; what is older is not counted any more, and with nothing left the row goes.

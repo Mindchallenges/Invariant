@@ -7,6 +7,11 @@ ADR-007: D18 to B174
    :part_of: DEC_ADR_007
    :affects: COMP_DOMAINS_PIPELINE, COMP_ORACLE_ACTIONS, COMP_HOSTS_CLAUDE_CODE_LAUNCH
 
+   *Amended 2026-12-31 by* :need:`DEC_ADR_051_D1` (IDEA_120, accepted, not
+   built): what ended tasks left and what can be made again, six named kinds,
+   Oracle deletes by itself once the user has said yes to the kind. Every other
+   action is confirmed first, as here.
+
    The dashboard can act on a row, and the person's hard rule is that nothing it
    does is a surprise. So an action is never one key. The key opens a modal that
    shows the exact ``argv``, the ``cwd``, and each variable the step adds to the

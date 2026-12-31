@@ -249,6 +249,10 @@ Decisions
         - 700 ms
         - 250 ms
         - 5
+      * - The storage (:need:`DEC_ADR_051_D10`)
+        - 700 ms
+        - 250 ms
+        - ADR-051, 2
       * - Any screen that was open before
         - 100 ms
         - none: its last answer is drawn

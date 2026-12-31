@@ -26,6 +26,9 @@ ADR-009 — The oracle page becomes a mobile control panel, and the oracle gains
      comes with ADR-029 increment 2. ADR-029, accepted, now amends D1, D2, D3,
      D6, D8 and D16, each for its own talk path as built increment by
      increment.
+     ADR-051, accepted on 2026-12-31 and not built, amends D1 and D7: six
+     named kinds of leftovers and caches are deleted without a confirm each
+     time (:need:`DEC_ADR_051_D1`).
      The design of record (screens, components, tokens, wording) is
      :doc:`oracle-panel.md </architecture/oracle-panel>`.
    - **Date:** 2026-10-23

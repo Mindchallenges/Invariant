@@ -58,3 +58,4 @@ renumbered, and a superseded one stays, linked through ``supersedes``.
    ADR-048-a-project-declares-named-parts-each-with-its-own-checks-and
    ADR-049-rust-gets-the-checks-every-ecosystem-gets-and-every-recorded
    ADR-050-the-oracle-app-answers-a-tap-from-a-read-made-ahead-and-each
+   ADR-051-oracle-clears-away-what-ended-tasks-left-and-what-can-be-mad

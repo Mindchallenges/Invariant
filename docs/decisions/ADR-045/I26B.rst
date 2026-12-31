@@ -8,6 +8,9 @@ ADR-045: I26, its first part as finished
    :amends: DEC_ADR_045_I26, DEC_ADR_045_I14B, DEC_ADR_045_I15B, DEC_ADR_040_D9
    :affects: COMP_ORACLE_INSPECTIONS, COMP_ORACLE_LEFTOVERS, COMP_ORACLE_BUDGET, COMP_ORACLE_CONTRACT, COMP_ORACLE_READS, COMP_ORACLE_SESSIONREADS, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_SLOTS, COMP_ORACLE_HOSTCARDS, COMP_ORACLE_TASKS, COMP_ORACLE_TASKCARDS, COMP_ORACLE_STOPSHEET, COMP_ORACLE_LINECARDS, COMP_ORACLE_LINEHALTS, COMP_ORACLE_LINEWORDS, COMP_ORACLE_LINEROUTES, COMP_ORACLE_LINESCREENS, COMP_ORACLE_REVIEWS, COMP_ORACLE_REVIEWACTIONS, COMP_ORACLE_WEBACTIONS, COMP_ORACLE_STEPWORDS, COMP_ORACLE_ACTIONROUTES, COMP_ORACLE_DEEDWORDS, COMP_ORACLE_CLOSEHOST, COMP_CLI_REVIEW_WIRING, COMP_CLI_TASK_WIRING, COMP_CLI_MAIN, COMP_CORE_GIT, COMP_APP_REVIEWS, COMP_APP_SESSIONS, COMP_APP_QUEUES
 
+   *Amended 2026-12-31 by* :need:`DEC_ADR_051_D3` (IDEA_120, accepted, not built): a left-over folder of a task that is over, with nothing in it that never landed, goes by itself after a day
+   once the user said yes to that. It is on this list no longer then.
+
    Boards 24, 25 and 27 of :need:`DEC_ADR_045_I26`, built as drawn. A new conversation and a task added words first are its second part. Every point is a
    *design reading*. What each screen says in each state is on :doc:`/architecture/interfaces/oracle-app/inspections`,
    :doc:`/architecture/interfaces/oracle-app/leftovers` and :doc:`/architecture/interfaces/oracle-app/budget`; the routes are on
