@@ -407,7 +407,7 @@ Bugs from BUG_213
 
 .. bug:: queue join and oracle chain parallel lack the shared --id
    :id: BUG_233
-   :status: filed
+   :status: fixed
    :severity: low
    :priority: medium
    :area: cli,tests
@@ -424,6 +424,16 @@ Bugs from BUG_213
    **Affected:** :need:`COMP_CMD_QUEUE`, :need:`COMP_CMD_ORACLE`
 
    **Next step:** It is one of the 49 reds that :need:`BUG_231` stands for, and the only one of them outside ``tests/test_plugin_removal.py``. Run bug-reproducer, then decide which side is wrong against the intent of IDEA_042. Related in kind: :need:`BUG_183` (fixed), the opposite failure of the same parser walk.
+
+   .. invariant-history:
+      - from: filed
+        to: reproduced
+        reason: red in the whole run of this change before the fix, and again alone
+        forced: false
+      - from: reproduced
+        to: fixed
+        reason: 'the two commands resolve no session: the path that made it look so is gone; queue retry, which does, takes the shared --id; the walk is green in the whole run'
+        forced: false
 
 .. bug:: A sweep files bugs with no affects, which can block every landing
    :id: BUG_234

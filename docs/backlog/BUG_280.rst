@@ -1,0 +1,20 @@
+Bugs from BUG_280
+=================
+
+.. bug:: A resumed subagent's hand-back after the landing counts as the person's prompt, so the finished window stays open
+   :id: BUG_280
+   :status: filed
+   :severity: low
+   :priority: medium
+   :area: hosts
+   :affects: COMP_ORACLE_ATTENTION
+
+   **Symptom:** A chained window whose work has landed does not end. The ledger keeps it with the reason ``users``, though nobody typed into it.
+
+   **Expected:** A subagent that hands back is never counted as the person, also where it was resumed with a further message.
+
+   **Seen:** 2026-12-29, session a55b2d93. The agent that landed the change had handed back once at 13:15:58 UTC, was resumed by a message at 13:18:47, ran the teardown and handed back at 13:26:38. ``prompts`` went from 2 to 3 at 13:26:39, and the window was kept as the user's at 13:26:40. The same had happened at 09:19:53 with another resumed agent, whose hand-back is the second of the prompts counted. Five further hand-backs of resumed agents that day were not counted; why is not known.
+
+   **Suspected cause:** Read in the code, not run. A message that resumes an agent does not put it back into the ledger of running work; only its launch does, and a teardown it carries. For the latter the notice of its first end still stands in the last part of the transcript, which is read again at each tool call, so the entry is likely closed again before the hand-back comes.
+
+   **Effect:** The window stays until somebody closes it. The line went on: the next two tasks started.

@@ -215,3 +215,124 @@ Bugs from BUG_281
    **Fix sketch / next step:** Run bug-reproducer first: a red test from the sketch above. The fix of :need:`BUG_287` gives a dismissed suggestion a list of its own, ``dismissed``, that both the mirror and the fallback pass over (its decision DEC_ADR_045_B287; not on main when this was filed). Look at that before adding another record.
 
    **Related:** :need:`BUG_287`.
+
+.. bug:: A number outside its range is refused in the file's own words on the Settings screen
+   :id: BUG_289
+   :status: filed
+   :severity: low
+   :priority: medium
+   :area: domains/settings, core/home
+   :affects: COMP_DOMAINS_SETTINGS,COMP_CORE_HOME
+
+   **Symptom:** A number outside its range, entered on the Settings screen, is refused in the words of the settings file. Entering 0 or 1.5 GB for one of the four storage limits, or a number out of range for an older setting such as the week's budget, shows the path of the user's settings file and the setting's key. A project's setting shows its key.
+
+   **Expected:** One plain sentence that says what is wrong and what is allowed, with no file path and no key.
+
+   **Repro:** On the Settings screen, enter 0 or 1.5 GB for one of the four storage limits, or a number out of range for the week's budget.
+
+   **Suspected cause:** The refusal of the check made at load (``core/home``) is passed on as it is. Crossed storage limits are already worded plainly (``domains/settings.py``, ``LimitsCrossed``), so the way is there.
+
+   **Affected:** :need:`COMP_DOMAINS_SETTINGS`, :need:`COMP_CORE_HOME`.
+
+   **Found:** while ADR-051 increment 1 was built and judged (:need:`DEC_ADR_051_I1`). Older than that change.
+
+.. bug:: Sheets and screens of a line started by hand promise a start or name a hold
+   :id: BUG_290
+   :status: filed
+   :severity: low
+   :priority: medium
+   :area: oracle
+   :affects: COMP_ORACLE_LINEHALTS,COMP_ORACLE_STOPKINDS
+
+   **Symptom:** On a line whose next task only the user starts, sheets and screens promise a start, or speak of what holds one.
+
+   - With room, a sheet says "It starts when its turn comes." and, beside a running task, "The next task starts by itself when it is done.", though the next task is started by hand.
+   - The line still says that it waits for the week's budget.
+   - Under 50 GB free, beside a running task, the project's screen says "Nothing starts here by itself until 50 GB are free".
+
+   **Expected:** Nothing promises a start that only the user makes, and no limit on automatic starts is named as holding such a line. ADR-051 increment 1 (:need:`DEC_ADR_051_I1`) already rules that such a line says nothing of space.
+
+   **Repro:** Set a project's line so that the user starts its tasks, put a task on it, and read the sheet and the project's screen: with room, with the week's budget used up, and under 50 GB free beside a running task.
+
+   **Suspected cause:** The sentences do not ask whether the next task is started by hand. Since ADR-051 increment 1 each entry carries ``by_hand``, which can mend all three. The first two are older than that change.
+
+   **Affected:** :need:`COMP_ORACLE_LINEHALTS`, :need:`COMP_ORACLE_STOPKINDS`.
+
+   **Related:** :need:`BUG_255 <BUG_255>` (the opposite error on parallel tracks: a note says you start a task the batch starts), :need:`BUG_242 <BUG_242>` (stops that say more than is known).
+
+   **Found:** while ADR-051 increment 1 was built and judged.
+
+.. bug:: A line that waits for space can say Nothing under way
+   :id: BUG_291
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: oracle
+   :affects: COMP_ORACLE_CHAINSTEP,COMP_ORACLE_LINEHALTS
+
+   **Symptom:** A line that waits for space on the Mac can say "Nothing under way". The card on the first screen still says that no new task starts.
+
+   **Expected:** The line says that it waits for space, as the card does.
+
+   **Repro:** Three things together: (1) the backlog is started by hand; (2) one of its tasks stands above a task that the line starts by itself; (3) the last conversation waits because its hand-over was held for want of space.
+
+   **Suspected cause:** The chain then keeps no idle record, so the app takes the upper task for the next one.
+
+   **What is proven:** The state on the screen was shown with made-up reads. That the chain gets into it was read from the code, not run.
+
+   **Affected:** :need:`COMP_ORACLE_CHAINSTEP`, :need:`COMP_ORACLE_LINEHALTS`.
+
+   **Found:** while ADR-051 increment 1 was built and judged (:need:`DEC_ADR_051_I1`).
+
+.. bug:: A scoped test run voids a green whole-suite run over the same files
+   :id: BUG_292
+   :status: filed
+   :severity: medium
+   :priority: high
+   :area: core/rules, domains/pipeline
+   :affects: COMP_CORE_RULES,COMP_DOMAINS_PIPELINE
+   :batch: unsatisfiable-gates
+
+   **Symptom:** A change touches a path under ``methodology.gates.schedule.held_paths`` and has a green whole-suite run. A scoped run recorded after it makes the whole run owed again, though no file has changed. The removal runs that ``plugins.removal_proven`` asks for are such scoped runs.
+
+   **Expected:** A green whole-suite run over the tree in hand counts until a file changes. A red scoped run after it still blocks.
+
+   **Repro:** (1) Change a file under a held path. (2) Record a green ``invariant pipeline test``. (3) With no file changed, record a green ``invariant pipeline test --selector <test>``. (4) ``invariant check test.all_pass`` asks for the whole suite again.
+
+   **Suspected cause:** ``test.all_pass`` judges only the last recorded run of each ecosystem (``_scheduled_suite_verdict`` in ``core/rules.py``).
+
+   **Effect:** About an hour for each change that touches such a path. Seen on 2026-12-31: one extra whole run.
+
+   **Until it is mended:** Do the removal runs first and the whole run last.
+
+   **Affected:** :need:`COMP_CORE_RULES`, :need:`COMP_DOMAINS_PIPELINE`.
+
+   **Batch:** unsatisfiable-gates, a gate that stays shut although the proof it asks for is there.
+
+   **Related:** :need:`BUG_224 <BUG_224>` is the other side of reading only the last run: a green run made before the last edit passes. One mend should look at what each run ran over and answer both.
+
+   **Found:** while ADR-051 increment 1 was built and judged.
+
+.. bug:: The watcher's folder look has one unguarded value and three untested guards
+   :id: BUG_293
+   :status: filed
+   :severity: low
+   :priority: low
+   :area: cli, oracle
+   :affects: COMP_CLI_SPACE_WIRING,COMP_ORACLE_SPACESTEP
+
+   **Symptom:** A number too large for the system in ``INVARIANT_FOLDER_LOOK`` raises an error at the start of every step, so the watcher would do nothing. Nothing writes such a number today.
+
+   **Expected:** A value that cannot be used is passed over and the step goes on. Each guard is held by a test.
+
+   **Repro:** Set ``INVARIANT_FOLDER_LOOK`` to a number too large for the system and let the watcher take a step.
+
+   **Not held by a test, all three right as written:**
+
+   - that the number has to be over 1 (0 would mean "any child");
+   - that the hour of a handed-on look begins anew;
+   - that a crossing of the limit is over once a look began.
+
+   **Affected:** :need:`COMP_CLI_SPACE_WIRING`, :need:`COMP_ORACLE_SPACESTEP`.
+
+   **Found:** while ADR-051 increment 1 was built and judged (:need:`DEC_ADR_051_I1`).
