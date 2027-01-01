@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { useFocusKept, useQuery } from "../../../sdk";
 import type { Lines } from "../entities/contract";
 import type { Looking, LookingState } from "../use-cases/lines";
-import { Leads } from "./Acts";
+import { Counts } from "./Counts";
 import { Fold } from "./Fold";
 import { Line } from "./Line";
 import styles from "./Screens.module.css";
@@ -60,7 +60,7 @@ function Front({ data, state, looking, onOpen }: FrontProps) {
     <div ref={box} tabIndex={-1} className={styles.front}>
       {data.nothing !== null && <p className={styles.asked}>{data.nothing}</p>}
       <Waits cards={data.waits} open={state.open} onToggle={looking.toggle} onStop={onOpen} />
-      <Suggested rows={data.suggested} />
+      <Suggested rows={data.suggested} onStop={onOpen} />
       {data.lines.length === 0 && <p className={styles.asked}>{WORDS.none}</p>}
       {draw(false)}
       {data.resting !== null && (
@@ -69,17 +69,7 @@ function Front({ data, state, looking, onOpen }: FrontProps) {
         </div>
       )}
       {isOpen && draw(true)}
-      {data.counts.length > 0 && (
-        <ul className={styles.counts}>
-          {data.counts.map(({ id, says, opens }) => (
-            <li key={id} className={styles.count}>
-              <Leads opens={opens} onStop={onOpen}>
-                {says}
-              </Leads>
-            </li>
-          ))}
-        </ul>
-      )}
+      <Counts counts={data.counts} onStop={onOpen} />
     </div>
   );
 }

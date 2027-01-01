@@ -45,7 +45,7 @@ LADDERS = ("models", "signing_line", "efforts", "tiers")
 LOCKS = ("free", "looser", "always", "none")
 #: What a number counts. ``core/settings_words`` words each.
 UNITS = ("count", "more", "percent", "second", "minute", "hour", "day", "every_day",
-         "line", "character")
+         "line", "character", "gigabyte")
 #: What a number of seconds may be typed and shown in, with how many each has.
 SECONDS: Mapping[str, int] = {"second": 1, "minute": 60, "hour": 3600}
 

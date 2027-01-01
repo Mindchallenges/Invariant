@@ -129,6 +129,14 @@ The hooks
        is said and lets the edit through. In a batch, post-tool-use and the
        turn's lines also carry what another task asked, sent or answered.
 
+       Built (ADR-051 increment 1, DEC_ADR_051_D8): post-tool-use and the
+       turn's lines also carry one sentence once the conversation's temporary
+       folder is over storage.tell_above ("invariant: your temporary folder
+       holds at least 12 GB. Delete what you no longer need there: nobody
+       does it for you."), and again after each further as much. Only the
+       conversation itself is told, no helper of it. The hook reads what the
+       watcher's last look kept and measures nothing. A probe tells nobody.
+
        Built (ADR-021 D7, increment 3). `config.rulings_by_user` (block in
        every profile) is among the pre-tool-use rules: an Edit, Write or
        MultiEdit whose result adds or changes an enforcement.rulings entry

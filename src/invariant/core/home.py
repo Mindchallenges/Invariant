@@ -20,6 +20,11 @@ the user level of the configuration is its ``config.yaml``:
       revoked: [{key_id, revoked}]    # ADR-037 D13: never a signer again
       minimum_model: fable            # ADR-037 D22: the model line, null = the host's
       model_ladder: [haiku, sonnet, opus, fable]   # lowest first, null = the host's
+    storage:                    # the limits of this machine's free space, in GB (ADR-051 D12)
+      warn_below: 100
+      starts_from: 50
+      runs_from: 20
+      tell_above: 10
 
 The user level holds no project-specific keys except ``repos:`` (D3), so a
 project's policy can never be set by one operator's home directory alone:
@@ -37,14 +42,15 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
 import yaml
 
 from . import yamlread
-from .errors import ManifestError
+from .errors import LimitsCrossed, ManifestError
+from .space import Limits
 
 #: Overrides the home directory. The test suite sets it for every test so
 #: that nothing reaches the real one.
@@ -60,7 +66,7 @@ USER_CONFIG = "config.yaml"
 STORE_NAMINGS = ("repo", "url")
 
 #: The keys the user level may hold.
-_TOP_KEYS = ("version", "store_naming", "defaults", "repos", "chain", "signing")
+_TOP_KEYS = ("version", "store_naming", "defaults", "repos", "chain", "signing", "storage")
 
 #: The keys of ``chain``: limits that hold for the whole machine, not for one
 #: project, so they live here and nowhere else (ADR-027 D5). ``machine_cap``
@@ -68,6 +74,11 @@ _TOP_KEYS = ("version", "store_naming", "defaults", "repos", "chain", "signing")
 #: ``weekly_usage_max`` the plan's weekly usage, in percent, at or above which
 #: nothing starts or is proposed on its own (ADR-027 ruling 10).
 _CHAIN_KEYS = ("machine_cap", "weekly_usage_max")
+
+#: The keys of ``storage``: the limits of the free space, each a whole number of GB
+#: (ADR-051 D12), and the pairs of which the first may not be over the second.
+_STORAGE_KEYS = tuple(one.name for one in fields(Limits))
+_STORAGE_ORDER = (("runs_from", "starts_from"), ("starts_from", "warn_below"))
 
 #: The keys of ``signing`` (ADR-037 D2): the signers whose passkeys may sign
 #: a ruling, the keys revoked (D13), how long a ruling command waits for a
@@ -139,6 +150,8 @@ class UserConfig:
     chain: dict[str, Any] = field(default_factory=dict)
     #: ``signing``, as written and checked: the signers and the wait (ADR-037 D2).
     signing: dict[str, Any] = field(default_factory=dict)
+    #: ``storage``, as written and checked: the limits of the free space (ADR-051 D12).
+    storage: dict[str, Any] = field(default_factory=dict)
 
     @property
     def label(self) -> str:
@@ -181,13 +194,14 @@ def parse_user_config(text: str, path: Path) -> UserConfig:
         store_naming=_store_naming(raw, where),
         chain=_chain(raw, where),
         signing=_signing(raw, where),
+        storage=_storage(raw, where),
     )
 
 
 def accepted_keys() -> frozenset[str]:
     """Every dotted key of the user level that is a setting (ADR-045 I17).
     ``defaults`` is none: it is a level, which holds a project's keys."""
-    blocks = {"chain": _CHAIN_KEYS, "signing": _SIGNING_KEYS}
+    blocks = {"chain": _CHAIN_KEYS, "signing": _SIGNING_KEYS, "storage": _STORAGE_KEYS}
     return frozenset({
         *(f"{block}.{key}" for block, keys in blocks.items() for key in keys),
         *(key for key in _TOP_KEYS if key not in blocks and key != "defaults"),
@@ -282,6 +296,43 @@ def _chain(raw: Mapping[str, Any], where: str) -> dict[str, Any]:
             f"percentage above 0 and at most 100"
         )
     return dict(chain)
+
+
+def _storage(raw: Mapping[str, Any], where: str) -> dict[str, Any]:
+    """``storage``, checked (ADR-051 D12). A limit that is not set counts with its usual value."""
+    storage = raw.get("storage") or {}
+    if not isinstance(storage, Mapping):
+        raise ManifestError(
+            f"the user config {where}: storage must be a mapping, e.g. {{warn_below: 100}}"
+        )
+    for key, value in storage.items():
+        if key not in _STORAGE_KEYS:
+            raise ManifestError(
+                f"the user config {where}: storage.{key} is not a key this build reads; "
+                f"it reads {', '.join('storage.' + k for k in _STORAGE_KEYS)}"
+            )
+        if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < 1):
+            raise ManifestError(
+                f"the user config {where}: storage.{key} is {value!r}; give a whole number of GB "
+                f"of at least 1"
+            )
+    holds = asdict(_limits(storage))
+    for lower, upper in _STORAGE_ORDER:
+        if holds[lower] > holds[upper]:
+            keys = {f"storage.{one}": holds[one] for one in (lower, upper)}
+            raise LimitsCrossed(
+                f"the user config {where}: storage.{lower} is {holds[lower]} GB and "
+                f"storage.{upper} is {holds[upper]} GB; the first may not be over the second", *keys, keys)
+    return dict(storage)
+
+
+def _limits(storage: Mapping[str, Any]) -> Limits:
+    return Limits(**{key: value for key, value in storage.items() if value is not None})
+
+
+def space_limits(config: UserConfig) -> Limits:
+    """The limits of the free space, the usual one for each that is not set (ADR-051 D12)."""
+    return _limits(config.storage)
 
 
 def _signing(raw: Mapping[str, Any], where: str) -> dict[str, Any]:

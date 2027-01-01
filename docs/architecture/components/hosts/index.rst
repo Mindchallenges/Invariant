@@ -20,3 +20,5 @@ One page per module of ``hosts/``.
    assets
    machine
    whisper-cpp
+   disk
+   claude-code-folders

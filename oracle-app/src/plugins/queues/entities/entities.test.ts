@@ -154,7 +154,7 @@ describe("a stop's look", () => {
 });
 
 describe("a card's words", () => {
-  const head = (says: string, name: string | null = "Billing") => headOf({ name, says });
+  const head = (says: string, name: string | null = "Billing") => headOf({ kind: "never", name, says });
   it("begin with whose they are", () => {
     expect(head("Billing asks: which one?")).toEqual(["Billing asks:", " which one?"]);
     expect(head("7 tasks are cut off.")).toEqual(["Billing:", " 7 tasks are cut off."]);
@@ -162,6 +162,10 @@ describe("a card's words", () => {
     expect(head("Billings are cut off.")).toEqual(["Billing:", " Billings are cut off."]);
     expect(head("Billing cannot be read. Look at this: that.")).toEqual(["Billing", " cannot be read. Look at this: that."]);
     expect(head("This week's budget cannot be read.", null)).toEqual([null, "This week's budget cannot be read."]);
+  });
+  it("are its whole first sentence where that says how much is free", () => {
+    const says = "Only 44 GB are free on the Mac.";
+    expect(headOf({ kind: "space", name: null, says })).toEqual([says, ""]);
   });
 });
 

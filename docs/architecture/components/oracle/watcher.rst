@@ -16,6 +16,9 @@
    ``--no-chain`` too, since it has nothing to do with a chain
    (:need:`DEC_ADR_045_I8`)
 
+   The space step (``oracle/spacestep``, :need:`DEC_ADR_051_D9`) reads the free space at the beginning of a step, and its two alerts are sent
+   and noted in the same writing of the ledger as the others, in a block of their own
+
    Where an alert leads: to its task's screen in the app, to its project's where the project cannot be
    read, and to the conversation for what is answered in one, whether or not a task belongs to it. The address is
    ``oracle/appaddress``'s (:need:`DEC_ADR_045_I14B`, :need:`DEC_ADR_045_I15B`)
@@ -50,7 +53,8 @@ at a time. A tick does these things in order:
    ``interval``, written atomically, so a reader never sees half of one. The old page and the
    app's reads take it from there (:need:`DEC_ADR_050_D2`), so ``now`` is when the scan began.
 4. **De-duplicate and notify** through the ledger,
-   ``<oracle home>/oracle/alerts.json``.
+   ``<oracle home>/oracle/alerts.json``, and in the same writing the two alerts
+   on the free space ("oracle/spacestep").
 5. **The chain step**, unless ``--no-chain``: follow, decide and start the
    next session in each project ("The chain step" below). The tick's result
    carries what it did as ``chain``.
@@ -111,9 +115,23 @@ snapshot carries ``build``, the stamp the watcher started from.
 
 Only alerts notify. Markers never do. There is no repeat timer in v1. The
 read-modify-write runs under the home's lock (``locks/alerts.lock``), so the
-daemon and a ``watch --once`` cannot both announce one edge. After the first
-failed delivery in a tick, the rest of that tick's edges are left owed instead
-of being tried one by one.
+daemon and a ``watch --once`` cannot both announce one edge.
+
+**Each alert is tried on its own.** One that cannot be sent stays owed and keeps no other back, the free space's included. ``_Sending`` sees to it: it is what one watcher
+remembers of its tries, for as long as it runs. It follows no pattern of the catalogue: it has no second form and stands for nothing else, and a watcher without a notifier has one that sends nothing.
+
+.. list-table:: What it costs while the notifier is down
+   :header-rows: 1
+   :widths: 40 60
+
+   * - How a try fails
+     - What a step does
+   * - at once, as a refused banner does
+     - tries all that are owed, until the failed tries took two seconds together (``FAILING_SECONDS``)
+   * - after a wait: ten seconds for the banner, five for each device
+     - one such try, as before, and no further one in that step
+
+What was not tried comes first at the next step, then what failed longest ago, so each has its turn. Why one failed is logged when it begins to fail, and not at every step.
 
 **Both files are derived and safe to delete.** Deleting the snapshot costs
 nothing, because the next tick writes it again. Deleting the ledger costs at
@@ -168,7 +186,11 @@ watcher older than stamps, which ``oracle status`` and ``doctor`` report as olde
 
    {"version": 1,
     "alerts": {"<project>|<subject>|<kind>|<discriminator>":
-                 {"since": "<iso>", "notified": true}}}
+                 {"since": "<iso>", "notified": true}},
+    "space": {"warn": {"at": 1800000000.0, "clear": false}}}
+
+``space`` is what was said of the free space (ADR-051 increment 1): when each of the two alerts, ``warn`` and ``starts``, was last sent, and whether the space was a
+tenth over its limit since. One that was never sent has no entry, one that is owed anew keeps its last until it is sent. A ledger without the block has said nothing.
 
 +----------------------------------+----------------------------------+
 | Property                         | Why                              |

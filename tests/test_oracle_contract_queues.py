@@ -14,7 +14,7 @@ from invariant.oracle.contract.core import document, read, schema_of, to_json
 
 STOPS = "asks reopening stuck running quiet offer never held waits ready failed finished"
 CARDS = ("signature question permission input stuck finished docs lost circle not_started go_ahead loosened later "
-         "loop never problem")
+         "space loop never problem")
 QUESTION = ("id project name tint asked question asks about why_now choices open many attached "
             "talk place following lacks state later put_off answer taken_back speaking technical "
             "turn")
@@ -24,7 +24,7 @@ TYPES = [
     (shared.Detail, "name value"),
     (shared.Action, "id words confirm opens note"),
     (shared.Card, "key kind project name tint says still since action where session holds"),
-    (shared.Count, "id says opens"),
+    (shared.Count, "id says opens under"),
     (lines.Stop, "key kind count title says opens"),
     (lines.End, "count says at"),
     (lines.Line, "project name tint says tone totals past now next earlier later rests unread"),

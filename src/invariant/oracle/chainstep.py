@@ -52,6 +52,12 @@ that nobody allowed holds the chain as the weekly usage does, before it and with
 one notice, until it is put back or allowed (:attr:`ChainStep.unallowed`): no
 greenlight lifts it, a hand-over's claim is refused, a user's start is not.
 
+**The free space (ADR-051 D8).** Under the user's limit nothing starts by itself: one
+more hold, asked after their settings and before the weekly usage. The watcher's own
+step says it (``oracle/spacestep``), so there is no notice here. No greenlight lifts it. A
+session's own continuation, a reopened window and a user's start are no new task or
+the user's word, and are not held; a space nobody can read holds nothing.
+
 **Kept from ADR-027.** The plan's weekly usage, read through the seam the CLI
 injects (``oracle/usage``), holds the waiting window's line and every
 proposal while it is at or over ``chain.weekly_usage_max`` or cannot be read,
@@ -121,6 +127,7 @@ from ..core import suggestions
 from ..core.errors import InvariantError, StateError
 from ..core.queue import FAILED, STARTED, Queue, carried_reason
 from ..core.room import Reading
+from ..core.space import Space, why_nothing_starts
 from . import batchstep, chain
 from .appaddress import FRONT, Addresses
 from .chain import AUTO, PROPOSE, START, Candidate, ChainSettings
@@ -174,6 +181,8 @@ SAID_SECONDS = 600
 #: The kind of the hold a looser setting of the user's own puts on the chain,
 #: beside the weekly usage's two, and the ``limit`` an idle chain names for it.
 UNALLOWED = chain.UNALLOWED
+#: The kind of the hold too little free space puts on it (ADR-051 D8).
+SPACE = chain.SPACE
 #: How long an unpaused chain has nothing to follow and nothing open before the
 #: oracle starts its next work (ADR-038 ruling 16).
 IDLE_SECONDS = 600
@@ -420,7 +429,8 @@ def _unchecked(exc: Exception) -> str:
 
 def _unallowed(said: Sequence[str]) -> Hold:
     return Hold(UNALLOWED, " ".join(
-        [*said, "Nothing starts by itself until you put it back, or sign it at the Mac."]))
+        [*said, "Nothing starts by itself until you put it back, or sign it at the Mac."]),
+                limit=UNALLOWED)
 
 
 def unallowed_hold(look: Callable[[], Sequence[str]] | None) -> Hold | None:
@@ -432,6 +442,20 @@ def unallowed_hold(look: Callable[[], Sequence[str]] | None) -> Hold | None:
     except _UNREADABLE as exc:
         said = [_unchecked(exc)]
     return _unallowed(said) if said else None
+
+
+def space_hold(space: Space) -> Hold | None:
+    """The hold of too little free space (ADR-051 D8), ``None`` with enough or where nobody knows. The
+    watcher's own step tells the user of it (``oracle/spacestep``)."""
+    return (Hold(SPACE, why_nothing_starts(space), limit=SPACE, noticed=False)
+            if space.holds_starts else None)
+
+
+def limit_named(limit: str | None, held: Hold | None) -> str | None:
+    """``limit`` by what holds: what holds in the week's allowance's place names its own
+    (ADR-045 I17, ADR-051 D8)."""
+    own = held.limit if held is not None else None
+    return own if limit == chain.WEEKLY_USAGE and own is not None else limit
 
 
 def _iso(epoch: float) -> str:
@@ -1007,6 +1031,9 @@ class ChainStep:
     #: sentence (``domains/macsettings``, ADR-045 I17), asked at each tick and
     #: before a hand-over's claim. ``None`` is a step built without the watch.
     unallowed: Callable[[], Sequence[str]] | None = None
+    #: How the free space stands: the watcher's reading of this tick, and asked anew by
+    #: whoever starts something outside one (ADR-051 D8). The default knows of none.
+    space: Callable[[], Space] = Space
     #: Told when a start has ended: ``(project, start, how, now)``, ``how`` the
     #: ledger's outcome (``oracle/history.History.note``). ``None`` tells nobody.
     ended: Callable[[str, Mapping[str, Any], str, float], None] | None = None
@@ -1079,11 +1106,12 @@ class ChainStep:
 
     def _usage_hold(self, ledger: dict[str, Any], now: float) -> None:
         """This tick's hold, once for the machine: the user's own settings first,
-        then the weekly usage; a greenlight a newer reading spent goes."""
+        then the free space, then the weekly usage; a greenlight a newer reading spent goes."""
         self._held_by_usage = False
         limits, self._hold = own_settings(self.user_limits, self.unallowed)
         cap = limits.machine_cap if limits is not None else None
         self._machine_cap = lambda: cap
+        self._hold = self._hold or space_hold(self.space())
         if self.usage is None or limits is None or self._hold is not None:
             return
         reading = self.usage()
@@ -1100,8 +1128,11 @@ class ChainStep:
         return limits.machine_cap if limits is not None else None
 
     def _usage_notice(self, ledger: dict[str, Any], now: float, actions) -> None:
-        """One notice per hold, said when it first holds something; cleared when it lifts."""
+        """One notice per hold that has one, said when it first holds something; cleared when it
+        lifts."""
         block = _usage_state(ledger)
+        if self._hold is not None and not self._hold.noticed:
+            return
         if self._hold is None:
             block["held"] = None
             return
@@ -1136,7 +1167,8 @@ class ChainStep:
             if self.beside.tick(project, ledger, state, now, actions):
                 self._fills.append(project)
             held = ((state.get("batch") or {}).get("hold") or {}).get("kind")
-            self._held_by_usage |= held in (chain.WEEKLY_USAGE, UNALLOWED)
+            self._held_by_usage |= self._hold is not None and held == self._limit_named(
+                chain.WEEKLY_USAGE)
             return
         if not state["current"]:
             self._close_left_over(key)
@@ -1207,6 +1239,8 @@ class ChainStep:
         failed = (state.get("tried") or {}).get("failed", 0)
         spent = failed > inputs.settings.failover
         limit = self._limit_named(choice.limit)
+        sole = (choice.limit == chain.WEEKLY_USAGE and not window and not spent
+                and self._withheld_beside(ledger, state, inputs, now) is None)
         idle = state.setdefault("idle", {"since_epoch": None, "said": False})
         if window or withheld or spent:
             idle["since_epoch"] = None
@@ -1214,7 +1248,8 @@ class ChainStep:
             idle["since_epoch"] = now
         since = idle["since_epoch"]
         idle.update(
-            project=name, window=window, withheld=withheld, limit=limit, failed=failed if spent else 0,
+            project=name, window=window, withheld=withheld, limit=limit, sole=sole,
+            failed=failed if spent else 0,
             work=f"{candidate.entry} {candidate.ref}" if candidate.entry else candidate.ref,
             session=_unattended(project, state),
             due_epoch=None if since is None else since + IDLE_SECONDS)
@@ -1227,10 +1262,16 @@ class ChainStep:
             self._notice(ledger, name, "idle", text, sound=_SOUND)
 
     def _limit_named(self, limit: str | None) -> str | None:
-        """``limit`` by what holds: a setting nobody allowed holds in the week's
-        allowance's place (ADR-045 I17)."""
-        loosened = self._hold is not None and self._hold.kind == UNALLOWED
-        return UNALLOWED if limit == chain.WEEKLY_USAGE and loosened else limit
+        """``limit`` by what holds this tick (:func:`limit_named`)."""
+        return limit_named(limit, self._hold)
+
+    def _withheld_beside(self, ledger, state, inputs, now: float) -> tuple[str, str] | None:
+        """What would keep the next task from starting if this step's hold did not: a cap or the
+        hours, which nobody asks while a hold stands before them."""
+        return chain.withheld(
+            inputs.settings, datetime.fromtimestamp(now, timezone.utc).astimezone(),
+            started_today=started_today(state, now), machine_live=_machine_live(ledger),
+            machine_cap=self._machine_cap())
 
     def _next(self, ledger, state, inputs, now: float):
         """What a hand-over would start now, and why or why not (``chain.successor``):
@@ -1693,6 +1734,8 @@ class ChainStep:
         claim: ``{"id", "entry", "reserved"}``.
         """
         _limits, held = own_settings(self.user_limits, self.unallowed)
+        if held is None and candidate.resumes is None:
+            held = space_hold(self.space())
         if held is not None:
             raise _Busy(held.reason)
         actions: list[dict[str, Any]] = []

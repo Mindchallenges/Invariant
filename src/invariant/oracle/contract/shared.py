@@ -19,8 +19,8 @@ from .core import Feature
 
 #: Every kind of card there is. Where each stands is ``oracle/slots``'.
 CardKind = Literal["signature", "question", "permission", "input", "stuck", "finished", "docs",
-                   "lost", "circle", "not_started", "go_ahead", "loosened", "later", "loop",
-                   "never", "problem"]
+                   "lost", "circle", "not_started", "go_ahead", "loosened", "later",
+                   "space", "loop", "never", "problem"]
 
 
 @dataclass(frozen=True)
@@ -90,11 +90,13 @@ class Card:
 
 @dataclass(frozen=True)
 class Count:
-    """One figure under the lines, and what it opens, or null."""
+    """One figure under the lines, and what it opens, or null. ``under`` is the smaller line
+    below it, or null."""
 
     id: str
     says: str
     opens: Opens | None
+    under: str | None = None
 
 
 # -- a project to show -----------------------------------------------------------------

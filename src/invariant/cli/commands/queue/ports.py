@@ -23,8 +23,6 @@ class Ports:
     #: The queue's use case (``domains/queue.QueueDomain``): of the project
     #: ``args.project`` names where a verb takes one, else of the one it is run in.
     queue: Any
-    #: Who adds an entry: the session the call resolves, else ``user``.
-    adder: Callable[[], str]
     #: Prints a payload or its text, as every command does.
     emit: Callable[[Any, Any, str], int]
     #: After an edit: says what it could not render or commit, and gives the

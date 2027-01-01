@@ -181,7 +181,9 @@ def test_the_counts_under_the_lines_each_open_a_screen(page, billing):
                 history=[{"from": "reviewed", "to": "merged"}], heartbeat=time.time())
     counts = {one["id"]: one["opens"] for one in page.read("/lines")["counts"]}
     # And the one device here never had alerts, which today's page says in a quiet row too.
-    assert counts == {"landings": {"kind": "screen", "to": "inspections", "query": {}},
+    assert counts == {"space": {"kind": "screen", "to": "settings",
+                                "query": {"key": "storage.warn_below"}},
+                      "landings": {"kind": "screen", "to": "inspections", "query": {}},
                       "alerts": {"kind": "screen", "to": "settings", "query": {}}}
 
 

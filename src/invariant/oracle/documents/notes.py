@@ -200,7 +200,7 @@ def _is_passed(case: _Case, task: Task) -> bool:
 def _held(case: _Case, task: Task) -> bool:
     """Whether something else than a task keeps the line from starting the next one."""
     idle, usage = case.line.idle, case.at.usage
-    return bool(usage.hold or usage.loosened or case.line.holding or (idle is not None and (
+    return bool(usage.hold or usage.loosened or usage.short or case.line.holding or (idle is not None and (
         idle.window or idle.limit or idle.stopped or (idle.failed and not case.line.starts))))
 
 

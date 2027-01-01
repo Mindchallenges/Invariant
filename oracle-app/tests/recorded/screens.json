@@ -149,13 +149,26 @@
     "resting": null,
     "counts": [
      {
+      "id": "space",
+      "says": "137 GB free on the Mac",
+      "opens": {
+       "kind": "screen",
+       "to": "settings",
+       "query": {
+        "key": "storage.warn_below"
+       }
+      },
+      "under": "You are told under 100 GB."
+     },
+     {
       "id": "budget",
       "says": "62 % of the week is used",
       "opens": {
        "kind": "screen",
        "to": "budget",
        "query": {}
-      }
+      },
+      "under": null
      },
      {
       "id": "inspections",
@@ -164,7 +177,8 @@
        "kind": "screen",
        "to": "inspections",
        "query": {}
-      }
+      },
+      "under": null
      },
      {
       "id": "leftovers",
@@ -173,7 +187,8 @@
        "kind": "screen",
        "to": "leftovers",
        "query": {}
-      }
+      },
+      "under": null
      },
      {
       "id": "put_off:/work/billing/.git",
@@ -184,7 +199,8 @@
        "query": {
         "project": "/work/billing/.git"
        }
-      }
+      },
+      "under": null
      }
     ]
    }
@@ -615,6 +631,23 @@
       ]
      },
      {
+      "id": "storage",
+      "title": "Storage",
+      "more": null,
+      "rows": [
+       {
+        "key": "storage.warn_below",
+        "name": "Tell me when less is free than",
+        "value": "100 GB, the usual limit",
+        "others": null,
+        "lock": "free",
+        "mac": true,
+        "first": true,
+        "opens": null
+       }
+      ]
+     },
+     {
       "id": "phones",
       "title": "Trusted devices and passkeys",
       "more": null,
@@ -704,6 +737,48 @@
      {
       "name": "File",
       "value": "invariant.yaml"
+     }
+    ]
+   }
+  },
+  {
+   "asked": [
+    {
+     "project": "/made/up/billing",
+     "key": "storage.warn_below"
+    }
+   ],
+   "data": {
+    "project": "/made/up/billing",
+    "name": "On this Mac",
+    "key": "storage.warn_below",
+    "title": "Tell me when less is free than",
+    "says": "Once less than this is free on the Mac, you get an alert and the first screen says so.",
+    "value": "100 GB, the usual limit",
+    "typed": null,
+    "by": "number",
+    "choices": [
+     {
+      "value": null,
+      "says": "100 GB, the usual limit",
+      "now": true,
+      "locked": false
+     }
+    ],
+    "unit": "GB",
+    "source": "Comes with invariant.",
+    "allowed": null,
+    "fixed": null,
+    "everywhere": null,
+    "lock": "free",
+    "technical": [
+     {
+      "name": "Setting",
+      "value": "storage.warn_below"
+     },
+     {
+      "name": "File",
+      "value": "~/.invariant/config.yaml"
      }
     ]
    }

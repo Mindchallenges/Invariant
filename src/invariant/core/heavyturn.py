@@ -19,6 +19,10 @@ Three files' worth of locks, each free the moment its holder is gone:
 * ``door``: held for one look at ``turn`` or one line written to it. Without
   it the word of a killed holder could be read as the next one's.
 * ``waiting/<word>``: one per command that waits, locked by it while it lives.
+
+What the machine lacks for any such run (ADR-051 D8) is waited for before the
+turn, so nobody behind it waits with it, and asked again once the turn is had.
+What that is, is not known here: the question is handed in.
 """
 
 from __future__ import annotations
@@ -63,6 +67,15 @@ class Run:
     @property
     def named(self) -> str:
         return f"{self.what} of {self.of}" if self.of else self.what
+
+
+@dataclass(frozen=True)
+class Lack:
+    """What the machine lacks for a heavy run (``patterns.rst#domain.value-object``): what is said
+    while a run ``waits`` for it, and once the wait ``ended`` with nothing run."""
+
+    waits: str
+    ended: str
 
 
 #: Stands for a holder whose own words cannot be read.
@@ -157,7 +170,9 @@ class HeavyTurn:
 
     ``patience`` is how long :meth:`taken` waits, in seconds, ``None`` for as
     long as it takes; ``say`` is given each line about the wait; ``environ``
-    is where a mark is looked for.
+    is where a mark is looked for. ``lacking`` is what the machine lacks for any
+    run, ``None`` with nothing lacking. For that nobody waits longer than the
+    usual patience, one that waits for its turn without an end included.
     """
 
     def __init__(
@@ -169,6 +184,7 @@ class HeavyTurn:
         environ: Mapping[str, str] | None = None,
         clock: Callable[[], float] = time.time,
         pause: Callable[[float], None] = time.sleep,
+        lacking: Callable[[], Lack | None] = lambda: None,
     ) -> None:
         self.folder = Path(folder)
         self.patience = patience
@@ -176,6 +192,7 @@ class HeavyTurn:
         self.environ = os.environ if environ is None else environ
         self.clock = clock
         self.pause = pause
+        self.lacking = lacking
 
     @contextmanager
     def taken(self, run: Run) -> Iterator[Holding]:
@@ -198,19 +215,62 @@ class HeavyTurn:
                 _give_back(held.lock)
 
     def _reached(self, run: Run) -> Holding:
+        """The turn, with nothing lacking. The patience is one for both waits."""
         self.folder.mkdir(parents=True, exist_ok=True)
+        since = self.clock()
+        while True:
+            self._nothing_lacks(since)
+            held = self._in_turn(run, since)
+            if held.lock is None or self.lacking() is None:
+                return held
+            _give_back(held.lock)
+
+    def _nothing_lacks(self, since: float) -> None:
+        """Wait until the machine lacks nothing, standing in nobody's way. ``TurnNotReached`` when
+        the patience ends, which began at ``since``, or here for a turn without an end."""
+        lack = self.lacking()
+        if lack is None or self._inside():
+            return
+        patience, began = self.patience, since
+        if patience is None:
+            patience, began = PATIENCE_SECONDS, self.clock()
+        said = None
+        while lack is not None:
+            waited = self.clock() - began
+            if said is None or waited - said >= SAY_SECONDS:
+                self.say(f"{lack.waits}; {lasting(waited)} so far")
+                said = waited
+            if waited >= patience:
+                raise TurnNotReached(lack.ended)
+            self.pause(LOOK_SECONDS)
+            lack = self.lacking()
+
+    def _inside(self) -> bool:
+        """Whether this is started by the run that has the turn now."""
+        mark = self.environ.get(MARK)
+        if not mark or not (self.folder / "turn").is_file():
+            return False
+        with _behind_the_door(self.folder) as inside:
+            if not inside:
+                return False
+            lock = _open(self.folder / "turn")
+            try:
+                return not _lock(lock) and _read(lock).get("mark") == mark
+            finally:
+                os.close(lock)
+
+    def _in_turn(self, run: Run, since: float) -> Holding:
         found = self._look(run)
         if isinstance(found, Holding):
             return found
-        since = self.clock()
-        said = None
-        with waits(self.folder, run, since):
+        said, stood = None, self.clock()
+        with waits(self.folder, run, stood):
             while True:
-                waited = self.clock() - since
+                waited = self.clock() - stood
                 if said is None or waited - said >= SAY_SECONDS:
                     self.say(_waits_for(found, waited))
                     said = waited
-                if self.patience is not None and waited >= self.patience:
+                if self.patience is not None and self.clock() - since >= self.patience:
                     raise TurnNotReached(
                         f"not run, another heavy run is going ({found.named}); run it again")
                 self.pause(LOOK_SECONDS)

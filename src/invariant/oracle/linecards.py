@@ -112,7 +112,7 @@ def _loosened_card(reads: Reads, held: Sequence[Machine]) -> Card:
             opened["key"] = key
     return Card("oracle|card:loosened", "loosened", None, None, None,
                 said if said and plain(said) and not reads.usage.unchecked
-                else halt_of_card("loosened", first, reads.usage).means(first),
+                else halt_of_card("loosened", first, reads.usage).means(first, reads.usage),
                 "The tasks on every line wait.", None,
                 Action("settings", "Look at it", None, Opens("screen", budget.SETTINGS, opened), None),
                 None, None, ())
@@ -135,7 +135,7 @@ def _not_started_card(reads: Reads, project: Machine) -> Card:
 
 def _means(reads: Reads, project: Machine) -> str:
     """What the next task's sheet says of the halt, for the card of it."""
-    return call_of(project, reads.usage).means(project)  # type: ignore[union-attr]
+    return call_of(project, reads.usage).means(project, reads.usage)  # type: ignore[union-attr]
 
 
 def cards(reads: Reads) -> list[Card]:

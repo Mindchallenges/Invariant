@@ -33,6 +33,7 @@ from invariant.core.errors import UsageError
 from invariant.core.manifest import Manifest
 from invariant.core.room import NORMAL, TIGHT, Reading
 from invariant.core.signingstore import signing_home
+from invariant.domains.session import SessionDomain
 from invariant.oracle.chain import LEAVES, Candidate, Verdict
 
 PLAN = "oracle", "chain", "parallel", "demo"
@@ -457,6 +458,20 @@ def test_joined_by_signature(queued, auth, signer):
     Phone(auth, queued.monkeypatch)
     code, said = queued.json("queue", "join", "Q1", "Q3", "--to", "owner")
     assert code == 0 and said["joined"] == ["Q3"] and said["signed"].startswith("sr-")
+
+
+@pytest.mark.parametrize("argv", [
+    ("queue", "join", "Q1", "Q3", "--to", "owner"), (*PLAN, "--to", "owner")])
+def test_a_yes_that_is_kept_in_hand_asks_for_no_session(queued, auth, signer, monkeypatch, argv):
+    """So neither command takes the shared ``--id``: there is nothing it could name (IDEA_042)."""
+    def no(self, *args, **more):
+        raise AssertionError("a session was looked for")
+
+    Phone(auth, queued.monkeypatch)
+    for asks in ("resolve", "current"):
+        monkeypatch.setattr(SessionDomain, asks, no)
+    code, said = queued.json(*argv)
+    assert code == 0 and "sr-" in json.dumps(said)
 
 
 def test_a_join_that_makes_no_sense_asks_nobody(queued):

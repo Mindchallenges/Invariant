@@ -503,6 +503,7 @@
             "go_ahead",
             "loosened",
             "later",
+            "space",
             "loop",
             "never",
             "problem"
@@ -685,7 +686,7 @@
     },
     "Count": {
       "additionalProperties": false,
-      "description": "One figure under the lines, and what it opens, or null.",
+      "description": "One figure under the lines, and what it opens, or null. ``under`` is the smaller line below it, or null.",
       "properties": {
         "id": {
           "type": "string"
@@ -702,12 +703,23 @@
         },
         "says": {
           "type": "string"
+        },
+        "under": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
         "id",
         "says",
-        "opens"
+        "opens",
+        "under"
       ],
       "type": "object"
     },

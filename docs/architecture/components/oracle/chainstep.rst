@@ -129,6 +129,12 @@
    or signed; no greenlight lifts it, and a hand-over's claim is refused. A start
    by the user is not held. A list that cannot be read holds too.
 
+   Between the user's settings and the weekly usage stands the hold ``space`` (:need:`DEC_ADR_051_D8`): under ``storage.starts_from`` nothing
+   starts by itself, by the reading the watcher took for this step. Outside a step, as in a hand-over's claim, the space is asked anew. It has no notice of its own, since
+   the alert of ``oracle/spacestep`` says it. Which limit a hold names and whether it has a notice is said by the ``Hold`` itself (:need:`COMP_ORACLE_USAGE`), which whoever makes it decides: ``limit_named`` and the notice know no kind, so a further
+   hold is a function that makes one, asked in its place. Beside the limit an idle line keeps ``sole``: whether that is all that holds it, asked of the caps and the hours, which nobody asks while a hold stands before them. No greenlight lifts it. A session's own continuation, a window that is reopened and a start by the user are not held, and
+   a space that cannot be read holds nothing.
+
    The two limits of the user's own file, the week's share and the most tasks at once, are ``UserLimits``, a value
    (``patterns.rst#domain.value-object``) the step asks for anew (``user_limits``): once in each step, before it asks what is loosened,
    so that every project of a step is judged by the same two and none by an earlier one (:need:`DEC_ADR_050_D3`). Outside a step, as in

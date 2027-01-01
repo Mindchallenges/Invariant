@@ -129,7 +129,9 @@ class Mac:
         parser = argparse.ArgumentParser(exit_on_error=False)
         groups = parser.add_subparsers(dest="group", required=True)
         queue = groups.add_parser("queue").add_subparsers(dest="sub", required=True)
-        verbs.add_arguments(queue, lambda args: verbs.queue_command(args, self.ports))
+        verbs.add_arguments(
+            queue, lambda args: verbs.queue_command(args, self.ports), session=[],
+            retry=lambda args: verbs.retry_command(args, self.ports, adder=lambda: "user"))
         for name, run in (("move", self._move), ("done", self._done), ("accept", self._accept),
                           ("add", self._add)):
             one = queue.add_parser(name)
@@ -151,7 +153,7 @@ class Mac:
         return args.func(args) or None
 
     def ports(self, args) -> verbs.Ports:
-        return verbs.Ports(self.domain, adder=lambda: "user", emit=lambda *said: 0,
+        return verbs.Ports(self.domain, emit=lambda *said: 0,
                            after=dict, lines=list, unsigned=lambda exc: 1, usage=UsageError)
 
     def _move(self, args):

@@ -1,34 +1,9 @@
-/* What is suggested: its rows on the lines and in the list, and one of them opened (boards 32 to 36). */
+/* What is suggested: its rows in the list, and one of them opened (boards 33 to 36). */
 
 .rows {
   border-bottom: thin solid var(--color-rule);
   list-style: none;
   max-width: var(--page-width);
-}
-
-/* A row that leads to a screen, as high and as wide as one that opens a sheet. */
-.row {
-  align-items: center;
-  border-top: thin solid var(--color-rule);
-  color: inherit;
-  display: flex;
-  font-size: var(--type-row-most);
-  gap: var(--gap);
-  line-height: 1.375;
-  min-height: calc(var(--target-min) * 1.25);
-  padding: var(--gap) 0;
-  text-decoration: none;
-}
-
-.names {
-  display: grid;
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.count {
-  font-weight: var(--weight-700);
 }
 
 .project {
@@ -39,15 +14,6 @@
   color: var(--color-dim);
   font-size: var(--type-second-line-most);
   line-height: 1.45;
-}
-
-.sign {
-  fill: none;
-  flex: none;
-  height: var(--type-row-least);
-  stroke: var(--color-dim);
-  stroke-width: 2;
-  width: var(--type-row-least);
 }
 
 .says {

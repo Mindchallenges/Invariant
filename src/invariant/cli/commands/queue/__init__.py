@@ -11,11 +11,12 @@ each handler what it runs, and :func:`queue_command` its :class:`Ports`.
 
 from __future__ import annotations
 
-from .command import add_arguments, queue_command, runs_words
+from .command import add_arguments, queue_command, retry_command, runs_words
 from .join import join_command, joined_words
 from .parts import changes_words, parts_command, said_changes
 from .ports import GUARD, Ports
 from .suggested import off_words
 
 __all__ = ["GUARD", "Ports", "add_arguments", "changes_words", "join_command",
-           "joined_words", "off_words", "parts_command", "queue_command", "runs_words", "said_changes"]
+           "joined_words", "off_words", "parts_command", "queue_command", "retry_command", "runs_words",
+           "said_changes"]

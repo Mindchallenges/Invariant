@@ -1,0 +1,50 @@
+ADR-051: I1, Oracle warns before the disk is full
+=================================================
+
+.. dec:: ADR-051 increment 1: the free space is one question a step, its limits hold starts and heavy runs, two alerts are kept beside the others, and the open conversations' folders are measured by a program of its own
+   :id: DEC_ADR_051_I1
+   :status: accepted
+   :part_of: DEC_ADR_051
+   :affects: COMP_CORE_SPACE, COMP_CORE_HOME, COMP_CORE_HEAVYTURN, COMP_CORE_SETTINGS_CATALOGUE, COMP_DOMAINS_LARGETASKS, COMP_DOMAINS_MACSETTINGS, COMP_HOSTS_DISK, COMP_HOSTS_CLAUDE_CODE, COMP_HOSTS_CLAUDE_CODE_FOLDERS, COMP_ORACLE_SPACESTEP, COMP_ORACLE_WATCHER, COMP_ORACLE_CHAINSTEP, COMP_ORACLE_CHAINVIEW, COMP_ORACLE_HOSTCARDS, COMP_ORACLE_SLOTS, COMP_ORACLE_LINEHALTS, COMP_ORACLE_STOPKINDS, COMP_ORACLE_USAGE, COMP_ORACLE_READS, COMP_ORACLE_CONTRACT, COMP_CLI_SESSION_NEXT, COMP_CLI_SPACE_WIRING
+
+   Designed before the code. It builds :need:`DEC_ADR_051_D8`, :need:`DEC_ADR_051_D9` and the four limits of :need:`DEC_ADR_051_D12`. **It deletes nothing,** and no sentence of it says that Oracle clears
+   anything away. Each of these is a *design reading* the user may overrule.
+
+   - **Who measures the open conversations' folders.** A program of its own, begun by the watcher every hour and at once when new tasks begin to be held, at the lowest priority. It is the first piece of the one
+     :need:`DEC_ADR_051_D11` describes, and increment 2 gives that its other tasks. It takes no argument and no command names it. *Weighed and not taken:* a thread of the watcher, since a walk over hundreds of thousands
+     of files and the watcher's own work would take turns in one Python; the hook of the conversation itself, since each step of an agent would wait for it.
+   - **A use case more,** ``domains/largetasks``, which the record had not named. The look, what is kept of it and the sentence owed belong together, and neither the watcher nor the command line may own them.
+   - **Only the conversation itself is told,** and none of its helpers. A helper that tidies up deletes what its conversation still needs.
+   - **When it is told again.** At each further 10 GB, counted from the limit: over 10, over 20, over 30. A folder that got smaller is told again when it has grown again.
+   - **The two alerts** stand in ``oracle/alerts.json`` in a block of their own, in the same writing as the others, so a step opens one file more, the user's own with the limits, and no other.
+   - **"Not twice within a day" and still so.** An alert that is owed anew within a day of the last one is sent when that day is over, if it is still so then.
+   - **Under 50 GB at one look:** that one alert, and the one for 100 GB counts as said. On the way back up over 50 none comes.
+   - **An own continuation is not held.** A session whose work goes on in a new conversation is no new task, just as one that is opened again. The record had named the hand-over of a *finished* task alone, and the code has both.
+   - **The claim asks once more,** since the space can go between a hand-over's choice and its start.
+   - **A promise only where it is true.** That a task starts by itself once there is room is said on the next task alone, and only where the chain says that the space is all that holds it (``sole``, kept with why the line waits). Every other
+     sentence says what does *not* happen: "Nothing starts by itself until 50 GB are free on the Mac." The hours, the day's starts and the most tasks at once are not asked while the space holds, so without that word nobody could tell. A line whose next task only the user starts says nothing of space, since none would start there by itself with room either.
+   - **A look at the folders is left alone.** One that is still going is not ended to begin another; only one that is over an hour old is. After one was begun none begins for ten minutes, however often the space crosses 50 GB; one that came due meanwhile is made up then, if it is still short. One at a time is
+     held by a lock the program itself has. A watcher that runs itself anew after an update is handed the number of the one that is going. One the system ended and began knows none, and for that the lock is there; so the program also ends itself after an hour.
+   - **Each alert is tried on its own.** One that cannot be sent keeps none of the others back, that of the space included. So that a notifier that is down makes no step slow, a step stops trying once failed tries took two seconds together, and the next one begins with
+     those that were not tried.
+   - **What is suggested waits too.** The hold stands where the week's budget has its own, and that holds what would be suggested and what a waiting window would be told.
+   - **One kind of card,** ``space``, for both limits. It never folds. It stands after what holds a task or a line, with the calls that are put off, and before what is cut off.
+   - **The nine minutes** are for both waits of a heavy run together, since an agent's shell ends at ten. The space is asked again once the run has the turn; if it is gone by then the turn is given back.
+   - **Usual values hold in the check of the order.** Who sets the warning to 40 and nothing else is told that new tasks need 50, and which two settings that are. Where a setting is changed, the refusal says it in the screen's words, by the other setting's name,
+     with what to do first. The file's own path and keys stand only in the refusal at load.
+   - **The settings.** "Tell me when less is free than", "New tasks need this much space", "Test runs need this much space", "Tell a task to tidy up above", in a group "Storage" of their own after "Project".
+     To lower the second or the third needs the passkey, and says before that what can happen.
+   - **The agents' texts stay as they are.** The record had named them. What a run that was not run says names what to do, and a sentence more in three templates would say it again.
+   - **The old page** has a sentence for the hold too, as it has one for each other limit, for as long as it is there.
+
+   **SOLID.** *Single responsibility:* measuring, judging, holding and telling are four parts. *Open/closed:* the hold is one entry more in the table of what keeps a line, and one kind more in the table of cards; the chain's step asks a hold which limit it names and whether it has a notice, and knows no kind; the heavy
+   turn is handed a question and knows no space. *Liskov:* every reader of a space takes "not known" as "holds nothing". *Interface segregation:* the two ports of ``domains/largetasks`` have one role each. *Dependency inversion:*
+   the command line hands in the disk, the host's folders and the program; ``oracle/`` and ``domains/`` name none.
+
+   **Patterns.** Value objects (``patterns.rst#domain.value-object``) for the limits, the space, a size and what was said; an Adapter (``patterns.rst#gof.adapter``) for the disk and for the host's folders; a Repository
+   (``patterns.rst#enterprise.repository``) for what was found; dependency injection (``patterns.rst#enterprise.dependency-injection``) for the rest. ``Lack``, what a heavy run waits for beside its turn, is a value, and so are ``Hold``, ``Promise`` (what a halt says of the task that waits for nothing else) and ``Own`` (a conversation's folders). ``FolderLook`` is an Adapter:
+   the system's programs behind the one question the step asks, "begin a look, if none is going". ``_Sending`` follows none: it has no second form and stands for nothing, it is what one watcher remembers of its own tries.
+
+   **Plug-ins.** All of it is the host's, but the sentences of the lines, which are ``oracle-queues``'. No plug-in imports a file it did not before: the free space reaches it with the reads.
+
+   **What was left for later.** The clean-up and its fifteen minutes before the alert (increment 2); the storage's own screen, so the row leads to Settings and the cards have a sentence where a button will be.

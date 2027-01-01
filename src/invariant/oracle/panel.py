@@ -3253,6 +3253,7 @@ _CHAIN = {
     "line_daily_cap": "done starting for today",
     "line_machine_cap": "waiting for a session to end",
     "line_unallowed": "waiting for your word on a setting",
+    "line_space": "waiting for free space on the Mac",
     "lead_limit_held": ("Nothing is asked of you. A limit you set holds the queued work, which "
                         "starts by itself once that allows it."),
     "lead_hours": ("Nothing is asked of you. The queued work waits for the hours work may start "
@@ -3263,6 +3264,8 @@ _CHAIN = {
                          "the queued work starts by itself once one ends."),
     "lead_unallowed": ("One of your settings on this Mac was loosened, and nobody allowed it. "
                        "Until you put it back, or sign it at the Mac, nothing here starts by itself."),
+    "lead_space": ("Too little space is free on the Mac. Until you make room there, nothing here "
+                   "starts by itself."),
     "tech_withheld": "Held: {why}",
     "lead_window_held": ("Nothing is asked of you. If you leave that window open, the queued "
                          "work waits."),
@@ -3518,6 +3521,8 @@ _CHAIN_WORDS: dict[tuple[str, str | None], ChainWords] = {
         _CHAIN["line_machine_cap"], "lead_machine_cap", start="lead_start"),
     (cv.LIMIT_HELD, cv.LIMIT_UNALLOWED): ChainWords(
         _CHAIN["line_unallowed"], "lead_unallowed", start="lead_start"),
+    (cv.LIMIT_HELD, cv.LIMIT_SPACE): ChainWords(
+        _CHAIN["line_space"], "lead_space", start="lead_start"),
     (cv.WINDOW_HELD, None): ChainWords(_CHAIN[cv.WINDOW_HELD][0], "lead_window_held",
                                        start="lead_start"),
     (cv.PAUSED, None): ChainWords(_CHAIN[cv.PAUSED][0], "lead_paused"),

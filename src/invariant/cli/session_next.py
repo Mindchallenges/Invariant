@@ -499,8 +499,9 @@ class HandOverParts:
     ``session`` reads the finished session's record afresh; ``sessions`` a
     fresh ``SessionDomain`` of the project (for the bind); ``queue`` the
     project's ``QueueDomain``; ``step`` the chain step (its ledger);
-    ``limits`` the pause, the usage hold and the caps as
-    ``{"paused", "usage", "started_today", "machine_live", "machine_cap"}``;
+    ``limits`` the pause, the usage hold, the free space's hold (``space``, which a session's own
+    continuation passes over, ADR-051 D8) and the caps as
+    ``{"paused", "usage", "space", "started_today", "machine_live", "machine_cap"}``;
     ``inputs`` the project's inputs as the finished session's own entry,
     settled, leaves them (``ChainStep.settled_inputs``); ``start`` opens a
     window, ``(key, label, prompt, entry) -> {"name", "pid"}``, on the
@@ -562,10 +563,13 @@ class CliHandOverHands:
         inputs = parts.inputs()
         self.settings = inputs.settings
         limits = parts.limits()
+        held = limits.get("usage")
+        if kind == QUEUE and limits.get("space"):
+            held = limits["space"]
         continuation = None
         if kind == QUEUE and parts.beside is not None:
             beside = parts.beside.next_for(parts.key, parts.name, parts.root, session.id,
-                                                parts.clock(), limits.get("usage"))
+                                                parts.clock(), held)
             if beside is not None:
                 return beside
         if kind == CONTINUE:
@@ -577,7 +581,7 @@ class CliHandOverHands:
             queue=inputs.queue, ready=inputs.ready, settings=inputs.settings, now=now,
             paused=limits.get("paused"), started_today=limits.get("started_today") or 0,
             machine_live=limits.get("machine_live") or 0,
-            machine_cap=limits.get("machine_cap"), usage_hold=limits.get("usage"),
+            machine_cap=limits.get("machine_cap"), usage_hold=held,
             unreproduced=getattr(inputs, "unreproduced", None),
             items=getattr(inputs, "items", None), continuation=continuation)
 

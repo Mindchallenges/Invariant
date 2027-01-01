@@ -361,6 +361,7 @@ class TestTheCommand:
         assert out["verdict"] == "idle"
         assert out["project"]["name"] == "demo"
         usage = out["facts"].pop("usage")
+        assert out["facts"].pop("space") == {"free": 500, "holds_starts": False, "holds_runs": False}
         assert (usage["weekly"], usage["hold"], usage["weekly_usage_max"]) == (10.0, None, 95)
         assert out["facts"] == {"live_sessions": [], "open_windows": 0, "queued": 0,
                                 "ready": 0, "paused": None, "started_today": 0,

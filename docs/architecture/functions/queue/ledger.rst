@@ -32,7 +32,8 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
       "idle": {"since_epoch": 1800000000.0, "due_epoch": 1800000600.0,
                "project": "<name>", "work": "Q7 IDEA_9",
                "window": {"name": "<window or session name>", "session": "<id>|null"},
-               "withheld": null, "limit": "hours|daily_cap|machine_cap|weekly_usage|unallowed|null",
+               "withheld": null, "limit": "hours|daily_cap|machine_cap|weekly_usage|unallowed|space|null",
+               "sole": false,
                "session": "<session name>", "failed": 0, "said": false},
       "tried": {"entries": {"Q7": 1}, "failed": 0},
       "batch": {"entries": ["Q3", "Q5"], "limit": 4, "since": "<iso>",
@@ -42,7 +43,7 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
                 "passed": {"Q5": {"ref": "IDEA_9", "kind": "taken", "why": "<words>"}},
                 "waited": {"core/rules.py": ["Q5"]},
                 "refused": {"Q6": "<what refused its start>"},
-                "hold": {"kind": "room|scan|shared|failures|weekly_usage|unallowed|hours|daily_cap|machine_cap",
+                "hold": {"kind": "room|scan|shared|failures|weekly_usage|unallowed|space|hours|daily_cap|machine_cap",
                          "why": "<words>"},
                 "seen": "<what ran when refusals were last forgotten>", "read_epoch": 1800000000.0,
                 "said": ["waiting", "unmeasured", "failures"]},
@@ -194,8 +195,10 @@ The watcher's chain step (ADR-027 increment 2, :need:`DEC_ADR_027_D14`) keeps
 |                                  | it (null while something does),  |
 |                                  | when it starts by itself, the    |
 |                                  | open window or the limit that    |
-|                                  | holds it, a session left with no |
-|                                  | window, and, once its starts     |
+|                                  | holds it, whether that limit is  |
+|                                  | all that does (``sole``,         |
+|                                  | ADR-051 I1), a session left with |
+|                                  | no window, and, once its starts  |
 |                                  | stopped, how many entries failed |
 |                                  | and whether that was said (D21). |
 |                                  | ``tried`` counts them: by entry  |

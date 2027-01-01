@@ -63,7 +63,7 @@ class TestTheList:
         assert shown.project == "key-billing" and shown.asked.startswith("No calls for you here, ")
         assert [g.title for g in shown.groups] == [
             "Line", "Checkpoints", "Models and agents", "House rules", "Project",
-            "Trusted devices and passkeys", "Questions to you"]
+            "Storage", "Trusted devices and passkeys", "Questions to you"]
 
     def test_what_waits_is_what_the_macs_watch_found(self, page):
         """The page looks and begins nothing: opening it is nobody's yes."""

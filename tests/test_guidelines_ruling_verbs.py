@@ -109,6 +109,33 @@ class TestEach:
         assert not done["written"] and signing_home()._requests() == []
 
 
+@pytest.mark.parametrize("name", SIX)
+class TestInATask:
+    """Each takes the shared ``--id`` (IDEA_042): two tasks stand in one folder, so that alone says which."""
+
+    @pytest.fixture
+    def two(self, billing, monkeypatch, capsys):
+        monkeypatch.chdir(billing)
+        monkeypatch.delenv("INVARIANT_SESSION_ID", raising=False)
+        for one in ("first", "second"):
+            assert cli.main(["session", "start", one]) == 0
+        capsys.readouterr()
+        assert cli.main(["--json", "session", "list"]) == 0
+        return [one["id"] for one in json.loads(capsys.readouterr().out)["sessions"]]
+
+    def test_the_task_it_names_is_the_one_asked_in(self, two, capsys, argv, name, phone):
+        for one in two:
+            _code, done = said(capsys, *argv(name), "--id", one, "--if-plan", "0" * 64)
+            assert done["session"] == one
+        assert said(capsys, *argv(name), "--if-plan", "0" * 64)[1]["session"] is None
+
+    def test_another_one_in_the_variable_is_refused(self, two, capsys, argv, name, phone,
+                                                    monkeypatch):
+        monkeypatch.setenv("INVARIANT_SESSION_ID", two[0])
+        assert cli.main(["guidelines", *argv(name), "--id", two[1], "--reason", WHY]) == 2
+        assert all(one in capsys.readouterr().err for one in two[:1])
+
+
 @pytest.mark.parametrize("named", ["nobody", "billing"])
 def test_the_project_is_the_one_of_that_name(billing, capsys, named, tmp_path, no_terminal):
     if named == "billing":  # and a second one of the same name

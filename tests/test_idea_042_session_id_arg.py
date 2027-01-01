@@ -16,11 +16,13 @@ names, and fails when one of them lacks the shared flag.
 from __future__ import annotations
 
 import argparse
+import dis
 import inspect
 import json
 import re
 import subprocess
 from pathlib import Path
+from types import CodeType
 
 import pytest
 
@@ -60,22 +62,19 @@ def _leaves(parser: argparse.ArgumentParser, path=()):
             yield from _leaves(child, path + (name,))
 
 
-def _module_functions() -> dict[str, str]:
-    found: dict[str, str] = {}
-    for name, obj in vars(cli).items():
-        if inspect.isfunction(obj) and obj.__module__ == cli.__name__:
-            found[name] = inspect.getsource(obj)
-    return found
+def _names_in(code: CodeType) -> set[str]:
+    """The module's names a function uses, in what it holds within itself too: those it calls, and
+    those it hands on for a plug-in to call. A name in a comment or a text is none."""
+    found = {step.argval for step in dis.get_instructions(code) if step.opname == "LOAD_GLOBAL"}
+    return found.union(*(_names_in(held) for held in code.co_consts if isinstance(held, CodeType)))
 
 
 def _resolving_functions() -> set[str]:
     """Module functions whose code path reaches a session resolution."""
-    sources = _module_functions()
-    calls = {
-        name: set(re.findall(r"\b(\w+)\(", body)) & set(sources)
-        for name, body in sources.items()
-    }
-    found = {name for name, body in sources.items() if RESOLVES.search(body)}
+    functions = {name: obj for name, obj in vars(cli).items()
+                 if inspect.isfunction(obj) and obj.__module__ == cli.__name__}
+    calls = {name: _names_in(obj.__code__) & set(functions) for name, obj in functions.items()}
+    found = {name for name, obj in functions.items() if RESOLVES.search(inspect.getsource(obj))}
     grew = True
     while grew:
         grew = False
@@ -103,6 +102,17 @@ class TestTheParserWalk:
             "cmd_guidelines_verdicts_submit", "cmd_guidelines_baseline",
         ):
             assert name in resolving, name
+
+    def test_the_walk_follows_what_is_handed_to_a_plug_in(self):
+        """Its command calls what ``cli/main`` only names, so a walk of the calls alone loses it."""
+        resolving = _resolving_functions()
+        assert {"cmd_guidelines_ruling", "cmd_queue_retry"} <= resolving
+
+    def test_the_walk_follows_no_way_a_command_does_not_take(self):
+        """A yes that is kept in hand asks for no log of a project, which is a session's; and of the
+        queue's verbs only the one that adds an entry asks who adds it."""
+        assert not {"cmd_queue_join", "cmd_oracle_chain_parallel",
+                    "cmd_queue_verb"} & _resolving_functions()
 
     def test_every_session_resolving_command_takes_the_shared_id(self):
         resolving = _resolving_functions()

@@ -47,6 +47,8 @@
    reads them through ``host_model_line``.
    Where its copies of the library's agents lie (``agent_files``), one of the files
    two tasks may both change (:need:`DEC_ADR_046_I3`); the CLI hands them on.
+   A conversation whose temporary folder is large hears of it with its next step or turn (:need:`DEC_ADR_051_D8`): the context the hook
+   is handed says the sentence, once, and only to the conversation itself, never to a helper of it.
    The landing's carrier (:need:`DEC_ADR_031_D5`, :need:`DEC_ADR_031_I1`):
    from ``PostToolUse`` of a shell call that ran ``session teardown``, the
    work that carried it, ``task`` with the call's ``agent_id`` (the key its

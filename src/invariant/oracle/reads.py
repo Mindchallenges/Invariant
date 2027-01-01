@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable, Collection, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from functools import partial
 from typing import Any, Literal
@@ -47,6 +47,7 @@ from ..core.queue import (  # noqa: F401 - BLIND_RUNS is handed on to the featur
 )
 from ..core.queue import ITEM_CLOSED as CLOSED
 from ..core.queue import ITEM_OPEN as OPEN_ITEM
+from ..core.space import Space, why_nothing_starts
 from ..core.suggestions import PutOff, times  # noqa: F401 - handed on to the features
 from . import chain, projectreads
 from .callreads import (  # noqa: F401
@@ -168,7 +169,8 @@ class Task:
     ``id`` is the entry's and ``item`` the proposal's; one of the two is set.
     ``offered``: nobody decided that it is done, it is only suggested. ``aside``: that is its
     own mode, so the line goes past it. ``mirrored``: the backlog put it on the line, which
-    then starts it by a setting of its own.
+    then starts it by a setting of its own. ``by_hand``: by that setting, or the line's own, only
+    the user starts it.
     ``loop`` are the entries that wait for each other, this one among them, and
     ``behind`` is the id of what keeps it from ever starting (``waits``).
     ``carried``: a later task has what this one left. ``landing`` is its
@@ -195,6 +197,7 @@ class Task:
     offered: bool = False
     aside: bool = False
     mirrored: bool = False
+    by_hand: bool = False
     waits: tuple[Wait, ...] = ()
     loop: tuple[str, ...] = ()
     behind: str | None = None
@@ -312,7 +315,8 @@ class Idle:
     """What a chain that follows nothing waits for: the entry that is ``next``, an
     open window and whose session's it is, a limit by its name and what the chain
     says of it (``withheld``), how many starts in a row did not come up, and
-    whether it starts by itself soon. Of a project whose tasks run side by side it is
+    whether it starts by itself soon. ``sole`` says that the limit is all that holds it, as far as
+    the chain knows; where it does not say, it may be more. Of a project whose tasks run side by side it is
     there while they run too: the entry the walk names, what holds the next start, and
     whether it ``stopped`` starting until a resume (ADR-046 I8)."""
 
@@ -324,6 +328,7 @@ class Idle:
     failed: int
     due: bool
     stopped: bool = False
+    sole: bool = False
 
 
 @dataclass(frozen=True)
@@ -424,7 +429,10 @@ class Usage:
     each starts anew, ``read_at`` is when both were read, and ``cap`` the share at which the
     lines stop. ``ahead`` says that the user let the lines go on without it and that no reading
     came since, and ``ahead_since`` when they did. All but the first three are ``None`` where
-    the read does not say."""
+    the read does not say.
+
+    ``space`` is a third thing that can hold them all: how much is free on this machine, against the
+    user's own limits (ADR-051 D8). ``None`` where nobody was asked."""
 
     hold: str | None
     weekly: float | None
@@ -437,6 +445,12 @@ class Usage:
     cap: float | None = None
     ahead: bool = False
     ahead_since: float | None = None
+    space: Space | None = None
+
+    @property
+    def short(self) -> bool:
+        """Whether nothing starts by itself for want of space."""
+        return self.space is not None and self.space.holds_starts
 
 
 @dataclass(frozen=True)
@@ -576,7 +590,8 @@ class Reader:
     entry (``history.History.of``); ``lost_words`` what is said of each reason
     a window is gone, with where to act; ``landings`` the keys of the landings the reviews
     still show, each with its commit where that is a mapping, and ``landed`` when each was, in
-    seconds; ``loosened`` the keys of the user's own settings nobody allowed. ``items`` is a project's backlog, which its titles are
+    seconds; ``loosened`` the keys of the user's own settings nobody allowed; ``space`` how much is
+    free, asked with each read. ``items`` is a project's backlog, which its titles are
     taken from; whoever hands over ``titles`` alone has no items.
     ``effort_words`` says what one of the host's effort levels is called, and ``route_words``
     what a route is.
@@ -593,6 +608,7 @@ class Reader:
                  landings: Callable[[Mapping[str, Any]], Collection[str]] = lambda document: (),
                  landed: Callable[[Mapping[str, Any]], Mapping[str, float]] = lambda document: {},
                  loosened: Callable[[], Iterable[str]] = tuple,
+                 space: Callable[[], Space | None] = lambda: None,
                  seen: Callable[[Mapping[str, Any]], Mapping[str, Any]] = lambda row: row,
                  signoffs: Callable[[], Mapping[str, str]] = dict,
                  effort_words: Callable[[str], str] = str,
@@ -605,6 +621,7 @@ class Reader:
         self._landings = landings
         self._landed = landed
         self._loosened = loosened
+        self._space = space
         self._seen = seen
         self._signoffs = signoffs
         self._effort_words = effort_words
@@ -625,12 +642,12 @@ class Reader:
         document = {**document, "projects": [
             {**found, "rows": [self._seen(row) for row in found.get("rows") or ()]}
             for found in document.get("projects") or ()]}
-        signoffs = self._signoffs()
+        signoffs, space = self._signoffs(), self._space()
         projects = tuple(
-            self._project(n, found, chains, landings, landed, signoffs, now)
+            self._project(n, found, chains, landings, landed, signoffs, now, space)
             for n, found in enumerate(document.get("projects") or ()))
         loosened, unread = self._loose()
-        return Reads(now, projects, _usage(chains["usage"], bool(loosened), unread),
+        return Reads(now, projects, _usage(chains["usage"], bool(loosened), unread, space),
                      _offers(chains.get("offered")),
                      {(str(row.get("project")), row["session_id"]): about(row)
                       for found in document.get("projects") or ()
@@ -652,7 +669,7 @@ class Reader:
 
     def _project(self, n: int, found: Mapping[str, Any], chains: Mapping[str, Any],
                  landings: Collection[str], landed: Mapping[str, float],
-                 signoffs: Mapping[str, str], now: float) -> Project:
+                 signoffs: Mapping[str, str], now: float, space: Space | None) -> Project:
         named = found["project"]
         key, name, tint = named["key"], named.get("name") or "", n % TINTS
         state = chains["projects"].get(key)
@@ -680,7 +697,7 @@ class Reader:
             loops=tuple(tuple(loop["entries"]) for loop in state["loops"]),
             holding=tuple((state["hold"] or {}).get("entries") or ()),
             paused=paused,
-            idle=_idle(state["idle"]) or _batch(state.get("beside")),
+            idle=_as_now(_idle(state["idle"]) or _batch(state.get("beside")), space),
             windows=state["windows"],
             offers=_offers(state["offered"]),
             beside=not (state.get("beside") or {"winding": True})["winding"],
@@ -727,7 +744,7 @@ def _pause(paused: Mapping[str, Any] | None) -> Pause | None:
         paused.get("by") or None, _epoch(paused.get("since")), paused.get("reason") or None)
 
 
-def _usage(said: Mapping[str, Any], loosened: bool, unread: bool) -> Usage:
+def _usage(said: Mapping[str, Any], loosened: bool, unread: bool, space: Space | None) -> Usage:
     unchecked = unread or said.get("hold") == UNCHECKED
     return Usage(
         said.get("hold"), said.get("weekly"), loosened or unchecked, unchecked,
@@ -735,7 +752,7 @@ def _usage(said: Mapping[str, Any], loosened: bool, unread: bool) -> Usage:
         five_hour_resets=_number(said.get("five_hour_resets_at")),
         read_at=_number(said.get("read_at")), cap=_number(said.get("cap")),
         ahead=bool(said.get("greenlight")) and said.get("hold") is None,
-        ahead_since=_epoch(said.get("greenlight")))
+        ahead_since=_epoch(said.get("greenlight")), space=space)
 
 
 def _offers(offered: Any) -> tuple[Offer, ...]:
@@ -765,6 +782,7 @@ def _tasks(project: str, state: Mapping[str, Any], titles: Mapping[str, str],
             project, e["id"], None, e["ref"], named[e["id"]], e["state"],
             offered=e.get("mode") == PROPOSE or e["id"] in proposed,
             aside=e.get("mode") == PROPOSE, mirrored=e.get("added_by") == BACKLOG,
+            by_hand=bool(e.get("by_hand")),
             waits=waits[e["id"]], loop=loops.get(e["id"], ()),
             behind=never_behind(waiting, e["id"]),
             session=e.get("session"),
@@ -856,7 +874,8 @@ def _idle(idle: Mapping[str, Any] | None) -> Idle | None:
     window = idle.get("window") or {}
     return Idle(work if is_entry_id(work) else None, bool(idle.get("window")),
                 window.get("session"), idle.get("limit"), idle.get("withheld") or None,
-                int(idle.get("failed") or 0), idle.get("due_epoch") is not None)
+                int(idle.get("failed") or 0), idle.get("due_epoch") is not None,
+                sole=bool(idle.get("sole")))
 
 
 def _batch(beside: Mapping[str, Any] | None) -> Idle | None:
@@ -864,6 +883,14 @@ def _batch(beside: Mapping[str, Any] | None) -> Idle | None:
     return None if beside is None else Idle(
         beside["next"], False, None, beside["limit"], beside["withheld"], beside["failed"], False,
         stopped=beside["stopped"])
+
+
+def _as_now(idle: Idle | None, space: Space | None) -> Idle | None:
+    """``idle`` with what it says of too little space said of ``space``, which this read asked: the
+    chain's own sentence has the number of its last step."""
+    if idle is None or space is None or idle.limit != chain.SPACE:
+        return idle
+    return replace(idle, withheld=why_nothing_starts(space) if space.holds_starts else None)
 
 
 def _number(value: Any) -> float | None:

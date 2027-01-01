@@ -10,6 +10,7 @@ adapter and the oracle, which nothing below it may.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +20,7 @@ from ..core.manifest import DATA_DIR, Manifest
 from ..core.needs import ITEM_ROLES
 from ..core.queue import DELIVERED_ROLE
 from ..core.settings import Facts, checks_of, in_words
+from ..core.space import Limits
 from ..domains.queue import MIRROR_ROLE
 
 #: The host's effort levels whose own word is not one a person reads.
@@ -54,6 +56,7 @@ def _mac_unset() -> dict[str, Any]:
         "signing.minimum_model": ClaudeCodeHost.SIGNED_MINIMUM_MODEL,
         "signing.wait_minutes": home.DEFAULT_WAIT_MINUTES,
         "signing.model_ladder": list(ClaudeCodeHost.MODEL_LADDER),
+        **{f"storage.{name}": usual for name, usual in asdict(Limits()).items()},
     }
 
 

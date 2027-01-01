@@ -12,7 +12,7 @@ ADR-051 — Oracle clears away what ended tasks left and what can be made again,
    - **Status:** Accepted by the user on 2026-12-31 (:ref:`ruling 14 <adr-051-ruling-14>`), with its departures from the mockup. :ref:`Rulings 0 to 14
      <adr-051-ruling-0>` are the user's. The decisions fill in what they leave open: each is a *design reading* the user may overrule, except where it
      repeats a ruling. No question is open.
-   - **Backlog:** :need:`IDEA_120` (high, tier 2). Nothing is built by the session that writes this.
+   - **Backlog:** :need:`IDEA_120` (high, tier 2). Increment 1 is built (:need:`DEC_ADR_051_I1`), 2 to 5 are not.
    - **What must hold:** nothing of an open conversation, no work that never landed and no record of invariant is deleted. What is
      left over is *proved*; what is in doubt stays, and the screen says so.
    - **Related:** :need:`IDEA_121` (a conversation that is to be opened again keeps what it needs), :need:`IDEA_118` (the engine ends a
@@ -209,10 +209,10 @@ Paths are under ``src/invariant/`` unless they begin otherwise. Left out, since 
      - **Oracle warns before the disk is full.** The free space is read at each tick; the row on the first screen, the two cards and the two
        alerts; under 50 GB nothing starts by itself, under 20 GB no heavy run begins, and a task whose temporary folder is over 10 GB is told
        (D8, D9; of D12 the four limits)
-     - ``core/space.py``, ``core/home.py``, ``core/heavyturn.py``, ``data/settings/catalogue.yaml``, ``domains/heavyrun.py``, ``domains/pipeline.py``,
-       ``domains/sweep.py``, ``domains/macsettings.py``, ``hosts/disk.py``, ``hosts/claude_code.py``, ``hosts/claude_code_folders.py``,
-       ``oracle/spacestep.py``, ``oracle/watcher.py``, ``oracle/chain.py``, ``oracle/chainstep.py``, ``oracle/batchstep.py``, ``oracle/chainview.py``, ``oracle/hostcards.py``,
-       ``oracle/slots.py``, ``oracle/linehalts.py``, ``oracle/linewords.py``, ``oracle/contract/``, ``cli/session_next.py``, ``cli/space_wiring.py``, ``data/agents/``,
+     - ``core/space.py``, ``core/home.py``, ``core/heavyturn.py``, ``core/settings_catalogue.py``, ``core/settings_words.py``, ``data/settings/catalogue.yaml``,
+       ``domains/largetasks.py``, ``domains/macsettings.py``, ``hosts/disk.py``, ``hosts/claude_code.py``, ``hosts/claude_code_folders.py``,
+       ``oracle/spacestep.py``, ``oracle/watcher.py``, ``oracle/chain.py``, ``oracle/chainstep.py``, ``oracle/chainview.py``, ``oracle/reads.py``, ``oracle/hostcards.py``,
+       ``oracle/slots.py``, ``oracle/linehalts.py`` and who asks it, ``oracle/panel.py``, ``oracle/contract/``, ``cli/session_next.py``, ``cli/setting_facts.py``, ``cli/space_wiring.py``,
        ``oracle-app/src/``
      - with a free space the test sets: each side of each limit; one alert at each limit however often the space goes to and fro around it; a start by
        the user goes ahead; a hand-over and a batch wait too; a run that waits names the space and ends after 9 minutes with nothing recorded; an unknown free
@@ -254,6 +254,9 @@ Paths are under ``src/invariant/`` unless they begin otherwise. Left out, since 
 3, 4 and 5 wait for 2 alone, but all three change ``cli/storage_wiring.py`` and the settings' catalogue, so they go one after the other. :need:`IDEA_121` waits for none of
 them and none waits for it: what it will keep is one more reason in the table of D3.
 
+*The parts of 1 as they are built.* The record had named ``domains/heavyrun``, ``domains/pipeline``, ``domains/sweep``, ``oracle/batchstep``, ``oracle/linewords`` and the agents' texts too. None of them changes: the first three are handed the turn,
+and the wait for space stands in it; the batch is handed the hold and its name by the chain's step.
+
 What each building session owes besides: the pages of the new components, on their level, before its code; the plug-in's entry on the map and, for
 each engine module that joins ``host.sdk.surface``, the user's signature (:ref:`ADR-045 ruling 40 <adr-045-ruling-40>`), asked for before the code rests on it.
 
@@ -274,3 +277,4 @@ Alternatives rejected
 
    ADR-051/D1
    ADR-051/D8
+   ADR-051/I1

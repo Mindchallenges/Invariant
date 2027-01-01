@@ -89,7 +89,7 @@ ADR-045: I5 to I7
             or null), ``action`` (or null), ``where`` (or null), ``session`` (or null),
             ``holds`` (the cards a fold opens; empty for a card)
         * - ``Count`` (shared)
-          - ``id``, ``says``, ``opens`` (or null)
+          - ``id``, ``says``, ``opens`` (or null), ``under``, the smaller line below it (or null, :need:`DEC_ADR_051_I1`)
         * - ``Stop``
           - ``key``, ``kind``, ``count`` (1, or how many it folds), ``title``, ``says``
         * - ``End``

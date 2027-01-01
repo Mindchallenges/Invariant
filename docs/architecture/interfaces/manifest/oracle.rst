@@ -183,7 +183,20 @@ user level, ``~/.invariant/config.yaml``, beside ``defaults`` and ``repos``:
      machine_cap: 10
      weekly_usage_max: 95
 
-Any other key under ``chain``, a cap that is not a whole number of at least
+Beside it stands ``storage``, the limits of this machine's free space (ADR-051 increment 1, :need:`DEC_ADR_051_D12`), in whole GB of a thousand million bytes:
+
+.. code:: yaml
+
+   storage:
+     warn_below: 100     # the user is told
+     starts_from: 50     # with less, nothing starts by itself; to lower it needs the passkey
+     runs_from: 20       # with less, no test run and no build begins; to lower it needs the passkey
+     tell_above: 10      # a conversation whose temporary folder is larger is told
+
+These are the values that hold where nothing is set. ``runs_from`` may not be over ``starts_from``, nor that over
+``warn_below``: a file in which it is so is refused at load, naming both.
+
+Any other key under ``chain`` or ``storage``, a limit of ``storage`` that is not a whole number of at least 1, a cap that is not a whole number of at least
 1, or a weekly maximum that is not a percentage above 0 and at most 100, is
 refused naming the file.
 

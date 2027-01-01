@@ -7,7 +7,7 @@ shows and none guesses (:need:`DEC_ADR_045_I5`, :need:`DEC_ADR_045_I14`).
 .. comp:: ``oracle/reads``
    :id: COMP_ORACLE_READS
    :part_of: SUB_ORACLE
-   :uses: COMP_ORACLE_SCAN, COMP_ORACLE_HISTORY, COMP_ORACLE_SIGNALS, COMP_CORE_QUEUE, COMP_CORE_SUGGESTIONS, COMP_CORE_PLAINWORDS, COMP_DOMAINS_WORKITEM, COMP_ORACLE_SESSIONREADS, COMP_ORACLE_TITLES, COMP_ORACLE_WAITS, COMP_ORACLE_CHAIN, COMP_ORACLE_CALLREADS, COMP_ORACLE_LINEWORDS, COMP_ORACLE_MOMENTS, COMP_CORE_ERRORS, COMP_CORE_MANIFEST
+   :uses: COMP_ORACLE_SCAN, COMP_ORACLE_HISTORY, COMP_ORACLE_SIGNALS, COMP_CORE_QUEUE, COMP_CORE_SUGGESTIONS, COMP_CORE_PLAINWORDS, COMP_DOMAINS_WORKITEM, COMP_ORACLE_SESSIONREADS, COMP_ORACLE_TITLES, COMP_ORACLE_WAITS, COMP_ORACLE_CHAIN, COMP_ORACLE_CALLREADS, COMP_ORACLE_LINEWORDS, COMP_ORACLE_MOMENTS, COMP_CORE_ERRORS, COMP_CORE_MANIFEST, COMP_CORE_SPACE
 
    **Owns:** ``Reads``, one moment of the machine as frozen values
    (``patterns.rst#domain.value-object``): each ``Project`` with its tasks, the starts the
@@ -22,10 +22,12 @@ shows and none guesses (:need:`DEC_ADR_045_I5`, :need:`DEC_ADR_045_I14`).
    ``Project.items`` are its work items by id (``Item``: the title, how it stands, open, delivered or closed, and the needs it says
    decide it), out of the same read of the backlog the titles are from (:need:`COMP_ORACLE_PROJECTREADS`); a ``Task`` has the item it ``serves``, the ``increments`` it
    carries and the ``commit`` its landing is, for who leads from a task to its design, and says whether it ``sorts_notes``, whether the
-   backlog put it on the line (``mirrored``), which then starts it by a setting of its own, and whether the line goes past it, since it is only a
+   backlog put it on the line (``mirrored``), which then starts it by a setting of its own, whether by that or the line's own setting only the user starts it (``by_hand``), and whether the line goes past it, since it is only a
    suggestion (``aside``) (:need:`DEC_ADR_045_I24B`). Of a suggestion it says until when it is ``put_off``, which tasks wait for it (``awaited``) and which suggestions
    stand ``behind_it`` (:need:`DEC_ADR_045_B287`), and its title ``whole``, which a line cuts; an ``Item`` has its whole ``text`` for one that was made without words.
    ``Usage`` has all that is known of the week's budget: both shares and when each starts anew, the limit, when it was read, and whether the user said go ahead since.
+   It carries the free space too (``space``, :need:`DEC_ADR_051_D8`), which can hold every line as the budget does: the reader asks for it once at each read, against the user's limits as they are then, and ``short`` says that nothing starts by itself for want of it. ``None`` is a machine nobody asked.
+   What the chain says of that hold is as old as the watcher's last step, so ``Idle.withheld`` is worded anew with this read's number, and is ``None`` once there is room. ``Idle.sole`` says that the limit it names is all that holds the line, as far as the chain knows.
    ``Reads.left`` is what no task has and nobody is called for, a conversation or a folder (``Left``), ``Project.stayed`` are the tasks that stay behind: their conversation is not known to be open, nothing of them calls, and they have landed or no task under way on the line has them, so that no card and no stop around now leads to one (:need:`DEC_ADR_045_I27B`). ``Project.landing`` says that a task which has landed still holds the line, since work in its conversation goes on or that is about to close. A ``Start`` has all the chain keeps of it, the tries to reopen its conversation among them, whether these are ``spent``, and whether a bug is proved first; ``followed`` gives that as the technical details have it, for every screen alike. ``Reads.older`` is what Oracle runs and what is installed, while the two differ (``Older``). ``Project.pause`` says who paused it (``Pause``), and ``called`` what a session goes by, for who names one that is no row any more (:need:`DEC_ADR_045_I26B`).
    ``Reads.task_of`` finds the task and the session a key names, by an entry or by
    a session, ``Reads.entry_of`` the task alone, by its entry, however it stands. ``Task.route`` is the route a task has of its own, ``Session.route`` the one a session is on, both in words (``route_words``, which the reader is handed), or ``None``. ``Task.effort`` is in words, which the reader is

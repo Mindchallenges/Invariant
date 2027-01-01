@@ -44,6 +44,7 @@ groups:
   models: Models and agents
   rules: House rules
   project: Project
+  storage: Storage
   phones: Trusted devices and passkeys
   questions: Questions to you
 
@@ -1821,6 +1822,58 @@ settings:
     unit: count
     order: none
     lock: none
+
+  # -- Storage -----------------------------------------------------------------
+
+  - key: storage.warn_below
+    name: Tell me when less is free than
+    says: Once less than this is free on the Mac, you get an alert and the first screen says so.
+    group: storage
+    "on": mac
+    shape: number
+    unit: gigabyte
+    unset: {says: The usual limit, which: the usual limit}
+    order: none
+    lock: free
+    first: true
+
+  - key: storage.starts_from
+    name: New tasks need this much space
+    says: With less free on the Mac, no new task starts by itself.
+    group: storage
+    "on": mac
+    shape: number
+    unit: gigabyte
+    unset: {says: The usual limit, which: the usual limit, is: default}
+    order: lower
+    lock: looser
+    warns: The disk can run full, and then no task on the Mac can go on.
+    first: true
+
+  - key: storage.runs_from
+    name: Test runs need this much space
+    says: With less free on the Mac, no test run and no build begins.
+    group: storage
+    "on": mac
+    shape: number
+    unit: gigabyte
+    unset: {says: The usual limit, which: the usual limit, is: default}
+    order: lower
+    lock: looser
+    warns: The disk can run full, and then no task on the Mac can go on.
+    first: true
+
+  - key: storage.tell_above
+    name: Tell a task to tidy up above
+    says: A task whose temporary folder is larger than this is told to delete what it no longer needs.
+    group: storage
+    "on": mac
+    shape: number
+    unit: gigabyte
+    unset: {says: The usual limit, which: the usual limit}
+    order: none
+    lock: free
+    first: true
 
   # -- Trusted devices and passkeys -----------------------------------------------------
 

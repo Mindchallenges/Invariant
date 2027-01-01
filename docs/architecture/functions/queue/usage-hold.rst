@@ -67,6 +67,10 @@ user's file that is looser than they allowed holds the chain in the same places,
 ``unallowed``, with its own one notice. ``oracle next`` and a hand-over name it as they name
 this hold. No greenlight lifts it: it ends once the value is put back or signed.
 
+**Between the two stands the free space** (:need:`DEC_ADR_051_D8`). Under 50 GB (``storage.starts_from``) the chain is held in the same places, as ``space``. Its one notice is the
+watcher's alert, no greenlight lifts it, and it ends at the first step with room. A session's own continuation is not held.
+:doc:`/architecture/functions/when-space-on-the-mac-runs-short` tells it whole.
+
 **The limit is asked at each step** (:need:`DEC_ADR_050_D3`), as the page asks for it with each read.
 Lowered while the watcher runs, it holds at the next step; raised, it lets go. While the file it stands in
 cannot be read, everything is held as above, and what you see is that your settings cannot be checked.

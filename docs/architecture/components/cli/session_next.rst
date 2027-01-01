@@ -51,6 +51,9 @@
    through ``ChainStep.settled_inputs``, so the real run and ``--dry-run``
    both choose over the queue as this session's own entry, settled, leaves
    it.
+   Since ADR-051 increment 1 (:need:`DEC_ADR_051_D8`): under ``storage.starts_from`` nothing is handed over to a further task, nor is one started in a batch: the
+   free space stands where the week's budget does, after a loosened setting, and the finished window waits. A session's own continuation is no new task and passes it.
+   ``limits`` brings the reason as ``space`` beside ``usage``.
    Since ADR-046 increment 8 (:need:`DEC_ADR_046_D7`, :need:`DEC_ADR_046_I8`): in a batch the choice is
    ``ChainStep.beside``'s. A verdict that says to leave is settled under the ledger's lock
    (``HandOverHands.leaves``): while others run the window ends with nothing started, under the same guard as ever; for the last

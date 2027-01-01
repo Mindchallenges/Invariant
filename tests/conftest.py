@@ -82,6 +82,32 @@ def _no_real_oracle_home(monkeypatch, tmp_path_factory):
     return home
 
 
+class RoomyDisk:
+    """A disk with much free, whatever the machine that runs the suite has (ADR-051 D8)."""
+
+    def free(self) -> int | None:
+        return 500_000_000_000
+
+    def measured(self, folders, seconds):
+        raise AssertionError("a test looked at real folders")
+
+
+@pytest.fixture(autouse=True)
+def _no_real_free_space(monkeypatch):
+    """No test asks how much is free on the machine it runs on, and none looks at the folders
+    of its open conversations (ADR-051 I1).
+
+    Below a limit nothing starts by itself and no heavy run begins, so on a machine with
+    little room every test of a start or a run would wait or fail. The commands, the watcher
+    and the page reach the disk through one seam, ``space_wiring.disk``; a test of the limits
+    says itself how much is free.
+    """
+    from invariant.cli import space_wiring
+
+    monkeypatch.setattr(space_wiring, "disk", RoomyDisk)
+    monkeypatch.setattr(space_wiring.FolderLook, "__call__", lambda self: True)
+
+
 class InertCloser:
     """A host closer that signals nothing and records what it was asked."""
 

@@ -78,6 +78,8 @@ What the host keeps beside it
 
    **Owns:** the cards of what is the Mac's or a project's and no task's: Oracle is older than what is installed, nothing keeps watch, alerts were lost and reach no device, a
    project or a task's record cannot be read. Only the alerts have a button, and only where Settings can put them right: every other card says what happens by itself, or what is to be done at the Mac. A card is the same on every device, so that of the alerts names the device that lost them, since when, and what its button opens.
+   Too little free space is one card of the Mac's too (``space``, :need:`DEC_ADR_051_D9`), with other words under each limit, and how much is free is
+   the first count, with a line under it.
    Where alerts reach no device and none was lost, that is a count (:need:`DEC_ADR_045_I27B`). How they stand is lent as an ``Unheard``, which ``cli/alerts_wiring`` fills.
 
    **Never does:** speak of a task that can be read.

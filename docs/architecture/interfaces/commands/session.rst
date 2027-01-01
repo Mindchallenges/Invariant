@@ -39,6 +39,11 @@ invariant session: start to merge
        naming a store not on this machine stops before that, naming the
        `store clone` command to run.
 
+       Built (ADR-051 increment 1, DEC_ADR_051_D8): while less than
+       storage.warn_below is free on this machine one line says how much, and
+       what waits for it. --json carries it as `space` (null with room enough,
+       or where it cannot be read). It never blocks.
+
        Built (ADR-014 D8, increment 6): in a store project, session start
        installs or repairs the store's privacy hooks (`store hook`, above),
        printing a line when it wrote one or could not.

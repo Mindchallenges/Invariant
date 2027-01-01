@@ -17,7 +17,8 @@ to a commit is :doc:`/architecture/functions/oracle-app/a-setting-is-changed`.
    file also from what they allowed, so a value that stands there unasked can be allowed as it
    stands), takes every place's lock in one order, plans once
    more, and only then uses the user's word up. A busy project is left out and named, and
-   the others are written. The log of signed changes is written and committed before the
+   the others are written. Two limits the change would put in the wrong order are refused by the other one's name and value, never
+   by the file and its keys. The log of signed changes is written and committed before the
    file that rests on it; a refused commit puts both back as they were, with nothing left staged that would hold up the next change. ``parts_of`` and
    ``confirmation`` make what the passkey signs: the setting, both values, the warning and a
    fingerprint for each project, and no project's name; and how the same change is typed: the

@@ -77,6 +77,11 @@ the machine — so it keeps a directory per USER:
      locks/devices.lock    advisory lock for its read-modify-write
      locks/push.lock       advisory lock for web/push.json's (ADR-027 inc 4)
      locks/phone-rules.lock  advisory lock for web/phone-rules.json's (ADR-029 inc 6)
+     storage/              what was found of storage (0700; ADR-051)
+       open-folders.json   the open conversations whose temporary folder is over
+                           the limit: how much it holds and how far each was
+                           told (0600); ids and numbers, no path; safe to delete
+     locks/looking.lock    held by the look at those folders, one at a time
      heavy-turn/           the turn all heavy runs of this machine share
                            (ADR-046 D18); safe to delete while none is going
        turn                the lock, held by the run that is going, and what

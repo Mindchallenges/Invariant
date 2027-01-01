@@ -1,4 +1,4 @@
-import type { Card, End, Line, Lines, Project, Stop, StopSheet, Stops, Suggested, Suggestion, Suggestions } from "../entities/contract";
+import type { Card, Count, End, Line, Lines, Project, Stop, StopSheet, Stops, Suggested, Suggestion, Suggestions } from "../entities/contract";
 
 /** What the engine answers, made up: "Billing" and "Website", with little said of each. */
 export const BILLING = "/work/billing";
@@ -66,6 +66,15 @@ export const lines = (more: Partial<Lines> = {}): Lines => ({
   lines: [line()],
   resting: null,
   counts: [],
+  ...more,
+});
+
+/** How much is free on the Mac, the first of the counts. */
+export const space = (more: Partial<Count> = {}): Count => ({
+  id: "space",
+  says: "137 GB free on the Mac",
+  under: "You are told under 100 GB.",
+  opens: { kind: "screen", to: "settings", query: { key: "storage.warn_below" } },
   ...more,
 });
 

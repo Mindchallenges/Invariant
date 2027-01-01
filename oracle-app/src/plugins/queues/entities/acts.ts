@@ -1,7 +1,11 @@
 import type { Action, Card } from "./contract";
 
+/** The Mac's own cards whose first sentence says it all: how much is free (boards 42 and 43). */
+const WHOLE: ReadonlySet<Card["kind"]> = new Set(["space"]);
+
 /** The first words of a card stand out and say whose it is; the rest is what is asked. */
-export function headOf({ name, says }: Pick<Card, "name" | "says">): readonly [string | null, string] {
+export function headOf({ kind, name, says }: Pick<Card, "kind" | "name" | "says">): readonly [string | null, string] {
+  if (WHOLE.has(kind)) return [says, ""];
   if (name === null) return [null, says];
   if (!says.startsWith(name) || /^\w/.test(says.slice(name.length))) return [`${name}:`, ` ${says}`];
   // "Billing asks: …" up to its colon, as long as that is in the first sentence.

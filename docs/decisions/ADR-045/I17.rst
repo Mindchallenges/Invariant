@@ -134,6 +134,8 @@ ADR-045: I17 to I20
           - Tasks can go on starting with nobody there.
         * - Tasks at once on this Mac: no limit
           - Any number of tasks can be under way at once with nobody there.
+        * - Less space for new tasks, or for test runs (:need:`DEC_ADR_051_I1`)
+          - The disk can run full, and then no task on the Mac can go on.
         * - Any command; ``steps``, ``targets``, ``discover``, ``vars``
           - The Mac runs this with your rights, and does not ask again.
         * - The program the agents run in

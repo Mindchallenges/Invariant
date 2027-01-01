@@ -163,7 +163,8 @@ another heavy run is going, of this project or another, and say on stderr for wh
    waits for the tests of Numbers without doubles, 40 seconds so far
 
 After 9 minutes they end with "not run, another heavy run is going ...; run it again" and exit 75,
-having recorded nothing. ``pipeline build`` keeps the builds it had recorded before. Where the lock
+having recorded nothing. With too little free space on this machine they wait before that, and end after the same 9 minutes with
+"not run: only 14 GB are free on this machine ..." and exit 75 (:need:`DEC_ADR_051_D8`). ``pipeline build`` keeps the builds it had recorded before. Where the lock
 cannot be made they say so and run at once. ``pipeline lint`` never waits.
 :doc:`/architecture/functions/heavy-runs` tells it whole.
 

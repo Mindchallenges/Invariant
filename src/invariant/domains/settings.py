@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from ..core import rulings, settings
-from ..core.errors import InvariantError, ManifestError
+from ..core.errors import InvariantError, LimitsCrossed, ManifestError
 from ..core.inplace import NotInPlace, Put, TakeOut, edited
 from ..core.settings import Comparison, Direction, Found
 from ..core.settings_orders import canonical
@@ -53,6 +53,9 @@ STANDS_ALREADY = "It stands like this already."
 NOT_EVERYWHERE = "Not the same everywhere"
 MOVED_ON = "Something changed since this was shown. Nothing was written. Look again first."
 NOWHERE = "It cannot be written anywhere now."
+#: A limit that would cross another one, by the end it stands at.
+OVER = "This may not be more than “{other}”, which is {value}. Raise that one first."
+UNDER = "This may not be less than “{other}”, which is {value}. Lower that one first."
 REFUSED_COMMIT = "The project refused to keep the change: {said}"
 
 
@@ -215,6 +218,13 @@ class Done:
         return any(step.ok for step in self.steps)
 
 
+def _crossed(key: str, crossed: LimitsCrossed) -> str:
+    """Why ``key`` cannot be changed so: the other limit by its name, and what to do first."""
+    says, other = (OVER, crossed.upper) if key == crossed.lower else (UNDER, crossed.lower)
+    return says.format(other=settings.find(other).entry.name,
+                       value=settings.in_words(other, crossed.holds[other]))
+
+
 class Settings:
     """The use case, over the places it is given."""
 
@@ -240,6 +250,8 @@ class Settings:
         try:
             after, now, needed = self._after(wanted, found, place, before, held)
             owed = place.owed(wanted.key)
+        except LimitsCrossed as exc:
+            return replace(step, refused=_crossed(wanted.key, exc))
         except (NotInPlace, ManifestError) as exc:
             return replace(step, refused=str(exc))
         becomes, facts = now.value(found), now.facts

@@ -133,6 +133,8 @@ PLACES: dict[str, Place] = {
     "go_ahead": Place(6),
     "loosened": Place(6),
     "later": Place(7, beside=True),
+    # The Mac's own too: the disk is short, which nobody but the user ends.
+    "space": Place(7),
     "loop": Place(8, folds=True),
     "never": Place(8, folds=True),
     "problem": Place(9, folds=True),

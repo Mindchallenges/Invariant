@@ -38,9 +38,12 @@ const tap = async (name: string | RegExp, within_: HTMLElement = document.body) 
 const top = () => screen.getAllByRole("dialog").at(-1) as HTMLElement;
 const buttons = (box: HTMLElement) => within(box).getAllByRole("button").map((one) => one.textContent).filter((said) => said !== "");
 
+/** The app as it is built: the list is there wherever the row that leads to it is. */
+const installed = { screens: ["", "project", "suggestions"], documentBlocks: [], projectSheets: [] };
+
 async function list(first: unknown = good(suggestions()), more: Record<string, unknown> = {}, query: Record<string, string> = { project: BILLING }) {
   const recorded: Record<string, never> = { [LIST]: first, [STOP]: good(offer()), ...more } as never;
-  const host = { ...aHost(recorded), installed: { screens: ["", "project", "suggestions"], documentBlocks: [], projectSheets: [] } };
+  const host = { ...aHost(recorded), installed };
   await showScreen(queues, "suggestions", { host, query });
   return { host, recorded };
 }
@@ -51,7 +54,7 @@ describe("the row that counts what is suggested", () => {
 
   it("stands between the calls and the lines, one for each project, and leads to the list", async () => {
     const both = [suggested(), suggested({ project: "/w", name: "Website", tint: 1, says: "1 suggestion", under: "It never starts unless you take it.", opens: { kind: "screen", to: "suggestions", query: { project: "/w" } } })];
-    await showScreen(queues, "", { host: aHost({ [LINES]: good(lines({ suggested: both })) } as never) });
+    await showScreen(queues, "", { host: { ...aHost({ [LINES]: good(lines({ suggested: both })) } as never), installed } });
     const rows = screen.getAllByRole("link", { name: /suggestion/ });
     expect(rows.map((one) => [one.textContent, one.getAttribute("href")])).toEqual([
       ["Billing: 2 suggestions None starts unless you take it. The oldest is from 5 December.", of({ project: BILLING })],
@@ -66,7 +69,7 @@ describe("the row that counts what is suggested", () => {
 
   it("stands on the project's own screen too, and nowhere without any", async () => {
     const LINE = at("line", { project: BILLING });
-    const host = aHost({ [LINE]: good(project({ suggested: suggested() })) } as never);
+    const host = { ...aHost({ [LINE]: good(project({ suggested: suggested() })) } as never), installed };
     await showScreen(queues, "project", { host, query: { project: BILLING } });
     expect(screen.getByRole("link", { name: /2 suggestions/ })).toBeTruthy();
     cleanup();

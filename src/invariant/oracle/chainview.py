@@ -179,8 +179,10 @@ LIMIT_DAILY = chain.DAILY_CAP
 LIMIT_MACHINE = chain.MACHINE_CAP
 #: No limit: a looser setting of the user's own that nobody allowed (ADR-045 I17).
 LIMIT_UNALLOWED = chain.UNALLOWED
+#: Nor is this one: too little free space on this machine (ADR-051 D8).
+LIMIT_SPACE = chain.SPACE
 #: The limits with words of their own, an idle chain's and a batch's.
-_LIMITS = frozenset({LIMIT_HOURS, LIMIT_DAILY, LIMIT_MACHINE, LIMIT_UNALLOWED})
+_LIMITS = frozenset({LIMIT_HOURS, LIMIT_DAILY, LIMIT_MACHINE, LIMIT_UNALLOWED, LIMIT_SPACE})
 NOT_RUNNING = "not_running"
 UNREAD = "unread"
 
@@ -296,8 +298,9 @@ class ChainReader:
     #: Each work item's ``(standing, status)`` by the project's root, read only
     #: when a queued entry waits (ruling 22) or one failed (ADR-045 I7).
     standings: Callable[[str], Any] = item_standings
-    #: The project's ``oracle.chain`` settings by its root, read only when a
-    #: queued entry waits: the walk the hand-over takes (ADR-038 D13).
+    #: The project's ``oracle.chain`` settings by its root, read only when an entry
+    #: that is no suggestion is queued: whether it starts by itself; and when one
+    #: waits: the walk the hand-over takes (ADR-038 D13).
     settings: Callable[[str], chain.ChainSettings] = chain_settings
     #: Whether a followed session has done no work yet, by the project's root:
     #: what ``oracle chain yield`` asks, asked only where the scan's row shows none.
@@ -434,12 +437,14 @@ class ChainReader:
         entries = [_entry(e, n, waits.get(e.id), bool(waiters(queue, e.id)),
                           _is_closed(e, standings))
                    for n, e in enumerate(queue.entries, start=1)]
-        settings = self._settings_of(root) if waits else None
+        settings = self._settings_of(root) if waits or any(
+            e.state == QUEUED and e.mode != ENTRY_PROPOSE for e in queue.entries) else None
+        _by_hand_on(queue, entries, settings)
         _loops_on(queue, entries, found, standings, settings)
         beside = _beside(state)
         # In a batch a loop holds its own entries, and the others go on (ADR-046 D5).
         hold = (chain.walk(queue, settings, waits, standings).hold
-                if settings and beside is None else None)
+                if settings and waits and beside is None else None)
         queued = [e for e in entries if e["state"] == QUEUED]
         proposals = self._proposals(root, queue, entries, state.get("proposed") or {})
         parts = [e for e in _suggestions_on(queue, entries, proposals, local(now).date())
@@ -562,7 +567,17 @@ def _entry(entry, position: int, unmet=None, waited_on: bool = False,
             "model": entry.model, "effort": entry.effort,
             "signed": {"by": signed.get("by")} if signed else None, "closed": closed,
             "session": entry.session, "position": position,
-            "put_off": None, "awaited": [], "behind": [], "serves_open": None}
+            "put_off": None, "awaited": [], "behind": [], "serves_open": None, "by_hand": False}
+
+
+def _by_hand_on(queue: Queue, entries: list[dict[str, Any]],
+                settings: chain.ChainSettings | None) -> None:
+    """Each queued entry's ``by_hand``: whether only the user starts it, as the project's
+    ``settings`` have it, which are ``None`` where at most suggestions are queued: only the
+    user starts these, whatever is set."""
+    for entry, said in zip(queue.entries, entries, strict=True):
+        said["by_hand"] = entry.state == QUEUED and (
+            settings is None or not chain.starts_by_itself(entry, settings))
 
 
 def _suggestions_on(queue: Queue, entries: list[dict[str, Any]],

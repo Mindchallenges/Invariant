@@ -141,11 +141,12 @@ _UNITS: Mapping[str, Callable[[float], str]] = {
     "every_day": lambda n: "Every day" if n == 1 else f"Every {digits(n)} days",
     "line": lambda n: _amount(n, "line"),
     "character": lambda n: _amount(n, "character"),
+    "gigabyte": lambda n: f"{digits(n)} GB",
 }
 
 #: What stands behind the field a number is typed in, ``None`` for nothing.
 _BEHIND: Mapping[str, str | None] = {"count": None, "more": None, "percent": "%",
-                                     "every_day": "days"}
+                                     "every_day": "days", "gigabyte": "GB"}
 
 
 def unit_words(entry: Entry) -> str | None:

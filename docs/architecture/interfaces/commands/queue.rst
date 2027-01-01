@@ -180,7 +180,7 @@ Read and change the queue
        none: an entry that is not queued, or has no such wait, refuses the edit
        (exit 2). Nothing starts by it. JSON: {"unwaited": [...], "path",
        "next", "entries"}.
-   invariant queue retry Q<n> [--by NAME] [--if-unchanged DIGEST] [--json]
+   invariant queue retry Q<n> [--by NAME] [--if-unchanged DIGEST] [--id <id>] [--json]
        Queue failed entry Q<n>'s work once more (ADR-045 I7), with its ref,
        first prompt, model, effort, item, increment, continued session and the entries
        joined into it. It stands
@@ -188,7 +188,8 @@ Read and change the queue
        and what waited on the failed one waits on it. Refused (exit 2) while
        another entry has the work, or its item is closed. A model that needs
        the user's signature is signed again (--by names the signer), its plan
-       naming the entries joined into it; an effort is not asked about again. JSON:
+       naming the entries joined into it; an effort is not asked about again.
+       Added by the session the call resolves, as `queue add` is, else user. JSON:
        {"entry", "path", "next", "entries"}.
 
        --if-unchanged, on these two, `remove`, `done`, `put-off` and `dismiss`, names the queue as

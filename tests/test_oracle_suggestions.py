@@ -489,8 +489,10 @@ def test_what_the_projects_setting_offers_makes_room_for_the_next(mac):
 
 
 def test_the_settings_are_read_only_where_a_part_of_an_item_is_suggested(mac):
+    """Or a task is on the line, which starts as they say: here are suggestions alone."""
     asked = []
     mac.domain.unwait(["Q2", "Q3", "Q4"])
+    mac.domain.remove("Q4")
     mac.reader.settings = lambda root: asked.append(root) or ChainSettings()
     reads(mac)
     assert asked == []

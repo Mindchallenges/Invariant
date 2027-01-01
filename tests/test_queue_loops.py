@@ -556,11 +556,24 @@ class TestThePhone:
         reader.read(_doc())
         assert asked == ["/work/demo"] * 2, "once in each read, and none of a minute ago"
 
-    def test_the_settings_are_read_only_when_an_entry_waits(self, tmp_path):
+    @pytest.mark.parametrize("settings, by_hand", [
+        ({}, []), ({"queue": "propose"}, ["Q1", "Q3"]), ({"queue": "off"}, ["Q1", "Q3"]),
+        ({"backlog": "propose"}, ["Q2", "Q3"]), ({"backlog": "off"}, ["Q2", "Q3"])])
+    def test_each_entry_says_whether_only_the_user_starts_it(self, tmp_path, settings, by_hand):
+        q = _labels("IDEA_1")
+        q.add("IDEA_2", added_by="backlog")
+        q.add("IDEA_3", added_by="user", mode="propose")
+        found = _reader(tmp_path, q, ChainSettings(**settings)).read(_doc())["projects"][KEY]
+        assert [e["id"] for e in found["entries"] if e["by_hand"]] == sorted({*by_hand, "Q3"})
+
+    def test_the_settings_are_read_only_when_more_than_suggestions_are_queued(self, tmp_path):
         def never(root):
             raise AssertionError("read")
+        over = _labels("IDEA_1")
+        over.find("Q1").state = "done"
+        over.add("IDEA_2", added_by="user", mode="propose")
         reader = chainview.ChainReader(tmp_path, usage=lambda: None,
-                                       queues=lambda root: _labels("IDEA_1"),
+                                       queues=lambda root: over,
                                        standings=lambda root: {},
                                        ledger=lambda home: {"projects": {}}, settings=never)
         out = reader.read(_doc())["projects"][KEY]

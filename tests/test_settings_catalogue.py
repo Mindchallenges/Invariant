@@ -125,7 +125,8 @@ def accepted_by_a_project():
 def accepted_by_the_mac():
     """The user file's keys. ``defaults`` is a level, not a setting: it holds a
     project's keys, which are walked above."""
-    blocks = {"chain": home._CHAIN_KEYS, "signing": home._SIGNING_KEYS}
+    blocks = {"chain": home._CHAIN_KEYS, "signing": home._SIGNING_KEYS,
+              "storage": home._STORAGE_KEYS}
     found = {f"{block}.{key}" for block, keys in blocks.items() for key in keys}
     return found | set(home._TOP_KEYS) - {"defaults", *blocks}
 
@@ -248,6 +249,10 @@ D8 = {
 RULED = {key: lock for lock, keys in D8.items() for key in keys.split()}
 #: Keys the code accepts and the table does not hold, with the lock proposed.
 PROPOSED = {
+    "storage.warn_below": "free",
+    "storage.starts_from": "looser",
+    "storage.runs_from": "looser",
+    "storage.tell_above": "free",
     "oracle.chain.common_files": "looser",
     "docs.levels": "looser",
     "docs.pages.max_lines": "looser",
@@ -297,6 +302,8 @@ BOARD = {
     "House rules": [],
     "Project": ["Usual route", "Test command", "Send work to the internet by itself",
                 "Where the line is kept"],
+    "Storage": ["Tell me when less is free than", "New tasks need this much space",
+                "Test runs need this much space", "Tell a task to tidy up above"],
     # Alerts and trusted devices are the oracle's own records, no setting.
     "Trusted devices and passkeys": ["Passkeys that can sign"],
     "Questions to you": ["Where a question appears", "Questions without enough to decide",

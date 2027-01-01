@@ -43,7 +43,7 @@ class MacSettings:
         """The settings the file sets with what holds, and what would hold
         without them, where that is not simply nothing set."""
         config = home.load_user_config(self.env)
-        blocks = {"chain": config.chain, "signing": config.signing}
+        blocks = {"chain": config.chain, "signing": config.signing, "storage": config.storage}
         now = {f"{block}.{key}": value for block, held in blocks.items()
                for key, value in held.items() if value not in (None, [])}
         if config.repos:

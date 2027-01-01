@@ -142,6 +142,8 @@ FAILOVER = 1
 WEEKLY_USAGE = "weekly_usage"
 #: A looser setting of the user's own that nobody allowed (ADR-045 I17).
 UNALLOWED = "unallowed"
+#: Too little free space on this machine (ADR-051 D8).
+SPACE = "space"
 #: A chained window's label is the work's ref, cut to this many characters.
 LABEL_MAX = 40
 #: How an ended session ended, as :func:`session_end` answers.
@@ -633,6 +635,13 @@ def withheld(settings: ChainSettings, now: datetime, *, started_today: int = 0,
         return HOURS, (f"outside oracle.chain.hours ({start}-{end}), so nothing is handed over "
                        f"until it opens")
     return None
+
+
+def starts_by_itself(entry, settings: ChainSettings) -> bool:
+    """Whether the project starts ``entry`` by itself once its turn comes: by the setting of where it
+    came from, the line's own or the backlog's. A proposal only the user starts."""
+    source = settings.backlog if entry.added_by == BACKLOG else settings.queue
+    return entry.mode != ENTRY_PROPOSE and source == AUTO
 
 
 def entry_candidate(entry) -> Candidate:

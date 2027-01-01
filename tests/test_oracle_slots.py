@@ -31,7 +31,7 @@ def test_every_kind_of_card_has_its_place():
         ranks.setdefault(place.rank, set()).add(kind)
     assert [ranks[n] for n in range(1, 10)] == [
         {"signature"}, {"question"}, {"permission"}, {"input", "stuck", "finished", "docs"},
-        {"lost", "circle", "not_started"}, {"go_ahead", "loosened"}, {"later"}, {"loop", "never"}, {"problem"}]
+        {"lost", "circle", "not_started"}, {"go_ahead", "loosened"}, {"later", "space"}, {"loop", "never"}, {"problem"}]
 
 
 def test_they_stand_in_that_order_the_longest_wait_first():

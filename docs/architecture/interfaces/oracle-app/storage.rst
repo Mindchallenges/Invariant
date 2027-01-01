@@ -8,7 +8,7 @@ Storage
 
    How much is free on the Mac, what the user has to decide about, what Oracle removes by itself, and what it removed.
 
-**Approved, not built.** Boards 38 to 44, drawn and approved on 2026-12-31 (:ref:`ruling 9 <adr-051-ruling-9>`), and accepted with what departs from them (:ref:`ruling 14 <adr-051-ruling-14>`), in the words of :ref:`ADR-045 ruling 37 <adr-045-ruling-37>`. The mockup is
+**Approved. Increment 1 is built, the rest is not.** Boards 38 to 44, drawn and approved on 2026-12-31 (:ref:`ruling 9 <adr-051-ruling-9>`), and accepted with what departs from them (:ref:`ruling 14 <adr-051-ruling-14>`), in the words of :ref:`ADR-045 ruling 37 <adr-045-ruling-37>`. The mockup is
 not in the repository, so this page is the design of record. Which increment brings which part is said at the part (:ref:`adr-051-increments`). What is deleted, and what proves that it may be, is :need:`DEC_ADR_051`.
 
 .. mermaid::
@@ -32,7 +32,7 @@ One screen, ``storage``, and one behind it, ``removed``, both with the tab "Line
 38 · The first screen
 ---------------------
 
-Under the lines, the first of the counts: "**137 GB free on the Mac**", below it in ``dim`` "Oracle removed 6.7 GB in files today.", and an arrow. The whole row opens the storage. *Increment 1,* where there is no such screen yet, opens the limits in Settings.
+Under the lines, the first of the counts: "**137 GB free on the Mac**", below it in ``dim`` "Oracle removed 6.7 GB in files today.", and an arrow. The whole row opens the storage. *Increment 1,* where there is no such screen yet, opens Settings at the first of the four limits, "Tell me when less is free than", with the group "Storage" behind it.
 
 .. list-table:: Its second line, the first that holds
    :header-rows: 1
@@ -47,9 +47,15 @@ Under the lines, the first of the counts: "**137 GB free on the Mac**", below it
    * - something was removed today
      - "Oracle removed 6.7 GB in files today."
    * - else
-     - "Oracle removed nothing today."; before increment 2 "You are told under 100 GB."
+     - "Oracle removed nothing today."
+   * - before increment 2: 100 GB or more are free
+     - "You are told under 100 GB."
+   * - before increment 2: under 100 GB
+     - "Under 50 GB no new task starts by itself."; under 50 "New tasks wait until 50 GB are free."; under 20 "New tasks wait until 50 GB are free, test runs until 20."
    * - the free space cannot be read
-     - the row says "The space on the Mac cannot be read now."
+     - the row says "The space on the Mac cannot be read now" and has no second line
+
+A count with a second line is such a row, as high and as wide as that of the suggestions (:doc:`suggestions`). A count without one stands with the others in ``dim``, also this one while the space cannot be read (*design reading*). In an app without the screen it leads to, the row has no arrow and is no link.
 
 39 · The first clean-up asks once
 ---------------------------------
@@ -193,7 +199,7 @@ The Trash
 42 · Under 100 GB: you are told
 -------------------------------
 
-*Increment 1.* A card among the calls: "**86 GB are free on the Mac.** Under 50 GB no new task starts by itself." After it one sentence on what Oracle does, where one is true:
+*Increment 1.* A card among the calls (its kind is ``space``), after what holds a task or a line and before what is cut off: "**86 GB are free on the Mac.** Under 50 GB no new task starts by itself." After it one sentence on what Oracle does, where one is true:
 
 .. list-table::
    :header-rows: 1
@@ -215,10 +221,32 @@ The button is "See what is large"; before there is such a list "Open the storage
 43 · Under 50 GB: new tasks wait
 --------------------------------
 
-*Increment 1.* The same card with other words, in the place of board 42's: "**Only 44 GB are free on the Mac.** No new task starts by itself until 50 GB are free again. What is under way goes on.", then what Oracle does, by the table above, and under 20 GB "Test runs wait until 20 GB are free." **It has board 42's button:** "See what is large"; before there is
+*Increment 1.* The same card with other words, in the place of board 42's: "**Only 44 GB are free on the Mac.** No new task starts by itself until 50 GB are free again. What is under way goes on.", then what Oracle does, by the table above, and under 20 GB "Test runs and builds wait until 20 GB are free." **It has board 42's button:** "See what is large"; before there is
 such a list "Open the storage"; in increment 1 the sentence in its place.
 
-Each line's sentence, where nothing is under way: "The next task waits until there is space." On the next task's sheet: "It starts by itself once 50 GB are free on the Mac. Now it is 44.", and "Start it now" stays, since a start by you is not held.
+.. list-table:: What the lines say meanwhile, each with the number as it is now
+   :header-rows: 1
+   :widths: 42 58
+
+   * - Where
+     - It says
+   * - a line with a next task, where nothing is under way
+     - "The next task waits until there is space."
+   * - the next task, where the space is all it waits for
+     - under it on the line "next to depart, once there is space". Its sheet: "It waits for its turn." and "It starts by itself once 50 GB are free on the Mac. Now it is 44." Its button "Start it now" stays, since a start by you is not held
+   * - the next task, where something else holds it too: the service hours, the day's starts, the most tasks at once, the week's budget, an open conversation
+     - "next to depart, not before there is space". Its sheet: "It waits for its turn." and "Nothing starts by itself until 50 GB are free on the Mac. Now it is 44."
+   * - every other sheet on which it would be said when a task starts: of a task under way and of the next one behind it, of one that waits for another task or for an open conversation, of several behind one task, and a task that is added
+     - "Nothing starts by itself until 50 GB are free on the Mac. Now it is 44." in the place of that sentence. What the task waits for besides is said before it
+   * - the project's screen
+     - "Nothing starts here by itself until 50 GB are free on the Mac. Now it is 44. Make room there, or start the next task yourself." The last half only while it can be started: not while another task is under way, nor while tasks run side by side. The call itself is the card on the first screen
+   * - Technical details, "What holds it"
+     - the engine's own sentence, with the same number as the rest of the screen
+
+**Only the sentence "It starts by itself once 50 GB are free" is a promise,** and it is made where the chain itself says that nothing but the space holds the next task. What cannot be told is no promise: a line the watcher has not judged yet, tasks that run side by side, a task that is only being added.
+A suggestion says nothing of space, since only your yes starts it. Nor does a line whose next task only you start, as the project has it set: no space is waited for there, so the line, that stop and the project's screen say what they say with room. Its sheet says that nothing starts by itself, as every other.
+
+What stands before it: a pause, tasks that wait in a circle, starts that did not come up, and a setting that was loosened or cannot be checked. What stands behind it: the week's budget. A line without a next task says nothing of space.
 
 44 · What was removed
 ---------------------
@@ -252,6 +280,8 @@ Where it departs from the mockup
      - After Oracle has watched for a day
    * - A tap on "Remove these" or "Put it in the Trash" does it
      - The same: these sheets are themselves the question, with no second one after them. They run no command, so none is shown
+   * - "Test runs wait until 20 GB are free."
+     - "Test runs and builds wait …", since a build waits too
    * - A card under 100 GB with a button from the beginning
      - In increment 1 it has a sentence in the button's place, since there is no list yet
    * - The call and the alert under 100 GB come "only after Oracle has removed all it may"

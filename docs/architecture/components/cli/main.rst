@@ -67,7 +67,7 @@
    ``session parts``; the entry a session took up, noted at ``session start``; and the step's hand to the
    shared files, which answers only while a batch is on. Since increment 8 (:need:`DEC_ADR_046_I8`): the
    step's hands ``room`` (``hosts/machine``) and ``share``; the joins of ``oracle chain parallel`` and ``queue join``, whose yes
-   is ``_confirmed``'s with a log kept in hand; and what stands beside a passed-over entry in ``queue list``.
+   is ``_confirmed``'s with a log kept in hand (who asks for a yes names the log; the project's own is a session's, and these two are of none, so they take no ``--id``); and what stands beside a passed-over entry in ``queue list``.
 
    ``oracle web`` puts the app together (:need:`DEC_ADR_045_I4`,
    :need:`DEC_ADR_045_I5`): ``_ORACLE_FEATURES``, one table from a feature's id to

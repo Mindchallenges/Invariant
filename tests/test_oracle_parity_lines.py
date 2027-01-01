@@ -22,6 +22,7 @@ from test_oracle_reads import (
     entry,
     idle,
     lost,
+    offer,
     row,
     start,
     window,
@@ -37,6 +38,7 @@ from test_oracle_web_actions import PHONE
 
 from invariant.core.errors import InvariantError, StateError
 from invariant.core.settings_words import UNCHECKED
+from invariant.core.space import GB, Space
 from invariant.oracle import (
     actionroutes,
     chainview,
@@ -427,6 +429,10 @@ HOLDS = {
         "Your call: a setting on this Mac was loosened",
         ("Your call: one of your settings on this Mac was loosened, and nobody allowed it. Put it back, "
         "or sign it at the Mac. Until you do, nothing here starts by itself.")),
+    "limit_held/space": (
+        billing(_TWO, idle=idle(limit="space"), space=Space(44 * GB), offered=[offer("start", "Q1")]), "The next task waits until there is space",
+        ("Nothing starts here by itself until 50 GB are free on the Mac. Now it is 44. Make room there, or "
+        "start the next task yourself.")),
     "held": (WHOLE["the budget cannot be read"], *(_UNKNOWN := (
         "Your call: the week’s budget cannot be read",
         ("Your call: this week’s budget cannot be read. Until it can, or you let the work go ahead, "

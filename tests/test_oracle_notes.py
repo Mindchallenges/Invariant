@@ -28,6 +28,7 @@ from notes_page import (
     SORTING,
     TARGET,
     NoteMac,
+    _sorting,
     record,
     send,
     stands,
@@ -40,6 +41,7 @@ from invariant.cli.commands.oracle.notes import Ports, notes_command
 from invariant.core.errors import StateError
 from invariant.core.plainwords import plain
 from invariant.core.queue import DONE, FAILED, QUEUED, STARTED
+from invariant.core.space import GB, Space
 from invariant.oracle import slots, talk, talkwords
 from invariant.oracle.contract import documents as contract
 from invariant.oracle.contract.core import read, to_json
@@ -789,3 +791,12 @@ class TestInTheLibrary:
             with pytest.raises(OSError, match="a"):
                 call()
         assert told == ["a begins", "b begins", "b ends", "a ends"]
+
+
+@pytest.mark.parametrize("gb, says", [
+    (44, "Nothing starts on the line now; the line says why."), (50, "That starts by itself soon."),
+    (None, "That starts by itself soon.")])
+def test_a_note_that_waits_for_space_is_promised_no_start(mac, gb, says):
+    """The line is held for want of space before the chain has written that down."""
+    _sorting(space=Space(None if gb is None else gb * GB))(mac, mac.keep()["note"]["id"])
+    assert mac.note()["says"] == f"Waits to be sorted. {says}"

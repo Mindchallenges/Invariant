@@ -69,10 +69,16 @@ class PlanUsage:
 
 @dataclass(frozen=True)
 class Hold:
-    """Why auto-starts and proposals are held: ``over`` the cap, or ``unknown``."""
+    """Why auto-starts and proposals are held (``patterns.rst#domain.value-object``): the plan's
+    usage is ``over`` the cap or ``unknown``, or one more thing that holds them in its place.
+
+    Such a one says itself by which ``limit`` a line that waits for it is named, ``None`` for the
+    week's own, and whether it is ``noticed``: one that is said elsewhere has no notice of its own."""
 
     kind: str
     reason: str
+    limit: str | None = None
+    noticed: bool = True
 
 
 def _number(value: Any) -> float | None:

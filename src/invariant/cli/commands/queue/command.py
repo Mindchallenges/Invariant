@@ -10,12 +10,13 @@ oracle page's confirm saw it: an entry that moved, started or was edited since
 refuses the edit. ``--if-queued-at`` guards one entry's place alone.
 
 Each verb is an entry of :data:`VERBS`, those of a suggestion (``suggested``) among
-them. What they need is handed in as ``ports.Ports``, so this module imports no host code.
+them, but for ``retry``: it alone adds an entry, so it alone is told who adds it
+(:func:`retry_command`). What they need is handed in as ``ports.Ports``, so this module imports no host code.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from . import suggested
@@ -33,9 +34,15 @@ def _unwait(args: Any, ports: Ports) -> int:
         f"{e.id} waits on {', '.join(e.waits_on or ()) or 'nothing'}" for e in entries])
 
 
-def _retry(args: Any, ports: Ports) -> int:
+def retry_command(args: Any, ports: Callable[[Any], Ports], *, adder: Callable[[], str]) -> int:
+    """Queue a failed entry's work once more. ``adder`` says who adds it: the session the call
+    resolves, else ``user``."""
+    return _retry(args, ports(args), adder)
+
+
+def _retry(args: Any, ports: Ports, adder: Callable[[], str]) -> int:
     try:
-        entry = ports.queue.retry(args.entry, added_by=ports.adder(), by=args.by,
+        entry = ports.queue.retry(args.entry, added_by=adder(), by=args.by,
                                   unchanged=args.if_unchanged)
     except ports.refused as exc:
         return ports.unsigned(exc)
@@ -153,8 +160,6 @@ def _model_arguments(parser: Any) -> None:
 VERBS: Mapping[str, Verb] = {
     "unwait": Verb("let queued entries start without one wait, or without any",
                    _unwait_arguments, _unwait),
-    "retry": Verb("queue a failed entry's work once more, before what waits for it",
-                  _retry_arguments, _retry),
     "remove": Verb("take entries off the queue", _remove_arguments, _remove),
     "model": Verb("change the model or the effort a queued entry runs on",
                   _model_arguments, _model),
@@ -162,9 +167,15 @@ VERBS: Mapping[str, Verb] = {
 }
 
 
-def add_arguments(group: Any, run: Callable[[Any], int]) -> None:
-    """Give ``group``, the subparsers of ``invariant queue``, these verbs, each run
-    by ``run``."""
+def add_arguments(group: Any, run: Callable[[Any], int], *, retry: Callable[[Any], int],
+                  session: Sequence[Any]) -> None:
+    """Give ``group``, the subparsers of ``invariant queue``, these verbs, each run by ``run``;
+    ``retry``, run by its own, takes the parsers in ``session`` too, which name a session."""
+    parser = group.add_parser(
+        "retry", help="queue a failed entry's work once more, before what waits for it",
+        parents=session)
+    _retry_arguments(parser)
+    parser.set_defaults(func=retry)
     for name, verb in VERBS.items():
         parser = group.add_parser(name, help=verb.help)
         verb.arguments(parser)

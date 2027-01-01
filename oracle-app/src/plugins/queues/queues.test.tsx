@@ -5,7 +5,7 @@ import { showScreen } from "../../../tests/a-screen";
 import { settled } from "../../../tests/hand-clock";
 import queues from ".";
 import type { Action, Line } from "./entities/contract";
-import { BILLING, WEBSITE, at, card, end, good, keyOf, line, lines, project, refused, run, sheet, stop, stops } from "./tests/a-line";
+import { BILLING, WEBSITE, at, card, end, good, keyOf, line, lines, project, refused, run, sheet, space, stop, stops } from "./tests/a-line";
 
 const LINES = at("lines");
 const PROJECT = at("line", { project: BILLING });
@@ -179,17 +179,45 @@ describe("the first screen", () => {
   });
   it("leads from a count to what it counts, where there is something", async () => {
     await front(lines({ counts: [
-      { id: "landings", says: "4 landings", opens: { kind: "today", to: "reviews", query: {} } },
-      { id: "budget", says: "15 % used", opens: null },
-      { id: "books", says: "3 pages", opens: { kind: "screen", to: "documents", query: {} } },
-      { id: "gone", says: "2 rules", opens: { kind: "screen", to: "rules", query: {} } },
-      { id: "one", says: "1 stop", opens: { kind: "stop", to: keyOf("Q5"), query: {} } },
+      { id: "landings", says: "4 landings", under: null, opens: { kind: "today", to: "reviews", query: {} } },
+      { id: "budget", says: "15 % used", under: null, opens: null },
+      { id: "books", says: "3 pages", under: null, opens: { kind: "screen", to: "documents", query: {} } },
+      { id: "gone", says: "2 rules", under: null, opens: { kind: "screen", to: "rules", query: {} } },
+      { id: "one", says: "1 stop", under: null, opens: { kind: "stop", to: keyOf("Q5"), query: {} } },
     ] }), { [STOP]: good(sheet()) }, {}, ["", "documents"]);
     expect(screen.getByRole("link", { name: "4 landings" }).getAttribute("href")).toBe("/old?open=reviews");
     expect(screen.getByRole("link", { name: "3 pages" }).getAttribute("href")).toBe("/documents");
     for (const plain of ["15 % used", "2 rules"]) expect(screen.getByText(plain).tagName).toBe("SPAN");
     await tap("1 stop");
     expect(screen.getByRole("dialog", { name: "Task Q5" })).toBeTruthy();
+  });
+  it("says how much is free in a row of its own, first and under the lines, which leads to its limit", async () => {
+    await front(lines({ counts: [space(), { id: "budget", says: "15 % used", under: null, opens: null }] }), {}, {}, ["", "settings"]);
+    const row = screen.getByRole("link", { name: "137 GB free on the Mac You are told under 100 GB." });
+    expect(row.getAttribute("href")).toBe("/settings?key=storage.warn_below");
+    expect(within(row).getByText("You are told under 100 GB.")).toBeTruthy();
+    expect(row.querySelector("svg")).not.toBeNull();
+    const follows = (one: Element, other: Element) => one.compareDocumentPosition(other) === Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(follows(screen.getByRole("region", { name: "Billing" }), row)).toBe(true);
+    expect(follows(row, screen.getByText("15 % used"))).toBe(true);
+    // The others stand in a list of their own, as they did.
+    expect(row.closest("ul")).not.toBe(screen.getByText("15 % used").closest("ul"));
+    // It asks for nothing.
+    expect(screen.getByText("No calls for you.")).toBeTruthy();
+    expect(document.title).not.toContain("(");
+  });
+  it("says it among the other counts while nothing stands under it", async () => {
+    await front(lines({ counts: [space({ says: "The space on the Mac cannot be read now", under: null })] }), {}, {}, ["", "settings"]);
+    const link = screen.getByRole("link", { name: "The space on the Mac cannot be read now" });
+    expect(link.querySelector("svg")).toBeNull();
+    expect(screen.queryByText("null")).toBeNull();
+  });
+  it("shows no way where the app has no screen for it", async () => {
+    await front(lines({ counts: [space()] }));
+    expect(screen.queryByRole("link", { name: /GB free/ })).toBeNull();
+    const row = screen.getByText("137 GB free on the Mac").closest("li");
+    expect(row?.textContent).toBe("137 GB free on the Mac You are told under 100 GB.");
+    expect(row?.querySelector("svg")).toBeNull();
   });
   it("keeps the lines when the Mac does not answer, and says how old they are", async () => {
     const { answer } = await front();
@@ -225,6 +253,17 @@ describe("the user's calls", () => {
     ]);
     fireEvent.click(list.getByRole("button", { name: "Answer" }));
     expect(host.navigation.go).toHaveBeenCalledWith("question", { id: "7" });
+  });
+  it("say that the Mac runs short, what waits, and what to do in the place of a button", async () => {
+    const room = "Make room on the Mac: delete what you no longer need there.";
+    const still = "No new task starts by itself until 50 GB are free again. What is under way goes on.";
+    const short = card("space", { kind: "space", project: null, name: null, tint: null, says: "Only 44 GB are free on the Mac.", still, action: null, where: room });
+    await front(lines({ nothing: null, waits: [short, card("b")] }));
+    const [first] = within(screen.getByRole("region", { name: "Your calls" })).getAllByRole("listitem");
+    expect(first?.textContent).toBe(`Only 44 GB are free on the Mac. ${still}${room}`);
+    expect(first?.querySelector("strong")?.textContent).toBe("Only 44 GB are free on the Mac.");
+    expect(first?.querySelector("button, a")).toBeNull();
+    expect(document.title).toContain("(2)");
   });
   it("open their fold in place, and keep it open when they are read again", async () => {
     const { answer } = await front(lines({ nothing: null, waits: calls }));

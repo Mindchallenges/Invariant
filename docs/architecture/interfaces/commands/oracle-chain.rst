@@ -110,6 +110,13 @@ invariant oracle chain
        against chain.weekly_usage_max and whether it holds the chain; JSON
        adds "usage": {"weekly", "five_hour", "read_at", "weekly_usage_max",
        "hold", "greenlight"} and "weekly_usage_max".
+       Built (ADR-051 increment 1): under storage.starts_from it says how much
+       is free and that nothing starts by itself ("space: only 44 GB are free
+       on this machine, and nothing starts or is proposed on its own until 50
+       are (storage.starts_from); a start by hand still runs"), and so does
+       the line of each project whose next task waits. JSON adds "space":
+       {"free", "holds_starts", "holds_runs"}, with free in GB or null.
+       `oracle next` names it as the limit "space".
        Built (ADR-031 increment 1, D12, DEC_ADR_031_I1): each project's
        line says "N started today (M chained)" before its daily cap. N is
        the project's session records created on the machine's local day,

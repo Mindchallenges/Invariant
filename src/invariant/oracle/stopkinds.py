@@ -21,7 +21,7 @@ from dataclasses import dataclass, replace
 
 from ..core.plainwords import plain
 from .contract.lines import StopOpens
-from .linehalts import comes, first_ready, halt_after, halt_of, windows_said
+from .linehalts import comes, first_ready, halt_after, halt_of, promised, windows_said
 from .linewords import day, many, named, quoted, short_span, since, span
 from .reads import (
     GONE,
@@ -448,13 +448,15 @@ def _ready_says(case: Case) -> str:
     halt = halt_of(case.project, case.usage)
     if not case.first:
         return "waits for its turn" if case.project.beside else "ready to depart"
-    return f"next to depart, {halt.next}" if halt is not None else "next to depart"
+    return (f"next to depart, {promised(halt, case.project, case.usage).next}" if halt is not None
+            else "next to depart")
 
 
 def _ready_means(case: Case) -> tuple[str, ...]:
     halt = halt_of(case.project, case.usage) or halt_after(case.project, case.usage)
     if halt is not None:
-        return "It waits for its turn.", halt.means(case.project)
+        said = promised(halt, case.project, case.usage) if case.first else halt
+        return "It waits for its turn.", said.means(case.project, case.usage)
     # A task under way may ask or be lost, and then nothing else starts: its own
     # sheet says so, and this one no more than is true all along.
     alone = not (case.project.starts or case.project.windows or case.project.beside)

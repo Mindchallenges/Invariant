@@ -112,13 +112,14 @@ class Machine:
     """One machine's recorded state, read as the app's routes will read it."""
 
     def __init__(self, *states, rows=None, usage=None, offered=(), error=None, ends=None,
-                 landings=(), unread=None, loosened=()) -> None:
+                 landings=(), unread=None, loosened=(), space=None) -> None:
         self.reads = 0
         self.titled = 0
         self.at = NOW
         self.ends = ends or {}
         self.landings = landings
         self.loosened = loosened
+        self.space = space
         rows = rows or {}
         self.document = {"now": NOW, "oracle": {}, "projects": [
             {"project": {"key": s["key"], "name": s["name"], "root": s["root"]},
@@ -141,7 +142,7 @@ class Machine:
         more.setdefault("titles", titles)
         return FreshReader(document, lambda document: self.chains, ended=lambda key: self.ends,
                       landings=lambda document: self.landings,
-                      loosened=lambda: self.loosened, clock=lambda: self.at, **more)
+                      loosened=lambda: self.loosened, space=lambda: self.space, clock=lambda: self.at, **more)
 
     def read(self, **more):
         return self.reader(**more).read()
@@ -153,7 +154,7 @@ class Machine:
 
 def billing(entries=(), current=(), rows=(), **more) -> Machine:
     """A machine with one project, its rows, and the rest of its chain's state."""
-    outside = {k: more.pop(k) for k in ("usage", "offered_machine", "ends", "landings", "loosened")
+    outside = {k: more.pop(k) for k in ("usage", "offered_machine", "ends", "landings", "loosened", "space")
                if k in more}
     if "offered_machine" in outside:
         outside["offered"] = outside.pop("offered_machine")

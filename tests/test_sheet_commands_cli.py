@@ -60,6 +60,18 @@ class TestTheQueuesVerbs:
         assert _run(capsys, "queue", "remove", "--retry-of", "Q1")[1]["removed"]["id"] == "Q4"
 
 
+    def test_a_retry_is_added_by_the_session_it_is_given(self, failed, capsys, monkeypatch):
+        """Two stand in one folder, so nothing but ``--id`` says which (IDEA_042)."""
+        monkeypatch.delenv("INVARIANT_SESSION_ID", raising=False)
+        for name in ("first", "second"):
+            assert main(["session", "start", name]) == 0
+        ids = [one["id"] for one in _run(capsys, "session", "list")[1]["sessions"]]
+        assert _run(capsys, "queue", "retry", "Q1", "--id", ids[-1])[1]["entry"]["added_by"] == ids[-1]
+        assert main(["queue", "remove", "--retry-of", "Q1"]) == 0
+        assert _run(capsys, "queue", "retry", "Q1", "--id", "deadbeef")[0] == 2
+        assert _run(capsys, "queue", "retry", "Q1")[1]["entry"]["added_by"] == "user"
+
+
 class TestAWindowsClose:
     @pytest.fixture(autouse=True)
     def _mac(self, monkeypatch, project):  # noqa: F811

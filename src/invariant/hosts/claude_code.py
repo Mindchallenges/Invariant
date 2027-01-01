@@ -2018,13 +2018,15 @@ class ClaudeCodeHost:
             self.attention = _signal_or_none(lambda: _question_signal(payload, response))
             return response
         if event == "post-tool-use":
-            response = _with_news(self._post_tool_use(payload, ctx), payload, ctx)
+            response = _with_news(_with_news(self._post_tool_use(payload, ctx),
+                                             _shared_news(payload, ctx)), _folder_news(payload, ctx))
             self.attention = _signal_or_none(
                 lambda: _launch_signal(payload)
             ) or AttentionSignal(ATTENTION_ANSWERED, received=_answer_receipt(payload))
             return response
         if event == "user-prompt-submit":
-            response = _context_response("UserPromptSubmit", build_context(ctx))
+            response = _context_response("UserPromptSubmit", "\n".join(filter(None, (
+                build_context(ctx), *_as_told(_folder_news(payload, ctx))))))
             self.attention = _prompt_signal(payload)
             return response
         if event == "session-start":
@@ -3521,22 +3523,40 @@ def _context_response(event_name: str, text: str) -> dict:
     }
 
 
-def _with_news(response: dict, payload: dict, ctx) -> dict:
-    """``response`` with what the running turn has not heard yet of the changes between its
-    task and the ones beside it (ADR-046 D14): said once, with the next thing the hook may
-    say. Another task's words stand in it as a quotation. Nothing here fails the call."""
+def _shared_news(payload: dict, ctx) -> list[str]:
+    """What the running turn has not heard yet of the changes between its task and the ones
+    beside it (ADR-046 D14): said once, with the next thing the hook may say. Another task's
+    words stand in it as a quotation. Nothing here fails the call."""
     try:
         if not getattr(ctx, "side_by_side", False):
-            return response
+            return []
         resolution = ctx.resolution_for_payload(payload)
-        news = ctx.sharing.news(resolution.session.id) if resolution.proven else []
+        return ctx.sharing.news(resolution.session.id) if resolution.proven else []
     except Exception:  # noqa: BLE001 - what could not be said is said at the next call or turn
-        return response
+        return []
+
+
+def _folder_news(payload: dict, ctx) -> list[str]:
+    """That the conversation's temporary folder is large, once for each step it grew (ADR-051 D8).
+    Only the conversation itself hears it: a helper of it would delete what it still needs."""
+    if payload.get("agent_id"):
+        return []
+    try:
+        return ctx.folder_news(payload.get("session_id"))
+    except Exception:  # noqa: BLE001 - what could not be said is said at the next call or turn
+        return []
+
+
+def _as_told(news: list[str]) -> list[str]:
+    return [f"invariant: {line}" for line in news]
+
+
+def _with_news(response: dict, news: list[str]) -> dict:
+    """``response`` with ``news`` behind what it says already."""
     if not news:
         return response
     said = response.get("hookSpecificOutput", {}).get("additionalContext", "")
-    return _context_response("PostToolUse", "\n".join(
-        [*([said] if said else []), *(f"invariant: {line}" for line in news)]))
+    return _context_response("PostToolUse", "\n".join([*([said] if said else []), *_as_told(news)]))
 
 
 #: How many parked sessions the greeting offers, against six for the unowned

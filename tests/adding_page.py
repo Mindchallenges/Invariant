@@ -213,6 +213,8 @@ class Page:
     unread: tuple[str, ...] = ()
     usage: dict = field(default_factory=dict)
     more: dict = field(default_factory=dict)
+    #: How much is free on its machine; ``None`` where nobody asks.
+    space: object = None
     #: How many of the two projects are there.
     count: int = 2
 
@@ -253,7 +255,7 @@ class Page:
         states = [state(self.entries, self.current, offered=offers, **self.more),
                   {**state([]), "key": WEBSITE, "name": "Website", "root": "/work/website"}]
         states = states[:self.count]
-        self.kept = Machine(*states, usage=self.usage, unread={
+        self.kept = Machine(*states, usage=self.usage, space=self.space, unread={
             key: "it is torn" for key in self.unread}).read()
 
     def puts(self, root, words, told) -> dict | None:

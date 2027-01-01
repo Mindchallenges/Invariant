@@ -32,16 +32,17 @@ What the screens look like is :doc:`/architecture/interfaces/oracle-app/line`; h
 
    **Owns:** what a project waits for where nothing runs in it. ``HALTS`` has one entry for
    each thing that keeps the next task from starting: the user's pause, a circle of waits,
-   the week's budget, settings of the user's own that cannot be checked, one of them that was loosened with nobody's word, starts
+   the week's budget, too little free space on the Mac (:need:`DEC_ADR_051_D8`), settings of the user's own that cannot be checked, one of them that was loosened with nobody's word, starts
    that did not come up, a batch that stopped starting, a task that has landed and whose conversation is not over (not while tasks run side by side), an open window, a limit, or the ten quiet minutes. An entry says it
    four times, for the line, the next task's stop, its sheet and the project's screen; and one
    that only the user ends names the kind of its card in ``calls``. ``said_of`` is the entry a
-   project's line speaks of, ``call_of`` the same where it is the user's call. The budget and a
+   project's line speaks of, ``call_of`` the same where it is the user's call. The budget, the space and a
    loosened setting hold every line of the Mac (``everywhere``), while a task is under way too:
    ``halt_after`` is the one the next task will meet. ``comes`` puts what keeps every task here
-   from starting by itself (``keeps``: a pause, a circle, failed starts, the budget, a loosened
+   from starting by itself (``keeps``: a pause, a circle, failed starts, the budget, the space, a loosened
    setting) in the place of a sentence that promises a start: whoever says when a task starts
-   asks there.
+   asks there. What it says there is true of any task, so it is in the negative form. Only the next task's own entry may promise more: ``only`` (``Promise``, ``patterns.rst#domain.value-object``) is what a halt says under it and on its sheet where it is all that task waits for
+   (``waits_only_for``), as the space does (:need:`DEC_ADR_051_I1`). The space keeps only what starts by itself (``itself``), so where the next task is started by the user alone, the line, that stop and the project's screen say nothing of it.
 
    A pause, a circle and a batch that stopped are there while a task is under way too (``beside``).
    In a batch the next task is the one its walk names, or none (:need:`DEC_ADR_046_I8`).

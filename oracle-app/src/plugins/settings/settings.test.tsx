@@ -41,6 +41,7 @@ describe("the list", () => {
       "Models and agents",
       "House rules",
       "Project",
+      "Storage",
       "Trusted devices and passkeys",
       "Questions to you",
     ]);
@@ -51,6 +52,17 @@ describe("the list", () => {
     expect(row.textContent).toBe("Tasks started a dayThe other project: No limit6Asks for your passkey when it gets looser.");
     expect(screen.getByRole("button", { name: /^Week’s budget/ }).textContent).toContain("On this Mac");
     expect(screen.getByRole("button", { name: /^Tell me when nothing moves for/ }).textContent).not.toContain("passkey");
+  });
+  it("has the limits of the free space, all of the Mac, two of them locked", async () => {
+    await show();
+    const storage = within(screen.getByRole("region", { name: "Storage" }));
+    const lock = "Asks for your passkey when it gets looser.";
+    expect(storage.getAllByRole("button").map((row) => row.textContent)).toEqual([
+      "Tell me when less is free thanOn this Mac100 GB, the usual limit",
+      `New tasks need this much spaceOn this Mac50 GB, the usual limit${lock}`,
+      `Test runs need this much spaceOn this Mac20 GB, the usual limit${lock}`,
+      "Tell a task to tidy up aboveOn this Mac10 GB, the usual limit",
+    ]);
   });
   it("keeps the rest of a group behind one row, opened in place", async () => {
     await show();
@@ -338,6 +350,18 @@ describe("each kind of setting", () => {
 });
 
 describe("where something goes wrong", () => {
+  it("names the limit another one would cross, and offers nothing to save", async () => {
+    const { at } = await show(SETTINGS.space, true);
+    at.mac.plan = () => answered(PLANS["space-over"]);
+    await act(async () => {
+      fireEvent.change(sheet().getByRole("textbox"), { target: { value: "120" } });
+      await settled();
+    });
+    await act(() => at.clock.pass(1000));
+    expect(sheet().getByText("This may not be more than “Tell me when less is free than”, which is 100 GB. Raise that one first.")).toBeTruthy();
+    expect(sheet().queryByText(/config\.yaml: /)).toBeNull();
+    expect(sheet().queryByRole("button", { name: /^(Save|Use my passkey)/ })).toBeNull();
+  });
   it("shows the refusal's words and keeps what was picked", async () => {
     const { at } = await show(SETTINGS.line, true);
     at.mac.plan = () => answered(PLANS["line-off"]);

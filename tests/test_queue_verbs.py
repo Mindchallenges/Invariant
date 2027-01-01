@@ -324,12 +324,14 @@ class Shell:
     def __call__(self, *words: str) -> int:
         parser = argparse.ArgumentParser()
         verbs.add_arguments(parser.add_subparsers(dest="sub", required=True),
-                            lambda args: verbs.queue_command(args, self.ports))
+                            lambda args: verbs.queue_command(args, self.ports), session=[],
+                            retry=lambda args: verbs.retry_command(
+                                args, self.ports, adder=lambda: "user"))
         args = parser.parse_args(words)
         return args.func(args)
 
     def ports(self, args) -> verbs.Ports:
-        return verbs.Ports(self.domain, adder=lambda: "user", emit=self.emit,
+        return verbs.Ports(self.domain, emit=self.emit,
                            after=lambda: {"entries": [e.id for e in self.domain.list().entries]},
                            lines=lambda: ["the queue"],
                            unsigned=lambda exc: self.emit(args, {"refused": str(exc)}, str(exc)) or 1,

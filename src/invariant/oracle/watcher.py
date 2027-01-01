@@ -1,6 +1,8 @@
 """The watcher: a tick every few seconds, and one alert per rising edge.
 
-Each tick does these things in order:
+Each tick does these things in order, after it asked once how much is free on this
+machine (:class:`~invariant.oracle.spacestep.SpaceStep`, ADR-051 D8), when it was given
+that step:
 
 1. **scan** every registered project (:func:`scan_all`, read-only);
 2. **assess** it (:func:`assess`) — the ``oracle list --json`` document, with
@@ -13,7 +15,8 @@ Each tick does these things in order:
    document plus ``version``, ``generated``, ``watcher_pid`` and ``interval``,
    atomically replaced, so a reader never sees half of one;
 4. **de-duplicate and notify** through the ledger,
-   ``<oracle home>/oracle/alerts.json``;
+   ``<oracle home>/oracle/alerts.json``, and with them the two alerts on the
+   free space, whose own block of that ledger is written in the same writing;
 5. **the chain step**, when the watcher was given one
    (:class:`~invariant.oracle.chainstep.ChainStep`, ADR-027 increment 2):
    follow, decide and start the next session in each project. It runs after
@@ -61,9 +64,10 @@ import json
 import os
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -78,11 +82,14 @@ from .reaper import Reaper
 from .recommend import assess, row_label
 from .scan import ROW_ERROR, ROW_SESSION, ScanCache, row_key, scan_all
 from .signals import HIGH, MEDIUM, WAITING, Thresholds
+from .spacestep import SpaceStep
 
 SNAPSHOT_FILE = "oracle/snapshot.json"
 LEDGER_FILE = "oracle/alerts.json"
 SNAPSHOT_VERSION = 1
 LEDGER_VERSION = 1
+#: What the free space's alert is tried and logged under, beside the projects' own keys.
+SPACE_KEY = "the free space"
 
 #: Seconds between ticks. A prompt is seen within one interval plus one tick.
 DEFAULT_INTERVAL = 5.0
@@ -93,6 +100,10 @@ STALE_INTERVALS = 3
 #: The sound a high or medium alert plays. A low one is a silent banner.
 ALERT_SOUND = "Glass"
 _AUDIBLE = (HIGH, MEDIUM)
+
+#: How long the tries of a tick that fail may take together before what is left waits for the next
+#: tick, in seconds. A notifier that is down can take longer to say so than a whole tick may.
+FAILING_SECONDS = 2.0
 
 
 def snapshot_status(home: Path, now: float) -> dict[str, Any]:
@@ -175,6 +186,57 @@ class TickResult:
         }
 
 
+class _Sending:
+    """What a watcher remembers of its tries to send, so that each alert is tried on its own and one
+    that cannot be sent keeps no other back.
+
+    A try that fails can take long: the notifier waits for a program and for a server. So once the
+    tries of a tick that failed took :data:`FAILING_SECONDS` together, the tick tries no more, and
+    the next one begins with what was not tried, then with what failed longest ago
+    (:meth:`in_turn`)."""
+
+    def __init__(self, log: Callable[[str], None],
+                 clock: Callable[[], float] = time.monotonic) -> None:
+        self._log, self._clock = log, clock
+        self._notifier: Notifier | None = None
+        self._lost = 0.0
+        #: What failed when it was last tried, the longest ago first.
+        self._failed: list[str] = []
+        #: What this tick was asked to send, also what it did not come to.
+        self._asked: set[str] = set()
+
+    def begin(self, notifier: Notifier | None) -> None:
+        """A tick begins. Without a notifier nothing is sent, and all of it stays owed. A failure is
+        over once nobody asked to send it for a tick: the next one of that key is said again."""
+        self._failed = [key for key in self._failed if key in self._asked]
+        self._notifier, self._lost, self._asked = notifier, 0.0, set()
+
+    def in_turn(self, keys: Collection[str]) -> list[str]:
+        """``keys`` in the order they are tried in. One that is not among them is forgotten."""
+        self._failed = [key for key in self._failed if key in keys]
+        return [*(key for key in keys if key not in self._failed), *self._failed]
+
+    def sent(self, key: str, notification: Notification) -> bool:
+        """Whether ``notification`` went out. Why it did not is said once, until it does
+        or is owed no more."""
+        self._asked.add(key)
+        if self._notifier is None or self._lost >= FAILING_SECONDS:
+            return False
+        known = key in self._failed
+        if known:
+            self._failed.remove(key)
+        began = self._clock()
+        try:
+            self._notifier.notify(notification)
+        except Exception as exc:  # noqa: BLE001 - owed, tried again in its turn
+            self._lost += self._clock() - began
+            self._failed.append(key)
+            if not known:
+                self._log(f"oracle watch: could not notify {key}: {exc}")
+            return False
+        return True
+
+
 class Watcher:
     """Scan, assess, write the snapshot, alert once per rising edge."""
 
@@ -194,6 +256,7 @@ class Watcher:
         reaper: Reaper | None = None,
         questions: QuestionStep | None = None,
         addresses: Addresses | None = None,
+        space: SpaceStep | None = None,
     ) -> None:
         if not interval > 0:
             raise ValueError(f"the interval must be positive, not {interval!r}")
@@ -212,6 +275,8 @@ class Watcher:
         self.chain = chain
         self.reaper = reaper
         self.questions = questions
+        self.space = space
+        self._sending = _Sending(self.log)
         #: Where an alert leads in the app; the front alone without them.
         self.addresses = addresses or Addresses(frozenset)
         self.store = HomeStore(index.home)
@@ -231,6 +296,8 @@ class Watcher:
     def tick(self) -> TickResult:
         started = time.perf_counter()
         now = self.clock()
+        if self.space is not None:
+            self.space.begin(now)
         snapshots = scan_all(self.index, clock=lambda: now, cache=self.cache)
         reports = (
             self.gates.refresh(snapshots, now, wait=self.gate_wait)
@@ -273,25 +340,27 @@ class Watcher:
                 kept = any(key.startswith(f"{project}|") for project in unreadable)
                 if key not in current and not kept:
                     del entries[key]
-            delivering = self.notifier is not None
-            for key, (project_name, row, signal) in current.items():
-                entry = entries.get(key)
-                rising = entry is None
-                if rising:
-                    entry = entries[key] = {"since": _iso(now), "notified": False}
-                elif entry.get("notified") is not False:
-                    continue
-                if delivering:
-                    try:
-                        self.notifier.notify(_notification(
-                            project_name, row, signal, self.addresses))
-                        entry["notified"] = True
-                    except Exception as exc:  # noqa: BLE001 - owed, retried next tick
-                        self.log(f"oracle watch: could not notify {key}: {exc}")
-                        delivering = False
-                if rising or entry["notified"]:
-                    announced.append(_alert(key, project_name, row, signal, entry))
+            self._sending.begin(self.notifier)
+            told = {key: partial(self._tell, entries, key, *seen, now) for key, seen in current.items()}
+            if self.space is not None:
+                told[SPACE_KEY] = partial(self.space.announce, ledger, now,
+                                          partial(self._sending.sent, SPACE_KEY))
+            for key in self._sending.in_turn(told):
+                announced += told[key]()
         return announced
+
+    def _tell(self, entries: dict[str, dict[str, Any]], key: str, project_name: str, row: dict,
+              signal: dict, now: float) -> list[dict[str, Any]]:
+        """Send one alert that is owed, and note it in ``entries``: what is new of it, if anything."""
+        entry = entries.get(key)
+        rising = entry is None
+        if entry is None:
+            entry = entries[key] = {"since": _iso(now), "notified": False}
+        elif entry.get("notified") is not False:
+            return []
+        if self._sending.sent(key, _notification(project_name, row, signal, self.addresses)):
+            entry["notified"] = True
+        return [_alert(key, project_name, row, signal, entry)] if rising or entry["notified"] else []
 
     def _replace_if_unreadable(self) -> None:
         """A ledger that is not a JSON object is derived state: start it again."""

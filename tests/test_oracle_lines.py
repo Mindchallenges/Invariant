@@ -35,6 +35,7 @@ from test_oracle_reads import (
 )
 
 from invariant.core.plainwords import plain
+from invariant.core.space import GB, Space
 from invariant.oracle import (
     linecards,
     linehalts,
@@ -957,6 +958,7 @@ HOLDS = {
     "unknown": lambda machine, line: machine.chains["usage"].update(hold="unknown"),
     "over": lambda machine, line: machine.chains["usage"].update(hold="over"),
     "unchecked": lambda machine, line: machine.chains["usage"].update(hold="unchecked", cap=None),
+    "space": lambda machine, line: setattr(machine, "space", Space(44 * GB)),
     "paused": lambda machine, line: line.update(paused={"reason": "x"}),
     "circle": lambda machine, line: line.update(hold={"entry": "Q9", "entries": ["Q8", "Q9"]}),
     # A failed start is an idle line's: with one under way there is none.
@@ -1104,7 +1106,7 @@ class TestWhatOnlyTheUserEnds:
                 promise = re.search(r"\bstarts? (by (itself|themselves)|when its turn)|Nothing holds it",
                                     sentence)
                 held_back = re.match(r"(Until|No)", sentence) or re.search(
-                    r"[Nn]othing (new |here |more )*starts|room", sentence)
+                    r"[Nn]othing (new |here |more )*starts|room|once \d+ GB are free", sentence)
                 assert promise is None or held_back, (state, sentence)
 
     @pytest.mark.parametrize("name", ["asks", "asks for a permission", "asks, by its report",

@@ -9,6 +9,10 @@ sheet, and the project's screen. One that only the user ends names the kind of
 its card too, so that no line says "Your call" while the first screen says that
 no call is there. So a new one is a new entry, and no place says another thing
 than the rest. The table names no pattern.
+
+What an entry says on a sheet is true of every task, so it says what does not
+happen. That a task starts by itself is said of the next one alone, and only where
+nothing else holds it (:class:`Promise`, :func:`waits_only_for`).
 """
 
 from __future__ import annotations
@@ -23,6 +27,15 @@ from .reads import UNALLOWED, Project, Task, Usage
 
 
 @dataclass(frozen=True)
+class Promise:
+    """What is said of the next task where one thing alone keeps it from starting: under it on the
+    line, and on its sheet (``patterns.rst#domain.value-object``)."""
+
+    next: str
+    means: Callable[[Project, Usage], str]
+
+
+@dataclass(frozen=True)
 class Halt:
     """One thing that keeps the next task from starting: the line's sentence, what
     is said on the next task's stop and sheet, and on the project's screen."""
@@ -30,8 +43,8 @@ class Halt:
     holds: Callable[[Project, Usage], bool]
     says: Callable[[Project], str]
     next: str
-    means: Callable[[Project], str]
-    asked: Callable[[Project], str]
+    means: Callable[[Project, Usage], str]
+    asked: Callable[[Project, Usage], str]
     tone: str = "plain"
     #: The kind of its card (``linecards``) where only the user ends it, else
     #: ``None``: it ends by itself, or is the user's own doing. A project whose
@@ -45,6 +58,11 @@ class Halt:
     keeps: bool = True
     #: Whether it is there while a task is under way too, and holds only what comes next.
     beside: bool = False
+    #: What the next task is promised where this is all it waits for (:func:`waits_only_for`).
+    only: Promise | None = None
+    #: Whether it keeps only what starts by itself. Where the user alone starts the next task, that one
+    #: does not wait for it, so the line and its next stop do not speak of it (:func:`halt_of`).
+    itself: bool = False
 
 
 def windows_said(project: Project) -> str:
@@ -61,8 +79,31 @@ def _landing(how: str) -> Callable[[Project, Usage], bool]:
     return lambda project, usage: project.landing == how and not project.beside
 
 
-def _word(said: str) -> Callable[[Project], str]:
-    return lambda project: said
+def _word(said: str) -> Callable[..., str]:
+    return lambda *_: said
+
+
+def _short(project: Project, usage: Usage) -> bool:
+    """Too little free space, unless something stands before it that is the user's call: a setting
+    that was loosened, as the chain asks them (ADR-051 D8), or starts that did not come up."""
+    idle = project.idle
+    return usage.short and not (usage.unchecked or usage.loosened or _limited(UNALLOWED)(project, usage)
+                                or (idle is not None and idle.failed > 0))
+
+
+def _until_room(says: str) -> Callable[[Project, Usage], str]:
+    """``says`` with how much has to be free on the Mac, ``needs``, and how much is, ``free``."""
+    return lambda project, usage: says.format(
+        needs=usage.space.limits.starts_from, free=usage.space.gb)  # type: ignore[union-attr]
+
+
+def _make_room(project: Project, usage: Usage) -> str:
+    """What can be done about it on the project's screen: a start only where the chain offers one,
+    which it does not beside a task that is under way."""
+    said = _until_room("Nothing starts here by itself until {needs} GB are free on the Mac. Now it is "
+                       "{free}. Make room there")(project, usage)
+    startable = project.offer("start", next_up(project).id) is not None
+    return said + (", or start the next task yourself." if startable else ".")
 
 
 #: The first that holds is said. A pause is the user's own and comes before all;
@@ -77,6 +118,12 @@ HALTS: tuple[Halt, ...] = (
                "until one stops waiting."),
          _word("Tasks here wait for each other in a circle. Nothing below them starts until one "
                "stops waiting."), "bad", beside=True),
+    Halt(_short,
+         _word("The next task waits until there is space"), "not before there is space",
+         _until_room("Nothing starts by itself until {needs} GB are free on the Mac. Now it is {free}."),
+         _make_room, "warn", everywhere=True, itself=True,
+         only=Promise("once there is space", _until_room(
+             "It starts by itself once {needs} GB are free on the Mac. Now it is {free}."))),
     Halt(lambda p, u: u.hold == "unknown", _word("Your call: the week’s budget cannot be read"),
          "your call",
          _word("This week’s budget cannot be read, so nothing starts by itself until it can, "
@@ -97,16 +144,16 @@ HALTS: tuple[Halt, ...] = (
          calls="loosened", everywhere=True),
     Halt(lambda p, u: p.idle is not None and p.idle.failed > 0 and not p.idle.stopped, _word("Nothing under way, your call"),
          "your call",
-         lambda p: (f"{many(p.idle.failed, 'task')} did not start, so "  # type: ignore[union-attr]
+         lambda p, u: (f"{many(p.idle.failed, 'task')} did not start, so "  # type: ignore[union-attr]
                     "nothing more starts by itself until you start one."),
          _word("Your call: start the next task. Until you do, nothing here is under way."), "warn",
          calls="not_started"),
     Halt(lambda p, u: p.idle is not None and p.idle.stopped, _word("Nothing under way, your call"),
          "once you resume",
-         lambda p: (f"{many(p.idle.failed, 'task')} did not start, so "  # type: ignore[union-attr]
+         lambda p, u: (f"{many(p.idle.failed, 'task')} did not start, so "  # type: ignore[union-attr]
                     + ("no free place is filled" if p.starts else "nothing more starts by itself")
                     + " until you resume."),
-         lambda p: (f"Your call: {many(p.idle.failed, 'task')} did not start. "  # type: ignore[union-attr]
+         lambda p, u: (f"Your call: {many(p.idle.failed, 'task')} did not start. "  # type: ignore[union-attr]
                     "Until you resume, " + ("no free place is filled." if p.starts
                                             else "nothing more starts here by itself.")), "warn", calls="not_started", beside=True),
     Halt(lambda p, u: u.hold == "over", _word("Waiting for the week’s budget"),
@@ -127,7 +174,7 @@ HALTS: tuple[Halt, ...] = (
     Halt(lambda p, u: p.idle is not None and p.idle.window, lambda p: f"Held by {windows_said(p)}",
          "once that conversation is closed",
          _word("Nothing starts by itself while another conversation is open here."),
-         lambda p: ("No calls for you. While "
+         lambda p, u: ("No calls for you. While "
                     + ("those conversations stay" if (p.windows or 1) > 1
                        else "that conversation stays")
                     + " open, the tasks on the line wait."), "bad", keeps=False),
@@ -156,7 +203,7 @@ def halt_of(project: Project, usage: Usage) -> Halt | None:
     """What keeps the next task from starting: of a project where something runs, only
     what is there beside it does; else it is that task's turn that is awaited."""
     return next((halt for halt in HALTS if (halt.beside or not project.starts)
-                 and halt.holds(project, usage)), None)
+                 and halt.holds(project, usage) and not (halt.itself and _by_hand(project))), None)
 
 
 def halt_after(project: Project, usage: Usage) -> Halt | None:
@@ -172,9 +219,25 @@ def halt_of_card(calls: CardKind, project: Project, usage: Usage) -> Halt:
 
 def comes(project: Project, usage: Usage, promise: str) -> str:
     """``promise``, that a task starts by itself, unless something keeps every task
-    here from it: then that. Whoever says when a task starts asks here."""
+    here from it: then that, which is no promise. Whoever says when a task starts asks here."""
     kept = next((halt for halt in HALTS if halt.keeps and halt.holds(project, usage)), None)
-    return promise if kept is None else kept.means(project)
+    return promise if kept is None else kept.means(project, usage)
+
+
+def waits_only_for(halt: Halt, project: Project, usage: Usage) -> bool:
+    """Whether ``halt`` is all that keeps the next task from starting: the chain says so of the limit
+    it named, no conversation is open here as far as is known for certain, and nothing else in the
+    table holds."""
+    return (project.idle is not None and project.idle.sole and not project.starts and project.windows == 0
+            and not any(other.holds(project, usage) for other in HALTS if other is not halt))
+
+
+def promised(halt: Halt, project: Project, usage: Usage) -> Promise:
+    """What ``halt`` says of the next task: its promise where it is all that task waits for, else what
+    it says of any."""
+    if halt.only is not None and waits_only_for(halt, project, usage):
+        return halt.only
+    return Promise(halt.next, halt.means)
 
 
 def said_of(project: Project, usage: Usage) -> Halt | None:
@@ -192,6 +255,11 @@ def call_of(project: Project, usage: Usage) -> Halt | None:
 def to_come(project: Project) -> bool:
     """Whether there is a task to keep from starting; a suggestion is none."""
     return any(t.state == "queued" and not t.offered for t in project.tasks)
+
+
+def _by_hand(project: Project) -> bool:
+    """Whether the next task is one only the user starts, as the project has it set."""
+    return to_come(project) and next_up(project).by_hand
 
 
 def next_up(project: Project) -> Task:

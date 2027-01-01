@@ -7,6 +7,7 @@ those never share a code.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from pathlib import Path
 
 
@@ -70,9 +71,22 @@ class UnknownRuleError(ManifestError):
         self.rule_id = rule_id
 
 
+class LimitsCrossed(ManifestError):
+    """Two limits of the user's file stand in the wrong order: ``lower`` is over ``upper``.
+
+    The message names the file and both keys, for whoever loads it. Who changes one of
+    them in place says it by the other's name instead (``domains/settings``), from the
+    keys and what each ``holds``.
+    """
+
+    def __init__(self, message: str, lower: str, upper: str, holds: Mapping[str, int]) -> None:
+        super().__init__(message)
+        self.lower, self.upper, self.holds = lower, upper, holds
+
+
 class TurnNotReached(InvariantError):
     """A heavy run that was not started: another one had the turn all the while
-    (ADR-046 D18). It says nothing about the work, and nothing was recorded.
+    (ADR-046 D18), or the machine had too little free space for it (ADR-051 D8). It says nothing about the work, and nothing was recorded.
 
     The code is the one mail and other queues use for "try again later". It is
     none of this contract's others, nor one a common test program exits with.

@@ -205,10 +205,12 @@ def test_item_04(tmp_path, name):
 
 #: The kinds that are other features', each asked for beside its own page.
 ELSEWHERE = {"signature", "question", "later"}
+#: What the old page has no card for: that the disk runs short (``test_space_app.py``, ADR-051 D9).
+NEW = {"space"}
 
 
 def test_item_04_has_every_kind_of_card():
-    assert {name.partition(",")[0] for name in CARDS} | ELSEWHERE == set(slots.PLACES)
+    assert {name.partition(",")[0] for name in CARDS} | ELSEWHERE | NEW == set(slots.PLACES)
 
 
 def test_item_04_a_sign_off(tmp_path, monkeypatch):

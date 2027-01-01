@@ -21,21 +21,23 @@ ADR-051: D8 to D14, what is said, held and kept, and who does it
         - nothing. The user is told (:need:`DEC_ADR_051_D9`)
         - everything
       * - under 50
-        - every start nobody made by hand: from the line, from the backlog, in a batch, and the hand-over of a finished task to the next. Leftovers go at once
-        - what is under way; a start by the user, whose sheet says how much is free; a conversation that is reopened after it was lost, since that is no new task
+        - every start nobody made by hand: from the line, from the backlog, in a batch, and the hand-over of a finished task to the next. From increment 2 on, leftovers go at once
+        - what is under way; a start by the user, whose sheet says how much is free; a conversation that is reopened after it was lost, since that is no new task; a session that hands over to its own continuation, for the same reason
       * - under 20
         - each heavy run, before it takes its turn
-        - a run that has begun; a lint, a documents build, a single test file as :need:`DEC_ADR_046_D18` has it
+        - a run that has begun; whatever takes no turn today (:need:`DEC_ADR_046_D18`): a lint, a documents build, and a single test file typed without the project's parallel options. The same file run
+          through ``pipeline test`` or ``pipeline run`` takes a turn, and so it waits
 
    - **The hold on starts** is one more hold of the chain beside a loosened setting and the week's budget, asked in that order: the setting, the space, the budget. It is judged once a tick for the whole Mac, and shown wherever those are:
-     in ``oracle next``, in ``oracle chain status`` and on each line. No go-ahead lifts it; it ends by itself at the limit, or when the limit is changed.
+     in ``oracle next``, in ``oracle chain status`` and on each line. A finished session's claim asks once more. No go-ahead lifts it; it ends by itself at the limit, or when the limit is changed.
      *Not in* ``oracle/startpolicy``: that says what follows from who *made* a start, and a held start was never made. That a start by the user is not held is the rule for all limits already (:need:`DEC_ADR_027_D5`).
    - **A free space that cannot be read holds nothing.** The budget's rule is the other way round, since there the harm is unseen. Here a full disk shows at the first command.
    - **A heavy run that waits for space** does so *before* it stands in the turn, so it keeps nobody waiting, and it looks again once it has the turn. It says why and how much is needed, and after 9 minutes it ends as one that waited for its
-     turn does: "not run", nothing recorded, the same exit number. The sentence is another, since trying again alone will not help: "Only 14 GB are free on this machine, and a test run begins at 20. Oracle clears away what it may. Delete what you no
-     longer need in your temporary folder, then run it again." A sweep waits as long as that and not longer; it is late then, which its own check says. A run inside a run goes ahead.
-   - **A large task is told** once its conversation's temporary folder is over 10 GB, in the text its next step brings it, as a task hears of a file somebody asked for (:need:`DEC_ADR_046_D14`): "Your temporary folder holds at least 12 GB. Delete what
-     you no longer need there. Nothing is deleted for you while this conversation is open." Again after each further 10 GB. Nothing is typed into its window: a task that rests fills nothing.
+     turn does: "not run", nothing recorded, the same exit number. The sentence is another, since trying again alone will not help: "not run: only 14 GB are free on this machine, and a test run or a build begins at 20. Delete what you no
+     longer need in your temporary folder, then run it again." That Oracle clears away what it may is said from increment 2 on, and only while it does. The nine minutes are for the wait for space and for the turn
+     together. A sweep waits as long as that for space and not longer, though it waits for its turn without an end; it is late then, which its own check says. A run inside a run goes ahead.
+   - **A large task is told** once its conversation's temporary folder is over 10 GB, in the text its next step brings it, as a task hears of a file somebody asked for (:need:`DEC_ADR_046_D14`): "your temporary folder holds at least 12 GB. Delete what
+     you no longer need there: nobody does it for you." From increment 2 on the end is "nothing is deleted for you while this conversation is open". Again after each further 10 GB. Nothing is typed into its window: a task that rests fills nothing.
    - **Without Oracle.** A conversation in a terminal on a Mac where the watcher does not run has the hold on heavy runs, since that is the engine's own, and one line at ``session start`` while less than 100 or 50 GB are free. Nothing starts by itself there
      anyway. Nobody measures its folder, so it is not told; and nothing is cleared away.
 
@@ -59,9 +61,9 @@ ADR-051: D8 to D14, what is said, held and kept, and who does it
           Low --> Enough: over 110 GB
 
    - **First clear, then alert.** The approved board says that the alert "comes only after Oracle has removed all it may". So a look and a clean-up are begun at once, and the alert follows when that is over and it is still so. *Fifteen minutes at most,* so
-     that a clean-up that hangs keeps nobody in the dark. Until something may be removed at all, the alert comes at once. Under 50 GB it always does.
+     that a clean-up that hangs keeps nobody in the dark. Until something may be removed at all, and so in all of increment 1, the alert comes at once. Under 50 GB it always does.
    - **Not again and again.** An alert is owed anew once the space was a tenth over its limit (110, or 55), and not twice within a day. What stands on the screen follows the limit itself: the card comes and goes with it, without waiting for the clean-up, and tasks start at 50 and not at 55.
-   - **It is kept** in the ledger the other alerts have, so a restart of the watcher repeats none and one that could not be delivered stays owed.
+   - **It is kept** in the ledger the other alerts have, in a block of its own, since that ledger lets go of an entry once a look at the projects no longer sees it, so a restart of the watcher repeats none and one that could not be delivered stays owed.
    - **What it says:** a number and what follows, and no name of anything: "86 GB are free on your Mac. Under 50 GB no new task starts by itself." and "Only 44 GB are free on your Mac. No new task starts by itself until 50 GB are free." A tap opens the storage, and in increment 1, which has no such screen, the first screen, where the card is.
 
 .. dec:: Measuring is bounded, and a size is said as what the files measure, never as what comes free
@@ -82,8 +84,8 @@ ADR-051: D8 to D14, what is said, held and kept, and who does it
         - every tick of the watcher, five seconds
         - one question to the system
       * - leftovers, and the folder of each open conversation
-        - every hour, and at once on a shortage or a yes
-        - 5 seconds a folder, 5 minutes in all
+        - every hour, and at once on a shortage or a yes, but not within ten minutes of the last. In increment 1 only the open conversations' folders, by a program of its own (:need:`DEC_ADR_051_I1`)
+        - 5 seconds a conversation, finding its folders included, and 5 minutes in all
       * - caches and the doubtful kinds
         - once a day, not while a heavy run is under way
         - 10 minutes, then it goes on an hour later where it stopped
@@ -170,7 +172,7 @@ ADR-051: D8 to D14, what is said, held and kept, and who does it
         - delete; decide
 
    - **Arrows point inward.** The ports are the use case's own, small and one for each role: who owns a folder, what a kind holds, the disk, the programs, the Trash. The command line fills them. The oracle gets no arrow to a host.
-   - **Which program.** The watcher starts it and goes on; a lock lets one run at a time, and one that runs for more than an hour is ended by the number the watcher started it with. It reads all registered projects itself, however it was started: a
+   - **Which program.** The watcher starts it and goes on; a lock lets one run at a time, and one that runs for more than an hour is ended by the number the watcher started it with, or ends itself where that watcher is no more. It reads all registered projects itself, however it was started: a
      read of one project cannot see that another one has the conversation (:need:`BUG_286`). Without the watcher nothing is cleared, and the screen says so.
    - **An order is a file, and no command.** A yes, "remove these now", "put it in the Trash" and "do not show it again" are written down by the web page's own program after the sheet of a trusted device, as an approval of a passkey is
      (:need:`DEC_ADR_037_D12`), or at the Mac by a command that wants a typed yes at a terminal. The next look, begun at once, carries it out. So no line an agent could type deletes anything. ``invariant oracle storage`` alone only shows.
@@ -241,7 +243,7 @@ ADR-051: D8 to D14, what is said, held and kept, and who does it
         - neither
         - no
 
-   - **An hour is the shortest time,** and a file in which the limit for runs is over that for starts, or that over the warning, is refused at load, naming both.
+   - **An hour is the shortest time,** and a file in which the limit for runs is over that for starts, or that over the warning, is refused at load, naming both. A limit that is not set counts with its usual value.
    - **The one yes is that setting.** "Asks first" is what nothing set means. "Remove these" writes "removes by itself" for each kind that was left on and "only shown" for each that was not, and keeps who said it, on which device and when, in ``accepted.json``, where the user's word on a
      setting of this Mac is kept already. So there is one place that says what may go, and the watch on that file does not call it loosened.
    - **This one step towards removing needs no passkey,** though it is the looser way: :ref:`ruling 8 <adr-051-ruling-8>` says that the yes starts it, and the approved board has none there. It is so only from "asks first", only from that sheet or a typed yes at the Mac, and only while the list is on

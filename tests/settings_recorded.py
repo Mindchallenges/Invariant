@@ -101,13 +101,14 @@ _ASKED = {
     "command": "commands.test", "push": "session.push", "model": "host.window_model",
     "never": "host.forbidden_models", "allow": "privacy.allow", "private": "privacy.patterns",
     "vars": "vars", "queue": "records.queue", "rulings": "enforcement.rulings",
-    "where": "oracle.questions.where", "pass": "door.pass", "devices": "door.devices"}
+    "where": "oracle.questions.where", "pass": "door.pass", "devices": "door.devices",
+    "space": "storage.starts_from"}
 _PLANNED = {
     "line-off": ("line", "off"), "cap-4": ("cap", "4"), "cap-none": ("cap", None),
     "cap-word": ("cap", "many"), "cap-same": ("cap", "6"), "route-none": ("route", "none"),
     "command": ("command", "make check"), "hours": ("hours", "8-20"),
     "vars": ("vars", "{region: south}"), "week-80": ("week", "80"), "docs-block": ("docs", "block"),
-    "never-none": ("never", "")}
+    "never-none": ("never", ""), "space-lower": ("space", "30"), "space-over": ("space", "120")}
 #: What is picked for the waiting task: a model and an effort, null as the project has it.
 _PICKED = {
     "task-smaller": ("sonnet", None), "task-bigger": ("fable", None),

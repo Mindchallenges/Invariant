@@ -2324,6 +2324,53 @@
      ]
     },
     {
+     "id": "storage",
+     "title": "Storage",
+     "more": null,
+     "rows": [
+      {
+       "key": "storage.warn_below",
+       "name": "Tell me when less is free than",
+       "value": "100 GB, the usual limit",
+       "others": null,
+       "lock": "free",
+       "mac": true,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "storage.starts_from",
+       "name": "New tasks need this much space",
+       "value": "50 GB, the usual limit",
+       "others": null,
+       "lock": "looser",
+       "mac": true,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "storage.runs_from",
+       "name": "Test runs need this much space",
+       "value": "20 GB, the usual limit",
+       "others": null,
+       "lock": "looser",
+       "mac": true,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "storage.tell_above",
+       "name": "Tell a task to tidy up above",
+       "value": "10 GB, the usual limit",
+       "others": null,
+       "lock": "free",
+       "mac": true,
+       "first": true,
+       "opens": null
+      }
+     ]
+    },
+    {
      "id": "phones",
      "title": "Trusted devices and passkeys",
      "more": "1 more",
@@ -4781,6 +4828,53 @@
      ]
     },
     {
+     "id": "storage",
+     "title": "Storage",
+     "more": null,
+     "rows": [
+      {
+       "key": "storage.warn_below",
+       "name": "Tell me when less is free than",
+       "value": "100 GB, the usual limit",
+       "others": null,
+       "lock": "free",
+       "mac": true,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "storage.starts_from",
+       "name": "New tasks need this much space",
+       "value": "50 GB, the usual limit",
+       "others": null,
+       "lock": "looser",
+       "mac": true,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "storage.runs_from",
+       "name": "Test runs need this much space",
+       "value": "20 GB, the usual limit",
+       "others": null,
+       "lock": "looser",
+       "mac": true,
+       "first": true,
+       "opens": null
+      },
+      {
+       "key": "storage.tell_above",
+       "name": "Tell a task to tidy up above",
+       "value": "10 GB, the usual limit",
+       "others": null,
+       "lock": "free",
+       "mac": true,
+       "first": true,
+       "opens": null
+      }
+     ]
+    },
+    {
      "id": "phones",
      "title": "Trusted devices and passkeys",
      "more": "1 more",
@@ -5766,6 +5860,40 @@
      "value": "invariant oracle web revoke <its number in the list>"
     }
    ]
+  },
+  "space": {
+   "project": "/made/up/billing",
+   "name": "On this Mac",
+   "key": "storage.starts_from",
+   "title": "New tasks need this much space",
+   "says": "With less free on the Mac, no new task starts by itself.",
+   "value": "50 GB, the usual limit",
+   "typed": null,
+   "by": "number",
+   "choices": [
+    {
+     "value": null,
+     "says": "50 GB, the usual limit",
+     "now": true,
+     "locked": false
+    }
+   ],
+   "unit": "GB",
+   "source": "Comes with invariant.",
+   "allowed": null,
+   "fixed": null,
+   "everywhere": null,
+   "lock": "looser",
+   "technical": [
+    {
+     "name": "Setting",
+     "value": "storage.starts_from"
+    },
+    {
+     "name": "File",
+     "value": "~/.invariant/config.yaml"
+    }
+   ]
   }
  },
  "plans": {
@@ -5977,6 +6105,34 @@
     "why_not": null,
     "line": "invariant config set host.forbidden_models '' --project Billing --by <your name> --reason <why>"
    }
+  },
+  "space-lower": {
+   "turn": "1d7b642319a48c63b1dae7ba22fe50b479df42fc8f5a4027edbbff378f808e7b",
+   "refused": null,
+   "where": "On this Mac",
+   "was": "50 GB, the usual limit",
+   "becomes": "30 GB",
+   "locked": true,
+   "says": "This makes it looser, so it needs your passkey.",
+   "warning": "The disk can run full, and then no task on the Mac can go on.",
+   "steps": [],
+   "signing": {
+    "can": true,
+    "why_not": null,
+    "line": "invariant config set storage.starts_from 30 --by <your name> --reason <why>"
+   }
+  },
+  "space-over": {
+   "turn": null,
+   "refused": "This may not be more than “Tell me when less is free than”, which is 100 GB. Raise that one first.",
+   "where": "On this Mac",
+   "was": "50 GB, the usual limit",
+   "becomes": null,
+   "locked": false,
+   "says": null,
+   "warning": null,
+   "steps": [],
+   "signing": null
   },
   "route-none-both": {
    "turn": "c4fbfb0ea2b8e1fa82ddb026c3428e6604d93eb3d6c80c5d54b145c40841f134",

@@ -24,31 +24,43 @@ export function Acts({ actions, hasMain = true, onStop }: ActsProps) {
   ));
 }
 
-/** A figure that leads to what it counts, as a link in its own line of text. */
-export function Leads({ opens, onStop, children }: { opens: Opens | null; onStop: (key: string) => void; children: ReactNode }) {
+/** Whether there is anything in this app that `opens` leads to. */
+export function useLeads(opens: Opens | null): boolean {
   const hasScreen = useHasScreen(opens?.to ?? "");
-  switch (opens?.kind) {
+  return opens !== null && (opens.kind !== "screen" || hasScreen);
+}
+
+interface LeadsProps {
+  readonly opens: Opens | null;
+  readonly onStop: (key: string) => void;
+  /** The look of what is no figure in a line of text, whether it leads anywhere or not. */
+  readonly className?: string | undefined;
+  readonly children: ReactNode;
+}
+
+/** A figure that leads to what it counts, as a link in its own line of text. */
+export function Leads({ opens, onStop, className, children }: LeadsProps) {
+  const leads = useLeads(opens);
+  if (opens === null || !leads) return <span className={className}>{children}</span>;
+  const look = className ?? styles.leads;
+  switch (opens.kind) {
     case "today":
       return (
-        <a className={styles.leads} href={todayAt(opens)}>
+        <a className={look} href={todayAt(opens)}>
           {children}
         </a>
       );
     case "stop":
       return (
-        <button type="button" className={styles.leads} onClick={() => onStop(opens.to)}>
+        <button type="button" className={look} onClick={() => onStop(opens.to)}>
           {children}
         </button>
       );
     case "screen":
-      return hasScreen ? (
-        <ScreenLink screen={opens.to} query={opens.query} className={styles.leads}>
+      return (
+        <ScreenLink screen={opens.to} query={opens.query} className={look}>
           {children}
         </ScreenLink>
-      ) : (
-        <span>{children}</span>
       );
-    default:
-      return <span>{children}</span>;
   }
 }

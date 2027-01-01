@@ -4,16 +4,18 @@
 .. comp:: ``core/heavyturn``
    :id: COMP_CORE_HEAVYTURN
    :part_of: SUB_ENGINE
-   :decided_by: DEC_ADR_046_D18, DEC_ADR_046_I5
+   :decided_by: DEC_ADR_046_D18, DEC_ADR_046_I5, DEC_ADR_051_D8
    :uses: COMP_CORE_ERRORS
 
    **Owns:** whose turn it is for a heavy run on this machine, for all projects: the lock file
-   and what is written in it, who waits and since when, how long somebody waits, the mark that
+   and what is written in it, who waits and since when, how long somebody waits, that a run waits for what
+   the machine lacks before it stands in the turn, the mark that
    tells a run inside a run, and the words for all of it.
 
    **Never does:** start, watch or end a program (``domains/heavyrun`` does); decide what is a
    heavy run (whoever takes the turn does, and ``core/heavycommands`` for one that is typed);
-   know a project, a session or a host (each run brings its own words); print (what is said goes
+   know a project, a session or a host (each run brings its own words); say what the machine lacks (``core/space``
+   does, and the command line hands the question in); print (what is said goes
    to a function it is handed).
 
    **Uses:** nothing of invariant but its error, ``TurnNotReached``. ``core/home`` says where the
@@ -56,6 +58,9 @@
 - **Waiting** looks twice a second. It says at once what it waits for, and again every 30
   seconds. After 9 minutes ``TurnNotReached`` ends the command (exit 75). A sweep's turn has no
   such end.
+- **What the machine lacks** is a question the turn is handed (``lacking``), answered by a ``Lack``, the words for the wait and
+  for its end, or by nothing. It is asked before a run stands in the turn and again once it has it; where something is lacking by then the turn is given
+  back. A run inside a run is not asked. The patience is one for both waits. A turn without an end, a sweep's, waits for this nine minutes all the same. Without the question nothing is lacking.
 - **A lock that cannot be made** (no home folder, a disk that is read-only, a system without the
   call) lets the run go ahead, and says so. The turn spares the machine; it protects no data, and
   a refusal would stop all work of all projects over a full disk.

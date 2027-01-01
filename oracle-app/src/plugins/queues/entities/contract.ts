@@ -1,6 +1,6 @@
 /*
  * Written by scripts/generate.mjs, never by hand. Made from, each with its SHA-256:
- * oracle-app/contract/lines.schema.json e5a26e3e3070a10bbf724ea9b39891496690c9daecab592eddf32306543d0c73
+ * oracle-app/contract/lines.schema.json e7b68ea4bb3b86626b98244213134c5b05407114ac2f16b2a327a413271b2c8b
  * oracle-app/scripts/lib/schema.mjs 1455ef915bd3c2d00dd95be15cbdfbf9e3dcb3a8cf91e7f4c7c24cd0ee86f8a8
  */
 import type { Route } from "../../../sdk/entities";
@@ -101,7 +101,7 @@ export type Card = {
   readonly action: Action | null;
   readonly holds: ReadonlyArray<Card>;
   readonly key: string;
-  readonly kind: "signature" | "question" | "permission" | "input" | "stuck" | "finished" | "docs" | "lost" | "circle" | "not_started" | "go_ahead" | "loosened" | "later" | "loop" | "never" | "problem";
+  readonly kind: "signature" | "question" | "permission" | "input" | "stuck" | "finished" | "docs" | "lost" | "circle" | "not_started" | "go_ahead" | "loosened" | "later" | "space" | "loop" | "never" | "problem";
   readonly name: string | null;
   readonly project: string | null;
   readonly says: string;
@@ -133,11 +133,12 @@ export type ChangedStep = {
   readonly why: string | null;
 };
 
-/** One figure under the lines, and what it opens, or null. */
+/** One figure under the lines, and what it opens, or null. ``under`` is the smaller line below it, or null. */
 export type Count = {
   readonly id: string;
   readonly opens: Opens | null;
   readonly says: string;
+  readonly under: string | null;
 };
 
 /** A name and its value, for what is technical. */

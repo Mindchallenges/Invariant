@@ -1,0 +1,52 @@
+/* Rows across the page that lead to what they count: what is suggested, and how much is free (boards 32 and 38). */
+
+.rows {
+  border-bottom: thin solid var(--color-rule);
+  list-style: none;
+  max-width: var(--page-width);
+}
+
+/* As high and as wide as one that opens a sheet, and the same whether it is a link, a button or neither. */
+.row {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-top: thin solid var(--color-rule);
+  color: inherit;
+  display: flex;
+  font: inherit;
+  font-size: var(--type-row-most);
+  gap: var(--gap);
+  line-height: 1.375;
+  min-height: calc(var(--target-min) * 1.25);
+  padding: var(--gap) 0;
+  text-align: start;
+  text-decoration: none;
+  width: 100%;
+}
+
+.names {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.title {
+  font-weight: var(--weight-700);
+}
+
+.under {
+  color: var(--color-dim);
+  font-size: var(--type-second-line-most);
+  line-height: 1.45;
+}
+
+.sign {
+  fill: none;
+  flex: none;
+  height: var(--type-row-least);
+  stroke: var(--color-dim);
+  stroke-width: 2;
+  width: var(--type-row-least);
+}

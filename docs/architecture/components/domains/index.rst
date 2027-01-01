@@ -32,3 +32,4 @@ One page per module of ``domains/``, or per family of modules that change togeth
    questions
    settings
    checkoutwrite
+   largetasks

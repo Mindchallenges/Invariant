@@ -111,7 +111,8 @@ live session with no deliverable open is refused (exit 2): it
 lands first. Withheld: the user's pause, the weekly-usage hold
 (``chain.weekly_usage_max``, ``oracle chain greenlight``), a setting of the user's own
 that was loosened with nobody's word (:need:`DEC_ADR_045_I17`) or a file of these settings that
-cannot be read, and, only where set,
+cannot be read, too little free space (``storage.starts_from``, :need:`DEC_ADR_051_D8`; not for a session's
+own continuation, which is no new task), and, only where set,
 ``oracle.chain.daily_cap``, ``chain.machine_cap`` and a closed
 ``oracle.chain.hours`` window. Any of them, or nothing runnable, keeps the
 window open with one notice and one line for it, and records the

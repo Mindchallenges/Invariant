@@ -298,14 +298,16 @@ def explicit_session_id(given: str | None) -> str | None:
 
 def _heavy_turn(endless: bool = False):
     """The turn all heavy runs of this machine share (ADR-046 D18), what it
-    waits for said on stderr. ``endless`` is a sweep's: nobody's shell ends it,
-    so it waits as long as it takes."""
+    waits for said on stderr: too little free space first (ADR-051 D8). ``endless`` is a
+    sweep's: nobody's shell ends it, so it waits for its turn as long as it takes."""
     from ..core import heavyturn
     from ..core.home import heavy_turn_folder
+    from . import space_wiring
 
     return heavyturn.HeavyTurn(
         heavy_turn_folder(), patience=None if endless else heavyturn.PATIENCE_SECONDS,
         say=lambda line: print(line, file=sys.stderr, flush=True),
+        lacking=space_wiring.lacking,
     )
 
 
@@ -541,6 +543,13 @@ class Context:
         from ..domains.memorystore import MemoryStore
 
         return MemoryStore.from_manifest(self.manifest)
+
+    def folder_news(self, conversation: str | None) -> list[str]:
+        """What a conversation is to be told of its large temporary folder, once (ADR-051 D8). A
+        probe tells nobody: to tell is to note it as told."""
+        from . import space_wiring
+
+        return [] if self._probe else space_wiring.large_tasks().news(conversation)
 
     def question_lines(self, session) -> list[str]:
         """A line for each question ``session`` asked its user that is open, or
@@ -5222,6 +5231,7 @@ def cmd_session_start(args) -> int:
     plan = ctx.sessions.isolation_plan(session)
     rank = _start_rank_warning(ctx, args.name)
     task = _task_lines(ctx, session, args.name)
+    space = _space_line()
     return emit(
         args,
         {
@@ -5230,6 +5240,7 @@ def cmd_session_start(args) -> int:
             "store_pull": pull.to_dict() if pull is not None else None,
             "commands_changed": changed,
             "warning": rank,
+            "space": space,
         },
         # Line one is a CONTRACT with `hosts/claude_code`: it binds a session
         # by parsing this command's own stdout for `session <id> (`, which is
@@ -5252,9 +5263,19 @@ def cmd_session_start(args) -> int:
             f"\n{line}"
             for line in [*_pull_lines(pull), *_command_lines(changed), *_indented(hooks),
                          *([f"  warning: {rank}"] if rank else []),
+                         *([f"  space: {space}"] if space else []),
                          *_indented(task)]
         ),
     )
+
+
+def _space_line() -> str | None:
+    """How much is free while that is little, and what waits for more (ADR-051 D8): on a Mac
+    without the watcher nothing else says it."""
+    from ..core.space import at_the_start
+    from . import space_wiring
+
+    return at_the_start(space_wiring.standing())
 
 
 def _start_rank_warning(ctx: Context, name: str) -> str | None:
@@ -5498,7 +5519,7 @@ def cmd_override(args) -> int:
         payload = {"rule": args.rule, "reason": args.reason, "by": name, "session": session.id,
                    "about": about}
         confirmed = _confirmed(args, shown, payload, "Grant this override?", ctx=ctx,
-                               command="override", by=name,
+                               command="override", by=name, log=lambda: _ruling_log(ctx),
                                choices=_ways_about(ctx, args.rule, "once"))
         if confirmed is None:
             return 1
@@ -6646,6 +6667,7 @@ def _hand_over_limits(manifest, session_id: str) -> dict:
     live chains (this session's own start not counted), and the machine cap.
     A seam: the suite replaces it where a test asks the real choice."""
     from ..oracle import chainstep
+    from . import space_wiring
     from .setting_wiring import unallowed
 
     index = _project_index()
@@ -6655,7 +6677,10 @@ def _hand_over_limits(manifest, session_id: str) -> dict:
     limits = chainstep.limits(index.home, str(manifest.state_root), time.time(),
                               reading=_oracle_plan_usage(index)(), cap=asked.weekly_max)
     own = any(start.get("session") == session_id for start in limits["current"])
+    # A loosened setting comes before the space, and holds the session's own continuation too.
+    short = None if held else chainstep.space_hold(space_wiring.standing())
     return {"paused": limits["paused"], "usage": held.reason if held else limits["usage"],
+            "space": short.reason if short else None,
             "started_today": limits["started_today"],
             "machine_live": max(0, limits["machine_live"] - (1 if own else 0)),
             "machine_cap": asked.machine_cap}
@@ -8552,18 +8577,25 @@ def _queue_ports(args):
         return _queue_document(domain, domain.list())
 
     return queue_plugin.Ports(
-        domain, adder=lambda: _queue_adder(argparse.Namespace(id=None)), emit=emit,
-        after=after, lines=lambda: _queue_lines(domain.list()),
+        domain, emit=emit, after=after, lines=lambda: _queue_lines(domain.list()),
         unsigned=lambda exc: refusal(args, exc), refused=(SigningRefused,),
         usage=UsageError)
 
 
 def cmd_queue_verb(args) -> int:
-    """``queue unwait``, ``queue retry``, ``queue remove``, ``queue model``, ``queue put-off``
-    and ``queue dismiss``: the ``queue`` plug-in's (ADR-045 I7, I18B, BUG_287)."""
+    """``queue unwait``, ``queue remove``, ``queue model``, ``queue put-off`` and ``queue
+    dismiss``: the ``queue`` plug-in's (ADR-045 I7, I18B, BUG_287)."""
     from .commands import queue as queue_plugin
 
     return queue_plugin.queue_command(args, _queue_ports)
+
+
+def cmd_queue_retry(args) -> int:
+    """``queue retry``, the plug-in's too: it adds an entry, so it is handed who adds it, the
+    session ``--id`` names or this call resolves (IDEA_042)."""
+    from .commands import queue as queue_plugin
+
+    return queue_plugin.retry_command(args, _queue_ports, adder=lambda: _queue_adder(args))
 
 
 def cmd_queue_accept(args) -> int:
@@ -9757,7 +9789,7 @@ def _asked_here(shown: list[str], question: str) -> bool:
 
 def _confirmed(
     args, shown: list[str], payload: dict, question: str, *, ctx: Context, command: str,
-    files: Sequence = (), by: str | None = None, log_rel: str | None = None, log=None,
+    files: Sequence = (), by: str | None = None, log: Callable[[], Any],
     refused: str | None = None, choices: Callable[[], dict | None] | None = None,
     ready: Callable[[], Mapping[str, str] | None] | None = None,
 ) -> _Confirmed | None:
@@ -9766,9 +9798,10 @@ def _confirmed(
     At a terminal, and not under --json: print ``shown`` and ask ``question``.
     Otherwise, with no signer registered, the refusal stands; with one, the
     planned confirmation is signed on the oracle page (:func:`_signed`).
-    ``None`` (the refusal or the decline printed) when there is no yes. ``log`` keeps
-    the signed record in place of the project's own, and ``refused`` is said where nobody
-    can be asked: both for a yes that rules on no guideline (ADR-046 D10).
+    ``None`` (the refusal or the decline printed) when there is no yes. ``log`` gives what
+    keeps the signed record, asked once it comes to that: a ruling's is the project's own
+    (:func:`_ruling_log`), a yes that rules on no guideline is kept in hand, and says its own
+    ``refused`` where nobody can be asked (ADR-046 D10).
     ``choices`` answers the ways of the case ruled on (:func:`_ways_about`). ``ready`` is
     asked once a signature is there and before it is spent: why nothing can be written
     now, as it is answered, or ``None``."""
@@ -9785,7 +9818,7 @@ def _confirmed(
              "\n".join([*shown, refused or _NOT_AT_A_TERMINAL]))
         return None
     return _signed(args, shown, payload, question, config, ctx=ctx, command=command,
-                   files=files, by=by, log_rel=log_rel, log=log, choices=choices, ready=ready)
+                   files=files, by=by, log=log, choices=choices, ready=ready)
 
 
 def _ways_about(ctx: Context, target: str, way: str | None,
@@ -9820,8 +9853,8 @@ def _ways_shown(request) -> list[str]:
     return ["", *ways_drawn([request.choices]), "", *asked]
 
 
-def _signed(args, shown, payload, question, config, *, ctx, command, files, by, log_rel,
-            log=None, choices=None, ready=None):
+def _signed(args, shown, payload, question, config, *, ctx, command, files, by, log,
+            choices=None, ready=None):
     """The signed route (ADR-037 D1): the request filed or found, announced,
     waited for, verified and logged by ``domains/signing``; declined on the
     oracle page, nothing is written (D31). A run of the oracle's own page puts its number
@@ -9856,7 +9889,7 @@ def _signed(args, shown, payload, question, config, *, ctx, command, files, by, 
                          clock=_signing_clock, sleep=_signing_sleep,
                          wait_seconds=minutes * 60, waiting=waiting)
     try:
-        outcome = flow.confirm(confirmation, by=by, log=log or _ruling_log(ctx, log_rel),
+        outcome = flow.confirm(confirmation, by=by, log=log(),
                                run=run, ready=holds, choices=choices)
     except SigningRefused as exc:
         emit(args, {**payload, "written": False, "refused": str(exc), "signed": None},
@@ -9899,7 +9932,8 @@ def _the_users_yes(args, root: str, command: str):
     def confirm(shown: list[str], payload: dict, question: str) -> dict | None:
         kept = KeptInHand()
         confirmed = _confirmed(args, shown, payload, question, ctx=Context(cwd=Path(root)),
-                               command=command, by=args.to, log=kept, refused=_ONLY_YOU_SAY_SO)
+                               command=command, by=args.to, log=lambda: kept,
+                               refused=_ONLY_YOU_SAY_SO)
         if confirmed is None:
             return None
         if confirmed.signed is None:
@@ -9963,7 +9997,7 @@ def _file_change(ctx: Context, path: Path, before: str | None, after: str | None
     return file_change(Path(spelled).as_posix(), before, after)
 
 
-def _ruling_log(ctx: Context, relpath: str | None):
+def _ruling_log(ctx: Context, relpath: str | None = None):
     """The project's ``signed-rulings.jsonl`` beside ``relpath``, the ruleset
     (ADR-037 D4), written under the docs lock as the ruleset is."""
     from ..core.rules import guidelines_tree, policy_relpath
@@ -10024,7 +10058,7 @@ def _ruling_ports(args):
             args, shown, payload, question, ctx=ctx, command=command, by=by,
             files=(_file_change(ctx, edit.path, edit.before, edit.after),), choices=choices,
             # What is committed is written with the rest, once it is signed.
-            log=KeptInHand() if ready is not None else RulingLog(
+            log=lambda: KeptInHand() if ready is not None else RulingLog(
                 edit.path.parent / LOG_NAME, admit=admit),
             ready=ready)
 
@@ -10322,7 +10356,7 @@ def cmd_guidelines_adopt(args) -> int:
         return 1
     confirmed = _confirmed(args, lines, payload, "Adopt the defaults?", ctx=ctx,
                            command="guidelines adopt", files=files, by=signer,
-                           log_rel=plan.relpath)
+                           log=lambda: _ruling_log(ctx, plan.relpath))
     if confirmed is None:
         return 1
     written = _guidelines_domain(ctx).write_adoption(plan)
@@ -11580,6 +11614,7 @@ def cmd_oracle_next(args) -> int:
     from ..oracle import chain, chainstep, startsession, usage
     from ..oracle.recommend import assess
     from ..oracle.scan import scan_all
+    from . import space_wiring
     from .setting_wiring import unallowed
 
     index = _project_index()
@@ -11604,7 +11639,8 @@ def cmd_oracle_next(args) -> int:
     live = [s for s in live if s.session_id not in ledger["released"]]
     windows = startsession.open_windows(project, ledger["kept"])
     cap = chainstep.machine_cap(config)
-    held_by_setting = chainstep.unallowed_hold(unallowed)
+    space = space_wiring.standing()
+    first = chainstep.unallowed_hold(unallowed) or chainstep.space_hold(space)
     verdict = chain.decide(
         queue=queue,
         ready=ready,
@@ -11616,10 +11652,11 @@ def cmd_oracle_next(args) -> int:
         started_today=ledger["started_today"],
         machine_live=ledger["machine_live"],
         machine_cap=cap,
-        usage_hold=held_by_setting.reason if held_by_setting else ledger["usage"],
+        usage_hold=first.reason if first else ledger["usage"],
         unreproduced=inputs.unreproduced,
         items=inputs.items,
     )
+    verdict.limit = chainstep.limit_named(verdict.limit, first)
     held = {e.ref for e in queue.entries}
     document = {
         "project": entry.to_dict(),
@@ -11639,6 +11676,7 @@ def cmd_oracle_next(args) -> int:
             "machine_live": ledger["machine_live"],
             "machine_cap": cap,
             "usage": _usage_facts(reading, usage.weekly_max(config), ledger["usage"]),
+            "space": space.to_dict(),
             "released": ledger["released"],
             "kept": ledger["kept"],
         },
@@ -11945,16 +11983,18 @@ def _user_limits():
     return limits_of(load_user_config())
 
 
-def _oracle_chain_step(index, notifier):
-    """The watcher's chain step, with the usage seam and the user's own two limits, which it asks
+def _oracle_chain_step(index, notifier, space=None):
+    """The watcher's chain step, with how much is free as ``space`` says, asked anew each time without it, with the usage seam and the user's own two limits, which it asks
     for at each step: the week's, and the machine cap, which holds an idle chain's start as it
     holds a hand-over (ADR-038 D21)."""
     from ..oracle.chainstep import ChainStep
+    from . import space_wiring
     from .setting_wiring import unallowed
 
     return ChainStep(index.home, _chain_hands(index), notifier,
                      usage=_oracle_plan_usage(index), user_limits=_user_limits,
-                     unallowed=unallowed, ended=_oracle_history(index).note,
+                     unallowed=unallowed, space=space or space_wiring.standing,
+                     ended=_oracle_history(index).note,
                      addresses=_app_addresses())
 
 
@@ -12152,6 +12192,7 @@ def cmd_oracle_chain_status(args) -> int:
     from ..core.home import load_user_config
     from ..oracle import chain, chainstep, usage
     from ..oracle.watcher import snapshot_status
+    from . import space_wiring
 
     index = _project_index()
     entries = [_chain_entry(index, args.project)] if args.project else index.list()
@@ -12225,6 +12266,10 @@ def cmd_oracle_chain_status(args) -> int:
     lines.append(f"machine: {ledger['machine_live']} of "
                  f"{'no cap' if cap is None else cap} chained sessions live"
                  + (f"; {ledger['notices_owed']} notices owed" if ledger["notices_owed"] else ""))
+    space = space_wiring.standing()
+    short = chainstep.space_hold(space)
+    if short is not None:
+        lines.append(f"space: {short.reason}")
     most = usage.weekly_max(config)
     reading = _oracle_plan_usage(index)()
     held = usage.hold(reading, now, most, chainstep.greenlit(ledger))
@@ -12237,7 +12282,7 @@ def cmd_oracle_chain_status(args) -> int:
     return emit(args, {"projects": rows, "machine_live": ledger["machine_live"],
                        "machine_cap": cap, "notices_owed": ledger["notices_owed"],
                        "usage": facts, "weekly_usage_max": most,
-                       "heavy_runs": heavy_runs.to_dict(),
+                       "heavy_runs": heavy_runs.to_dict(), "space": space.to_dict(),
                        "watcher": {"stale": watcher["stale"], "age": watcher["age"]}},
                 "\n".join(lines))
 
@@ -12621,7 +12666,10 @@ def cmd_oracle_watch(args) -> int:
     """
     from ..oracle.signals import Thresholds
     from ..oracle.watcher import Watcher
+    from . import space_wiring
 
+    # Before anything is begun here: it takes the number of a look that goes on out of the environment.
+    look = space_wiring.FolderLook()
     if not args.interval > 0:
         raise UsageError(f"--interval must be positive, not {args.interval:g}")
     if not args.stuck_minutes > 0:
@@ -12636,6 +12684,8 @@ def cmd_oracle_watch(args) -> int:
         # said here, in the watch's own output (ruling 17, IDEA_013).
         notifier.log = lambda message: print(f"oracle watch: {message}", file=sys.stderr,
                                              flush=True)
+    # A tick that ends the command begins no look at the folders, which nobody would follow.
+    space = space_wiring.step(None if args.once else look)
     watcher = Watcher(
         index,
         notifier,
@@ -12647,10 +12697,11 @@ def cmd_oracle_watch(args) -> int:
         # the gates. The loop never does; what finishes late is the next
         # tick's.
         gate_wait=gates.timeout if args.once else 0.0,
-        chain=None if args.no_chain else _oracle_chain_step(index, notifier),
+        chain=None if args.no_chain else _oracle_chain_step(index, notifier, space.standing),
         reaper=_oracle_reaper(index),
         questions=_oracle_question_step(index, notifier),
         addresses=_app_addresses(),
+        space=space,
     )
     if args.once:
         result = watcher.tick()
@@ -12667,6 +12718,7 @@ def cmd_oracle_watch(args) -> int:
     except KeyboardInterrupt:
         return EXIT_OK
     if watcher.restarting:
+        look.hand_on()
         return _oracle_restart()()
     return EXIT_OK
 
@@ -13599,6 +13651,7 @@ def _oracle_reader(index, reviews, *, records=None, **more):
     (ADR-045 I5); ``more`` is what is known of it beside the scan (``task_wiring.reads_more``),
     ``records`` the projects' records as the page's scan keeps them."""
     from ..oracle.reads import Reader
+    from . import space_wiring
     from .model_choices import effort_words
     from .setting_facts import route_words
     from .setting_wiring import mac_settings
@@ -13612,7 +13665,8 @@ def _oracle_reader(index, reviews, *, records=None, **more):
                 return {}                               # a stop then only lacks "See what changed"
         return read
 
-    return Reader(_oracle_chain_reader(index, records).read, ended=_oracle_history(index).of,
+    return Reader(_oracle_chain_reader(index, records).read, space=space_wiring.standing,
+                  ended=_oracle_history(index).of,
                   landings=of_each("commit"), landed=of_each("at"),
                   loosened=lambda: [one.key for one in mac_settings().problems()],
                   effort_words=effort_words, route_words=route_words, **more)
@@ -15421,7 +15475,8 @@ def build_parser(without: Collection[str] = ()) -> argparse.ArgumentParser:
     if "queue" not in without:
         from .commands import queue as queue_plugin
 
-        queue_plugin.add_arguments(queue, cmd_queue_verb)
+        queue_plugin.add_arguments(queue, cmd_queue_verb, retry=cmd_queue_retry,
+                                   session=[session_arg])
     q = queue.add_parser(
         "accept", help="turn a queued proposal into an ordinary entry where it stands, so "
                        "the chain runs it in its turn (ADR-043 ruling 6)")

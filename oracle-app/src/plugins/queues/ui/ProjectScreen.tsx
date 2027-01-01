@@ -85,7 +85,7 @@ function Whole({ data, state, looking, onOpen, onAdd, onSheet }: WholeProps) {
       {unread !== null && <p className={styles.asked}>{unread}</p>}
       <p className={styles.asked}>{asked}</p>
       <Waits cards={waits} open={state.open} onToggle={looking.toggle} onStop={onOpen} />
-      <Suggested rows={suggested === null ? [] : [suggested]} />
+      <Suggested rows={suggested === null ? [] : [suggested]} onStop={onOpen} />
       <div className={styles.buttons}>
         {unread === null && (
           <Button main onClick={onAdd}>

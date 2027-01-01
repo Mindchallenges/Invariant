@@ -25,6 +25,7 @@ from app_words import in_the_source_of, old_words
 from settings_page import a_signer
 from test_oracle_reads import idle
 
+from invariant.core.space import GB, Space
 from invariant.oracle import adding
 from invariant.oracle.contract.adding import ROUTES, AfterTask
 from invariant.oracle.reads import stop_key
@@ -238,6 +239,9 @@ THEN = {
         {"usage": {"hold": "over"}},
         ("The budget you set for the week is used up. Nothing starts by itself until less of it is "
          "used, and once it cannot be read any more, Oracle asks you."), UNTIL),
+    "too little is free": (
+        {"space": Space(44 * GB)},
+        "Nothing starts by itself until 50 GB are free on the Mac. Now it is 44.", UNTIL),
     "a setting was loosened": (
         {"more": {"idle": idle(limit="unallowed")}},
         ("One of your settings on this Mac was loosened, and nobody allowed it. Nothing starts by "

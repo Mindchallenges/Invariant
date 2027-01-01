@@ -1,8 +1,9 @@
-"""What is wrong with the Mac or with a project, and with no task (ADR-045 I14, I27).
+"""What is wrong with the Mac or with a project, and with no task (ADR-045 I14, I27, ADR-051 D9).
 
 The host's own contribution to the first screen, there whichever features are:
 Oracle is older than what is installed, nothing keeps watch, alerts were lost and
-reach no device, or a project or a task's record cannot be read. Only the alerts can
+reach no device, too little space is free, or a project or a task's record cannot be
+read. How much is free is a count too, the first of them. Only the alerts can
 be put right from here, in Settings; every other card says what happens by itself, or
 what is to be done and where. Pure over the reads, the scan's own word on itself and
 two questions the host is asked: no pattern is named but the value it is lent.
@@ -20,7 +21,7 @@ from .build import CHANGED
 from .callreads import UNREAD
 from .contract.shared import Action, Card, Count, Opens
 from .moments import since
-from .reads import Reads
+from .reads import Reads, Space
 
 #: The contribution's id. It has no screen and no plug-in of the app.
 FEATURE = "host"
@@ -50,6 +51,23 @@ WHY: Mapping[str, str] = {
            "on the Mac: invariant oracle status."),
 }
 SETTINGS = Action("settings", "Open this device’s settings", None, Opens("screen", "settings", {}), None)
+#: How much is free, the row under the lines, and what its second line says (board 38).
+FREE = "{free} GB free on the Mac"
+NOT_READ = "The space on the Mac cannot be read now"
+TOLD_UNDER = "You are told under {warn} GB."
+NEXT_UNDER = "Under {starts} GB no new task starts by itself."
+TASKS_WAIT = "New tasks wait until {starts} GB are free."
+RUNS_WAIT = "New tasks wait until {starts} GB are free, test runs until {runs}."
+#: Where the limits are, while there is no screen of the storage yet.
+LIMITS = Opens("screen", "settings", {"key": "storage.warn_below"})
+#: The card under each of the two limits (boards 42 and 43), and what is to be done about it.
+LOW = "{free} GB are free on the Mac."
+SHORT = "Only {free} GB are free on the Mac."
+LOW_THEN = NEXT_UNDER
+SHORT_THEN = ("No new task starts by itself until {starts} GB are free again. What is under way "
+              "goes on.")
+RUNS_THEN = " Test runs and builds wait until {runs} GB are free."
+MAKE_ROOM = "Make room on the Mac: delete what you no longer need there."
 #: What cannot be read, by the cause of its signal.
 _UNREAD = {"record": "A task of {project} cannot be read on the Mac."}
 _PROJECT = "{project} cannot be read on the Mac."
@@ -95,8 +113,10 @@ class HostCards:
         return slots.Contribution(FEATURE, cards=self.cards, counts=self.counts)
 
     def counts(self, reads: Reads) -> Iterable[Count]:
-        """How the alerts stand while they reach no device and none was lost. Nothing is asked,
-        so it is no card."""
+        """How much is free, and how the alerts stand while they reach no device and none was
+        lost. Nothing is asked by either, so they are no cards."""
+        if reads.usage.space is not None:
+            yield _free(reads.usage.space)
         stand = _read(self._unheard, Unheard())
         if stand.lost:
             return
@@ -107,7 +127,8 @@ class HostCards:
             yield Count("alerts", says, SETTINGS.opens)
 
     def cards(self, reads: Reads) -> Iterable[Card]:
-        found = [*self._older(), *self._unwatched(), *self._lost(reads.at)]
+        found = [*self._older(), *self._unwatched(), *self._lost(reads.at),
+                 *_too_little(reads.usage.space)]
         for call in reads.calls:
             project = reads.project(call.project)
             if call.kind != UNREAD or project is None:
@@ -141,6 +162,30 @@ class HostCards:
                 where=why or ON_THAT.format(
                     that="that device" if len(stand.lost) == 1 else "those devices"),
                 action=SETTINGS if why is None else None)
+
+
+def _in_gb(says: str, space: Space) -> str:
+    limits = space.limits
+    return says.format(free=space.gb, warn=limits.warn_below, starts=limits.starts_from,
+                       runs=limits.runs_from)
+
+
+def _free(space: Space) -> Count:
+    if space.gb is None:
+        return Count("space", NOT_READ, LIMITS)
+    under = (RUNS_WAIT if space.holds_runs else TASKS_WAIT if space.holds_starts
+             else NEXT_UNDER if space.low else TOLD_UNDER)
+    return Count("space", _in_gb(FREE, space), LIMITS, _in_gb(under, space))
+
+
+def _too_little(space: Space | None) -> Iterable[Card]:
+    """One card for both limits: with less than the lower one it has other words."""
+    if space is None or not space.low:
+        return
+    says, still = (SHORT, SHORT_THEN) if space.holds_starts else (LOW, LOW_THEN)
+    yield Card(f"{slots.MACHINE}|host:space", "space", None, None, None, _in_gb(says, space),
+               _in_gb(still + (RUNS_THEN if space.holds_runs else ""), space), None, None,
+               MAKE_ROOM, None, ())
 
 
 def _read(ask: Callable[[], Any], otherwise: Any) -> Any:

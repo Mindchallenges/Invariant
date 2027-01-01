@@ -36,6 +36,11 @@
    Since ADR-046 increment 5 (:need:`DEC_ADR_046_D18`): ``heavy_turn_folder``,
    where ``core/heavyturn`` keeps the turn all projects share
 
+   Since ADR-051 increment 1 (:need:`DEC_ADR_051_D12`): the ``storage`` block, four limits in whole GB
+   (``warn_below``, ``starts_from``, ``runs_from``, ``tell_above``), read and checked; one that is under another it has to be over is
+   refused naming both, a limit that is not set counting with its usual value. That refusal is a ``ManifestError`` of its own,
+   ``LimitsCrossed``, which keeps both keys and what they hold, for whoever words it without the file. ``space_limits`` answers them as ``core/space``'s ``Limits``
+
    ``parse_user_config`` checks a text as the file's load would, for whoever
    writes the file; ``accepted_keys`` names every setting the user level holds
    (:need:`DEC_ADR_045_I17`)

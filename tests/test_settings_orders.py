@@ -503,6 +503,8 @@ WARNED = [
     ("oracle.chain.prompt", None, "Take up the next one."),
     ("oracle.chain.reproduce_prompt", "Old words.", "New words."),
     ("guidelines.ruleset", "rules.yaml", None),
+    ("storage.starts_from", 50, 20),
+    ("storage.runs_from", 20, 5),
 ]
 
 
@@ -574,6 +576,8 @@ class TestWarnings:
             "session.push": "Work leaves this Mac before you have seen it.",
             "sync.push_after_landing":
                 "What is kept there leaves this Mac before you have seen it.",
+            **dict.fromkeys(("storage.starts_from", "storage.runs_from"),
+                            "The disk can run full, and then no task on the Mac can go on."),
             "oracle.chain.daily_cap": "Tasks can go on starting with nobody there.",
             "chain.machine_cap": "Any number of tasks can be under way at once with nobody there.",
             "commands": runs, "steps": runs, "targets": runs, "discover": runs, "vars": runs,

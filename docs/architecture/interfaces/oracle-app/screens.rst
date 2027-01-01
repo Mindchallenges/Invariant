@@ -132,7 +132,7 @@ Top to bottom:
    right "Now". What the line under it draws is on :doc:`a page of its own <line>`. Projects stand in the
    order they were registered, so none jumps when its state changes; past three that have nothing to do,
    those fold behind "<n> projects have nothing to do".
-4. **The counts,** in ``dim``: "15 % of this week's budget used", "7 leftovers, nothing is asked" and "118 landings in 14 days, 4 worth a
+4. **The counts.** First how much is free on the Mac, a row across the page with a second line under it (:doc:`storage`, board 38). Then, in ``dim``: "15 % of this week's budget used", "7 leftovers, nothing is asked" and "118 landings in 14 days, 4 worth a
    look". "1 suggestion put off, nothing is asked" stands with them. Each opens its screen (:doc:`budget`, :doc:`leftovers`, :doc:`inspections`, :doc:`suggestions`), is there only where there is something to count, and is
    not there in an app without that screen. How the alerts stand is said here too, while they reach no device (above).
 
@@ -239,7 +239,7 @@ A row of project buttons in their colours, the current one filled. "No calls for
 changes by itself."; or, where a setting on this Mac is looser than you allowed, "Your call: <the setting> went
 from <this> to <that>, and nobody confirmed it. Put it back, or sign it at the Mac. Until you do, nothing starts by itself.",
 and its row stands on the board, never behind "<n> more". Several are counted and named. Then the lock and "A lock means: making it safer is free, making it looser asks for your
-passkey." Then seven groups, in one column on a phone and two on a Mac:
+passkey." Then eight groups, in one column on a phone and two on a Mac:
 
 - **Line:** Start the next task by itself; Take work from the backlog; Tasks started a day; Week's budget; Service
   hours; Tell me when nothing moves for; Ask a long task how it is going; When a task does not start, try others.
@@ -249,6 +249,7 @@ passkey." Then seven groups, in one column on a phone and two on a Mac:
   judge.
 - **House rules:** House rules in force; Add, loosen or retire a house rule; Allow a pass.
 - **Project:** Usual route; Test command; Send work to the internet by itself; Where the line is kept.
+- **Storage** (:need:`DEC_ADR_051_D12`), all of this Mac: Tell me when less is free than; New tasks need this much space; Test runs need this much space; Tell a task to tidy up above.
 - **Trusted devices and passkeys:** Alerts on this device; Trusted devices; Passkeys that can sign.
 - **Questions to you:** Where a question appears; Questions without enough to decide; Talk to me when
   everything stands still; Hours you may be asked aloud.

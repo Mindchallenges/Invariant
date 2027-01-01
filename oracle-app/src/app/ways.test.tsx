@@ -59,6 +59,7 @@ const WAYS: readonly Way[] = [
   { title: "the leftovers, from their count", from: "", taps: [["link", "9 things stayed behind"]], to: "leftovers" },
   { title: "the library, from its tab", from: "", taps: [["link", "Library"]], to: "documents" },
   { title: "a document, from its row under what is new", from: "documents", taps: [["link", /One bill a month/]], to: "page", by: KEYS.page },
+  { title: "the limit of the free space, from the row that says how much there is", from: "", taps: [["link", /137 GB free on the Mac/]], to: "settings", by: { key: "storage.warn_below" } },
   { title: "the settings, from their tab", from: "", taps: [["link", "Settings"]], to: "settings" },
   { title: "the house rules, from their row in the settings", from: "settings", taps: [["link", /House rules in force/]], to: "rules", by: KEYS.settings },
   { title: "a house rule, from its row", from: "rules", taps: [["button", /Sums are round.*Your own words/]], to: "rule", by: KEYS.rule },
